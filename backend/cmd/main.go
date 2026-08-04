@@ -6,8 +6,12 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
+	"strconv"
+	"time"
 
 	pb "example.com/music-app/gen/go/app/v1"
+	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,6 +27,28 @@ import (
 
 type MusicServer struct {
 	pb.UnimplementedMusicServiceServer
+}
+
+func (s *MusicServer) GetPlaylists(ctx context.Context, req *pb.GetPlaylistsRequest) (*pb.GetPlaylistsResponse, error) {
+	_ = ctx
+	_ = req
+
+	return &pb.GetPlaylistsResponse{Playlists: []*pb.Playlist{}}, nil
+}
+
+func (s *MusicServer) GetSong(ctx context.Context, req *pb.GetSongRequest) (*pb.GetSongResponse, error) {
+	_ = ctx
+
+	return &pb.GetSongResponse{
+		Song: &pb.Song{
+			Id:          req.GetId(),
+			Title:       "Music Room Demo Track",
+			Artist:      "Music Room",
+			Duration:    "03:24",
+			AlbumArtUrl: "https://example.com/cover.png",
+			IsLiked:     false,
+		},
+	}, nil
 }
 
 // 2. Helper function to apply migrations on boot
@@ -51,57 +77,80 @@ func runMigrations(dbURL string) error {
 
 func main() {
 	ctx := context.Background()
-	dbURL := "postgres://postgres:secret@localhost:5432/mydb?sslmode=disable"
+	dbURL := getenv("APP_DATABASE_URL", "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable")
+	grpcAddr := getenv("APP_GRPC_ADDR", ":50051")
+	redisAddr := getenv("APP_REDIS_ADDR", "localhost:6379")
+	redisDB := getenvInt("APP_REDIS_DB", 0)
 
-	// STEP 1: Run pending migrations on startup
 	if err := runMigrations(dbURL); err != nil {
 		log.Fatalf("Migration step failed: %v", err)
 	}
 
-	// STEP 2: Initialize high-performance pgxpool connection pool for queries
 	pool, err := pgxpool.New(ctx, dbURL)
 	if err != nil {
 		log.Fatalf("Unable to connect to database: %v\n", err)
 	}
 	defer pool.Close()
 
-	// 2. Ping database to verify connection
 	if err := pool.Ping(ctx); err != nil {
 		log.Fatalf("Database ping failed: %v\n", err)
 	}
-	fmt.Println("Successfully connected to PostgreSQL via pgxpool!")
-
-	// 3. Initialize sqlc Queries engine
 	queries := sqlc.New(pool)
+	_, _ = queries, pool
 
-	// 4. Execute a type-safe query!
-	newUser, err := queries.CreateUser(ctx, sqlc.CreateUserParams{
-		Name:  "Jane Doe",
-		Email: "jane@example.com",
+	redisClient := redis.NewClient(&redis.Options{
+		Addr: redisAddr,
+		DB:   redisDB,
 	})
-	if err != nil {
-		log.Fatalf("Failed to create user: %v\n", err)
+	defer redisClient.Close()
+
+	if err := pingRedis(ctx, redisClient); err != nil {
+		log.Fatalf("Redis ping failed: %v", err)
 	}
 
-	fmt.Printf("User created! ID: %d, Name: %s\n", newUser.ID, newUser.Name)
-
-	// 5. Listen on a local TCP port
-	lis, err := net.Listen("tcp", ":50051")
+	lis, err := net.Listen("tcp", grpcAddr)
 	if err != nil {
 		log.Fatalf("failed to listen: %v", err)
 	}
 
-	// 6. Create gRPC server instance
 	grpcServer := grpc.NewServer()
-
-	// 7. Register your service implementations using the generated functions
 	pb.RegisterMusicServiceServer(grpcServer, &MusicServer{})
-	// pb.RegisterUserServiceServer(grpcServer, &UserServer{})
-	// pb.RegisterEventServiceServer(grpcServer, &EventServer{})
 
-	// 8. Start serving
-	log.Println("gRPC server listening on :50051...")
+	log.Printf("gRPC server listening on %s", grpcAddr)
 	if err := grpcServer.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)
 	}
+}
+
+func getenv(key, fallback string) string {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	return v
+}
+
+func getenvInt(key string, fallback int) int {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+
+	parsed, err := strconv.Atoi(v)
+	if err != nil {
+		return fallback
+	}
+
+	return parsed
+}
+
+func pingRedis(ctx context.Context, client *redis.Client) error {
+	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	if err := client.Ping(pingCtx).Err(); err != nil {
+		return fmt.Errorf("unable to ping redis: %w", err)
+	}
+
+	return nil
 }
