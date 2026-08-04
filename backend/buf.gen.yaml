@@ -1,0 +1,10 @@
+version: v2
+plugins:
+    # Generate Go struct definitions
+    - local: protoc-gen-go
+      out: gen/go
+      opt: paths=source_relative
+    # Generate Go gRPC server stubs
+    - local: protoc-gen-go-grpc
+      out: gen/go
+      opt: paths=source_relative

@@ -1,0 +1,159 @@
+syntax = "proto3";
+
+package app.v1;
+
+option go_package = "example.com/music-app/gen/go/app/v1;appv1";
+
+// ------------------------- Music Service -------------------------
+
+service MusicService {
+  rpc GetPlaylists(GetPlaylistsRequest) returns (GetPlaylistsResponse);
+  rpc GetSong(GetSongRequest) returns (GetSongResponse);
+  rpc GetSongs(GetSongsRequest) returns (GetSongsResponse);
+}
+
+// Data types for the music service
+
+message Song {
+  string id = 1;
+  string title = 2;
+  string artist = 3;
+  string duration = 4;
+  string album_art_url = 5;
+  bool is_liked = 6;
+}
+
+message Playlist {
+  string id = 1;
+  string title = 2;
+  string image_url = 3;
+  int32 track_count = 4;
+  bool is_my_playlist = 5;
+  repeated string participant_avatars = 6;
+}
+
+// Get playlists for a user
+
+message GetPlaylistsRequest {
+  string user_id = 1;
+}
+
+message GetPlaylistsResponse {
+  repeated Playlist playlists = 1;
+}
+
+// Get a specific playlist by ID
+
+message GetPlaylistRequest {
+  string id = 1;
+}
+
+// Get songs for a specific playlist ID
+
+message GetSongsRequest {
+  string playlist_id = 1;
+}
+
+message GetSongsResponse {
+  repeated Song songs = 1;
+}
+
+// Get a specific song by ID
+
+message GetSongRequest {
+  string id = 1;
+}
+
+message GetSongResponse {
+  Song song = 1;
+}
+
+// ------------------------- User Service -------------------------
+
+service UserService {
+  rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse);
+  rpc GetFriend(GetFriendRequest) returns (GetFriendResponse);
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+}
+
+// Data types for the user service
+
+message User {
+  string id = 1;
+  string username = 2;
+  string avatar_url = 3;
+  repeated Playlist playlists = 4;
+}
+
+message Friend {
+  string id = 1;
+  string username = 2;
+  string avatar_url = 3;
+}
+
+// Get user for a specific user ID
+
+message GetUserRequest {
+  string id = 1;
+}
+
+message GetUserResponse {
+  User user = 1;
+}
+
+// Get friends for a specific user ID
+
+message GetFriendsRequest {
+  string user_id = 1;
+}
+
+message GetFriendsResponse {
+  repeated Friend friends = 1;
+}
+
+// Get friend for a specific friend ID
+
+message GetFriendRequest {
+  string id = 1;
+}
+
+message GetFriendResponse {
+  Friend friend = 1;
+}
+
+// ------------------------- Event Service -------------------------
+
+service EventService {
+  rpc GetMusicEvents(GetMusicEventsRequest) returns (GetMusicEventsResponse);
+  rpc GetMusicEvent(GetMusicEventRequest) returns (GetMusicEventResponse);
+}
+
+// Data types for the event service
+
+message MusicEvent {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  string image_url = 4;
+  string date = 5;
+}
+
+// Get music events for a specific user ID
+
+message GetMusicEventsRequest {
+  string user_id = 1;
+}
+
+message GetMusicEventsResponse {
+  repeated MusicEvent events = 1;
+}
+
+// Get a specific music event by ID
+
+message GetMusicEventRequest {
+  string id = 1;
+}
+
+message GetMusicEventResponse {
+  MusicEvent event = 1;
+}
