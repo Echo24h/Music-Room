@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net"
-	"os"
-	"strconv"
 	"time"
 
 	pb "example.com/music-app/gen/go/app/v1"
@@ -120,28 +118,6 @@ func main() {
 	if err := grpcServer.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)
 	}
-}
-
-func getenv(key, fallback string) string {
-	v := os.Getenv(key)
-	if v == "" {
-		return fallback
-	}
-	return v
-}
-
-func getenvInt(key string, fallback int) int {
-	v := os.Getenv(key)
-	if v == "" {
-		return fallback
-	}
-
-	parsed, err := strconv.Atoi(v)
-	if err != nil {
-		return fallback
-	}
-
-	return parsed
 }
 
 func pingRedis(ctx context.Context, client *redis.Client) error {
