@@ -13,3 +13,8 @@ plugins:
       out: ../frontend/flutter_app/lib/gen
       opt:
         - grpc
+    - local: protoc-gen-grpc-gateway
+      out: gen/go
+      opt:
+      - paths=source_relative
+      - generate_unbound_methods=true

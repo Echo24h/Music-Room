@@ -11,7 +11,7 @@ type EnvType interface {
 	~string | ~int | ~bool
 }
 
-func getenv[T EnvType](keytype string, fallback T) T {
+func Getenv[T EnvType](keytype string, fallback T) T {
 	envString := os.Getenv(keytype)
 
 	if envString == "" {

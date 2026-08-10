@@ -2,14 +2,23 @@ syntax = "proto3";
 
 package app.v1;
 
+import "google/api/annotations.proto";
+
 option go_package = "example.com/music-app/gen/go/app/v1;appv1";
 
 // ------------------------- Music Service -------------------------
 
 service MusicService {
-  rpc GetPlaylists(GetPlaylistsRequest) returns (GetPlaylistsResponse);
-  rpc GetSong(GetSongRequest) returns (GetSongResponse);
-  rpc GetSongs(GetSongsRequest) returns (GetSongsResponse);
+  rpc GetPlaylists(GetPlaylistsRequest) returns (GetPlaylistsResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/playlists"};
+  }
+  rpc GetSong(GetSongRequest) returns (GetSongResponse) {
+    option (google.api.http) = {get: "/v1/songs/{id}"};
+  }
+  rpc GetSongs(GetSongsRequest) returns (GetSongsResponse) {
+    option (google.api.http) = {get: "/v1/playlists/{playlist_id}/songs"};
+  }
+  rpc WatchSongs(WatchSongsRequest) returns (stream WatchSongsResponse);
 }
 
 // Data types for the music service
@@ -68,12 +77,47 @@ message GetSongResponse {
   Song song = 1;
 }
 
+// Watch songs with a filter
+
+message WatchSongsRequest {
+  string filter = 1;
+}
+
+// Watch songs response with events for added or deleted songs
+
+message WatchSongsResponse {
+  oneof event {
+    SongAddedEvent song_added = 1;
+    SongDeletedEvent song_deleted = 2;
+    ServerHeartbeat heartbeat = 3;
+  }
+}
+
+// Sub-messages definitions for each variant
+message SongAddedEvent {
+  Song song = 1;
+}
+
+message SongDeletedEvent {
+  string id = 1;
+}
+
+message ServerHeartbeat {
+  int64 timestamp = 1;
+}
+
 // ------------------------- User Service -------------------------
 
 service UserService {
-  rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse);
-  rpc GetFriend(GetFriendRequest) returns (GetFriendResponse);
-  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+  rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/friends"};
+  }
+  rpc GetFriend(GetFriendRequest) returns (GetFriendResponse) {
+    option (google.api.http) = {get: "/v1/friends/{id}"};
+  }
+  rpc GetUser(GetUserRequest) returns (GetUserResponse) {
+    option (google.api.http) = {get: "/v1/users/{id}"};
+  }
 }
 
 // Data types for the user service
@@ -124,8 +168,12 @@ message GetFriendResponse {
 // ------------------------- Event Service -------------------------
 
 service EventService {
-  rpc GetMusicEvents(GetMusicEventsRequest) returns (GetMusicEventsResponse);
-  rpc GetMusicEvent(GetMusicEventRequest) returns (GetMusicEventResponse);
+  rpc GetMusicEvents(GetMusicEventsRequest) returns (GetMusicEventsResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/events"};
+  }
+  rpc GetMusicEvent(GetMusicEventRequest) returns (GetMusicEventResponse) {
+    option (google.api.http) = {get: "/v1/events/{id}"};
+  }
 }
 
 // Data types for the event service

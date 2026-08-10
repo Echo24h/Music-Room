@@ -21,6 +21,14 @@ import (
 
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
 	sqlc "example.com/music-app/db/sqlc"
+
+	"example.com/music-app/internal/config"
+
+	"net/http"
+
+	"github.com/gorilla/websocket"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 type MusicServer struct {
@@ -73,12 +81,50 @@ func runMigrations(dbURL string) error {
 	return nil
 }
 
+var upgrader = websocket.Upgrader{
+	ReadBufferSize:  1024,
+	WriteBufferSize: 1024,
+	CheckOrigin: func(r *http.Request) bool {
+		// Allow all origins for development (restrict this in production)
+		return true
+	},
+}
+
+func handleWebSocket(w http.ResponseWriter, r *http.Request) {
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		log.Printf("Failed to set websocket upgrade: %v", err)
+		return
+	}
+	defer conn.Close()
+
+	log.Println("Client connected via WebSocket")
+
+	for {
+		_, msg, err := conn.ReadMessage()
+		if err != nil {
+			log.Printf("WebSocket disconnected: %v", err)
+			break
+		}
+
+		log.Printf("Received message: %s", string(msg))
+
+		// Echo back or push notifications
+		err = conn.WriteMessage(websocket.TextMessage, msg)
+		if err != nil {
+			log.Printf("Error writing message: %v", err)
+			break
+		}
+	}
+}
+
 func main() {
 	ctx := context.Background()
-	dbURL := getenv("APP_DATABASE_URL", "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable")
-	grpcAddr := getenv("APP_GRPC_ADDR", ":50051")
-	redisAddr := getenv("APP_REDIS_ADDR", "localhost:6379")
-	redisDB := getenvInt("APP_REDIS_DB", 0)
+	dbURL := config.Getenv("APP_DATABASE_URL", "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable")
+	grpcAddr := config.Getenv("APP_GRPC_ADDR", ":50051")
+	httpAddr := config.Getenv("APP_HTTP_ADDR", ":8080")
+	redisAddr := config.Getenv("APP_REDIS_ADDR", "localhost:6379")
+	redisDB := config.Getenv("APP_REDIS_DB", 0)
 
 	if err := runMigrations(dbURL); err != nil {
 		log.Fatalf("Migration step failed: %v", err)
@@ -114,9 +160,29 @@ func main() {
 	grpcServer := grpc.NewServer()
 	pb.RegisterMusicServiceServer(grpcServer, &MusicServer{})
 
-	log.Printf("gRPC server listening on %s", grpcAddr)
-	if err := grpcServer.Serve(lis); err != nil {
-		log.Fatalf("failed to serve: %v", err)
+	go func() {
+		log.Printf("gRPC server listening on %s", grpcAddr)
+		if err := grpcServer.Serve(lis); err != nil {
+			log.Fatalf("failed to serve gRPC: %v", err)
+		}
+	}()
+
+	// 2. Setup gRPC-Gateway multiplexer
+	gwmux := runtime.NewServeMux()
+	opts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
+
+	if err := pb.RegisterMusicServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
+	}
+
+	// 3. Create top-level HTTP router to combine WebSocket and Gateway
+	topMux := http.NewServeMux()
+	topMux.HandleFunc("/ws", handleWebSocket) // WebSocket endpoint
+	topMux.Handle("/", gwmux)                 // gRPC-Gateway REST routes
+
+	log.Printf("HTTP Gateway and WebSocket server listening on %s", httpAddr)
+	if err := http.ListenAndServe(httpAddr, topMux); err != nil {
+		log.Fatalf("failed to serve HTTP: %v", err)
 	}
 }
 
