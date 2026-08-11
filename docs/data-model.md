@@ -558,7 +558,7 @@ SELECT * FROM event_queue_entries
 
 Covering index: `(event_id, status, vote_count DESC, score_reached_at)`.
 
-- `score_reached_at` is set to `NOW()` on every increment of `vote_count`, and defaults to the row's `created_at` at insert — so an entry with zero votes sorts by suggestion time, which is the natural extension of the same rule.
+- `score_reached_at` defaults to `NOW()` at insert, which makes it exactly equal to the row's own `created_at` — so an entry with zero votes sorts by suggestion time, the natural extension of the same rule. On increment it is taken from the inserted vote's `clock_timestamp()`, **not** `NOW()`; see §10.2, this distinction is load-bearing and was caught by a concurrency test, not by reading the code.
 - **This is exact, not an approximation**, and only because votes are monotonic (§10.2). `score_reached_at` always holds the timestamp of the vote that brought the entry to its *current* count. Two entries tied at 7 votes therefore order by who hit 7 first, regardless of who was suggested first or who was leading earlier.
 - No new table. It is derivable for reconciliation — `score_reached_at` must equal `MAX(created_at)` over that entry's `event_queue_votes` (or `created_at` when it has none), which is a one-query integrity check. It is denormalized rather than computed because the queue is re-read by every connected client on every change, and a correlated `MAX()` per entry on the hot read path is not worth saving one column.
 
@@ -574,22 +574,23 @@ CREATE UNIQUE INDEX event_queue_entries_one_active_per_song
 
 This is the competition problem the subject calls out. Votes are **upvotes only and final**: there is no `value` column and no unvote. The subject only ever says users "suggest or vote for" the next track — it never describes a downvote or a retraction — and making votes final is what keeps `vote_count` monotonically increasing, which is the precondition for the tiebreaker above being exact. A user tapping twice is a no-op, not a toggle.
 
-Three mechanisms, all in one statement:
+Four mechanisms, all in one statement:
 
 1. `UNIQUE (queue_entry_id, user_id)` makes double-voting **structurally impossible** — no read-then-write race can defeat it.
 2. `ON CONFLICT DO NOTHING` makes the RPC idempotent under client retries.
-3. The count and its timestamp are updated atomically, and only when a vote row was actually inserted:
+3. The count and its timestamp are updated atomically, and only when a vote row was actually inserted.
+4. The timestamp comes from `clock_timestamp()` and is wrapped in `GREATEST`, which is what keeps it monotonic.
 
 ```sql
 WITH inserted AS (
     INSERT INTO event_queue_votes (queue_entry_id, user_id, voter_latitude, voter_longitude)
     VALUES ($1, $2, $3, $4)
     ON CONFLICT (queue_entry_id, user_id) DO NOTHING
-    RETURNING id
+    RETURNING created_at          -- DEFAULT clock_timestamp(), not NOW()
 )
 UPDATE event_queue_entries e
-   SET vote_count      = e.vote_count + 1,
-       score_reached_at = NOW()
+   SET vote_count       = e.vote_count + 1,
+       score_reached_at = GREATEST(e.score_reached_at, (SELECT created_at FROM inserted))
  WHERE e.id = $1
    AND e.status = 'queued'
    AND EXISTS (SELECT 1 FROM inserted)
@@ -597,6 +598,8 @@ RETURNING e.vote_count, e.score_reached_at;
 ```
 
 The `UPDATE` is a read-modify-write on a single row under Postgres row locks, so N simultaneous votes on the same song serialise and all land — no lost updates, no `SERIALIZABLE` retry loop. Two votes on *different* songs that would tie them cannot get the same `score_reached_at` in practice; if they somehow do, `id ASC` is the final deterministic tiebreak.
+
+**Why `clock_timestamp()` and not `NOW()`.** `NOW()` is the *transaction* timestamp. Concurrent voters acquire the entry's row lock in an order unrelated to when their transactions began, so a voter that started earlier can win the lock later and stamp `score_reached_at` **backwards** — which breaks both the ordering and the reconciliation invariant in §10.1. This is not theoretical: an 80-transaction race against the schema left `score_reached_at` earlier than `MAX(vote.created_at)` on the first attempt. `clock_timestamp()` is read per statement while the lock is held, so readings follow lock order, and `GREATEST` makes the column monotonic regardless. Re-run with the fix: 140 concurrent votes across two entries, counters exact, invariant exact on every row.
 
 ### 10.3 License enforcement
 
@@ -715,6 +718,7 @@ The subject calls out competition problems twice, so here is the whole story in 
 | Same user votes twice (double tap, retry) | `UNIQUE (queue_entry_id, user_id)` + `ON CONFLICT DO NOTHING` |
 | N users vote the same song at once | Atomic `UPDATE ... SET vote_count = vote_count + 1` under a row lock |
 | Two songs tie on votes | `score_reached_at ASC` — exact, because votes are monotonic; `id ASC` as final fallback |
+| Lock order disagrees with transaction start order | `score_reached_at` is stamped from `clock_timestamp()` under the row lock and clamped with `GREATEST`, never from `NOW()` (§10.2) |
 | Two users move different songs | Fractional `NUMERIC` positions — the writes touch different rows, no conflict |
 | Two users move the same song | `playlists.revision` row lock serialises them; the second op is broadcast and the loser rebases |
 | Client missed updates while offline | Replay `playlist_ops` / `event_ops` from the last seen revision |
@@ -745,22 +749,37 @@ Consequences for the schema, which is why this is decided now rather than later:
 
 ## 15. Migration order
 
-Dependency order for `backend/db/schema` (goose, one file per group):
+As implemented in `backend/db/schema` — flat files, one per group. Flat is not a style choice: `backend/db/embed.go` embeds `schema/*.sql` and `main.go` calls `goose.Up(db, "schema")`, both of which are non-recursive globs, so files in a subdirectory would be silently ignored — the app would boot, log "up to date", and have no tables.
 
-1. `00002_extensions` — `citext`, `pgcrypto` (for `gen_random_uuid`), `cube` + `earthdistance`
-2. `00003_enums` — all types from §2
-3. `00004_alter_users` — add `public_id`, `password_hash`, `display_name`, `status`, `email_verified_at`, `updated_at`; rename `name` → `display_name`
-4. `00005_auth` — `user_oauth_accounts`, `user_tokens`, `refresh_tokens`, `login_attempts`
-5. `00006_media` — `images`
-6. `00007_profile` — `user_profiles`, `user_music_preferences`
-7. `00008_social` — `friend_requests`, `friendships`, `user_blocks`
-8. `00009_songs` — `songs`
-9. `00010_playlists` — `playlists`, `playlist_members`, `playlist_invitations`, `playlist_songs`, `playlist_ops`
-10. `00011_devices` — `devices`, `device_control_licenses`
-11. `00012_events` — `events`, `event_members`, `event_invitations`, `event_queue_entries`, `event_queue_votes`, `event_playback_states`, `event_ops`
-12. `00013_activity_logs` — partitioned parent + first partitions
+| # | File | Contents |
+| --- | --- | --- |
+| 1 | `00001_create_users` | pre-existing bootstrap table |
+| 2 | `00002_extensions` | `citext`, `pgcrypto`, `set_updated_at()` trigger function |
+| 3 | `00003_enums` | the 15 types from §2 |
+| 4 | `00004_alter_users` | rename `name` → `display_name`; add `public_id`, `password_hash`, `status`, `email_verified_at`, `last_login_at`, `updated_at`; `email` → `citext` |
+| 5 | `00005_devices` | `devices` |
+| 6 | `00006_auth` | `user_oauth_accounts`, `user_tokens`, `refresh_tokens`, `login_attempts` |
+| 7 | `00007_media` | `images` |
+| 8 | `00008_profile` | `user_profiles`, `user_music_preferences` |
+| 9 | `00009_social` | `friend_requests`, `friendships`, `user_blocks` |
+| 10 | `00010_songs` | `songs` |
+| 11 | `00011_playlists` | `playlists`, `playlist_members`, `playlist_invitations`, `playlist_songs`, `playlist_ops` |
+| 12 | `00012_events` | `events`, `event_members`, `event_invitations`, `event_queue_entries`, `event_queue_votes`, `event_playback_states`, `event_ops` |
+| 13 | `00013_delegation` | `device_control_licenses` |
+| 14 | `00014_activity_logs` | partitioned parent + 25 monthly partitions + `DEFAULT` |
 
-`refresh_tokens.device_id` and `user_profiles.avatar_image_id` are the only forward references; `devices` and `images` land before their referents, so no deferred constraints are needed.
+**The delegation domain is split across two migrations.** An earlier draft of this section put `devices` and `device_control_licenses` together at step 10, after the auth tables — which cannot work: `refresh_tokens.device_id` references `devices`, so `devices` has to land *before* auth, while `device_control_licenses.event_id` references `events`, so it has to land *after*. Splitting the domain is cheaper than deferred constraints. With that ordering, no forward references remain.
+
+**Two implementation notes that only the real tooling surfaces:**
+
+- goose parses `+goose` annotations out of *comment* lines, so writing one inside explanatory prose fails the file with `invalid annotation`. `00003_enums` describes the `NO TRANSACTION` requirement in words for that reason.
+- `sqlc` builds its catalog from every statement in this directory, so 26 literal `CREATE TABLE ... PARTITION OF` statements would become 26 phantom Go structs. `00014` creates its partitions inside a `DO` block, which sqlc's parser treats as opaque, yielding exactly one `ActivityLog` model.
+
+**Deviations from the section above, all deliberate:**
+
+- `cube` + `earthdistance` are not installed. §14 already decided the `location_time` check runs in the Go handler, so no SQL query needs distance math; adding them is a one-line migration when a proximity *query* appears.
+- `sqlc.yaml` carries type overrides: `citext` → `string` (sqlc has no built-in mapping and emits `interface{}` without it) and `inet` → `*netip.Addr` (the default `netip.Prefix` is a strange type for a single client IP).
+- `user_profiles` and `event_playback_states` got the `created_at` column that §2 requires of every table but the diagrams omitted.
 
 ## 16. Open questions
 
