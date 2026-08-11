@@ -8,7 +8,7 @@ import 'package:app/generated/app/v1/contracts.pbgrpc.dart';
 import 'commands/grpc_commands.dart'
     if (dart.library.js_interop) './commands/web_commands.dart';
 import 'sources/song_detail_grpc_source.dart'
-    if (dart.library.js_interop) './sources/song_detail_web_sources.dart';
+    if (dart.library.js_interop) './sources/song_detail_web_source.dart';
 
 /// Entry point for managing song detail data operations.
 ///

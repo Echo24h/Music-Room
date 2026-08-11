@@ -14,11 +14,280 @@ import 'dart:core' as $core;
 
 import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
+import 'package:protobuf/well_known_types/google/protobuf/any.pb.dart' as $1;
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
-class Song extends $pb.GeneratedMessage {
-  factory Song({
+class CloseStreamActionDTO extends $pb.GeneratedMessage {
+  factory CloseStreamActionDTO() => create();
+
+  CloseStreamActionDTO._();
+
+  factory CloseStreamActionDTO.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory CloseStreamActionDTO.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CloseStreamActionDTO',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CloseStreamActionDTO clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CloseStreamActionDTO copyWith(void Function(CloseStreamActionDTO) updates) =>
+      super.copyWith((message) => updates(message as CloseStreamActionDTO))
+          as CloseStreamActionDTO;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static CloseStreamActionDTO create() => CloseStreamActionDTO._();
+  @$core.override
+  CloseStreamActionDTO createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static CloseStreamActionDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CloseStreamActionDTO>(create);
+  static CloseStreamActionDTO? _defaultInstance;
+}
+
+/// Fallback message for unhandled, generic, or raw binary payloads.
+class RawPayloadDTO extends $pb.GeneratedMessage {
+  factory RawPayloadDTO({
+    $core.List<$core.int>? data,
+  }) {
+    final result = create();
+    if (data != null) result.data = data;
+    return result;
+  }
+
+  RawPayloadDTO._();
+
+  factory RawPayloadDTO.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory RawPayloadDTO.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RawPayloadDTO',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'data', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RawPayloadDTO clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RawPayloadDTO copyWith(void Function(RawPayloadDTO) updates) =>
+      super.copyWith((message) => updates(message as RawPayloadDTO))
+          as RawPayloadDTO;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static RawPayloadDTO create() => RawPayloadDTO._();
+  @$core.override
+  RawPayloadDTO createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static RawPayloadDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RawPayloadDTO>(create);
+  static RawPayloadDTO? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get data => $_getN(0);
+  @$pb.TagNumber(1)
+  set data($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasData() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearData() => $_clearField(1);
+}
+
+class SocketRequestDTO extends $pb.GeneratedMessage {
+  factory SocketRequestDTO({
+    $core.String? id,
+    $core.String? event,
+    $1.Any? payload,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (event != null) result.event = event;
+    if (payload != null) result.payload = payload;
+    return result;
+  }
+
+  SocketRequestDTO._();
+
+  factory SocketRequestDTO.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SocketRequestDTO.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SocketRequestDTO',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'event')
+    ..aOM<$1.Any>(3, _omitFieldNames ? '' : 'payload',
+        subBuilder: $1.Any.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SocketRequestDTO clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SocketRequestDTO copyWith(void Function(SocketRequestDTO) updates) =>
+      super.copyWith((message) => updates(message as SocketRequestDTO))
+          as SocketRequestDTO;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SocketRequestDTO create() => SocketRequestDTO._();
+  @$core.override
+  SocketRequestDTO createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SocketRequestDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SocketRequestDTO>(create);
+  static SocketRequestDTO? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get event => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set event($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasEvent() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearEvent() => $_clearField(2);
+
+  /// Holds typed binary Protobuf payloads
+  @$pb.TagNumber(3)
+  $1.Any get payload => $_getN(2);
+  @$pb.TagNumber(3)
+  set payload($1.Any value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPayload() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPayload() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $1.Any ensurePayload() => $_ensure(2);
+}
+
+class SocketResponseDTO extends $pb.GeneratedMessage {
+  factory SocketResponseDTO({
+    $core.String? id,
+    $core.int? statusCode,
+    $1.Any? data,
+    $core.String? errorMessage,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (statusCode != null) result.statusCode = statusCode;
+    if (data != null) result.data = data;
+    if (errorMessage != null) result.errorMessage = errorMessage;
+    return result;
+  }
+
+  SocketResponseDTO._();
+
+  factory SocketResponseDTO.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SocketResponseDTO.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SocketResponseDTO',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aI(2, _omitFieldNames ? '' : 'statusCode')
+    ..aOM<$1.Any>(3, _omitFieldNames ? '' : 'data', subBuilder: $1.Any.create)
+    ..aOS(4, _omitFieldNames ? '' : 'errorMessage')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SocketResponseDTO clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SocketResponseDTO copyWith(void Function(SocketResponseDTO) updates) =>
+      super.copyWith((message) => updates(message as SocketResponseDTO))
+          as SocketResponseDTO;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SocketResponseDTO create() => SocketResponseDTO._();
+  @$core.override
+  SocketResponseDTO createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SocketResponseDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SocketResponseDTO>(create);
+  static SocketResponseDTO? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get statusCode => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set statusCode($core.int value) => $_setSignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasStatusCode() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearStatusCode() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $1.Any get data => $_getN(2);
+  @$pb.TagNumber(3)
+  set data($1.Any value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasData() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearData() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $1.Any ensureData() => $_ensure(2);
+
+  @$pb.TagNumber(4)
+  $core.String get errorMessage => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set errorMessage($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasErrorMessage() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearErrorMessage() => $_clearField(4);
+}
+
+class SongDTO extends $pb.GeneratedMessage {
+  factory SongDTO({
     $core.String? id,
     $core.String? title,
     $core.String? artist,
@@ -36,17 +305,17 @@ class Song extends $pb.GeneratedMessage {
     return result;
   }
 
-  Song._();
+  SongDTO._();
 
-  factory Song.fromBuffer($core.List<$core.int> data,
+  factory SongDTO.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromBuffer(data, registry);
-  factory Song.fromJson($core.String json,
+  factory SongDTO.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'Song',
+      _omitMessageNames ? '' : 'SongDTO',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'id')
@@ -58,22 +327,22 @@ class Song extends $pb.GeneratedMessage {
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  Song clone() => deepCopy();
+  SongDTO clone() => deepCopy();
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  Song copyWith(void Function(Song) updates) =>
-      super.copyWith((message) => updates(message as Song)) as Song;
+  SongDTO copyWith(void Function(SongDTO) updates) =>
+      super.copyWith((message) => updates(message as SongDTO)) as SongDTO;
 
   @$core.override
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  static Song create() => Song._();
+  static SongDTO create() => SongDTO._();
   @$core.override
-  Song createEmptyInstance() => create();
+  SongDTO createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static Song getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Song>(create);
-  static Song? _defaultInstance;
+  static SongDTO getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SongDTO>(create);
+  static SongDTO? _defaultInstance;
 
   @$pb.TagNumber(1)
   $core.String get id => $_getSZ(0);
@@ -130,8 +399,79 @@ class Song extends $pb.GeneratedMessage {
   void clearIsLiked() => $_clearField(6);
 }
 
-class Playlist extends $pb.GeneratedMessage {
-  factory Playlist({
+class SongDetailDTO extends $pb.GeneratedMessage {
+  factory SongDetailDTO({
+    SongDTO? song,
+    PlaybackStateDTO? playbackState,
+  }) {
+    final result = create();
+    if (song != null) result.song = song;
+    if (playbackState != null) result.playbackState = playbackState;
+    return result;
+  }
+
+  SongDetailDTO._();
+
+  factory SongDetailDTO.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SongDetailDTO.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SongDetailDTO',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aOM<SongDTO>(1, _omitFieldNames ? '' : 'song', subBuilder: SongDTO.create)
+    ..aOM<PlaybackStateDTO>(2, _omitFieldNames ? '' : 'playbackState',
+        subBuilder: PlaybackStateDTO.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SongDetailDTO clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SongDetailDTO copyWith(void Function(SongDetailDTO) updates) =>
+      super.copyWith((message) => updates(message as SongDetailDTO))
+          as SongDetailDTO;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SongDetailDTO create() => SongDetailDTO._();
+  @$core.override
+  SongDetailDTO createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SongDetailDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SongDetailDTO>(create);
+  static SongDetailDTO? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  SongDTO get song => $_getN(0);
+  @$pb.TagNumber(1)
+  set song(SongDTO value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSong() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSong() => $_clearField(1);
+  @$pb.TagNumber(1)
+  SongDTO ensureSong() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  PlaybackStateDTO get playbackState => $_getN(1);
+  @$pb.TagNumber(2)
+  set playbackState(PlaybackStateDTO value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPlaybackState() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPlaybackState() => $_clearField(2);
+  @$pb.TagNumber(2)
+  PlaybackStateDTO ensurePlaybackState() => $_ensure(1);
+}
+
+class PlaylistDTO extends $pb.GeneratedMessage {
+  factory PlaylistDTO({
     $core.String? id,
     $core.String? title,
     $core.String? imageUrl,
@@ -150,17 +490,17 @@ class Playlist extends $pb.GeneratedMessage {
     return result;
   }
 
-  Playlist._();
+  PlaylistDTO._();
 
-  factory Playlist.fromBuffer($core.List<$core.int> data,
+  factory PlaylistDTO.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromBuffer(data, registry);
-  factory Playlist.fromJson($core.String json,
+  factory PlaylistDTO.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'Playlist',
+      _omitMessageNames ? '' : 'PlaylistDTO',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'id')
@@ -172,22 +512,23 @@ class Playlist extends $pb.GeneratedMessage {
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  Playlist clone() => deepCopy();
+  PlaylistDTO clone() => deepCopy();
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  Playlist copyWith(void Function(Playlist) updates) =>
-      super.copyWith((message) => updates(message as Playlist)) as Playlist;
+  PlaylistDTO copyWith(void Function(PlaylistDTO) updates) =>
+      super.copyWith((message) => updates(message as PlaylistDTO))
+          as PlaylistDTO;
 
   @$core.override
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  static Playlist create() => Playlist._();
+  static PlaylistDTO create() => PlaylistDTO._();
   @$core.override
-  Playlist createEmptyInstance() => create();
+  PlaylistDTO createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static Playlist getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Playlist>(create);
-  static Playlist? _defaultInstance;
+  static PlaylistDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PlaylistDTO>(create);
+  static PlaylistDTO? _defaultInstance;
 
   @$pb.TagNumber(1)
   $core.String get id => $_getSZ(0);
@@ -294,7 +635,7 @@ class GetPlaylistsRequest extends $pb.GeneratedMessage {
 
 class GetPlaylistsResponse extends $pb.GeneratedMessage {
   factory GetPlaylistsResponse({
-    $core.Iterable<Playlist>? playlists,
+    $core.Iterable<PlaylistDTO>? playlists,
   }) {
     final result = create();
     if (playlists != null) result.playlists.addAll(playlists);
@@ -314,8 +655,8 @@ class GetPlaylistsResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetPlaylistsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
-    ..pPM<Playlist>(1, _omitFieldNames ? '' : 'playlists',
-        subBuilder: Playlist.create)
+    ..pPM<PlaylistDTO>(1, _omitFieldNames ? '' : 'playlists',
+        subBuilder: PlaylistDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -338,7 +679,7 @@ class GetPlaylistsResponse extends $pb.GeneratedMessage {
   static GetPlaylistsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<Playlist> get playlists => $_getList(0);
+  $pb.PbList<PlaylistDTO> get playlists => $_getList(0);
 }
 
 class GetPlaylistRequest extends $pb.GeneratedMessage {
@@ -451,7 +792,7 @@ class GetSongsRequest extends $pb.GeneratedMessage {
 
 class GetSongsResponse extends $pb.GeneratedMessage {
   factory GetSongsResponse({
-    $core.Iterable<Song>? songs,
+    $core.Iterable<SongDTO>? songs,
   }) {
     final result = create();
     if (songs != null) result.songs.addAll(songs);
@@ -471,7 +812,8 @@ class GetSongsResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetSongsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
-    ..pPM<Song>(1, _omitFieldNames ? '' : 'songs', subBuilder: Song.create)
+    ..pPM<SongDTO>(1, _omitFieldNames ? '' : 'songs',
+        subBuilder: SongDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -494,7 +836,7 @@ class GetSongsResponse extends $pb.GeneratedMessage {
   static GetSongsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<Song> get songs => $_getList(0);
+  $pb.PbList<SongDTO> get songs => $_getList(0);
 }
 
 class GetSongRequest extends $pb.GeneratedMessage {
@@ -553,7 +895,7 @@ class GetSongRequest extends $pb.GeneratedMessage {
 
 class GetSongResponse extends $pb.GeneratedMessage {
   factory GetSongResponse({
-    Song? song,
+    SongDTO? song,
   }) {
     final result = create();
     if (song != null) result.song = song;
@@ -573,7 +915,7 @@ class GetSongResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetSongResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
-    ..aOM<Song>(1, _omitFieldNames ? '' : 'song', subBuilder: Song.create)
+    ..aOM<SongDTO>(1, _omitFieldNames ? '' : 'song', subBuilder: SongDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -596,15 +938,118 @@ class GetSongResponse extends $pb.GeneratedMessage {
   static GetSongResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  Song get song => $_getN(0);
+  SongDTO get song => $_getN(0);
   @$pb.TagNumber(1)
-  set song(Song value) => $_setField(1, value);
+  set song(SongDTO value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasSong() => $_has(0);
   @$pb.TagNumber(1)
   void clearSong() => $_clearField(1);
   @$pb.TagNumber(1)
-  Song ensureSong() => $_ensure(0);
+  SongDTO ensureSong() => $_ensure(0);
+}
+
+class SearchSongsRequest extends $pb.GeneratedMessage {
+  factory SearchSongsRequest({
+    $core.String? query,
+  }) {
+    final result = create();
+    if (query != null) result.query = query;
+    return result;
+  }
+
+  SearchSongsRequest._();
+
+  factory SearchSongsRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SearchSongsRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SearchSongsRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'query')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SearchSongsRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SearchSongsRequest copyWith(void Function(SearchSongsRequest) updates) =>
+      super.copyWith((message) => updates(message as SearchSongsRequest))
+          as SearchSongsRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SearchSongsRequest create() => SearchSongsRequest._();
+  @$core.override
+  SearchSongsRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SearchSongsRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SearchSongsRequest>(create);
+  static SearchSongsRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get query => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set query($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasQuery() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearQuery() => $_clearField(1);
+}
+
+class SearchSongsResponse extends $pb.GeneratedMessage {
+  factory SearchSongsResponse({
+    $core.Iterable<SongDTO>? songs,
+  }) {
+    final result = create();
+    if (songs != null) result.songs.addAll(songs);
+    return result;
+  }
+
+  SearchSongsResponse._();
+
+  factory SearchSongsResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SearchSongsResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SearchSongsResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..pPM<SongDTO>(1, _omitFieldNames ? '' : 'songs',
+        subBuilder: SongDTO.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SearchSongsResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SearchSongsResponse copyWith(void Function(SearchSongsResponse) updates) =>
+      super.copyWith((message) => updates(message as SearchSongsResponse))
+          as SearchSongsResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SearchSongsResponse create() => SearchSongsResponse._();
+  @$core.override
+  SearchSongsResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SearchSongsResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SearchSongsResponse>(create);
+  static SearchSongsResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<SongDTO> get songs => $_getList(0);
 }
 
 class WatchSongsRequest extends $pb.GeneratedMessage {
@@ -661,13 +1106,798 @@ class WatchSongsRequest extends $pb.GeneratedMessage {
   void clearFilter() => $_clearField(1);
 }
 
+class SyncSongsRequest extends $pb.GeneratedMessage {
+  factory SyncSongsRequest({
+    $core.String? filter,
+  }) {
+    final result = create();
+    if (filter != null) result.filter = filter;
+    return result;
+  }
+
+  SyncSongsRequest._();
+
+  factory SyncSongsRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SyncSongsRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SyncSongsRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'filter')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncSongsRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncSongsRequest copyWith(void Function(SyncSongsRequest) updates) =>
+      super.copyWith((message) => updates(message as SyncSongsRequest))
+          as SyncSongsRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SyncSongsRequest create() => SyncSongsRequest._();
+  @$core.override
+  SyncSongsRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SyncSongsRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SyncSongsRequest>(create);
+  static SyncSongsRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get filter => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set filter($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFilter() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFilter() => $_clearField(1);
+}
+
+enum SyncSongsResponse_Event { songAdded, songDeleted, heartbeat, notSet }
+
+class SyncSongsResponse extends $pb.GeneratedMessage {
+  factory SyncSongsResponse({
+    SongAddedDTO? songAdded,
+    SongDeletedDTO? songDeleted,
+    ServerHeartbeatDTO? heartbeat,
+  }) {
+    final result = create();
+    if (songAdded != null) result.songAdded = songAdded;
+    if (songDeleted != null) result.songDeleted = songDeleted;
+    if (heartbeat != null) result.heartbeat = heartbeat;
+    return result;
+  }
+
+  SyncSongsResponse._();
+
+  factory SyncSongsResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SyncSongsResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, SyncSongsResponse_Event>
+      _SyncSongsResponse_EventByTag = {
+    1: SyncSongsResponse_Event.songAdded,
+    2: SyncSongsResponse_Event.songDeleted,
+    3: SyncSongsResponse_Event.heartbeat,
+    0: SyncSongsResponse_Event.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SyncSongsResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..oo(0, [1, 2, 3])
+    ..aOM<SongAddedDTO>(1, _omitFieldNames ? '' : 'songAdded',
+        subBuilder: SongAddedDTO.create)
+    ..aOM<SongDeletedDTO>(2, _omitFieldNames ? '' : 'songDeleted',
+        subBuilder: SongDeletedDTO.create)
+    ..aOM<ServerHeartbeatDTO>(3, _omitFieldNames ? '' : 'heartbeat',
+        subBuilder: ServerHeartbeatDTO.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncSongsResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncSongsResponse copyWith(void Function(SyncSongsResponse) updates) =>
+      super.copyWith((message) => updates(message as SyncSongsResponse))
+          as SyncSongsResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SyncSongsResponse create() => SyncSongsResponse._();
+  @$core.override
+  SyncSongsResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SyncSongsResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SyncSongsResponse>(create);
+  static SyncSongsResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  SyncSongsResponse_Event whichEvent() =>
+      _SyncSongsResponse_EventByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  void clearEvent() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  SongAddedDTO get songAdded => $_getN(0);
+  @$pb.TagNumber(1)
+  set songAdded(SongAddedDTO value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSongAdded() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSongAdded() => $_clearField(1);
+  @$pb.TagNumber(1)
+  SongAddedDTO ensureSongAdded() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  SongDeletedDTO get songDeleted => $_getN(1);
+  @$pb.TagNumber(2)
+  set songDeleted(SongDeletedDTO value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSongDeleted() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSongDeleted() => $_clearField(2);
+  @$pb.TagNumber(2)
+  SongDeletedDTO ensureSongDeleted() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  ServerHeartbeatDTO get heartbeat => $_getN(2);
+  @$pb.TagNumber(3)
+  set heartbeat(ServerHeartbeatDTO value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasHeartbeat() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearHeartbeat() => $_clearField(3);
+  @$pb.TagNumber(3)
+  ServerHeartbeatDTO ensureHeartbeat() => $_ensure(2);
+}
+
+class UpdateProgressDTO extends $pb.GeneratedMessage {
+  factory UpdateProgressDTO({
+    $fixnum.Int64? positionMs,
+  }) {
+    final result = create();
+    if (positionMs != null) result.positionMs = positionMs;
+    return result;
+  }
+
+  UpdateProgressDTO._();
+
+  factory UpdateProgressDTO.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory UpdateProgressDTO.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UpdateProgressDTO',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aInt64(1, _omitFieldNames ? '' : 'positionMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UpdateProgressDTO clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UpdateProgressDTO copyWith(void Function(UpdateProgressDTO) updates) =>
+      super.copyWith((message) => updates(message as UpdateProgressDTO))
+          as UpdateProgressDTO;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static UpdateProgressDTO create() => UpdateProgressDTO._();
+  @$core.override
+  UpdateProgressDTO createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static UpdateProgressDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<UpdateProgressDTO>(create);
+  static UpdateProgressDTO? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get positionMs => $_getI64(0);
+  @$pb.TagNumber(1)
+  set positionMs($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPositionMs() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPositionMs() => $_clearField(1);
+}
+
+class PlaySongActionDTO extends $pb.GeneratedMessage {
+  factory PlaySongActionDTO({
+    $fixnum.Int64? startPositionMs,
+  }) {
+    final result = create();
+    if (startPositionMs != null) result.startPositionMs = startPositionMs;
+    return result;
+  }
+
+  PlaySongActionDTO._();
+
+  factory PlaySongActionDTO.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory PlaySongActionDTO.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PlaySongActionDTO',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aInt64(1, _omitFieldNames ? '' : 'startPositionMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PlaySongActionDTO clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PlaySongActionDTO copyWith(void Function(PlaySongActionDTO) updates) =>
+      super.copyWith((message) => updates(message as PlaySongActionDTO))
+          as PlaySongActionDTO;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static PlaySongActionDTO create() => PlaySongActionDTO._();
+  @$core.override
+  PlaySongActionDTO createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static PlaySongActionDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PlaySongActionDTO>(create);
+  static PlaySongActionDTO? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get startPositionMs => $_getI64(0);
+  @$pb.TagNumber(1)
+  set startPositionMs($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStartPositionMs() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStartPositionMs() => $_clearField(1);
+}
+
+class PlaybackStateDTO extends $pb.GeneratedMessage {
+  factory PlaybackStateDTO({
+    $core.bool? playing,
+    $fixnum.Int64? currentPositionMs,
+    $fixnum.Int64? updatedAtTimestamp,
+  }) {
+    final result = create();
+    if (playing != null) result.playing = playing;
+    if (currentPositionMs != null) result.currentPositionMs = currentPositionMs;
+    if (updatedAtTimestamp != null)
+      result.updatedAtTimestamp = updatedAtTimestamp;
+    return result;
+  }
+
+  PlaybackStateDTO._();
+
+  factory PlaybackStateDTO.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory PlaybackStateDTO.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PlaybackStateDTO',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'playing')
+    ..aInt64(2, _omitFieldNames ? '' : 'currentPositionMs')
+    ..aInt64(3, _omitFieldNames ? '' : 'updatedAtTimestamp')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PlaybackStateDTO clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PlaybackStateDTO copyWith(void Function(PlaybackStateDTO) updates) =>
+      super.copyWith((message) => updates(message as PlaybackStateDTO))
+          as PlaybackStateDTO;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static PlaybackStateDTO create() => PlaybackStateDTO._();
+  @$core.override
+  PlaybackStateDTO createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static PlaybackStateDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PlaybackStateDTO>(create);
+  static PlaybackStateDTO? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get playing => $_getBF(0);
+  @$pb.TagNumber(1)
+  set playing($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPlaying() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPlaying() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get currentPositionMs => $_getI64(1);
+  @$pb.TagNumber(2)
+  set currentPositionMs($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCurrentPositionMs() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCurrentPositionMs() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get updatedAtTimestamp => $_getI64(2);
+  @$pb.TagNumber(3)
+  set updatedAtTimestamp($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasUpdatedAtTimestamp() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearUpdatedAtTimestamp() => $_clearField(3);
+}
+
+enum SyncSongDetailRequest_Action { playSong, updateProgress, notSet }
+
+class SyncSongDetailRequest extends $pb.GeneratedMessage {
+  factory SyncSongDetailRequest({
+    PlaySongActionDTO? playSong,
+    UpdateProgressDTO? updateProgress,
+  }) {
+    final result = create();
+    if (playSong != null) result.playSong = playSong;
+    if (updateProgress != null) result.updateProgress = updateProgress;
+    return result;
+  }
+
+  SyncSongDetailRequest._();
+
+  factory SyncSongDetailRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SyncSongDetailRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, SyncSongDetailRequest_Action>
+      _SyncSongDetailRequest_ActionByTag = {
+    1: SyncSongDetailRequest_Action.playSong,
+    2: SyncSongDetailRequest_Action.updateProgress,
+    0: SyncSongDetailRequest_Action.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SyncSongDetailRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..oo(0, [1, 2])
+    ..aOM<PlaySongActionDTO>(1, _omitFieldNames ? '' : 'playSong',
+        subBuilder: PlaySongActionDTO.create)
+    ..aOM<UpdateProgressDTO>(2, _omitFieldNames ? '' : 'updateProgress',
+        subBuilder: UpdateProgressDTO.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncSongDetailRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncSongDetailRequest copyWith(
+          void Function(SyncSongDetailRequest) updates) =>
+      super.copyWith((message) => updates(message as SyncSongDetailRequest))
+          as SyncSongDetailRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SyncSongDetailRequest create() => SyncSongDetailRequest._();
+  @$core.override
+  SyncSongDetailRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SyncSongDetailRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SyncSongDetailRequest>(create);
+  static SyncSongDetailRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  SyncSongDetailRequest_Action whichAction() =>
+      _SyncSongDetailRequest_ActionByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  void clearAction() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  PlaySongActionDTO get playSong => $_getN(0);
+  @$pb.TagNumber(1)
+  set playSong(PlaySongActionDTO value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPlaySong() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPlaySong() => $_clearField(1);
+  @$pb.TagNumber(1)
+  PlaySongActionDTO ensurePlaySong() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  UpdateProgressDTO get updateProgress => $_getN(1);
+  @$pb.TagNumber(2)
+  set updateProgress(UpdateProgressDTO value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUpdateProgress() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUpdateProgress() => $_clearField(2);
+  @$pb.TagNumber(2)
+  UpdateProgressDTO ensureUpdateProgress() => $_ensure(1);
+}
+
+enum SyncSongDetailResponse_Action { playSong, updateProgress, notSet }
+
+class SyncSongDetailResponse extends $pb.GeneratedMessage {
+  factory SyncSongDetailResponse({
+    PlaySongActionDTO? playSong,
+    UpdateProgressDTO? updateProgress,
+  }) {
+    final result = create();
+    if (playSong != null) result.playSong = playSong;
+    if (updateProgress != null) result.updateProgress = updateProgress;
+    return result;
+  }
+
+  SyncSongDetailResponse._();
+
+  factory SyncSongDetailResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SyncSongDetailResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, SyncSongDetailResponse_Action>
+      _SyncSongDetailResponse_ActionByTag = {
+    1: SyncSongDetailResponse_Action.playSong,
+    2: SyncSongDetailResponse_Action.updateProgress,
+    0: SyncSongDetailResponse_Action.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SyncSongDetailResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..oo(0, [1, 2])
+    ..aOM<PlaySongActionDTO>(1, _omitFieldNames ? '' : 'playSong',
+        subBuilder: PlaySongActionDTO.create)
+    ..aOM<UpdateProgressDTO>(2, _omitFieldNames ? '' : 'updateProgress',
+        subBuilder: UpdateProgressDTO.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncSongDetailResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncSongDetailResponse copyWith(
+          void Function(SyncSongDetailResponse) updates) =>
+      super.copyWith((message) => updates(message as SyncSongDetailResponse))
+          as SyncSongDetailResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SyncSongDetailResponse create() => SyncSongDetailResponse._();
+  @$core.override
+  SyncSongDetailResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SyncSongDetailResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SyncSongDetailResponse>(create);
+  static SyncSongDetailResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  SyncSongDetailResponse_Action whichAction() =>
+      _SyncSongDetailResponse_ActionByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  void clearAction() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  PlaySongActionDTO get playSong => $_getN(0);
+  @$pb.TagNumber(1)
+  set playSong(PlaySongActionDTO value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPlaySong() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPlaySong() => $_clearField(1);
+  @$pb.TagNumber(1)
+  PlaySongActionDTO ensurePlaySong() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  UpdateProgressDTO get updateProgress => $_getN(1);
+  @$pb.TagNumber(2)
+  set updateProgress(UpdateProgressDTO value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUpdateProgress() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUpdateProgress() => $_clearField(2);
+  @$pb.TagNumber(2)
+  UpdateProgressDTO ensureUpdateProgress() => $_ensure(1);
+}
+
+class GetSongDetailRequest extends $pb.GeneratedMessage {
+  factory GetSongDetailRequest({
+    $core.String? id,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    return result;
+  }
+
+  GetSongDetailRequest._();
+
+  factory GetSongDetailRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GetSongDetailRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetSongDetailRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetSongDetailRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetSongDetailRequest copyWith(void Function(GetSongDetailRequest) updates) =>
+      super.copyWith((message) => updates(message as GetSongDetailRequest))
+          as GetSongDetailRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GetSongDetailRequest create() => GetSongDetailRequest._();
+  @$core.override
+  GetSongDetailRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GetSongDetailRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetSongDetailRequest>(create);
+  static GetSongDetailRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+}
+
+class GetSongDetailResponse extends $pb.GeneratedMessage {
+  factory GetSongDetailResponse({
+    SongDetailDTO? songDetail,
+  }) {
+    final result = create();
+    if (songDetail != null) result.songDetail = songDetail;
+    return result;
+  }
+
+  GetSongDetailResponse._();
+
+  factory GetSongDetailResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GetSongDetailResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetSongDetailResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aOM<SongDetailDTO>(1, _omitFieldNames ? '' : 'songDetail',
+        subBuilder: SongDetailDTO.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetSongDetailResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetSongDetailResponse copyWith(
+          void Function(GetSongDetailResponse) updates) =>
+      super.copyWith((message) => updates(message as GetSongDetailResponse))
+          as GetSongDetailResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GetSongDetailResponse create() => GetSongDetailResponse._();
+  @$core.override
+  GetSongDetailResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GetSongDetailResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetSongDetailResponse>(create);
+  static GetSongDetailResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  SongDetailDTO get songDetail => $_getN(0);
+  @$pb.TagNumber(1)
+  set songDetail(SongDetailDTO value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSongDetail() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSongDetail() => $_clearField(1);
+  @$pb.TagNumber(1)
+  SongDetailDTO ensureSongDetail() => $_ensure(0);
+}
+
+class WatchSongDetailRequest extends $pb.GeneratedMessage {
+  factory WatchSongDetailRequest({
+    $core.String? id,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    return result;
+  }
+
+  WatchSongDetailRequest._();
+
+  factory WatchSongDetailRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory WatchSongDetailRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'WatchSongDetailRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WatchSongDetailRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WatchSongDetailRequest copyWith(
+          void Function(WatchSongDetailRequest) updates) =>
+      super.copyWith((message) => updates(message as WatchSongDetailRequest))
+          as WatchSongDetailRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static WatchSongDetailRequest create() => WatchSongDetailRequest._();
+  @$core.override
+  WatchSongDetailRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static WatchSongDetailRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<WatchSongDetailRequest>(create);
+  static WatchSongDetailRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+}
+
+enum WatchSongDetailResponse_Update { songDetail, playbackState, notSet }
+
+class WatchSongDetailResponse extends $pb.GeneratedMessage {
+  factory WatchSongDetailResponse({
+    SongDetailDTO? songDetail,
+    PlaybackStateDTO? playbackState,
+  }) {
+    final result = create();
+    if (songDetail != null) result.songDetail = songDetail;
+    if (playbackState != null) result.playbackState = playbackState;
+    return result;
+  }
+
+  WatchSongDetailResponse._();
+
+  factory WatchSongDetailResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory WatchSongDetailResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, WatchSongDetailResponse_Update>
+      _WatchSongDetailResponse_UpdateByTag = {
+    1: WatchSongDetailResponse_Update.songDetail,
+    2: WatchSongDetailResponse_Update.playbackState,
+    0: WatchSongDetailResponse_Update.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'WatchSongDetailResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..oo(0, [1, 2])
+    ..aOM<SongDetailDTO>(1, _omitFieldNames ? '' : 'songDetail',
+        subBuilder: SongDetailDTO.create)
+    ..aOM<PlaybackStateDTO>(2, _omitFieldNames ? '' : 'playbackState',
+        subBuilder: PlaybackStateDTO.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WatchSongDetailResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WatchSongDetailResponse copyWith(
+          void Function(WatchSongDetailResponse) updates) =>
+      super.copyWith((message) => updates(message as WatchSongDetailResponse))
+          as WatchSongDetailResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static WatchSongDetailResponse create() => WatchSongDetailResponse._();
+  @$core.override
+  WatchSongDetailResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static WatchSongDetailResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<WatchSongDetailResponse>(create);
+  static WatchSongDetailResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  WatchSongDetailResponse_Update whichUpdate() =>
+      _WatchSongDetailResponse_UpdateByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  void clearUpdate() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  SongDetailDTO get songDetail => $_getN(0);
+  @$pb.TagNumber(1)
+  set songDetail(SongDetailDTO value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSongDetail() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSongDetail() => $_clearField(1);
+  @$pb.TagNumber(1)
+  SongDetailDTO ensureSongDetail() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  PlaybackStateDTO get playbackState => $_getN(1);
+  @$pb.TagNumber(2)
+  set playbackState(PlaybackStateDTO value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPlaybackState() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPlaybackState() => $_clearField(2);
+  @$pb.TagNumber(2)
+  PlaybackStateDTO ensurePlaybackState() => $_ensure(1);
+}
+
 enum WatchSongsResponse_Event { songAdded, songDeleted, heartbeat, notSet }
 
 class WatchSongsResponse extends $pb.GeneratedMessage {
   factory WatchSongsResponse({
-    SongAddedEvent? songAdded,
-    SongDeletedEvent? songDeleted,
-    ServerHeartbeat? heartbeat,
+    SongAddedDTO? songAdded,
+    SongDeletedDTO? songDeleted,
+    ServerHeartbeatDTO? heartbeat,
   }) {
     final result = create();
     if (songAdded != null) result.songAdded = songAdded;
@@ -697,12 +1927,12 @@ class WatchSongsResponse extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
     ..oo(0, [1, 2, 3])
-    ..aOM<SongAddedEvent>(1, _omitFieldNames ? '' : 'songAdded',
-        subBuilder: SongAddedEvent.create)
-    ..aOM<SongDeletedEvent>(2, _omitFieldNames ? '' : 'songDeleted',
-        subBuilder: SongDeletedEvent.create)
-    ..aOM<ServerHeartbeat>(3, _omitFieldNames ? '' : 'heartbeat',
-        subBuilder: ServerHeartbeat.create)
+    ..aOM<SongAddedDTO>(1, _omitFieldNames ? '' : 'songAdded',
+        subBuilder: SongAddedDTO.create)
+    ..aOM<SongDeletedDTO>(2, _omitFieldNames ? '' : 'songDeleted',
+        subBuilder: SongDeletedDTO.create)
+    ..aOM<ServerHeartbeatDTO>(3, _omitFieldNames ? '' : 'heartbeat',
+        subBuilder: ServerHeartbeatDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -735,98 +1965,98 @@ class WatchSongsResponse extends $pb.GeneratedMessage {
   void clearEvent() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
-  SongAddedEvent get songAdded => $_getN(0);
+  SongAddedDTO get songAdded => $_getN(0);
   @$pb.TagNumber(1)
-  set songAdded(SongAddedEvent value) => $_setField(1, value);
+  set songAdded(SongAddedDTO value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasSongAdded() => $_has(0);
   @$pb.TagNumber(1)
   void clearSongAdded() => $_clearField(1);
   @$pb.TagNumber(1)
-  SongAddedEvent ensureSongAdded() => $_ensure(0);
+  SongAddedDTO ensureSongAdded() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  SongDeletedEvent get songDeleted => $_getN(1);
+  SongDeletedDTO get songDeleted => $_getN(1);
   @$pb.TagNumber(2)
-  set songDeleted(SongDeletedEvent value) => $_setField(2, value);
+  set songDeleted(SongDeletedDTO value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasSongDeleted() => $_has(1);
   @$pb.TagNumber(2)
   void clearSongDeleted() => $_clearField(2);
   @$pb.TagNumber(2)
-  SongDeletedEvent ensureSongDeleted() => $_ensure(1);
+  SongDeletedDTO ensureSongDeleted() => $_ensure(1);
 
   @$pb.TagNumber(3)
-  ServerHeartbeat get heartbeat => $_getN(2);
+  ServerHeartbeatDTO get heartbeat => $_getN(2);
   @$pb.TagNumber(3)
-  set heartbeat(ServerHeartbeat value) => $_setField(3, value);
+  set heartbeat(ServerHeartbeatDTO value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasHeartbeat() => $_has(2);
   @$pb.TagNumber(3)
   void clearHeartbeat() => $_clearField(3);
   @$pb.TagNumber(3)
-  ServerHeartbeat ensureHeartbeat() => $_ensure(2);
+  ServerHeartbeatDTO ensureHeartbeat() => $_ensure(2);
 }
 
 /// Sub-messages definitions for each variant
-class SongAddedEvent extends $pb.GeneratedMessage {
-  factory SongAddedEvent({
-    Song? song,
+class SongAddedDTO extends $pb.GeneratedMessage {
+  factory SongAddedDTO({
+    SongDTO? song,
   }) {
     final result = create();
     if (song != null) result.song = song;
     return result;
   }
 
-  SongAddedEvent._();
+  SongAddedDTO._();
 
-  factory SongAddedEvent.fromBuffer($core.List<$core.int> data,
+  factory SongAddedDTO.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromBuffer(data, registry);
-  factory SongAddedEvent.fromJson($core.String json,
+  factory SongAddedDTO.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'SongAddedEvent',
+      _omitMessageNames ? '' : 'SongAddedDTO',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
-    ..aOM<Song>(1, _omitFieldNames ? '' : 'song', subBuilder: Song.create)
+    ..aOM<SongDTO>(1, _omitFieldNames ? '' : 'song', subBuilder: SongDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  SongAddedEvent clone() => deepCopy();
+  SongAddedDTO clone() => deepCopy();
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  SongAddedEvent copyWith(void Function(SongAddedEvent) updates) =>
-      super.copyWith((message) => updates(message as SongAddedEvent))
-          as SongAddedEvent;
+  SongAddedDTO copyWith(void Function(SongAddedDTO) updates) =>
+      super.copyWith((message) => updates(message as SongAddedDTO))
+          as SongAddedDTO;
 
   @$core.override
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  static SongAddedEvent create() => SongAddedEvent._();
+  static SongAddedDTO create() => SongAddedDTO._();
   @$core.override
-  SongAddedEvent createEmptyInstance() => create();
+  SongAddedDTO createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static SongAddedEvent getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SongAddedEvent>(create);
-  static SongAddedEvent? _defaultInstance;
+  static SongAddedDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SongAddedDTO>(create);
+  static SongAddedDTO? _defaultInstance;
 
   @$pb.TagNumber(1)
-  Song get song => $_getN(0);
+  SongDTO get song => $_getN(0);
   @$pb.TagNumber(1)
-  set song(Song value) => $_setField(1, value);
+  set song(SongDTO value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasSong() => $_has(0);
   @$pb.TagNumber(1)
   void clearSong() => $_clearField(1);
   @$pb.TagNumber(1)
-  Song ensureSong() => $_ensure(0);
+  SongDTO ensureSong() => $_ensure(0);
 }
 
-class SongDeletedEvent extends $pb.GeneratedMessage {
-  factory SongDeletedEvent({
+class SongDeletedDTO extends $pb.GeneratedMessage {
+  factory SongDeletedDTO({
     $core.String? id,
   }) {
     final result = create();
@@ -834,40 +2064,40 @@ class SongDeletedEvent extends $pb.GeneratedMessage {
     return result;
   }
 
-  SongDeletedEvent._();
+  SongDeletedDTO._();
 
-  factory SongDeletedEvent.fromBuffer($core.List<$core.int> data,
+  factory SongDeletedDTO.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromBuffer(data, registry);
-  factory SongDeletedEvent.fromJson($core.String json,
+  factory SongDeletedDTO.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'SongDeletedEvent',
+      _omitMessageNames ? '' : 'SongDeletedDTO',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  SongDeletedEvent clone() => deepCopy();
+  SongDeletedDTO clone() => deepCopy();
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  SongDeletedEvent copyWith(void Function(SongDeletedEvent) updates) =>
-      super.copyWith((message) => updates(message as SongDeletedEvent))
-          as SongDeletedEvent;
+  SongDeletedDTO copyWith(void Function(SongDeletedDTO) updates) =>
+      super.copyWith((message) => updates(message as SongDeletedDTO))
+          as SongDeletedDTO;
 
   @$core.override
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  static SongDeletedEvent create() => SongDeletedEvent._();
+  static SongDeletedDTO create() => SongDeletedDTO._();
   @$core.override
-  SongDeletedEvent createEmptyInstance() => create();
+  SongDeletedDTO createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static SongDeletedEvent getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SongDeletedEvent>(create);
-  static SongDeletedEvent? _defaultInstance;
+  static SongDeletedDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SongDeletedDTO>(create);
+  static SongDeletedDTO? _defaultInstance;
 
   @$pb.TagNumber(1)
   $core.String get id => $_getSZ(0);
@@ -879,8 +2109,8 @@ class SongDeletedEvent extends $pb.GeneratedMessage {
   void clearId() => $_clearField(1);
 }
 
-class ServerHeartbeat extends $pb.GeneratedMessage {
-  factory ServerHeartbeat({
+class ServerHeartbeatDTO extends $pb.GeneratedMessage {
+  factory ServerHeartbeatDTO({
     $fixnum.Int64? timestamp,
   }) {
     final result = create();
@@ -888,40 +2118,40 @@ class ServerHeartbeat extends $pb.GeneratedMessage {
     return result;
   }
 
-  ServerHeartbeat._();
+  ServerHeartbeatDTO._();
 
-  factory ServerHeartbeat.fromBuffer($core.List<$core.int> data,
+  factory ServerHeartbeatDTO.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromBuffer(data, registry);
-  factory ServerHeartbeat.fromJson($core.String json,
+  factory ServerHeartbeatDTO.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'ServerHeartbeat',
+      _omitMessageNames ? '' : 'ServerHeartbeatDTO',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
     ..aInt64(1, _omitFieldNames ? '' : 'timestamp')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  ServerHeartbeat clone() => deepCopy();
+  ServerHeartbeatDTO clone() => deepCopy();
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  ServerHeartbeat copyWith(void Function(ServerHeartbeat) updates) =>
-      super.copyWith((message) => updates(message as ServerHeartbeat))
-          as ServerHeartbeat;
+  ServerHeartbeatDTO copyWith(void Function(ServerHeartbeatDTO) updates) =>
+      super.copyWith((message) => updates(message as ServerHeartbeatDTO))
+          as ServerHeartbeatDTO;
 
   @$core.override
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  static ServerHeartbeat create() => ServerHeartbeat._();
+  static ServerHeartbeatDTO create() => ServerHeartbeatDTO._();
   @$core.override
-  ServerHeartbeat createEmptyInstance() => create();
+  ServerHeartbeatDTO createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static ServerHeartbeat getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ServerHeartbeat>(create);
-  static ServerHeartbeat? _defaultInstance;
+  static ServerHeartbeatDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ServerHeartbeatDTO>(create);
+  static ServerHeartbeatDTO? _defaultInstance;
 
   @$pb.TagNumber(1)
   $fixnum.Int64 get timestamp => $_getI64(0);
@@ -933,12 +2163,12 @@ class ServerHeartbeat extends $pb.GeneratedMessage {
   void clearTimestamp() => $_clearField(1);
 }
 
-class User extends $pb.GeneratedMessage {
-  factory User({
+class UserDTO extends $pb.GeneratedMessage {
+  factory UserDTO({
     $core.String? id,
     $core.String? username,
     $core.String? avatarUrl,
-    $core.Iterable<Playlist>? playlists,
+    $core.Iterable<PlaylistDTO>? playlists,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -948,43 +2178,43 @@ class User extends $pb.GeneratedMessage {
     return result;
   }
 
-  User._();
+  UserDTO._();
 
-  factory User.fromBuffer($core.List<$core.int> data,
+  factory UserDTO.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromBuffer(data, registry);
-  factory User.fromJson($core.String json,
+  factory UserDTO.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'User',
+      _omitMessageNames ? '' : 'UserDTO',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'username')
     ..aOS(3, _omitFieldNames ? '' : 'avatarUrl')
-    ..pPM<Playlist>(4, _omitFieldNames ? '' : 'playlists',
-        subBuilder: Playlist.create)
+    ..pPM<PlaylistDTO>(4, _omitFieldNames ? '' : 'playlists',
+        subBuilder: PlaylistDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  User clone() => deepCopy();
+  UserDTO clone() => deepCopy();
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  User copyWith(void Function(User) updates) =>
-      super.copyWith((message) => updates(message as User)) as User;
+  UserDTO copyWith(void Function(UserDTO) updates) =>
+      super.copyWith((message) => updates(message as UserDTO)) as UserDTO;
 
   @$core.override
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  static User create() => User._();
+  static UserDTO create() => UserDTO._();
   @$core.override
-  User createEmptyInstance() => create();
+  UserDTO createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static User getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<User>(create);
-  static User? _defaultInstance;
+  static UserDTO getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<UserDTO>(create);
+  static UserDTO? _defaultInstance;
 
   @$pb.TagNumber(1)
   $core.String get id => $_getSZ(0);
@@ -1014,11 +2244,11 @@ class User extends $pb.GeneratedMessage {
   void clearAvatarUrl() => $_clearField(3);
 
   @$pb.TagNumber(4)
-  $pb.PbList<Playlist> get playlists => $_getList(3);
+  $pb.PbList<PlaylistDTO> get playlists => $_getList(3);
 }
 
-class Friend extends $pb.GeneratedMessage {
-  factory Friend({
+class FriendDTO extends $pb.GeneratedMessage {
+  factory FriendDTO({
     $core.String? id,
     $core.String? username,
     $core.String? avatarUrl,
@@ -1030,17 +2260,17 @@ class Friend extends $pb.GeneratedMessage {
     return result;
   }
 
-  Friend._();
+  FriendDTO._();
 
-  factory Friend.fromBuffer($core.List<$core.int> data,
+  factory FriendDTO.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromBuffer(data, registry);
-  factory Friend.fromJson($core.String json,
+  factory FriendDTO.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'Friend',
+      _omitMessageNames ? '' : 'FriendDTO',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'id')
@@ -1049,22 +2279,22 @@ class Friend extends $pb.GeneratedMessage {
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  Friend clone() => deepCopy();
+  FriendDTO clone() => deepCopy();
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  Friend copyWith(void Function(Friend) updates) =>
-      super.copyWith((message) => updates(message as Friend)) as Friend;
+  FriendDTO copyWith(void Function(FriendDTO) updates) =>
+      super.copyWith((message) => updates(message as FriendDTO)) as FriendDTO;
 
   @$core.override
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  static Friend create() => Friend._();
+  static FriendDTO create() => FriendDTO._();
   @$core.override
-  Friend createEmptyInstance() => create();
+  FriendDTO createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static Friend getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Friend>(create);
-  static Friend? _defaultInstance;
+  static FriendDTO getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<FriendDTO>(create);
+  static FriendDTO? _defaultInstance;
 
   @$pb.TagNumber(1)
   $core.String get id => $_getSZ(0);
@@ -1150,7 +2380,7 @@ class GetUserRequest extends $pb.GeneratedMessage {
 
 class GetUserResponse extends $pb.GeneratedMessage {
   factory GetUserResponse({
-    User? user,
+    UserDTO? user,
   }) {
     final result = create();
     if (user != null) result.user = user;
@@ -1170,7 +2400,7 @@ class GetUserResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetUserResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
-    ..aOM<User>(1, _omitFieldNames ? '' : 'user', subBuilder: User.create)
+    ..aOM<UserDTO>(1, _omitFieldNames ? '' : 'user', subBuilder: UserDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1193,15 +2423,15 @@ class GetUserResponse extends $pb.GeneratedMessage {
   static GetUserResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  User get user => $_getN(0);
+  UserDTO get user => $_getN(0);
   @$pb.TagNumber(1)
-  set user(User value) => $_setField(1, value);
+  set user(UserDTO value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasUser() => $_has(0);
   @$pb.TagNumber(1)
   void clearUser() => $_clearField(1);
   @$pb.TagNumber(1)
-  User ensureUser() => $_ensure(0);
+  UserDTO ensureUser() => $_ensure(0);
 }
 
 class GetFriendsRequest extends $pb.GeneratedMessage {
@@ -1260,7 +2490,7 @@ class GetFriendsRequest extends $pb.GeneratedMessage {
 
 class GetFriendsResponse extends $pb.GeneratedMessage {
   factory GetFriendsResponse({
-    $core.Iterable<Friend>? friends,
+    $core.Iterable<FriendDTO>? friends,
   }) {
     final result = create();
     if (friends != null) result.friends.addAll(friends);
@@ -1280,8 +2510,8 @@ class GetFriendsResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetFriendsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
-    ..pPM<Friend>(1, _omitFieldNames ? '' : 'friends',
-        subBuilder: Friend.create)
+    ..pPM<FriendDTO>(1, _omitFieldNames ? '' : 'friends',
+        subBuilder: FriendDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1304,7 +2534,7 @@ class GetFriendsResponse extends $pb.GeneratedMessage {
   static GetFriendsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<Friend> get friends => $_getList(0);
+  $pb.PbList<FriendDTO> get friends => $_getList(0);
 }
 
 class GetFriendRequest extends $pb.GeneratedMessage {
@@ -1363,7 +2593,7 @@ class GetFriendRequest extends $pb.GeneratedMessage {
 
 class GetFriendResponse extends $pb.GeneratedMessage {
   factory GetFriendResponse({
-    Friend? friend,
+    FriendDTO? friend,
   }) {
     final result = create();
     if (friend != null) result.friend = friend;
@@ -1383,7 +2613,8 @@ class GetFriendResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetFriendResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
-    ..aOM<Friend>(1, _omitFieldNames ? '' : 'friend', subBuilder: Friend.create)
+    ..aOM<FriendDTO>(1, _omitFieldNames ? '' : 'friend',
+        subBuilder: FriendDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1406,19 +2637,19 @@ class GetFriendResponse extends $pb.GeneratedMessage {
   static GetFriendResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  Friend get friend => $_getN(0);
+  FriendDTO get friend => $_getN(0);
   @$pb.TagNumber(1)
-  set friend(Friend value) => $_setField(1, value);
+  set friend(FriendDTO value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasFriend() => $_has(0);
   @$pb.TagNumber(1)
   void clearFriend() => $_clearField(1);
   @$pb.TagNumber(1)
-  Friend ensureFriend() => $_ensure(0);
+  FriendDTO ensureFriend() => $_ensure(0);
 }
 
-class MusicEvent extends $pb.GeneratedMessage {
-  factory MusicEvent({
+class MusicEventDTO extends $pb.GeneratedMessage {
+  factory MusicEventDTO({
     $core.String? id,
     $core.String? title,
     $core.String? description,
@@ -1434,17 +2665,17 @@ class MusicEvent extends $pb.GeneratedMessage {
     return result;
   }
 
-  MusicEvent._();
+  MusicEventDTO._();
 
-  factory MusicEvent.fromBuffer($core.List<$core.int> data,
+  factory MusicEventDTO.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromBuffer(data, registry);
-  factory MusicEvent.fromJson($core.String json,
+  factory MusicEventDTO.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'MusicEvent',
+      _omitMessageNames ? '' : 'MusicEventDTO',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'id')
@@ -1455,22 +2686,23 @@ class MusicEvent extends $pb.GeneratedMessage {
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  MusicEvent clone() => deepCopy();
+  MusicEventDTO clone() => deepCopy();
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  MusicEvent copyWith(void Function(MusicEvent) updates) =>
-      super.copyWith((message) => updates(message as MusicEvent)) as MusicEvent;
+  MusicEventDTO copyWith(void Function(MusicEventDTO) updates) =>
+      super.copyWith((message) => updates(message as MusicEventDTO))
+          as MusicEventDTO;
 
   @$core.override
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  static MusicEvent create() => MusicEvent._();
+  static MusicEventDTO create() => MusicEventDTO._();
   @$core.override
-  MusicEvent createEmptyInstance() => create();
+  MusicEventDTO createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static MusicEvent getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<MusicEvent>(create);
-  static MusicEvent? _defaultInstance;
+  static MusicEventDTO getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MusicEventDTO>(create);
+  static MusicEventDTO? _defaultInstance;
 
   @$pb.TagNumber(1)
   $core.String get id => $_getSZ(0);
@@ -1575,7 +2807,7 @@ class GetMusicEventsRequest extends $pb.GeneratedMessage {
 
 class GetMusicEventsResponse extends $pb.GeneratedMessage {
   factory GetMusicEventsResponse({
-    $core.Iterable<MusicEvent>? events,
+    $core.Iterable<MusicEventDTO>? events,
   }) {
     final result = create();
     if (events != null) result.events.addAll(events);
@@ -1595,8 +2827,8 @@ class GetMusicEventsResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetMusicEventsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
-    ..pPM<MusicEvent>(1, _omitFieldNames ? '' : 'events',
-        subBuilder: MusicEvent.create)
+    ..pPM<MusicEventDTO>(1, _omitFieldNames ? '' : 'events',
+        subBuilder: MusicEventDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1620,7 +2852,7 @@ class GetMusicEventsResponse extends $pb.GeneratedMessage {
   static GetMusicEventsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<MusicEvent> get events => $_getList(0);
+  $pb.PbList<MusicEventDTO> get events => $_getList(0);
 }
 
 class GetMusicEventRequest extends $pb.GeneratedMessage {
@@ -1679,7 +2911,7 @@ class GetMusicEventRequest extends $pb.GeneratedMessage {
 
 class GetMusicEventResponse extends $pb.GeneratedMessage {
   factory GetMusicEventResponse({
-    MusicEvent? event,
+    MusicEventDTO? event,
   }) {
     final result = create();
     if (event != null) result.event = event;
@@ -1699,8 +2931,8 @@ class GetMusicEventResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetMusicEventResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
       createEmptyInstance: create)
-    ..aOM<MusicEvent>(1, _omitFieldNames ? '' : 'event',
-        subBuilder: MusicEvent.create)
+    ..aOM<MusicEventDTO>(1, _omitFieldNames ? '' : 'event',
+        subBuilder: MusicEventDTO.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1724,15 +2956,15 @@ class GetMusicEventResponse extends $pb.GeneratedMessage {
   static GetMusicEventResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  MusicEvent get event => $_getN(0);
+  MusicEventDTO get event => $_getN(0);
   @$pb.TagNumber(1)
-  set event(MusicEvent value) => $_setField(1, value);
+  set event(MusicEventDTO value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasEvent() => $_has(0);
   @$pb.TagNumber(1)
   void clearEvent() => $_clearField(1);
   @$pb.TagNumber(1)
-  MusicEvent ensureEvent() => $_ensure(0);
+  MusicEventDTO ensureEvent() => $_ensure(0);
 }
 
 const $core.bool _omitFieldNames =

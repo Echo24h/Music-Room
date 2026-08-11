@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+import 'package:grpc/grpc.dart';
+
 import '../commands.dart';
 import 'package:app/core/errors/error_mapper.dart';
 import 'package:app/core/errors/domain_errors.dart';
@@ -20,7 +23,11 @@ abstract class RpcCallCommand<Req, Res, ClientType> extends RemoteCommand<Req, R
         throw NoResponseError.fromCommand('grpc', context);
       }
       return response;
+    } on GrpcError catch (error, stackTrace) {
+      debugPrint("A grpc error was thrown after a grpc command: $error");
+      throw ErrorMapper.fromGrpc(error, stackTrace);
     } catch (error, stackTrace) {
+      debugPrint("An unknown error was thrown after a from a grpc command: $error");
       throw ErrorMapper.from(error, stackTrace);
     }
   }
