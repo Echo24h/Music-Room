@@ -264,6 +264,38 @@ const GetSongResponse$json = {
 final $typed_data.Uint8List getSongResponseDescriptor = $convert.base64Decode(
     'Cg9HZXRTb25nUmVzcG9uc2USIwoEc29uZxgBIAEoCzIPLmFwcC52MS5Tb25nRFRPUgRzb25n');
 
+@$core.Deprecated('Use searchSongsRequestDescriptor instead')
+const SearchSongsRequest$json = {
+  '1': 'SearchSongsRequest',
+  '2': [
+    {'1': 'query', '3': 1, '4': 1, '5': 9, '10': 'query'},
+  ],
+};
+
+/// Descriptor for `SearchSongsRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List searchSongsRequestDescriptor = $convert
+    .base64Decode('ChJTZWFyY2hTb25nc1JlcXVlc3QSFAoFcXVlcnkYASABKAlSBXF1ZXJ5');
+
+@$core.Deprecated('Use searchSongsResponseDescriptor instead')
+const SearchSongsResponse$json = {
+  '1': 'SearchSongsResponse',
+  '2': [
+    {
+      '1': 'songs',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.app.v1.SongDTO',
+      '10': 'songs'
+    },
+  ],
+};
+
+/// Descriptor for `SearchSongsResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List searchSongsResponseDescriptor = $convert.base64Decode(
+    'ChNTZWFyY2hTb25nc1Jlc3BvbnNlEiUKBXNvbmdzGAEgAygLMg8uYXBwLnYxLlNvbmdEVE9SBX'
+    'Nvbmdz');
+
 @$core.Deprecated('Use watchSongsRequestDescriptor instead')
 const WatchSongsRequest$json = {
   '1': 'WatchSongsRequest',

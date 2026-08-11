@@ -761,6 +761,94 @@ func (x *GetSongResponse) GetSong() *SongDTO {
 	return nil
 }
 
+type SearchSongsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Query         string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchSongsRequest) Reset() {
+	*x = SearchSongsRequest{}
+	mi := &file_app_v1_contracts_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchSongsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchSongsRequest) ProtoMessage() {}
+
+func (x *SearchSongsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_app_v1_contracts_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchSongsRequest.ProtoReflect.Descriptor instead.
+func (*SearchSongsRequest) Descriptor() ([]byte, []int) {
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *SearchSongsRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+type SearchSongsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Songs         []*SongDTO             `protobuf:"bytes,1,rep,name=songs,proto3" json:"songs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchSongsResponse) Reset() {
+	*x = SearchSongsResponse{}
+	mi := &file_app_v1_contracts_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchSongsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchSongsResponse) ProtoMessage() {}
+
+func (x *SearchSongsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_app_v1_contracts_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchSongsResponse.ProtoReflect.Descriptor instead.
+func (*SearchSongsResponse) Descriptor() ([]byte, []int) {
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *SearchSongsResponse) GetSongs() []*SongDTO {
+	if x != nil {
+		return x.Songs
+	}
+	return nil
+}
+
 type WatchSongsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Filter        string                 `protobuf:"bytes,1,opt,name=filter,proto3" json:"filter,omitempty"`
@@ -770,7 +858,7 @@ type WatchSongsRequest struct {
 
 func (x *WatchSongsRequest) Reset() {
 	*x = WatchSongsRequest{}
-	mi := &file_app_v1_contracts_proto_msgTypes[14]
+	mi := &file_app_v1_contracts_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -782,7 +870,7 @@ func (x *WatchSongsRequest) String() string {
 func (*WatchSongsRequest) ProtoMessage() {}
 
 func (x *WatchSongsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[14]
+	mi := &file_app_v1_contracts_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -795,7 +883,7 @@ func (x *WatchSongsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchSongsRequest.ProtoReflect.Descriptor instead.
 func (*WatchSongsRequest) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{14}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *WatchSongsRequest) GetFilter() string {
@@ -814,7 +902,7 @@ type SyncSongsRequest struct {
 
 func (x *SyncSongsRequest) Reset() {
 	*x = SyncSongsRequest{}
-	mi := &file_app_v1_contracts_proto_msgTypes[15]
+	mi := &file_app_v1_contracts_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -826,7 +914,7 @@ func (x *SyncSongsRequest) String() string {
 func (*SyncSongsRequest) ProtoMessage() {}
 
 func (x *SyncSongsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[15]
+	mi := &file_app_v1_contracts_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -839,7 +927,7 @@ func (x *SyncSongsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncSongsRequest.ProtoReflect.Descriptor instead.
 func (*SyncSongsRequest) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{15}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SyncSongsRequest) GetFilter() string {
@@ -863,7 +951,7 @@ type SyncSongsResponse struct {
 
 func (x *SyncSongsResponse) Reset() {
 	*x = SyncSongsResponse{}
-	mi := &file_app_v1_contracts_proto_msgTypes[16]
+	mi := &file_app_v1_contracts_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -875,7 +963,7 @@ func (x *SyncSongsResponse) String() string {
 func (*SyncSongsResponse) ProtoMessage() {}
 
 func (x *SyncSongsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[16]
+	mi := &file_app_v1_contracts_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -888,7 +976,7 @@ func (x *SyncSongsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncSongsResponse.ProtoReflect.Descriptor instead.
 func (*SyncSongsResponse) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{16}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SyncSongsResponse) GetEvent() isSyncSongsResponse_Event {
@@ -956,7 +1044,7 @@ type UpdateProgressDTO struct {
 
 func (x *UpdateProgressDTO) Reset() {
 	*x = UpdateProgressDTO{}
-	mi := &file_app_v1_contracts_proto_msgTypes[17]
+	mi := &file_app_v1_contracts_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -968,7 +1056,7 @@ func (x *UpdateProgressDTO) String() string {
 func (*UpdateProgressDTO) ProtoMessage() {}
 
 func (x *UpdateProgressDTO) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[17]
+	mi := &file_app_v1_contracts_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -981,7 +1069,7 @@ func (x *UpdateProgressDTO) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProgressDTO.ProtoReflect.Descriptor instead.
 func (*UpdateProgressDTO) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{17}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpdateProgressDTO) GetPositionMs() int64 {
@@ -1000,7 +1088,7 @@ type PlaySongActionDTO struct {
 
 func (x *PlaySongActionDTO) Reset() {
 	*x = PlaySongActionDTO{}
-	mi := &file_app_v1_contracts_proto_msgTypes[18]
+	mi := &file_app_v1_contracts_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1012,7 +1100,7 @@ func (x *PlaySongActionDTO) String() string {
 func (*PlaySongActionDTO) ProtoMessage() {}
 
 func (x *PlaySongActionDTO) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[18]
+	mi := &file_app_v1_contracts_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1025,7 +1113,7 @@ func (x *PlaySongActionDTO) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaySongActionDTO.ProtoReflect.Descriptor instead.
 func (*PlaySongActionDTO) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{18}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *PlaySongActionDTO) GetStartPositionMs() int64 {
@@ -1046,7 +1134,7 @@ type PlaybackStateDTO struct {
 
 func (x *PlaybackStateDTO) Reset() {
 	*x = PlaybackStateDTO{}
-	mi := &file_app_v1_contracts_proto_msgTypes[19]
+	mi := &file_app_v1_contracts_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1058,7 +1146,7 @@ func (x *PlaybackStateDTO) String() string {
 func (*PlaybackStateDTO) ProtoMessage() {}
 
 func (x *PlaybackStateDTO) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[19]
+	mi := &file_app_v1_contracts_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1071,7 +1159,7 @@ func (x *PlaybackStateDTO) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaybackStateDTO.ProtoReflect.Descriptor instead.
 func (*PlaybackStateDTO) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{19}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PlaybackStateDTO) GetPlaying() bool {
@@ -1108,7 +1196,7 @@ type SyncSongDetailRequest struct {
 
 func (x *SyncSongDetailRequest) Reset() {
 	*x = SyncSongDetailRequest{}
-	mi := &file_app_v1_contracts_proto_msgTypes[20]
+	mi := &file_app_v1_contracts_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1120,7 +1208,7 @@ func (x *SyncSongDetailRequest) String() string {
 func (*SyncSongDetailRequest) ProtoMessage() {}
 
 func (x *SyncSongDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[20]
+	mi := &file_app_v1_contracts_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1133,7 +1221,7 @@ func (x *SyncSongDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncSongDetailRequest.ProtoReflect.Descriptor instead.
 func (*SyncSongDetailRequest) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{20}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SyncSongDetailRequest) GetAction() isSyncSongDetailRequest_Action {
@@ -1190,7 +1278,7 @@ type SyncSongDetailResponse struct {
 
 func (x *SyncSongDetailResponse) Reset() {
 	*x = SyncSongDetailResponse{}
-	mi := &file_app_v1_contracts_proto_msgTypes[21]
+	mi := &file_app_v1_contracts_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1202,7 +1290,7 @@ func (x *SyncSongDetailResponse) String() string {
 func (*SyncSongDetailResponse) ProtoMessage() {}
 
 func (x *SyncSongDetailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[21]
+	mi := &file_app_v1_contracts_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1215,7 +1303,7 @@ func (x *SyncSongDetailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncSongDetailResponse.ProtoReflect.Descriptor instead.
 func (*SyncSongDetailResponse) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{21}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SyncSongDetailResponse) GetAction() isSyncSongDetailResponse_Action {
@@ -1268,7 +1356,7 @@ type GetSongDetailRequest struct {
 
 func (x *GetSongDetailRequest) Reset() {
 	*x = GetSongDetailRequest{}
-	mi := &file_app_v1_contracts_proto_msgTypes[22]
+	mi := &file_app_v1_contracts_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1280,7 +1368,7 @@ func (x *GetSongDetailRequest) String() string {
 func (*GetSongDetailRequest) ProtoMessage() {}
 
 func (x *GetSongDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[22]
+	mi := &file_app_v1_contracts_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1293,7 +1381,7 @@ func (x *GetSongDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSongDetailRequest.ProtoReflect.Descriptor instead.
 func (*GetSongDetailRequest) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{22}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetSongDetailRequest) GetId() string {
@@ -1312,7 +1400,7 @@ type GetSongDetailResponse struct {
 
 func (x *GetSongDetailResponse) Reset() {
 	*x = GetSongDetailResponse{}
-	mi := &file_app_v1_contracts_proto_msgTypes[23]
+	mi := &file_app_v1_contracts_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1324,7 +1412,7 @@ func (x *GetSongDetailResponse) String() string {
 func (*GetSongDetailResponse) ProtoMessage() {}
 
 func (x *GetSongDetailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[23]
+	mi := &file_app_v1_contracts_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1337,7 +1425,7 @@ func (x *GetSongDetailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSongDetailResponse.ProtoReflect.Descriptor instead.
 func (*GetSongDetailResponse) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{23}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetSongDetailResponse) GetSongDetail() *SongDetailDTO {
@@ -1356,7 +1444,7 @@ type WatchSongDetailRequest struct {
 
 func (x *WatchSongDetailRequest) Reset() {
 	*x = WatchSongDetailRequest{}
-	mi := &file_app_v1_contracts_proto_msgTypes[24]
+	mi := &file_app_v1_contracts_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1368,7 +1456,7 @@ func (x *WatchSongDetailRequest) String() string {
 func (*WatchSongDetailRequest) ProtoMessage() {}
 
 func (x *WatchSongDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[24]
+	mi := &file_app_v1_contracts_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1381,7 +1469,7 @@ func (x *WatchSongDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchSongDetailRequest.ProtoReflect.Descriptor instead.
 func (*WatchSongDetailRequest) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{24}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *WatchSongDetailRequest) GetId() string {
@@ -1404,7 +1492,7 @@ type WatchSongDetailResponse struct {
 
 func (x *WatchSongDetailResponse) Reset() {
 	*x = WatchSongDetailResponse{}
-	mi := &file_app_v1_contracts_proto_msgTypes[25]
+	mi := &file_app_v1_contracts_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1416,7 +1504,7 @@ func (x *WatchSongDetailResponse) String() string {
 func (*WatchSongDetailResponse) ProtoMessage() {}
 
 func (x *WatchSongDetailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[25]
+	mi := &file_app_v1_contracts_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1429,7 +1517,7 @@ func (x *WatchSongDetailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchSongDetailResponse.ProtoReflect.Descriptor instead.
 func (*WatchSongDetailResponse) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{25}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *WatchSongDetailResponse) GetUpdate() isWatchSongDetailResponse_Update {
@@ -1487,7 +1575,7 @@ type WatchSongsResponse struct {
 
 func (x *WatchSongsResponse) Reset() {
 	*x = WatchSongsResponse{}
-	mi := &file_app_v1_contracts_proto_msgTypes[26]
+	mi := &file_app_v1_contracts_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1499,7 +1587,7 @@ func (x *WatchSongsResponse) String() string {
 func (*WatchSongsResponse) ProtoMessage() {}
 
 func (x *WatchSongsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[26]
+	mi := &file_app_v1_contracts_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1512,7 +1600,7 @@ func (x *WatchSongsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchSongsResponse.ProtoReflect.Descriptor instead.
 func (*WatchSongsResponse) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{26}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *WatchSongsResponse) GetEvent() isWatchSongsResponse_Event {
@@ -1581,7 +1669,7 @@ type SongAddedDTO struct {
 
 func (x *SongAddedDTO) Reset() {
 	*x = SongAddedDTO{}
-	mi := &file_app_v1_contracts_proto_msgTypes[27]
+	mi := &file_app_v1_contracts_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1593,7 +1681,7 @@ func (x *SongAddedDTO) String() string {
 func (*SongAddedDTO) ProtoMessage() {}
 
 func (x *SongAddedDTO) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[27]
+	mi := &file_app_v1_contracts_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1606,7 +1694,7 @@ func (x *SongAddedDTO) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SongAddedDTO.ProtoReflect.Descriptor instead.
 func (*SongAddedDTO) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{27}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SongAddedDTO) GetSong() *SongDTO {
@@ -1625,7 +1713,7 @@ type SongDeletedDTO struct {
 
 func (x *SongDeletedDTO) Reset() {
 	*x = SongDeletedDTO{}
-	mi := &file_app_v1_contracts_proto_msgTypes[28]
+	mi := &file_app_v1_contracts_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1637,7 +1725,7 @@ func (x *SongDeletedDTO) String() string {
 func (*SongDeletedDTO) ProtoMessage() {}
 
 func (x *SongDeletedDTO) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[28]
+	mi := &file_app_v1_contracts_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1650,7 +1738,7 @@ func (x *SongDeletedDTO) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SongDeletedDTO.ProtoReflect.Descriptor instead.
 func (*SongDeletedDTO) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{28}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SongDeletedDTO) GetId() string {
@@ -1669,7 +1757,7 @@ type ServerHeartbeatDTO struct {
 
 func (x *ServerHeartbeatDTO) Reset() {
 	*x = ServerHeartbeatDTO{}
-	mi := &file_app_v1_contracts_proto_msgTypes[29]
+	mi := &file_app_v1_contracts_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1681,7 +1769,7 @@ func (x *ServerHeartbeatDTO) String() string {
 func (*ServerHeartbeatDTO) ProtoMessage() {}
 
 func (x *ServerHeartbeatDTO) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[29]
+	mi := &file_app_v1_contracts_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1694,7 +1782,7 @@ func (x *ServerHeartbeatDTO) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerHeartbeatDTO.ProtoReflect.Descriptor instead.
 func (*ServerHeartbeatDTO) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{29}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ServerHeartbeatDTO) GetTimestamp() int64 {
@@ -1716,7 +1804,7 @@ type UserDTO struct {
 
 func (x *UserDTO) Reset() {
 	*x = UserDTO{}
-	mi := &file_app_v1_contracts_proto_msgTypes[30]
+	mi := &file_app_v1_contracts_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1728,7 +1816,7 @@ func (x *UserDTO) String() string {
 func (*UserDTO) ProtoMessage() {}
 
 func (x *UserDTO) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[30]
+	mi := &file_app_v1_contracts_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1741,7 +1829,7 @@ func (x *UserDTO) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserDTO.ProtoReflect.Descriptor instead.
 func (*UserDTO) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{30}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *UserDTO) GetId() string {
@@ -1783,7 +1871,7 @@ type FriendDTO struct {
 
 func (x *FriendDTO) Reset() {
 	*x = FriendDTO{}
-	mi := &file_app_v1_contracts_proto_msgTypes[31]
+	mi := &file_app_v1_contracts_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1795,7 +1883,7 @@ func (x *FriendDTO) String() string {
 func (*FriendDTO) ProtoMessage() {}
 
 func (x *FriendDTO) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[31]
+	mi := &file_app_v1_contracts_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1808,7 +1896,7 @@ func (x *FriendDTO) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FriendDTO.ProtoReflect.Descriptor instead.
 func (*FriendDTO) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{31}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *FriendDTO) GetId() string {
@@ -1841,7 +1929,7 @@ type GetUserRequest struct {
 
 func (x *GetUserRequest) Reset() {
 	*x = GetUserRequest{}
-	mi := &file_app_v1_contracts_proto_msgTypes[32]
+	mi := &file_app_v1_contracts_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1853,7 +1941,7 @@ func (x *GetUserRequest) String() string {
 func (*GetUserRequest) ProtoMessage() {}
 
 func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[32]
+	mi := &file_app_v1_contracts_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1866,7 +1954,7 @@ func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserRequest.ProtoReflect.Descriptor instead.
 func (*GetUserRequest) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{32}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetUserRequest) GetId() string {
@@ -1885,7 +1973,7 @@ type GetUserResponse struct {
 
 func (x *GetUserResponse) Reset() {
 	*x = GetUserResponse{}
-	mi := &file_app_v1_contracts_proto_msgTypes[33]
+	mi := &file_app_v1_contracts_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1897,7 +1985,7 @@ func (x *GetUserResponse) String() string {
 func (*GetUserResponse) ProtoMessage() {}
 
 func (x *GetUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[33]
+	mi := &file_app_v1_contracts_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1910,7 +1998,7 @@ func (x *GetUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserResponse.ProtoReflect.Descriptor instead.
 func (*GetUserResponse) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{33}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetUserResponse) GetUser() *UserDTO {
@@ -1929,7 +2017,7 @@ type GetFriendsRequest struct {
 
 func (x *GetFriendsRequest) Reset() {
 	*x = GetFriendsRequest{}
-	mi := &file_app_v1_contracts_proto_msgTypes[34]
+	mi := &file_app_v1_contracts_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1941,7 +2029,7 @@ func (x *GetFriendsRequest) String() string {
 func (*GetFriendsRequest) ProtoMessage() {}
 
 func (x *GetFriendsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[34]
+	mi := &file_app_v1_contracts_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1954,7 +2042,7 @@ func (x *GetFriendsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFriendsRequest.ProtoReflect.Descriptor instead.
 func (*GetFriendsRequest) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{34}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetFriendsRequest) GetUserId() string {
@@ -1973,7 +2061,7 @@ type GetFriendsResponse struct {
 
 func (x *GetFriendsResponse) Reset() {
 	*x = GetFriendsResponse{}
-	mi := &file_app_v1_contracts_proto_msgTypes[35]
+	mi := &file_app_v1_contracts_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1985,7 +2073,7 @@ func (x *GetFriendsResponse) String() string {
 func (*GetFriendsResponse) ProtoMessage() {}
 
 func (x *GetFriendsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[35]
+	mi := &file_app_v1_contracts_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1998,7 +2086,7 @@ func (x *GetFriendsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFriendsResponse.ProtoReflect.Descriptor instead.
 func (*GetFriendsResponse) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{35}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GetFriendsResponse) GetFriends() []*FriendDTO {
@@ -2017,7 +2105,7 @@ type GetFriendRequest struct {
 
 func (x *GetFriendRequest) Reset() {
 	*x = GetFriendRequest{}
-	mi := &file_app_v1_contracts_proto_msgTypes[36]
+	mi := &file_app_v1_contracts_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2029,7 +2117,7 @@ func (x *GetFriendRequest) String() string {
 func (*GetFriendRequest) ProtoMessage() {}
 
 func (x *GetFriendRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[36]
+	mi := &file_app_v1_contracts_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2042,7 +2130,7 @@ func (x *GetFriendRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFriendRequest.ProtoReflect.Descriptor instead.
 func (*GetFriendRequest) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{36}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *GetFriendRequest) GetId() string {
@@ -2061,7 +2149,7 @@ type GetFriendResponse struct {
 
 func (x *GetFriendResponse) Reset() {
 	*x = GetFriendResponse{}
-	mi := &file_app_v1_contracts_proto_msgTypes[37]
+	mi := &file_app_v1_contracts_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2073,7 +2161,7 @@ func (x *GetFriendResponse) String() string {
 func (*GetFriendResponse) ProtoMessage() {}
 
 func (x *GetFriendResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[37]
+	mi := &file_app_v1_contracts_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2086,7 +2174,7 @@ func (x *GetFriendResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFriendResponse.ProtoReflect.Descriptor instead.
 func (*GetFriendResponse) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{37}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GetFriendResponse) GetFriend() *FriendDTO {
@@ -2109,7 +2197,7 @@ type MusicEventDTO struct {
 
 func (x *MusicEventDTO) Reset() {
 	*x = MusicEventDTO{}
-	mi := &file_app_v1_contracts_proto_msgTypes[38]
+	mi := &file_app_v1_contracts_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2121,7 +2209,7 @@ func (x *MusicEventDTO) String() string {
 func (*MusicEventDTO) ProtoMessage() {}
 
 func (x *MusicEventDTO) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[38]
+	mi := &file_app_v1_contracts_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2134,7 +2222,7 @@ func (x *MusicEventDTO) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicEventDTO.ProtoReflect.Descriptor instead.
 func (*MusicEventDTO) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{38}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *MusicEventDTO) GetId() string {
@@ -2181,7 +2269,7 @@ type GetMusicEventsRequest struct {
 
 func (x *GetMusicEventsRequest) Reset() {
 	*x = GetMusicEventsRequest{}
-	mi := &file_app_v1_contracts_proto_msgTypes[39]
+	mi := &file_app_v1_contracts_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2193,7 +2281,7 @@ func (x *GetMusicEventsRequest) String() string {
 func (*GetMusicEventsRequest) ProtoMessage() {}
 
 func (x *GetMusicEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[39]
+	mi := &file_app_v1_contracts_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2206,7 +2294,7 @@ func (x *GetMusicEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMusicEventsRequest.ProtoReflect.Descriptor instead.
 func (*GetMusicEventsRequest) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{39}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GetMusicEventsRequest) GetUserId() string {
@@ -2225,7 +2313,7 @@ type GetMusicEventsResponse struct {
 
 func (x *GetMusicEventsResponse) Reset() {
 	*x = GetMusicEventsResponse{}
-	mi := &file_app_v1_contracts_proto_msgTypes[40]
+	mi := &file_app_v1_contracts_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2237,7 +2325,7 @@ func (x *GetMusicEventsResponse) String() string {
 func (*GetMusicEventsResponse) ProtoMessage() {}
 
 func (x *GetMusicEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[40]
+	mi := &file_app_v1_contracts_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2250,7 +2338,7 @@ func (x *GetMusicEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMusicEventsResponse.ProtoReflect.Descriptor instead.
 func (*GetMusicEventsResponse) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{40}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetMusicEventsResponse) GetEvents() []*MusicEventDTO {
@@ -2269,7 +2357,7 @@ type GetMusicEventRequest struct {
 
 func (x *GetMusicEventRequest) Reset() {
 	*x = GetMusicEventRequest{}
-	mi := &file_app_v1_contracts_proto_msgTypes[41]
+	mi := &file_app_v1_contracts_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2281,7 +2369,7 @@ func (x *GetMusicEventRequest) String() string {
 func (*GetMusicEventRequest) ProtoMessage() {}
 
 func (x *GetMusicEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[41]
+	mi := &file_app_v1_contracts_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2294,7 +2382,7 @@ func (x *GetMusicEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMusicEventRequest.ProtoReflect.Descriptor instead.
 func (*GetMusicEventRequest) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{41}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *GetMusicEventRequest) GetId() string {
@@ -2313,7 +2401,7 @@ type GetMusicEventResponse struct {
 
 func (x *GetMusicEventResponse) Reset() {
 	*x = GetMusicEventResponse{}
-	mi := &file_app_v1_contracts_proto_msgTypes[42]
+	mi := &file_app_v1_contracts_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2325,7 +2413,7 @@ func (x *GetMusicEventResponse) String() string {
 func (*GetMusicEventResponse) ProtoMessage() {}
 
 func (x *GetMusicEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_v1_contracts_proto_msgTypes[42]
+	mi := &file_app_v1_contracts_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2338,7 +2426,7 @@ func (x *GetMusicEventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMusicEventResponse.ProtoReflect.Descriptor instead.
 func (*GetMusicEventResponse) Descriptor() ([]byte, []int) {
-	return file_app_v1_contracts_proto_rawDescGZIP(), []int{42}
+	return file_app_v1_contracts_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *GetMusicEventResponse) GetEvent() *MusicEventDTO {
@@ -2398,7 +2486,11 @@ const file_app_v1_contracts_proto_rawDesc = "" +
 	"\x0eGetSongRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"6\n" +
 	"\x0fGetSongResponse\x12#\n" +
-	"\x04song\x18\x01 \x01(\v2\x0f.app.v1.SongDTOR\x04song\"+\n" +
+	"\x04song\x18\x01 \x01(\v2\x0f.app.v1.SongDTOR\x04song\"*\n" +
+	"\x12SearchSongsRequest\x12\x14\n" +
+	"\x05query\x18\x01 \x01(\tR\x05query\"<\n" +
+	"\x13SearchSongsResponse\x12%\n" +
+	"\x05songs\x18\x01 \x03(\v2\x0f.app.v1.SongDTOR\x05songs\"+\n" +
 	"\x11WatchSongsRequest\x12\x16\n" +
 	"\x06filter\x18\x01 \x01(\tR\x06filter\"*\n" +
 	"\x10SyncSongsRequest\x12\x16\n" +
@@ -2487,10 +2579,11 @@ const file_app_v1_contracts_proto_rawDesc = "" +
 	"\x14GetMusicEventRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"D\n" +
 	"\x15GetMusicEventResponse\x12+\n" +
-	"\x05event\x18\x01 \x01(\v2\x15.app.v1.MusicEventDTOR\x05event2\xe3\x05\n" +
+	"\x05event\x18\x01 \x01(\v2\x15.app.v1.MusicEventDTOR\x05event2\xc5\x06\n" +
 	"\fMusicService\x12p\n" +
 	"\fGetPlaylists\x12\x1b.app.v1.GetPlaylistsRequest\x1a\x1c.app.v1.GetPlaylistsResponse\"%\x82\xd3\xe4\x93\x02\x1f\x12\x1d/v1/users/{user_id}/playlists\x12R\n" +
-	"\aGetSong\x12\x16.app.v1.GetSongRequest\x1a\x17.app.v1.GetSongResponse\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/songs/{id}\x12h\n" +
+	"\aGetSong\x12\x16.app.v1.GetSongRequest\x1a\x17.app.v1.GetSongResponse\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/songs/{id}\x12`\n" +
+	"\vSearchSongs\x12\x1a.app.v1.SearchSongsRequest\x1a\x1b.app.v1.SearchSongsResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/songs/search\x12h\n" +
 	"\bGetSongs\x12\x17.app.v1.GetSongsRequest\x1a\x18.app.v1.GetSongsResponse\")\x82\xd3\xe4\x93\x02#\x12!/v1/playlists/{playlist_id}/songs\x12E\n" +
 	"\n" +
 	"WatchSongs\x12\x19.app.v1.WatchSongsRequest\x1a\x1a.app.v1.WatchSongsResponse0\x01\x12D\n" +
@@ -2519,7 +2612,7 @@ func file_app_v1_contracts_proto_rawDescGZIP() []byte {
 	return file_app_v1_contracts_proto_rawDescData
 }
 
-var file_app_v1_contracts_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
+var file_app_v1_contracts_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_app_v1_contracts_proto_goTypes = []any{
 	(*CloseStreamActionDTO)(nil),    // 0: app.v1.CloseStreamActionDTO
 	(*RawPayloadDTO)(nil),           // 1: app.v1.RawPayloadDTO
@@ -2535,96 +2628,101 @@ var file_app_v1_contracts_proto_goTypes = []any{
 	(*GetSongsResponse)(nil),        // 11: app.v1.GetSongsResponse
 	(*GetSongRequest)(nil),          // 12: app.v1.GetSongRequest
 	(*GetSongResponse)(nil),         // 13: app.v1.GetSongResponse
-	(*WatchSongsRequest)(nil),       // 14: app.v1.WatchSongsRequest
-	(*SyncSongsRequest)(nil),        // 15: app.v1.SyncSongsRequest
-	(*SyncSongsResponse)(nil),       // 16: app.v1.SyncSongsResponse
-	(*UpdateProgressDTO)(nil),       // 17: app.v1.UpdateProgressDTO
-	(*PlaySongActionDTO)(nil),       // 18: app.v1.PlaySongActionDTO
-	(*PlaybackStateDTO)(nil),        // 19: app.v1.PlaybackStateDTO
-	(*SyncSongDetailRequest)(nil),   // 20: app.v1.SyncSongDetailRequest
-	(*SyncSongDetailResponse)(nil),  // 21: app.v1.SyncSongDetailResponse
-	(*GetSongDetailRequest)(nil),    // 22: app.v1.GetSongDetailRequest
-	(*GetSongDetailResponse)(nil),   // 23: app.v1.GetSongDetailResponse
-	(*WatchSongDetailRequest)(nil),  // 24: app.v1.WatchSongDetailRequest
-	(*WatchSongDetailResponse)(nil), // 25: app.v1.WatchSongDetailResponse
-	(*WatchSongsResponse)(nil),      // 26: app.v1.WatchSongsResponse
-	(*SongAddedDTO)(nil),            // 27: app.v1.SongAddedDTO
-	(*SongDeletedDTO)(nil),          // 28: app.v1.SongDeletedDTO
-	(*ServerHeartbeatDTO)(nil),      // 29: app.v1.ServerHeartbeatDTO
-	(*UserDTO)(nil),                 // 30: app.v1.UserDTO
-	(*FriendDTO)(nil),               // 31: app.v1.FriendDTO
-	(*GetUserRequest)(nil),          // 32: app.v1.GetUserRequest
-	(*GetUserResponse)(nil),         // 33: app.v1.GetUserResponse
-	(*GetFriendsRequest)(nil),       // 34: app.v1.GetFriendsRequest
-	(*GetFriendsResponse)(nil),      // 35: app.v1.GetFriendsResponse
-	(*GetFriendRequest)(nil),        // 36: app.v1.GetFriendRequest
-	(*GetFriendResponse)(nil),       // 37: app.v1.GetFriendResponse
-	(*MusicEventDTO)(nil),           // 38: app.v1.MusicEventDTO
-	(*GetMusicEventsRequest)(nil),   // 39: app.v1.GetMusicEventsRequest
-	(*GetMusicEventsResponse)(nil),  // 40: app.v1.GetMusicEventsResponse
-	(*GetMusicEventRequest)(nil),    // 41: app.v1.GetMusicEventRequest
-	(*GetMusicEventResponse)(nil),   // 42: app.v1.GetMusicEventResponse
-	(*anypb.Any)(nil),               // 43: google.protobuf.Any
+	(*SearchSongsRequest)(nil),      // 14: app.v1.SearchSongsRequest
+	(*SearchSongsResponse)(nil),     // 15: app.v1.SearchSongsResponse
+	(*WatchSongsRequest)(nil),       // 16: app.v1.WatchSongsRequest
+	(*SyncSongsRequest)(nil),        // 17: app.v1.SyncSongsRequest
+	(*SyncSongsResponse)(nil),       // 18: app.v1.SyncSongsResponse
+	(*UpdateProgressDTO)(nil),       // 19: app.v1.UpdateProgressDTO
+	(*PlaySongActionDTO)(nil),       // 20: app.v1.PlaySongActionDTO
+	(*PlaybackStateDTO)(nil),        // 21: app.v1.PlaybackStateDTO
+	(*SyncSongDetailRequest)(nil),   // 22: app.v1.SyncSongDetailRequest
+	(*SyncSongDetailResponse)(nil),  // 23: app.v1.SyncSongDetailResponse
+	(*GetSongDetailRequest)(nil),    // 24: app.v1.GetSongDetailRequest
+	(*GetSongDetailResponse)(nil),   // 25: app.v1.GetSongDetailResponse
+	(*WatchSongDetailRequest)(nil),  // 26: app.v1.WatchSongDetailRequest
+	(*WatchSongDetailResponse)(nil), // 27: app.v1.WatchSongDetailResponse
+	(*WatchSongsResponse)(nil),      // 28: app.v1.WatchSongsResponse
+	(*SongAddedDTO)(nil),            // 29: app.v1.SongAddedDTO
+	(*SongDeletedDTO)(nil),          // 30: app.v1.SongDeletedDTO
+	(*ServerHeartbeatDTO)(nil),      // 31: app.v1.ServerHeartbeatDTO
+	(*UserDTO)(nil),                 // 32: app.v1.UserDTO
+	(*FriendDTO)(nil),               // 33: app.v1.FriendDTO
+	(*GetUserRequest)(nil),          // 34: app.v1.GetUserRequest
+	(*GetUserResponse)(nil),         // 35: app.v1.GetUserResponse
+	(*GetFriendsRequest)(nil),       // 36: app.v1.GetFriendsRequest
+	(*GetFriendsResponse)(nil),      // 37: app.v1.GetFriendsResponse
+	(*GetFriendRequest)(nil),        // 38: app.v1.GetFriendRequest
+	(*GetFriendResponse)(nil),       // 39: app.v1.GetFriendResponse
+	(*MusicEventDTO)(nil),           // 40: app.v1.MusicEventDTO
+	(*GetMusicEventsRequest)(nil),   // 41: app.v1.GetMusicEventsRequest
+	(*GetMusicEventsResponse)(nil),  // 42: app.v1.GetMusicEventsResponse
+	(*GetMusicEventRequest)(nil),    // 43: app.v1.GetMusicEventRequest
+	(*GetMusicEventResponse)(nil),   // 44: app.v1.GetMusicEventResponse
+	(*anypb.Any)(nil),               // 45: google.protobuf.Any
 }
 var file_app_v1_contracts_proto_depIdxs = []int32{
-	43, // 0: app.v1.SocketRequestDTO.payload:type_name -> google.protobuf.Any
-	43, // 1: app.v1.SocketResponseDTO.data:type_name -> google.protobuf.Any
+	45, // 0: app.v1.SocketRequestDTO.payload:type_name -> google.protobuf.Any
+	45, // 1: app.v1.SocketResponseDTO.data:type_name -> google.protobuf.Any
 	4,  // 2: app.v1.SongDetailDTO.song:type_name -> app.v1.SongDTO
-	19, // 3: app.v1.SongDetailDTO.playback_state:type_name -> app.v1.PlaybackStateDTO
+	21, // 3: app.v1.SongDetailDTO.playback_state:type_name -> app.v1.PlaybackStateDTO
 	6,  // 4: app.v1.GetPlaylistsResponse.playlists:type_name -> app.v1.PlaylistDTO
 	4,  // 5: app.v1.GetSongsResponse.songs:type_name -> app.v1.SongDTO
 	4,  // 6: app.v1.GetSongResponse.song:type_name -> app.v1.SongDTO
-	27, // 7: app.v1.SyncSongsResponse.song_added:type_name -> app.v1.SongAddedDTO
-	28, // 8: app.v1.SyncSongsResponse.song_deleted:type_name -> app.v1.SongDeletedDTO
-	29, // 9: app.v1.SyncSongsResponse.heartbeat:type_name -> app.v1.ServerHeartbeatDTO
-	18, // 10: app.v1.SyncSongDetailRequest.play_song:type_name -> app.v1.PlaySongActionDTO
-	17, // 11: app.v1.SyncSongDetailRequest.update_progress:type_name -> app.v1.UpdateProgressDTO
-	18, // 12: app.v1.SyncSongDetailResponse.play_song:type_name -> app.v1.PlaySongActionDTO
-	17, // 13: app.v1.SyncSongDetailResponse.update_progress:type_name -> app.v1.UpdateProgressDTO
-	5,  // 14: app.v1.GetSongDetailResponse.song_detail:type_name -> app.v1.SongDetailDTO
-	5,  // 15: app.v1.WatchSongDetailResponse.song_detail:type_name -> app.v1.SongDetailDTO
-	19, // 16: app.v1.WatchSongDetailResponse.playback_state:type_name -> app.v1.PlaybackStateDTO
-	27, // 17: app.v1.WatchSongsResponse.song_added:type_name -> app.v1.SongAddedDTO
-	28, // 18: app.v1.WatchSongsResponse.song_deleted:type_name -> app.v1.SongDeletedDTO
-	29, // 19: app.v1.WatchSongsResponse.heartbeat:type_name -> app.v1.ServerHeartbeatDTO
-	4,  // 20: app.v1.SongAddedDTO.song:type_name -> app.v1.SongDTO
-	6,  // 21: app.v1.UserDTO.playlists:type_name -> app.v1.PlaylistDTO
-	30, // 22: app.v1.GetUserResponse.user:type_name -> app.v1.UserDTO
-	31, // 23: app.v1.GetFriendsResponse.friends:type_name -> app.v1.FriendDTO
-	31, // 24: app.v1.GetFriendResponse.friend:type_name -> app.v1.FriendDTO
-	38, // 25: app.v1.GetMusicEventsResponse.events:type_name -> app.v1.MusicEventDTO
-	38, // 26: app.v1.GetMusicEventResponse.event:type_name -> app.v1.MusicEventDTO
-	7,  // 27: app.v1.MusicService.GetPlaylists:input_type -> app.v1.GetPlaylistsRequest
-	12, // 28: app.v1.MusicService.GetSong:input_type -> app.v1.GetSongRequest
-	10, // 29: app.v1.MusicService.GetSongs:input_type -> app.v1.GetSongsRequest
-	14, // 30: app.v1.MusicService.WatchSongs:input_type -> app.v1.WatchSongsRequest
-	15, // 31: app.v1.MusicService.SyncSongs:input_type -> app.v1.SyncSongsRequest
-	22, // 32: app.v1.MusicService.GetSongDetail:input_type -> app.v1.GetSongDetailRequest
-	24, // 33: app.v1.MusicService.WatchSongDetail:input_type -> app.v1.WatchSongDetailRequest
-	20, // 34: app.v1.MusicService.SyncSongDetail:input_type -> app.v1.SyncSongDetailRequest
-	34, // 35: app.v1.UserService.GetFriends:input_type -> app.v1.GetFriendsRequest
-	36, // 36: app.v1.UserService.GetFriend:input_type -> app.v1.GetFriendRequest
-	32, // 37: app.v1.UserService.GetUser:input_type -> app.v1.GetUserRequest
-	39, // 38: app.v1.EventService.GetMusicEvents:input_type -> app.v1.GetMusicEventsRequest
-	41, // 39: app.v1.EventService.GetMusicEvent:input_type -> app.v1.GetMusicEventRequest
-	8,  // 40: app.v1.MusicService.GetPlaylists:output_type -> app.v1.GetPlaylistsResponse
-	13, // 41: app.v1.MusicService.GetSong:output_type -> app.v1.GetSongResponse
-	11, // 42: app.v1.MusicService.GetSongs:output_type -> app.v1.GetSongsResponse
-	26, // 43: app.v1.MusicService.WatchSongs:output_type -> app.v1.WatchSongsResponse
-	16, // 44: app.v1.MusicService.SyncSongs:output_type -> app.v1.SyncSongsResponse
-	23, // 45: app.v1.MusicService.GetSongDetail:output_type -> app.v1.GetSongDetailResponse
-	25, // 46: app.v1.MusicService.WatchSongDetail:output_type -> app.v1.WatchSongDetailResponse
-	21, // 47: app.v1.MusicService.SyncSongDetail:output_type -> app.v1.SyncSongDetailResponse
-	35, // 48: app.v1.UserService.GetFriends:output_type -> app.v1.GetFriendsResponse
-	37, // 49: app.v1.UserService.GetFriend:output_type -> app.v1.GetFriendResponse
-	33, // 50: app.v1.UserService.GetUser:output_type -> app.v1.GetUserResponse
-	40, // 51: app.v1.EventService.GetMusicEvents:output_type -> app.v1.GetMusicEventsResponse
-	42, // 52: app.v1.EventService.GetMusicEvent:output_type -> app.v1.GetMusicEventResponse
-	40, // [40:53] is the sub-list for method output_type
-	27, // [27:40] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	4,  // 7: app.v1.SearchSongsResponse.songs:type_name -> app.v1.SongDTO
+	29, // 8: app.v1.SyncSongsResponse.song_added:type_name -> app.v1.SongAddedDTO
+	30, // 9: app.v1.SyncSongsResponse.song_deleted:type_name -> app.v1.SongDeletedDTO
+	31, // 10: app.v1.SyncSongsResponse.heartbeat:type_name -> app.v1.ServerHeartbeatDTO
+	20, // 11: app.v1.SyncSongDetailRequest.play_song:type_name -> app.v1.PlaySongActionDTO
+	19, // 12: app.v1.SyncSongDetailRequest.update_progress:type_name -> app.v1.UpdateProgressDTO
+	20, // 13: app.v1.SyncSongDetailResponse.play_song:type_name -> app.v1.PlaySongActionDTO
+	19, // 14: app.v1.SyncSongDetailResponse.update_progress:type_name -> app.v1.UpdateProgressDTO
+	5,  // 15: app.v1.GetSongDetailResponse.song_detail:type_name -> app.v1.SongDetailDTO
+	5,  // 16: app.v1.WatchSongDetailResponse.song_detail:type_name -> app.v1.SongDetailDTO
+	21, // 17: app.v1.WatchSongDetailResponse.playback_state:type_name -> app.v1.PlaybackStateDTO
+	29, // 18: app.v1.WatchSongsResponse.song_added:type_name -> app.v1.SongAddedDTO
+	30, // 19: app.v1.WatchSongsResponse.song_deleted:type_name -> app.v1.SongDeletedDTO
+	31, // 20: app.v1.WatchSongsResponse.heartbeat:type_name -> app.v1.ServerHeartbeatDTO
+	4,  // 21: app.v1.SongAddedDTO.song:type_name -> app.v1.SongDTO
+	6,  // 22: app.v1.UserDTO.playlists:type_name -> app.v1.PlaylistDTO
+	32, // 23: app.v1.GetUserResponse.user:type_name -> app.v1.UserDTO
+	33, // 24: app.v1.GetFriendsResponse.friends:type_name -> app.v1.FriendDTO
+	33, // 25: app.v1.GetFriendResponse.friend:type_name -> app.v1.FriendDTO
+	40, // 26: app.v1.GetMusicEventsResponse.events:type_name -> app.v1.MusicEventDTO
+	40, // 27: app.v1.GetMusicEventResponse.event:type_name -> app.v1.MusicEventDTO
+	7,  // 28: app.v1.MusicService.GetPlaylists:input_type -> app.v1.GetPlaylistsRequest
+	12, // 29: app.v1.MusicService.GetSong:input_type -> app.v1.GetSongRequest
+	14, // 30: app.v1.MusicService.SearchSongs:input_type -> app.v1.SearchSongsRequest
+	10, // 31: app.v1.MusicService.GetSongs:input_type -> app.v1.GetSongsRequest
+	16, // 32: app.v1.MusicService.WatchSongs:input_type -> app.v1.WatchSongsRequest
+	17, // 33: app.v1.MusicService.SyncSongs:input_type -> app.v1.SyncSongsRequest
+	24, // 34: app.v1.MusicService.GetSongDetail:input_type -> app.v1.GetSongDetailRequest
+	26, // 35: app.v1.MusicService.WatchSongDetail:input_type -> app.v1.WatchSongDetailRequest
+	22, // 36: app.v1.MusicService.SyncSongDetail:input_type -> app.v1.SyncSongDetailRequest
+	36, // 37: app.v1.UserService.GetFriends:input_type -> app.v1.GetFriendsRequest
+	38, // 38: app.v1.UserService.GetFriend:input_type -> app.v1.GetFriendRequest
+	34, // 39: app.v1.UserService.GetUser:input_type -> app.v1.GetUserRequest
+	41, // 40: app.v1.EventService.GetMusicEvents:input_type -> app.v1.GetMusicEventsRequest
+	43, // 41: app.v1.EventService.GetMusicEvent:input_type -> app.v1.GetMusicEventRequest
+	8,  // 42: app.v1.MusicService.GetPlaylists:output_type -> app.v1.GetPlaylistsResponse
+	13, // 43: app.v1.MusicService.GetSong:output_type -> app.v1.GetSongResponse
+	15, // 44: app.v1.MusicService.SearchSongs:output_type -> app.v1.SearchSongsResponse
+	11, // 45: app.v1.MusicService.GetSongs:output_type -> app.v1.GetSongsResponse
+	28, // 46: app.v1.MusicService.WatchSongs:output_type -> app.v1.WatchSongsResponse
+	18, // 47: app.v1.MusicService.SyncSongs:output_type -> app.v1.SyncSongsResponse
+	25, // 48: app.v1.MusicService.GetSongDetail:output_type -> app.v1.GetSongDetailResponse
+	27, // 49: app.v1.MusicService.WatchSongDetail:output_type -> app.v1.WatchSongDetailResponse
+	23, // 50: app.v1.MusicService.SyncSongDetail:output_type -> app.v1.SyncSongDetailResponse
+	37, // 51: app.v1.UserService.GetFriends:output_type -> app.v1.GetFriendsResponse
+	39, // 52: app.v1.UserService.GetFriend:output_type -> app.v1.GetFriendResponse
+	35, // 53: app.v1.UserService.GetUser:output_type -> app.v1.GetUserResponse
+	42, // 54: app.v1.EventService.GetMusicEvents:output_type -> app.v1.GetMusicEventsResponse
+	44, // 55: app.v1.EventService.GetMusicEvent:output_type -> app.v1.GetMusicEventResponse
+	42, // [42:56] is the sub-list for method output_type
+	28, // [28:42] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_app_v1_contracts_proto_init() }
@@ -2632,25 +2730,25 @@ func file_app_v1_contracts_proto_init() {
 	if File_app_v1_contracts_proto != nil {
 		return
 	}
-	file_app_v1_contracts_proto_msgTypes[16].OneofWrappers = []any{
+	file_app_v1_contracts_proto_msgTypes[18].OneofWrappers = []any{
 		(*SyncSongsResponse_SongAdded)(nil),
 		(*SyncSongsResponse_SongDeleted)(nil),
 		(*SyncSongsResponse_Heartbeat)(nil),
 	}
-	file_app_v1_contracts_proto_msgTypes[18].OneofWrappers = []any{}
-	file_app_v1_contracts_proto_msgTypes[20].OneofWrappers = []any{
+	file_app_v1_contracts_proto_msgTypes[20].OneofWrappers = []any{}
+	file_app_v1_contracts_proto_msgTypes[22].OneofWrappers = []any{
 		(*SyncSongDetailRequest_PlaySong)(nil),
 		(*SyncSongDetailRequest_UpdateProgress)(nil),
 	}
-	file_app_v1_contracts_proto_msgTypes[21].OneofWrappers = []any{
+	file_app_v1_contracts_proto_msgTypes[23].OneofWrappers = []any{
 		(*SyncSongDetailResponse_PlaySong)(nil),
 		(*SyncSongDetailResponse_UpdateProgress)(nil),
 	}
-	file_app_v1_contracts_proto_msgTypes[25].OneofWrappers = []any{
+	file_app_v1_contracts_proto_msgTypes[27].OneofWrappers = []any{
 		(*WatchSongDetailResponse_SongDetail)(nil),
 		(*WatchSongDetailResponse_PlaybackState)(nil),
 	}
-	file_app_v1_contracts_proto_msgTypes[26].OneofWrappers = []any{
+	file_app_v1_contracts_proto_msgTypes[28].OneofWrappers = []any{
 		(*WatchSongsResponse_SongAdded)(nil),
 		(*WatchSongsResponse_SongDeleted)(nil),
 		(*WatchSongsResponse_Heartbeat)(nil),
@@ -2661,7 +2759,7 @@ func file_app_v1_contracts_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_app_v1_contracts_proto_rawDesc), len(file_app_v1_contracts_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   43,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   3,
 		},
