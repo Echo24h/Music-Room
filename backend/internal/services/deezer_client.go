@@ -43,28 +43,6 @@ type deezerTrack struct {
 	Album    deezerAlbum  `json:"album"`
 }
 
-type deezerPlaylist struct {
-	ID            int64            `json:"id"`
-	Title         string           `json:"title"`
-	PictureMedium string           `json:"picture_medium"`
-	PictureBig    string           `json:"picture_big"`
-	NbTracks      int32            `json:"nb_tracks"`
-	Tracks        deezerTracksPage `json:"tracks"` // only populated when fetching a single specific playlist
-}
-
-// deezerTracksPage mirrors the "tracks" sub-object returned when fetching
-// the detail of a playlist (a paginated list of tracks).
-type deezerTracksPage struct {
-	Data  []deezerTrack `json:"data"`
-	Total int           `json:"total"`
-}
-
-// deezerPlaylistListResponse mirrors the generic shape of endpoints that
-// return a LIST of playlists (e.g. /user/{id}/playlists or /chart/0/playlists).
-type deezerPlaylistListResponse struct {
-	Data []deezerPlaylist `json:"data"`
-}
-
 // deezerAPIErrorResponse mirrors the error format returned by Deezer when a
 // request fails at the business level (e.g. unknown user, quota exceeded...).
 // Deezer often returns an HTTP 200 status even on failure, which is why
@@ -107,39 +85,8 @@ func (c *DeezerClient) GetTrack(ctx context.Context, trackID string) (*pb.SongDT
 	return c.mapTrack(&track), nil
 }
 
-func (c *DeezerClient) GetUserPlaylists(ctx context.Context, userID string) ([]*pb.PlaylistDTO, error) {
-	if strings.TrimSpace(userID) != "" {
-		if _, err := strconv.ParseInt(userID, 10, 64); err == nil {
-			var resp deezerPlaylistListResponse
-			if err := c.doGet(ctx, fmt.Sprintf("/user/%s/playlists", url.PathEscape(userID)), &resp); err == nil {
-				return c.mapPlaylists(resp.Data, true), nil
-			}
-		}
-	}
-
-	// Fallback: return popular playlists if user ID is invalid or if the Deezer
-	// endpoint returns an error.
-	var chartResp deezerPlaylistListResponse
-	if err := c.doGet(ctx, "/chart/0/playlists", &chartResp); err != nil {
-		return nil, err
-	}
-
-	return c.mapPlaylists(chartResp.Data, false), nil
-}
-
-func (c *DeezerClient) GetPlaylistTracks(ctx context.Context, playlistID string) ([]*pb.SongDTO, error) {
-	if strings.TrimSpace(playlistID) == "" {
-		return []*pb.SongDTO{}, nil
-	}
-
-	var playlist deezerPlaylist
-	if err := c.doGet(ctx, fmt.Sprintf("/playlist/%s", url.PathEscape(playlistID)), &playlist); err != nil {
-		return nil, err
-	}
-
-	return c.mapTracks(playlist.Tracks.Data), nil
-}
-
+// SearchTracks searches for tracks matching the given query string and
+// converts the results into a slice of pb.SongDTOs.
 func (c *DeezerClient) SearchTracks(ctx context.Context, query string) ([]*pb.SongDTO, error) {
 	if strings.TrimSpace(query) == "" {
 		return []*pb.SongDTO{}, nil
@@ -166,10 +113,17 @@ func (c *DeezerClient) doGet(ctx context.Context, endpoint string, target any) e
 		endpoint = "/" + endpoint
 	}
 
-	u, err := url.JoinPath(c.baseURL, endpoint)
+	base, err := url.Parse(c.baseURL)
 	if err != nil {
-		return fmt.Errorf("invalid deezer URL: %w", err)
+		return fmt.Errorf("invalid deezer base URL: %w", err)
 	}
+
+	rel, err := url.Parse(endpoint)
+	if err != nil {
+		return fmt.Errorf("invalid deezer endpoint: %w", err)
+	}
+
+	u := base.ResolveReference(rel).String()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -225,21 +179,6 @@ func (c *DeezerClient) mapTracks(tracks []deezerTrack) []*pb.SongDTO {
 	result := make([]*pb.SongDTO, 0, len(tracks))
 	for _, track := range tracks {
 		result = append(result, c.mapTrack(&track))
-	}
-	return result
-}
-
-func (c *DeezerClient) mapPlaylists(playlists []deezerPlaylist, owned bool) []*pb.PlaylistDTO {
-	result := make([]*pb.PlaylistDTO, 0, len(playlists))
-	for _, playlist := range playlists {
-		result = append(result, &pb.PlaylistDTO{
-			Id:                 strconv.FormatInt(playlist.ID, 10),
-			Title:              playlist.Title,
-			ImageUrl:           firstNonEmpty(playlist.PictureMedium, playlist.PictureBig),
-			TrackCount:         playlist.NbTracks,
-			IsMyPlaylist:       owned,
-			ParticipantAvatars: []string{},
-		})
 	}
 	return result
 }

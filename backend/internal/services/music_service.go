@@ -27,14 +27,15 @@ func NewMusicServer(deezer *DeezerClient) *MusicServer {
 // -----------------------------------------------------------------------------
 
 func (s *MusicServer) GetPlaylists(ctx context.Context, req *pb.GetPlaylistsRequest) (*pb.GetPlaylistsResponse, error) {
-	playlists, err := s.deezer.GetUserPlaylists(ctx, req.GetUserId())
-	if err != nil {
-		return nil, err
-	}
+	// playlists, err := s.deezer.GetUserPlaylists(ctx, req.GetUserId())
+	// if err != nil {
+	// 	return nil, err
+	// }
 
-	return &pb.GetPlaylistsResponse{
-		Playlists: playlists,
-	}, nil
+	// return &pb.GetPlaylistsResponse{
+	// 	Playlists: playlists,
+	// }, nil
+	return nil, nil // Placeholder until implemented
 }
 
 func (s *MusicServer) GetSong(ctx context.Context, req *pb.GetSongRequest) (*pb.GetSongResponse, error) {
@@ -56,12 +57,13 @@ func (s *MusicServer) SearchSongs(ctx context.Context, req *pb.SearchSongsReques
 }
 
 func (s *MusicServer) GetSongs(ctx context.Context, req *pb.GetSongsRequest) (*pb.GetSongsResponse, error) {
-	songs, err := s.deezer.GetPlaylistTracks(ctx, req.GetPlaylistId())
-	if err != nil {
-		return nil, err
-	}
+	// songs, err := s.__.GetPlaylistTracks(ctx, req.GetPlaylistId())
+	// if err != nil {
+	// 	return nil, err
+	// }
 
-	return &pb.GetSongsResponse{Songs: songs}, nil
+	// return &pb.GetSongsResponse{Songs: songs}, nil
+	return nil, nil // Placeholder until implemented
 }
 
 func (s *MusicServer) GetSongDetail(ctx context.Context, req *pb.GetSongDetailRequest) (*pb.GetSongDetailResponse, error) {
