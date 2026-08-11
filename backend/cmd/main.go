@@ -11,6 +11,7 @@ import (
 	pb "example.com/music-app/gen/go/app/v1"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/reflection" // For debugging with grpcurl
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -133,7 +134,13 @@ func main() {
 	}
 
 	grpcServer := grpc.NewServer()
-	pb.RegisterMusicServiceServer(grpcServer, &services.MusicServer{})
+	// Register reflection service on gRPC server.
+	// This allows debugging tools like grpcurl.
+	reflection.Register(grpcServer)
+
+	// Create a DeezerClient instance
+	deezerClient := services.NewDeezerClient()
+	pb.RegisterMusicServiceServer(grpcServer, services.NewMusicServer(deezerClient))
 
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)

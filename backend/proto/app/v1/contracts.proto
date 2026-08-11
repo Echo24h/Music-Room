@@ -16,6 +16,10 @@ service MusicService {
   rpc GetSong(GetSongRequest) returns (GetSongResponse) {
     option (google.api.http) = {get: "/v1/songs/{id}"};
   }
+  rpc SearchSongs(SearchSongsRequest) returns (SearchSongsResponse) {
+    option (google.api.http) = {get: "/v1/songs/search"};
+  }
+
   rpc GetSongs(GetSongsRequest) returns (GetSongsResponse) {
     option (google.api.http) = {get: "/v1/playlists/{playlist_id}/songs"};
   }
@@ -116,6 +120,14 @@ message GetSongRequest {
 
 message GetSongResponse {
   SongDTO song = 1;
+}
+
+message SearchSongsRequest {
+  string query = 1;
+}
+
+message SearchSongsResponse {
+  repeated SongDTO songs = 1;
 }
 
 // Watch songs with a filter

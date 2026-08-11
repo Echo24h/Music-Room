@@ -949,6 +949,109 @@ class GetSongResponse extends $pb.GeneratedMessage {
   SongDTO ensureSong() => $_ensure(0);
 }
 
+class SearchSongsRequest extends $pb.GeneratedMessage {
+  factory SearchSongsRequest({
+    $core.String? query,
+  }) {
+    final result = create();
+    if (query != null) result.query = query;
+    return result;
+  }
+
+  SearchSongsRequest._();
+
+  factory SearchSongsRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SearchSongsRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SearchSongsRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'query')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SearchSongsRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SearchSongsRequest copyWith(void Function(SearchSongsRequest) updates) =>
+      super.copyWith((message) => updates(message as SearchSongsRequest))
+          as SearchSongsRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SearchSongsRequest create() => SearchSongsRequest._();
+  @$core.override
+  SearchSongsRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SearchSongsRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SearchSongsRequest>(create);
+  static SearchSongsRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get query => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set query($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasQuery() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearQuery() => $_clearField(1);
+}
+
+class SearchSongsResponse extends $pb.GeneratedMessage {
+  factory SearchSongsResponse({
+    $core.Iterable<SongDTO>? songs,
+  }) {
+    final result = create();
+    if (songs != null) result.songs.addAll(songs);
+    return result;
+  }
+
+  SearchSongsResponse._();
+
+  factory SearchSongsResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SearchSongsResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SearchSongsResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'app.v1'),
+      createEmptyInstance: create)
+    ..pPM<SongDTO>(1, _omitFieldNames ? '' : 'songs',
+        subBuilder: SongDTO.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SearchSongsResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SearchSongsResponse copyWith(void Function(SearchSongsResponse) updates) =>
+      super.copyWith((message) => updates(message as SearchSongsResponse))
+          as SearchSongsResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SearchSongsResponse create() => SearchSongsResponse._();
+  @$core.override
+  SearchSongsResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SearchSongsResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SearchSongsResponse>(create);
+  static SearchSongsResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<SongDTO> get songs => $_getList(0);
+}
+
 class WatchSongsRequest extends $pb.GeneratedMessage {
   factory WatchSongsRequest({
     $core.String? filter,

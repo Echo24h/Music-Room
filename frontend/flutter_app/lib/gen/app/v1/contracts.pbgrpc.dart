@@ -46,6 +46,13 @@ class MusicServiceClient extends $grpc.Client {
     return $createUnaryCall(_$getSong, request, options: options);
   }
 
+  $grpc.ResponseFuture<$0.SearchSongsResponse> searchSongs(
+    $0.SearchSongsRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$searchSongs, request, options: options);
+  }
+
   $grpc.ResponseFuture<$0.GetSongsResponse> getSongs(
     $0.GetSongsRequest request, {
     $grpc.CallOptions? options,
@@ -104,6 +111,11 @@ class MusicServiceClient extends $grpc.Client {
           '/app.v1.MusicService/GetSong',
           ($0.GetSongRequest value) => value.writeToBuffer(),
           $0.GetSongResponse.fromBuffer);
+  static final _$searchSongs =
+      $grpc.ClientMethod<$0.SearchSongsRequest, $0.SearchSongsResponse>(
+          '/app.v1.MusicService/SearchSongs',
+          ($0.SearchSongsRequest value) => value.writeToBuffer(),
+          $0.SearchSongsResponse.fromBuffer);
   static final _$getSongs =
       $grpc.ClientMethod<$0.GetSongsRequest, $0.GetSongsResponse>(
           '/app.v1.MusicService/GetSongs',
@@ -157,6 +169,15 @@ abstract class MusicServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.GetSongRequest.fromBuffer(value),
         ($0.GetSongResponse value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.SearchSongsRequest, $0.SearchSongsResponse>(
+            'SearchSongs',
+            searchSongs_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.SearchSongsRequest.fromBuffer(value),
+            ($0.SearchSongsResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.GetSongsRequest, $0.GetSongsResponse>(
         'GetSongs',
         getSongs_Pre,
@@ -223,6 +244,14 @@ abstract class MusicServiceBase extends $grpc.Service {
 
   $async.Future<$0.GetSongResponse> getSong(
       $grpc.ServiceCall call, $0.GetSongRequest request);
+
+  $async.Future<$0.SearchSongsResponse> searchSongs_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.SearchSongsRequest> $request) async {
+    return searchSongs($call, await $request);
+  }
+
+  $async.Future<$0.SearchSongsResponse> searchSongs(
+      $grpc.ServiceCall call, $0.SearchSongsRequest request);
 
   $async.Future<$0.GetSongsResponse> getSongs_Pre($grpc.ServiceCall $call,
       $async.Future<$0.GetSongsRequest> $request) async {

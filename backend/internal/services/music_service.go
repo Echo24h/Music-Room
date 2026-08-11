@@ -4,12 +4,22 @@ import (
 	"context"
 
 	pb "example.com/music-app/gen/go/app/v1"
-	"google.golang.org/grpc"
 )
 
 // MusicServer implements the pb.MusicServiceServer interface.
 type MusicServer struct {
 	pb.UnimplementedMusicServiceServer
+	deezer *DeezerClient
+}
+
+func NewMusicServer(deezer *DeezerClient) *MusicServer {
+	if deezer == nil {
+		deezer = NewDeezerClient()
+	}
+
+	return &MusicServer{
+		deezer: deezer,
+	}
 }
 
 // -----------------------------------------------------------------------------
@@ -17,50 +27,61 @@ type MusicServer struct {
 // -----------------------------------------------------------------------------
 
 func (s *MusicServer) GetPlaylists(ctx context.Context, req *pb.GetPlaylistsRequest) (*pb.GetPlaylistsResponse, error) {
-	_ = ctx
-	_ = req
+	// playlists, err := s.deezer.GetUserPlaylists(ctx, req.GetUserId())
+	// if err != nil {
+	// 	return nil, err
+	// }
 
-	return &pb.GetPlaylistsResponse{
-		Playlists: []*pb.PlaylistDTO{},
-	}, nil
+	// return &pb.GetPlaylistsResponse{
+	// 	Playlists: playlists,
+	// }, nil
+	return nil, nil // Placeholder until implemented
 }
 
 func (s *MusicServer) GetSong(ctx context.Context, req *pb.GetSongRequest) (*pb.GetSongResponse, error) {
-	_ = ctx
+	track, err := s.deezer.GetTrack(ctx, req.GetId())
+	if err != nil {
+		return nil, err
+	}
 
-	return &pb.GetSongResponse{
-		Song: &pb.SongDTO{
-			Id:          req.GetId(),
-			Title:       "Music Room Demo Track",
-			Artist:      "Music Room",
-			Duration:    "03:24",
-			AlbumArtUrl: "https://example.com/cover.png",
-			IsLiked:     false,
-		},
-	}, nil
+	return &pb.GetSongResponse{Song: track}, nil
+}
+
+func (s *MusicServer) SearchSongs(ctx context.Context, req *pb.SearchSongsRequest) (*pb.SearchSongsResponse, error) {
+	songs, err := s.deezer.SearchTracks(ctx, req.GetQuery())
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.SearchSongsResponse{Songs: songs}, nil
 }
 
 func (s *MusicServer) GetSongs(ctx context.Context, req *pb.GetSongsRequest) (*pb.GetSongsResponse, error) {
-	_ = ctx
-	_ = req
+	// songs, err := s.__.GetPlaylistTracks(ctx, req.GetPlaylistId())
+	// if err != nil {
+	// 	return nil, err
+	// }
 
-	return &pb.GetSongsResponse{
-		Songs: []*pb.SongDTO{},
-	}, nil
+	// return &pb.GetSongsResponse{Songs: songs}, nil
+	return nil, nil // Placeholder until implemented
 }
 
 func (s *MusicServer) GetSongDetail(ctx context.Context, req *pb.GetSongDetailRequest) (*pb.GetSongDetailResponse, error) {
-	_ = ctx
-	_ = req
+	track, err := s.deezer.GetTrack(ctx, req.GetId())
+	if err != nil {
+		return nil, err
+	}
 
-	return &pb.GetSongDetailResponse{}, nil
+	return &pb.GetSongDetailResponse{
+		SongDetail: &pb.SongDetailDTO{Song: track},
+	}, nil
 }
 
 // -----------------------------------------------------------------------------
 // Server Streaming RPCs
 // -----------------------------------------------------------------------------
 
-func (s *MusicServer) WatchSongs(req *pb.WatchSongsRequest, stream grpc.ServerStreamingServer[pb.WatchSongsResponse]) error {
+func (s *MusicServer) WatchSongs(req *pb.WatchSongsRequest, stream pb.MusicService_WatchSongsServer) error {
 	_ = req
 
 	// Example stream iteration check
@@ -77,7 +98,7 @@ func (s *MusicServer) WatchSongs(req *pb.WatchSongsRequest, stream grpc.ServerSt
 	}
 }
 
-func (s *MusicServer) WatchSongDetail(req *pb.WatchSongDetailRequest, stream grpc.ServerStreamingServer[pb.WatchSongDetailResponse]) error {
+func (s *MusicServer) WatchSongDetail(req *pb.WatchSongDetailRequest, stream pb.MusicService_WatchSongDetailServer) error {
 	_ = req
 
 	ctx := stream.Context()
@@ -97,7 +118,7 @@ func (s *MusicServer) WatchSongDetail(req *pb.WatchSongDetailRequest, stream grp
 // Bidirectional Streaming RPCs
 // -----------------------------------------------------------------------------
 
-func (s *MusicServer) SyncSongs(stream grpc.BidiStreamingServer[pb.SyncSongsRequest, pb.SyncSongsResponse]) error {
+func (s *MusicServer) SyncSongs(stream pb.MusicService_SyncSongsServer) error {
 	for {
 		req, err := stream.Recv()
 		if err != nil {
@@ -112,7 +133,7 @@ func (s *MusicServer) SyncSongs(stream grpc.BidiStreamingServer[pb.SyncSongsRequ
 	}
 }
 
-func (s *MusicServer) SyncSongDetail(stream grpc.BidiStreamingServer[pb.SyncSongDetailRequest, pb.SyncSongDetailResponse]) error {
+func (s *MusicServer) SyncSongDetail(stream pb.MusicService_SyncSongDetailServer) error {
 	for {
 		req, err := stream.Recv()
 		if err != nil {
