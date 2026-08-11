@@ -1,0 +1,99 @@
+-- Music Playlist Editor (docs/data-model.md 9).
+--
+-- Every mutation below follows the same three steps, in one transaction:
+--
+--   1. BumpPlaylistRevision  -- takes the row lock, returns the new revision
+--   2. the actual change     -- AddSongToPlaylist, a rename, a member change...
+--   3. AppendPlaylistOp      -- journals it at that revision
+--
+-- Step 1 first is not a style choice. It serialises concurrent writers on the
+-- playlists row, which is what makes revisions gapless and totally ordered, which
+-- is what lets a reconnecting client call ListPlaylistOpsSince instead of
+-- refetching everything.
+
+-- Insert the playlist. The caller adds the owner's playlist_members row with role
+-- 'owner' in the same transaction, so no authorization query ever has to
+-- special-case playlists.owner_id.
+-- name: CreatePlaylist :one
+INSERT INTO playlists (owner_id, name, description, cover_image_id,
+                       visibility, edit_license)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING *;
+
+-- The single authorization read: one query answers "does it exist, may this user
+-- see it, and may they edit it?".
+--
+-- The LEFT JOIN is what makes it one query -- viewer_role comes back NULL for a
+-- non-member, which is a legitimate answer (they may still read a public
+-- playlist), not a missing row. The handler then decides from three values:
+-- visibility, edit_license, and viewer_role.
+-- name: GetPlaylistForUser :one
+SELECT sqlc.embed(p), m.role AS viewer_role
+FROM playlists p
+LEFT JOIN playlist_members m
+       ON m.playlist_id = p.id
+      AND m.user_id = sqlc.arg('viewer_id')
+WHERE p.id = sqlc.arg('playlist_id')
+  AND p.deleted_at IS NULL;
+
+-- Step 1 of every mutation. UPDATE ... RETURNING takes an exclusive row lock and
+-- reads the new value in one statement, so two concurrent editors cannot be handed
+-- the same revision number: the second blocks here until the first commits.
+--
+-- updated_at is not set explicitly -- the playlists_set_updated_at trigger does it.
+-- name: BumpPlaylistRevision :one
+UPDATE playlists
+SET revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING revision;
+
+-- Step 2, for an insertion. position is NUMERIC and the caller passes the midpoint
+-- of the two neighbours (or max+1 to append), so adding a song writes exactly one
+-- row and never renumbers the rest -- two users inserting in different places do
+-- not conflict at all.
+--
+-- No uniqueness on (playlist_id, song_id): the same song twice is legitimate.
+-- name: AddSongToPlaylist :one
+INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
+VALUES ($1, $2, $3, $4)
+RETURNING *;
+
+-- The playlist read. Ordered by position, which is exactly what
+-- playlist_songs_playlist_position_idx serves, so no sort node.
+--
+-- sqlc.embed(s) yields a whole db.Song struct in the row rather than 15 flattened
+-- fields, so the handler maps it to a response DTO directly.
+-- name: ListPlaylistSongs :many
+SELECT ps.id,
+       ps.position,
+       ps.created_at AS added_at,
+       sqlc.embed(s),
+       adder.display_name AS added_by_display_name
+FROM playlist_songs ps
+JOIN songs s        ON s.id = ps.song_id
+LEFT JOIN users adder ON adder.id = ps.added_by_id
+WHERE ps.playlist_id = $1
+ORDER BY ps.position;
+
+-- Step 3. revision is the value BumpPlaylistRevision returned; the
+-- playlist_ops_revision_key unique constraint is the backstop that catches any
+-- code path which skipped step 1.
+--
+-- payload is JSONB and untyped on purpose -- an add_song op carries a song id and
+-- a position, a rename carries two strings. The op_type enum tells the client how
+-- to read it.
+-- name: AppendPlaylistOp :one
+INSERT INTO playlist_ops (playlist_id, revision, actor_id, op_type, payload)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
+
+-- Reconnect replay: a client that was at revision N asks for everything after N
+-- and applies it in order. Because revisions are gapless, receiving N+1..N+k
+-- proves nothing was missed -- so a client that dropped for 30 seconds catches up
+-- with a handful of rows instead of refetching the playlist.
+-- name: ListPlaylistOpsSince :many
+SELECT * FROM playlist_ops
+WHERE playlist_id = sqlc.arg('playlist_id')
+  AND revision > sqlc.arg('since_revision')
+ORDER BY revision;

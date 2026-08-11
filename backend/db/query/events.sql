@@ -1,0 +1,80 @@
+-- Music Track Vote (docs/data-model.md 10).
+
+-- The vote. This is the one query in the codebase whose exact shape is
+-- load-bearing; the reasoning is in the comment above event_queue_votes in
+-- 00012_events.sql and is summarised here.
+--
+-- One statement does four things:
+--
+--   * UNIQUE (queue_entry_id, user_id) makes a double vote structurally
+--     impossible -- no read-then-write race can defeat it.
+--   * ON CONFLICT DO NOTHING makes the RPC idempotent, so a client retry is a
+--     no-op rather than a second vote.
+--   * The UPDATE is a single-row read-modify-write under a Postgres row lock, so
+--     N simultaneous votes serialise and all land. Correct under READ COMMITTED --
+--     no SERIALIZABLE, no retry loop.
+--   * score_reached_at is taken from the vote's clock_timestamp() (read while the
+--     lock is held) and wrapped in GREATEST, so it is monotonic. NOW() would be
+--     the transaction timestamp and could stamp it BACKWARDS under contention,
+--     breaking the queue ordering.
+--
+-- ZERO ROWS IS A NORMAL RESULT, not an error: it means either the user had already
+-- voted (the conflict fired) or the entry is no longer 'queued'. Both are no-ops,
+-- so the handler treats pgx.ErrNoRows as "nothing to do" and re-reads the queue.
+-- name: CastQueueVote :one
+WITH inserted AS (
+    INSERT INTO event_queue_votes (queue_entry_id, user_id, voter_latitude, voter_longitude)
+    VALUES (sqlc.arg('queue_entry_id'), sqlc.arg('user_id'),
+            sqlc.narg('voter_latitude'), sqlc.narg('voter_longitude'))
+    ON CONFLICT (queue_entry_id, user_id) DO NOTHING
+    RETURNING created_at
+)
+UPDATE event_queue_entries e
+SET vote_count       = e.vote_count + 1,
+    score_reached_at = GREATEST(e.score_reached_at, (SELECT created_at FROM inserted))
+WHERE e.id = sqlc.arg('queue_entry_id')
+  AND e.status = 'queued'
+  AND EXISTS (SELECT 1 FROM inserted)
+RETURNING e.vote_count, e.score_reached_at;
+
+-- The hot read path. There is no position column: the ORDER BY *is* the queue.
+-- vote_count DESC then score_reached_at ASC means "most votes first, and on a tie
+-- the song that got there first" -- which is exact only because vote_count is
+-- monotonic (no unvote) and score_reached_at is monotonic (see above).
+-- event_queue_entries_ranking_idx covers this exactly, sort included.
+--
+-- viewer_has_voted drives the UI's filled/empty vote button. EXISTS is a semi-join
+-- on the (queue_entry_id, user_id) unique index -- it stops at the first match and
+-- returns a plain bool, unlike a LEFT JOIN which would need a NULL check and could
+-- duplicate rows.
+-- name: ListEventQueue :many
+SELECT e.id,
+       e.vote_count,
+       e.score_reached_at,
+       e.suggested_by_id,
+       sqlc.embed(s),
+       EXISTS (
+           SELECT 1 FROM event_queue_votes v
+           WHERE v.queue_entry_id = e.id
+             AND v.user_id = sqlc.arg('viewer_id')
+       ) AS viewer_has_voted
+FROM event_queue_entries e
+JOIN songs s ON s.id = e.song_id
+WHERE e.event_id = sqlc.arg('event_id')
+  AND e.status = 'queued'
+ORDER BY e.vote_count DESC, e.score_reached_at;
+
+-- Play, pause and seek all reduce to this: a pause flag plus a playhead.
+--
+-- The client does not need ticks pushed to it. position_ms is the playhead as of
+-- updated_at (maintained by the event_playback_states_set_updated_at trigger), so
+-- a joining client computes where the song is now as
+-- position_ms + (now - updated_at) when not paused. That is why this table is
+-- separate from events: it is rewritten several times per song, while events is
+-- nearly static.
+-- name: UpdateEventPlayback :one
+UPDATE event_playback_states
+SET is_paused   = sqlc.arg('is_paused'),
+    position_ms = sqlc.arg('position_ms')
+WHERE event_id = sqlc.arg('event_id')
+RETURNING *;

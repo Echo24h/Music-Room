@@ -1,12 +1,24 @@
+-- Identity queries (docs/data-model.md 5).
+--
+-- Column lists are explicit rather than SELECT *, so password_hash only appears
+-- where a query actually needs it. With SELECT * it would land in every DTO the
+-- handlers build, and the first person to json.Marshal a User would leak it.
+
+-- Signup with a password. password_hash is nullable in the schema (an OAuth-first
+-- signup has none), so the same table serves both paths; only the RETURNING list
+-- differs -- the caller never needs the hash it just wrote.
 -- name: CreateUser :one
-INSERT INTO users (display_name, email)
-VALUES ($1, $2)
-RETURNING *;
+INSERT INTO users (display_name, email, password_hash)
+VALUES ($1, $2, $3)
+RETURNING id, public_id, display_name, email, status,
+          email_verified_at, last_login_at, created_at, updated_at;
 
--- name: GetUserByID :one
-SELECT * FROM users
-WHERE id = $1 LIMIT 1;
-
--- name: ListUsers :many
-SELECT * FROM users
-ORDER BY created_at DESC;
+-- The login lookup. email is CITEXT, so no LOWER() here or at the call site.
+-- Returns status as well as the hash: a suspended account must fail the login
+-- even when the password is correct, and that decision belongs to the handler.
+-- name: GetUserByEmail :one
+SELECT id, public_id, display_name, email, password_hash, status,
+       email_verified_at, last_login_at, created_at, updated_at
+FROM users
+WHERE email = $1
+  AND status <> 'deleted';
