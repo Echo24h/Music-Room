@@ -3,6 +3,7 @@ syntax = "proto3";
 package app.v1;
 
 import "google/api/annotations.proto";
+import "google/protobuf/any.proto";
 
 option go_package = "example.com/music-app/gen/go/app/v1;appv1";
 
@@ -18,12 +19,47 @@ service MusicService {
   rpc GetSongs(GetSongsRequest) returns (GetSongsResponse) {
     option (google.api.http) = {get: "/v1/playlists/{playlist_id}/songs"};
   }
+
   rpc WatchSongs(WatchSongsRequest) returns (stream WatchSongsResponse);
+
+  rpc SyncSongs(stream SyncSongsRequest) returns (stream SyncSongsResponse);
+
+  // SongDetail
+
+  rpc GetSongDetail(GetSongDetailRequest) returns (GetSongDetailResponse) {
+    option (google.api.http) = {get: "/v1/songs/{id}/detail"};
+  }
+
+  rpc WatchSongDetail(WatchSongDetailRequest) returns (stream WatchSongDetailResponse);
+
+  rpc SyncSongDetail(stream SyncSongDetailRequest) returns (stream SyncSongDetailResponse);
+}
+
+message CloseStreamActionDTO {}
+
+// Fallback message for unhandled, generic, or raw binary payloads.
+message RawPayloadDTO {
+  bytes data = 1;
+}
+
+message SocketRequestDTO {
+  string id = 1;
+  string event = 2;
+
+  // Holds typed binary Protobuf payloads
+  google.protobuf.Any payload = 3;
+}
+
+message SocketResponseDTO {
+  string id = 1;
+  int32 status_code = 2;
+  google.protobuf.Any data = 3;
+  string error_message = 4;
 }
 
 // Data types for the music service
 
-message Song {
+message SongDTO {
   string id = 1;
   string title = 2;
   string artist = 3;
@@ -32,7 +68,12 @@ message Song {
   bool is_liked = 6;
 }
 
-message Playlist {
+message SongDetailDTO {
+  SongDTO song = 1;
+  PlaybackStateDTO playback_state = 2;
+}
+
+message PlaylistDTO {
   string id = 1;
   string title = 2;
   string image_url = 3;
@@ -48,7 +89,7 @@ message GetPlaylistsRequest {
 }
 
 message GetPlaylistsResponse {
-  repeated Playlist playlists = 1;
+  repeated PlaylistDTO playlists = 1;
 }
 
 // Get a specific playlist by ID
@@ -64,7 +105,7 @@ message GetSongsRequest {
 }
 
 message GetSongsResponse {
-  repeated Song songs = 1;
+  repeated SongDTO songs = 1;
 }
 
 // Get a specific song by ID
@@ -74,7 +115,7 @@ message GetSongRequest {
 }
 
 message GetSongResponse {
-  Song song = 1;
+  SongDTO song = 1;
 }
 
 // Watch songs with a filter
@@ -83,26 +124,86 @@ message WatchSongsRequest {
   string filter = 1;
 }
 
+message SyncSongsRequest {
+  string filter = 1;
+}
+
+message SyncSongsResponse {
+  oneof event {
+    SongAddedDTO song_added = 1;
+    SongDeletedDTO song_deleted = 2;
+    ServerHeartbeatDTO heartbeat = 3;
+  }
+}
+
+// songs detail
+
+message UpdateProgressDTO {
+  int64 position_ms = 1;
+}
+
+message PlaySongActionDTO {
+  optional int64 start_position_ms = 1;
+}
+
+message PlaybackStateDTO {
+  bool playing = 1;
+  int64 current_position_ms = 2; // Real-time position tracking
+  int64 updated_at_timestamp = 3; // Server timestamp for clock drift correction
+}
+
+message SyncSongDetailRequest {
+  oneof action {
+    PlaySongActionDTO play_song = 1;
+    UpdateProgressDTO update_progress = 2;
+  }
+}
+
+message SyncSongDetailResponse {
+  oneof action {
+    PlaySongActionDTO play_song = 1;
+    UpdateProgressDTO update_progress = 2;
+  }
+}
+
+message GetSongDetailRequest {
+  string id = 1;
+}
+
+message GetSongDetailResponse {
+  SongDetailDTO song_detail = 1;
+}
+
+message WatchSongDetailRequest {
+  string id = 1;
+}
+
+message WatchSongDetailResponse {
+  oneof update {
+    SongDetailDTO song_detail = 1; // Full state refresh
+    PlaybackStateDTO playback_state = 2; // Incremental state upda
+  }
+}
 // Watch songs response with events for added or deleted songs
 
 message WatchSongsResponse {
   oneof event {
-    SongAddedEvent song_added = 1;
-    SongDeletedEvent song_deleted = 2;
-    ServerHeartbeat heartbeat = 3;
+    SongAddedDTO song_added = 1;
+    SongDeletedDTO song_deleted = 2;
+    ServerHeartbeatDTO heartbeat = 3;
   }
 }
 
 // Sub-messages definitions for each variant
-message SongAddedEvent {
-  Song song = 1;
+message SongAddedDTO {
+  SongDTO song = 1;
 }
 
-message SongDeletedEvent {
+message SongDeletedDTO {
   string id = 1;
 }
 
-message ServerHeartbeat {
+message ServerHeartbeatDTO {
   int64 timestamp = 1;
 }
 
@@ -122,14 +223,14 @@ service UserService {
 
 // Data types for the user service
 
-message User {
+message UserDTO {
   string id = 1;
   string username = 2;
   string avatar_url = 3;
-  repeated Playlist playlists = 4;
+  repeated PlaylistDTO playlists = 4;
 }
 
-message Friend {
+message FriendDTO {
   string id = 1;
   string username = 2;
   string avatar_url = 3;
@@ -142,7 +243,7 @@ message GetUserRequest {
 }
 
 message GetUserResponse {
-  User user = 1;
+  UserDTO user = 1;
 }
 
 // Get friends for a specific user ID
@@ -152,7 +253,7 @@ message GetFriendsRequest {
 }
 
 message GetFriendsResponse {
-  repeated Friend friends = 1;
+  repeated FriendDTO friends = 1;
 }
 
 // Get friend for a specific friend ID
@@ -162,7 +263,7 @@ message GetFriendRequest {
 }
 
 message GetFriendResponse {
-  Friend friend = 1;
+  FriendDTO friend = 1;
 }
 
 // ------------------------- Event Service -------------------------
@@ -178,7 +279,7 @@ service EventService {
 
 // Data types for the event service
 
-message MusicEvent {
+message MusicEventDTO {
   string id = 1;
   string title = 2;
   string description = 3;
@@ -193,7 +294,7 @@ message GetMusicEventsRequest {
 }
 
 message GetMusicEventsResponse {
-  repeated MusicEvent events = 1;
+  repeated MusicEventDTO events = 1;
 }
 
 // Get a specific music event by ID
@@ -203,5 +304,5 @@ message GetMusicEventRequest {
 }
 
 message GetMusicEventResponse {
-  MusicEvent event = 1;
+  MusicEventDTO event = 1;
 }

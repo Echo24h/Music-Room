@@ -26,36 +26,11 @@ import (
 
 	"net/http"
 
+	"example.com/music-app/internal/services"
 	"github.com/gorilla/websocket"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc/credentials/insecure"
 )
-
-type MusicServer struct {
-	pb.UnimplementedMusicServiceServer
-}
-
-func (s *MusicServer) GetPlaylists(ctx context.Context, req *pb.GetPlaylistsRequest) (*pb.GetPlaylistsResponse, error) {
-	_ = ctx
-	_ = req
-
-	return &pb.GetPlaylistsResponse{Playlists: []*pb.Playlist{}}, nil
-}
-
-func (s *MusicServer) GetSong(ctx context.Context, req *pb.GetSongRequest) (*pb.GetSongResponse, error) {
-	_ = ctx
-
-	return &pb.GetSongResponse{
-		Song: &pb.Song{
-			Id:          req.GetId(),
-			Title:       "Music Room Demo Track",
-			Artist:      "Music Room",
-			Duration:    "03:24",
-			AlbumArtUrl: "https://example.com/cover.png",
-			IsLiked:     false,
-		},
-	}, nil
-}
 
 // 2. Helper function to apply migrations on boot
 func runMigrations(dbURL string) error {
@@ -158,7 +133,7 @@ func main() {
 	}
 
 	grpcServer := grpc.NewServer()
-	pb.RegisterMusicServiceServer(grpcServer, &MusicServer{})
+	pb.RegisterMusicServiceServer(grpcServer, &services.MusicServer{})
 
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)

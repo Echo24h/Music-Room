@@ -19,10 +19,14 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	MusicService_GetPlaylists_FullMethodName = "/app.v1.MusicService/GetPlaylists"
-	MusicService_GetSong_FullMethodName      = "/app.v1.MusicService/GetSong"
-	MusicService_GetSongs_FullMethodName     = "/app.v1.MusicService/GetSongs"
-	MusicService_WatchSongs_FullMethodName   = "/app.v1.MusicService/WatchSongs"
+	MusicService_GetPlaylists_FullMethodName    = "/app.v1.MusicService/GetPlaylists"
+	MusicService_GetSong_FullMethodName         = "/app.v1.MusicService/GetSong"
+	MusicService_GetSongs_FullMethodName        = "/app.v1.MusicService/GetSongs"
+	MusicService_WatchSongs_FullMethodName      = "/app.v1.MusicService/WatchSongs"
+	MusicService_SyncSongs_FullMethodName       = "/app.v1.MusicService/SyncSongs"
+	MusicService_GetSongDetail_FullMethodName   = "/app.v1.MusicService/GetSongDetail"
+	MusicService_WatchSongDetail_FullMethodName = "/app.v1.MusicService/WatchSongDetail"
+	MusicService_SyncSongDetail_FullMethodName  = "/app.v1.MusicService/SyncSongDetail"
 )
 
 // MusicServiceClient is the client API for MusicService service.
@@ -33,6 +37,10 @@ type MusicServiceClient interface {
 	GetSong(ctx context.Context, in *GetSongRequest, opts ...grpc.CallOption) (*GetSongResponse, error)
 	GetSongs(ctx context.Context, in *GetSongsRequest, opts ...grpc.CallOption) (*GetSongsResponse, error)
 	WatchSongs(ctx context.Context, in *WatchSongsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchSongsResponse], error)
+	SyncSongs(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[SyncSongsRequest, SyncSongsResponse], error)
+	GetSongDetail(ctx context.Context, in *GetSongDetailRequest, opts ...grpc.CallOption) (*GetSongDetailResponse, error)
+	WatchSongDetail(ctx context.Context, in *WatchSongDetailRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchSongDetailResponse], error)
+	SyncSongDetail(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[SyncSongDetailRequest, SyncSongDetailResponse], error)
 }
 
 type musicServiceClient struct {
@@ -92,6 +100,61 @@ func (c *musicServiceClient) WatchSongs(ctx context.Context, in *WatchSongsReque
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type MusicService_WatchSongsClient = grpc.ServerStreamingClient[WatchSongsResponse]
 
+func (c *musicServiceClient) SyncSongs(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[SyncSongsRequest, SyncSongsResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &MusicService_ServiceDesc.Streams[1], MusicService_SyncSongs_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[SyncSongsRequest, SyncSongsResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type MusicService_SyncSongsClient = grpc.BidiStreamingClient[SyncSongsRequest, SyncSongsResponse]
+
+func (c *musicServiceClient) GetSongDetail(ctx context.Context, in *GetSongDetailRequest, opts ...grpc.CallOption) (*GetSongDetailResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSongDetailResponse)
+	err := c.cc.Invoke(ctx, MusicService_GetSongDetail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *musicServiceClient) WatchSongDetail(ctx context.Context, in *WatchSongDetailRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchSongDetailResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &MusicService_ServiceDesc.Streams[2], MusicService_WatchSongDetail_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchSongDetailRequest, WatchSongDetailResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type MusicService_WatchSongDetailClient = grpc.ServerStreamingClient[WatchSongDetailResponse]
+
+func (c *musicServiceClient) SyncSongDetail(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[SyncSongDetailRequest, SyncSongDetailResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &MusicService_ServiceDesc.Streams[3], MusicService_SyncSongDetail_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[SyncSongDetailRequest, SyncSongDetailResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type MusicService_SyncSongDetailClient = grpc.BidiStreamingClient[SyncSongDetailRequest, SyncSongDetailResponse]
+
 // MusicServiceServer is the server API for MusicService service.
 // All implementations must embed UnimplementedMusicServiceServer
 // for forward compatibility.
@@ -100,6 +163,10 @@ type MusicServiceServer interface {
 	GetSong(context.Context, *GetSongRequest) (*GetSongResponse, error)
 	GetSongs(context.Context, *GetSongsRequest) (*GetSongsResponse, error)
 	WatchSongs(*WatchSongsRequest, grpc.ServerStreamingServer[WatchSongsResponse]) error
+	SyncSongs(grpc.BidiStreamingServer[SyncSongsRequest, SyncSongsResponse]) error
+	GetSongDetail(context.Context, *GetSongDetailRequest) (*GetSongDetailResponse, error)
+	WatchSongDetail(*WatchSongDetailRequest, grpc.ServerStreamingServer[WatchSongDetailResponse]) error
+	SyncSongDetail(grpc.BidiStreamingServer[SyncSongDetailRequest, SyncSongDetailResponse]) error
 	mustEmbedUnimplementedMusicServiceServer()
 }
 
@@ -121,6 +188,18 @@ func (UnimplementedMusicServiceServer) GetSongs(context.Context, *GetSongsReques
 }
 func (UnimplementedMusicServiceServer) WatchSongs(*WatchSongsRequest, grpc.ServerStreamingServer[WatchSongsResponse]) error {
 	return status.Error(codes.Unimplemented, "method WatchSongs not implemented")
+}
+func (UnimplementedMusicServiceServer) SyncSongs(grpc.BidiStreamingServer[SyncSongsRequest, SyncSongsResponse]) error {
+	return status.Error(codes.Unimplemented, "method SyncSongs not implemented")
+}
+func (UnimplementedMusicServiceServer) GetSongDetail(context.Context, *GetSongDetailRequest) (*GetSongDetailResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSongDetail not implemented")
+}
+func (UnimplementedMusicServiceServer) WatchSongDetail(*WatchSongDetailRequest, grpc.ServerStreamingServer[WatchSongDetailResponse]) error {
+	return status.Error(codes.Unimplemented, "method WatchSongDetail not implemented")
+}
+func (UnimplementedMusicServiceServer) SyncSongDetail(grpc.BidiStreamingServer[SyncSongDetailRequest, SyncSongDetailResponse]) error {
+	return status.Error(codes.Unimplemented, "method SyncSongDetail not implemented")
 }
 func (UnimplementedMusicServiceServer) mustEmbedUnimplementedMusicServiceServer() {}
 func (UnimplementedMusicServiceServer) testEmbeddedByValue()                      {}
@@ -208,6 +287,49 @@ func _MusicService_WatchSongs_Handler(srv interface{}, stream grpc.ServerStream)
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type MusicService_WatchSongsServer = grpc.ServerStreamingServer[WatchSongsResponse]
 
+func _MusicService_SyncSongs_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(MusicServiceServer).SyncSongs(&grpc.GenericServerStream[SyncSongsRequest, SyncSongsResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type MusicService_SyncSongsServer = grpc.BidiStreamingServer[SyncSongsRequest, SyncSongsResponse]
+
+func _MusicService_GetSongDetail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSongDetailRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MusicServiceServer).GetSongDetail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MusicService_GetSongDetail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MusicServiceServer).GetSongDetail(ctx, req.(*GetSongDetailRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MusicService_WatchSongDetail_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchSongDetailRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(MusicServiceServer).WatchSongDetail(m, &grpc.GenericServerStream[WatchSongDetailRequest, WatchSongDetailResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type MusicService_WatchSongDetailServer = grpc.ServerStreamingServer[WatchSongDetailResponse]
+
+func _MusicService_SyncSongDetail_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(MusicServiceServer).SyncSongDetail(&grpc.GenericServerStream[SyncSongDetailRequest, SyncSongDetailResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type MusicService_SyncSongDetailServer = grpc.BidiStreamingServer[SyncSongDetailRequest, SyncSongDetailResponse]
+
 // MusicService_ServiceDesc is the grpc.ServiceDesc for MusicService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -227,12 +349,33 @@ var MusicService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "GetSongs",
 			Handler:    _MusicService_GetSongs_Handler,
 		},
+		{
+			MethodName: "GetSongDetail",
+			Handler:    _MusicService_GetSongDetail_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
 			StreamName:    "WatchSongs",
 			Handler:       _MusicService_WatchSongs_Handler,
 			ServerStreams: true,
+		},
+		{
+			StreamName:    "SyncSongs",
+			Handler:       _MusicService_SyncSongs_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "WatchSongDetail",
+			Handler:       _MusicService_WatchSongDetail_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "SyncSongDetail",
+			Handler:       _MusicService_SyncSongDetail_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
 		},
 	},
 	Metadata: "app/v1/contracts.proto",

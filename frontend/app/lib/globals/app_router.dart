@@ -1,3 +1,4 @@
+import 'package:app/pages/testPages/test_connection_page.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:app/pages/login_page.dart';
@@ -51,6 +52,13 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/permissions',
       builder: (context, state) => const PermissionsPage(),
+    ),
+
+    //--------------------------- Test pages ---------------------------------------------------
+
+    GoRoute(
+      path: '/test-connection-page',
+      builder: (context, state) => const TestConnectionPage(),
     ),
   ],
 );

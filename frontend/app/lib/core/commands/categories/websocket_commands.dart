@@ -47,7 +47,7 @@ Stream<Res> _processResponseStream<Res>(Stream<SocketResponse<Res>> stream) {
         if (response.hasError) {
           // Translate the status code and message into a domain exception
           // and pushes that error downstream via sink.addError(...)
-          sink.addError(ErrorMapper.fromServerError(response.statusCode, response.errorMessage));
+          sink.addError(ErrorMapper.fromServerError(response.statusCode, response.errorMessage, 'websocket'));
           return;
         }
 

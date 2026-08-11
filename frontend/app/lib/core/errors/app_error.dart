@@ -37,7 +37,7 @@ sealed class AppError implements Exception {
     String template,
     Map<String, String> placeholders,
     ErrorConstructor<T> constructor,
-    Object? originalError,
+    Error? originalError,
     StackTrace? stackTrace,
   ) {
     return AppError.createLazy(
@@ -72,7 +72,7 @@ class UnknownError extends AppError {
   const UnknownError(super.message, {super.originalError, super.stackTrace});
 }
 
-abstract class NotImplementedError extends AppError {
+class NotImplementedError extends AppError {
   const NotImplementedError(super.message,
       {super.originalError, super.stackTrace});
 }

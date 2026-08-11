@@ -15,7 +15,7 @@ class NoResponseError extends DomainError {
   factory NoResponseError.fromCommand(
     String connection,
     CommandContextData context, [
-    Object? error,
+    Error? error,
     StackTrace? trace,
   ]) =>
       AppError.createFormatted(
@@ -42,7 +42,7 @@ class ValidationFailedError extends DomainError {
   factory ValidationFailedError.create(
     String field,
     String reason, [
-    Object? error,
+    Error? error,
     StackTrace? trace,
   ]) =>
       AppError.createFormatted(

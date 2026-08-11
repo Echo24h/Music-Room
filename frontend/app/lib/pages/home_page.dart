@@ -5,9 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:app/core/models/models.dart';
 
-
 class _ParticipantAvatarStack extends StatelessWidget {
-
   const _ParticipantAvatarStack({required this.avatars});
 
   final List<String> avatars;
@@ -46,9 +44,7 @@ class _ParticipantAvatarStack extends StatelessWidget {
   }
 }
 
-
 class HomePage extends StatefulWidget {
-
   const HomePage({super.key});
 
   @override
@@ -56,7 +52,6 @@ class HomePage extends StatefulWidget {
     return _HomePageState();
   }
 }
-
 
 class _HomePageState extends State<HomePage> {
   bool _showOnlyMyPlaylists = false;
@@ -67,70 +62,66 @@ class _HomePageState extends State<HomePage> {
     Friend(
       id: 'f1',
       username: 'Sarah',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200',
+      avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200',
     ),
     Friend(
       id: 'f2',
       username: 'Liam',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200',
+      avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200',
     ),
     Friend(
       id: 'f3',
       username: 'Emma',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
+      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
     ),
     Friend(
       id: 'f4',
       username: 'Noah',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200',
+      avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200',
     ),
     Friend(
       id: 'f5',
       username: 'Mia',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=200',
+      avatarUrl: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=200',
     ),
     Friend(
       id: 'f6',
       username: 'Lucas',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=200',
+      avatarUrl: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=200',
     ),
     Friend(
       id: 'f7',
       username: 'Olivia',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200',
+      avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200',
     ),
+    Friend(
+      id: 'f8',
+      username: 'test-connection-page',
+      avatarUrl: 'https://images.unsplash.com/photo-1485546246426-74dc88dec4d9?q=80&w=1169&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D',
+    ),
+    
   ];
 
-  final List<MusicEvent> _events =  [
+  final List<MusicEvent> _events = [
     MusicEvent.fromString(
       id: 'e1',
       title: 'Summer Beats Fest',
       description: 'Live electronic music festival under the stars.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600',
+      imageUrl: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600',
       date: 'AUG 15',
     ),
     MusicEvent.fromString(
       id: 'e2',
       title: 'Acoustic Sunset Session',
       description: 'Intimate acoustic sets with local indie artists.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600',
+      imageUrl: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600',
       date: 'AUG 22',
     ),
     MusicEvent.fromString(
       id: 'e3',
       title: 'Neon Jazz Night',
       description: 'Late night smooth jazz & cocktail lounge experience.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600',
+      imageUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600',
       date: 'SEP 02',
     ),
   ];
@@ -139,8 +130,7 @@ class _HomePageState extends State<HomePage> {
     Playlist(
       id: 'p1',
       title: 'Chill Vibes 2025',
-      imageUrl:
-          'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400',
+      imageUrl: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400',
       trackCount: 34,
       isMyPlaylist: true,
       participantAvatars: const [
@@ -153,8 +143,7 @@ class _HomePageState extends State<HomePage> {
     Playlist(
       id: 'p2',
       title: 'Top Hits Radio',
-      imageUrl:
-          'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=400',
+      imageUrl: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=400',
       trackCount: 50,
       isMyPlaylist: false,
       participantAvatars: const [
@@ -166,8 +155,7 @@ class _HomePageState extends State<HomePage> {
     Playlist(
       id: 'p3',
       title: 'Late Night Coding Beats',
-      imageUrl:
-          'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=400',
+      imageUrl: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=400',
       trackCount: 48,
       isMyPlaylist: true,
       participantAvatars: const [
@@ -178,8 +166,7 @@ class _HomePageState extends State<HomePage> {
     Playlist(
       id: 'p4',
       title: 'Deep Focus & Lo-Fi',
-      imageUrl:
-          'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=400',
+      imageUrl: 'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=400',
       trackCount: 65,
       isMyPlaylist: false,
       participantAvatars: const [
@@ -193,8 +180,7 @@ class _HomePageState extends State<HomePage> {
     Playlist(
       id: 'p5',
       title: 'Workout Energy Blast',
-      imageUrl:
-          'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=400',
+      imageUrl: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=400',
       trackCount: 22,
       isMyPlaylist: true,
       participantAvatars: const [
@@ -253,22 +239,21 @@ class _HomePageState extends State<HomePage> {
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children:
-                      ['All', 'Chill', 'Pop', 'Electronic', 'Jazz', 'Rock'].map(
-                        (genre) {
-                          final isSelected = _selectedGenreFilter == genre;
-                          return FilterChip(
-                            label: Text(genre),
-                            selected: isSelected,
-                            onSelected: (selected) {
-                              setState(() {
-                                _selectedGenreFilter = genre;
-                              });
-                              setModalState(() {});
-                            },
-                          );
+                  children: ['All', 'Chill', 'Pop', 'Electronic', 'Jazz', 'Rock'].map(
+                    (genre) {
+                      final isSelected = _selectedGenreFilter == genre;
+                      return FilterChip(
+                        label: Text(genre),
+                        selected: isSelected,
+                        onSelected: (selected) {
+                          setState(() {
+                            _selectedGenreFilter = genre;
+                          });
+                          setModalState(() {});
                         },
-                      ).toList(),
+                      );
+                    },
+                  ).toList(),
                 ),
                 const SizedBox(height: 24),
                 SizedBox(
@@ -343,39 +328,47 @@ class _HomePageState extends State<HomePage> {
                 separatorBuilder: (context, index) => const SizedBox(width: 16),
                 itemBuilder: (context, index) {
                   final friend = _friends[index];
-                  return Column(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: colorScheme.primary,
-                            width: 2,
+                  return GestureDetector(
+                      onTap: () {
+                        // Handle click here (e.g., navigate or open profile)
+                        debugPrint('Clicked on ${friend.username}');
+                        if (friend.username.contains("test-")) {
+                          context.push('/${friend.username}');
+                        }
+                      },
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: colorScheme.primary,
+                                width: 2,
+                              ),
+                            ),
+                            child: CircleAvatar(
+                              radius: 28,
+                              backgroundImage: NetworkImage(friend.avatarUrl),
+                              backgroundColor: colorScheme.surfaceContainerHighest,
+                            ),
                           ),
-                        ),
-                        child: CircleAvatar(
-                          radius: 28,
-                          backgroundImage: NetworkImage(friend.avatarUrl),
-                          backgroundColor: colorScheme.surfaceContainerHighest,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      SizedBox(
-                        width: 64,
-                        child: Text(
-                          friend.username,
-                          style: textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w500,
-                            color: colorScheme.onSurface,
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            width: 64,
+                            child: Text(
+                              friend.username,
+                              style: textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: colorScheme.onSurface,
+                              ),
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  );
+                        ],
+                      ));
                 },
               ),
             ),
@@ -435,10 +428,9 @@ class _HomePageState extends State<HomePage> {
                             child: Image.network(
                               event.imageUrl,
                               fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  Container(
-                                    color: colorScheme.surfaceContainerHighest,
-                                  ),
+                              errorBuilder: (context, error, stackTrace) => Container(
+                                color: colorScheme.surfaceContainerHighest,
+                              ),
                             ),
                           ),
                           Positioned.fill(
@@ -590,17 +582,15 @@ class _HomePageState extends State<HomePage> {
                                   width: 68,
                                   height: 68,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) =>
-                                      Container(
-                                        width: 68,
-                                        height: 68,
-                                        color:
-                                            colorScheme.surfaceContainerHighest,
-                                        child: Icon(
-                                          Icons.music_note_rounded,
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
+                                  errorBuilder: (context, error, stackTrace) => Container(
+                                    width: 68,
+                                    height: 68,
+                                    color: colorScheme.surfaceContainerHighest,
+                                    child: Icon(
+                                      Icons.music_note_rounded,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 16),

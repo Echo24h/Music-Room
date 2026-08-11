@@ -1,0 +1,14 @@
+name: chihuahua
+description: Chihuahua socket client package mimicking gRPC communication.
+version: 1.0.0
+environment:
+  sdk: '^3.0.0'
+
+dependencies:
+  protobuf: ^6.0.0
+  uuid: ^4.5.1
+  web_socket_channel: ^3.0.1
+
+dev_dependencies:
+  protoc_plugin: ^25.0.0
+  test: ^1.24.0
