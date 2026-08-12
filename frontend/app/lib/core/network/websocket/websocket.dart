@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 import 'package:protobuf/protobuf.dart';
-import 'package:app/generated/app/v1/contracts.pb.dart';
+import 'package:app/gen/api.dart';
 import 'package:protobuf/protobuf.dart' as $pb;
 import 'package:protobuf/well_known_types/google/protobuf/any.pb.dart' as $any;
 

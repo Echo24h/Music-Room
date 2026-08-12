@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package music_room.v1;
+
+option go_package = "music_room/v1;pbv1";
+
+// Data types for the event service
+
+message MusicEventDTO {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  string image_url = 4;
+  string date = 5;
+}

@@ -1,9 +1,9 @@
-import 'package:app/core/mapping/mappers.dart';
 import 'package:app/core/models/song/song_detail.dart';
 import 'package:app/core/models/song/song_detail_event.dart';
 import 'package:app/core/network/app_network.dart';
 import 'package:app/core/sources/source.dart';
-import 'package:app/generated/app/v1/contracts.pbgrpc.dart';
+import 'package:app/gen/api.dart';
+import 'package:app/core/mapping/mappers.dart';
 
 import 'commands/grpc_commands.dart'
     if (dart.library.js_interop) './commands/web_commands.dart';

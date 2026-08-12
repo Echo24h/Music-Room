@@ -1,0 +1,49 @@
+syntax = "proto3";
+package music_room.v1;
+
+import "google/api/annotations.proto";
+import "music_room/v1/dto/user.proto";
+
+option go_package = "music_room/v1;pbv1";
+
+service UserService {
+  rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/friends"};
+  }
+  rpc GetFriend(GetFriendRequest) returns (GetFriendResponse) {
+    option (google.api.http) = {get: "/v1/friends/{id}"};
+  }
+  rpc GetUser(GetUserRequest) returns (GetUserResponse) {
+    option (google.api.http) = {get: "/v1/users/{id}"};
+  }
+}
+
+// Get user for a specific user ID
+
+message GetUserRequest {
+  string id = 1;
+}
+
+message GetUserResponse {
+  UserDTO user = 1;
+}
+
+// Get friends for a specific user ID
+
+message GetFriendsRequest {
+  string user_id = 1;
+}
+
+message GetFriendsResponse {
+  repeated FriendDTO friends = 1;
+}
+
+// Get friend for a specific friend ID
+
+message GetFriendRequest {
+  string id = 1;
+}
+
+message GetFriendResponse {
+  FriendDTO friend = 1;
+}

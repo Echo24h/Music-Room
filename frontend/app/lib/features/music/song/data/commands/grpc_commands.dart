@@ -1,5 +1,5 @@
 import 'package:app/core/commands/categories/grpc_commands.dart';
-import 'package:app/generated/app/v1/contracts.pbgrpc.dart';
+import 'package:app/gen/api.dart';
 
 // Conditionally imported alongside `web_commands.dart`.
 //

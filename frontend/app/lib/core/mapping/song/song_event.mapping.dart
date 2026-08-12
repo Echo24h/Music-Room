@@ -1,6 +1,7 @@
-import 'package:app/generated/app/v1/contracts.pb.dart';
-import 'package:app/core/models/song/song_event.dart';
-import 'package:app/core/mapping/mappers.dart';
+import 'package:app/gen/api.dart';
+import 'package:app/core/models/models.dart';
+
+import 'package:app/core/mapping/song/song.mapping.dart';
 
 // The stream events are only define by grpc.
 

@@ -2,7 +2,7 @@ import 'package:app/core/models/song/song_detail.dart';
 import 'package:app/core/models/song/song_detail_event.dart';
 import 'package:app/core/network/app_network.dart';
 import 'package:app/core/sources/grpc_source.dart';
-import 'package:app/generated/app/v1/contracts.pbgrpc.dart';
+import 'package:app/gen/api.dart';
 
 // Conditionally imported alongside `song_detail_web_sources.dart`.
 //

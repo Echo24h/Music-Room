@@ -5,7 +5,7 @@ import 'dart:async';
 
 import 'package:fixnum/fixnum.dart';
 
-import 'package:app/generated/app/v1/contracts.pb.dart';
+import 'package:app/gen/api.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/controllers/repository_controller.dart';
 import 'package:app/core/models/song/song.dart';

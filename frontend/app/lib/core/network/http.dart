@@ -1,7 +1,7 @@
 import 'package:grpc/grpc.dart';
 import 'package:app/globals/app_constants.dart';
 import 'package:flutter/foundation.dart';
-import 'package:app/generated/openapi_client/lib/api.dart';
+import 'package:app/gen/openapi_client/lib/api.dart';
 import './grpc.dart';
 
 export 'websocket/websocket.dart';

@@ -8,7 +8,7 @@ import 'package:app/core/network/app_network.dart';
 import 'package:app/core/repository/repository.dart';
 import 'package:app/features/music/song/data/song_detail_source.dart';
 import 'package:app/features/music/song/data/song_source.dart';
-import 'package:app/generated/app/v1/contracts.pbgrpc.dart';
+import 'package:app/gen/api.dart';
 
 /// Repository managing high-level song state operations and event transformations.
 ///

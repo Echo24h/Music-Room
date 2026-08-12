@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'bidirectional_stream_manager.dart';
 import 'server_stream_manager.dart';
 import './websocket.dart';
-import 'package:app/generated/app/v1/contracts.pb.dart';
+import 'package:app/gen/api.dart';
 
 /// ARCHITECTURE NOTE: WebSockets vs. gRPC for Web Platforms
 ///

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:uuid/uuid.dart';
-import 'package:app/generated/app/v1/contracts.pb.dart';
+import 'package:app/gen/api.dart';
 import 'package:protobuf/protobuf.dart' as $pb;
 import './websocket.dart';
 

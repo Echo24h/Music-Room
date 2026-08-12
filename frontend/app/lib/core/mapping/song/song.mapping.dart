@@ -1,8 +1,7 @@
-import '../../models/song/song.dart';
-import '../../models/song/song_event.dart';
+import 'package:app/gen/api.dart';
+import 'package:app/core/models/models.dart';
+
 import 'song_event.mapping.dart';
-import 'package:app/generated/app/v1/contracts.pb.dart';
-import 'package:app/generated/openapi_client/lib/api.dart';
 
 extension SongDTOMappingGRPC on SongDTO {
   Song toDomain() => Song(

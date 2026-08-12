@@ -1,12 +1,8 @@
-import 'package:app/core/models/song/song_detail.dart';
 import 'package:app/core/network/http.dart';
-import 'package:app/generated/app/v1/contracts.pb.dart';
-import 'package:app/generated/openapi_client/lib/api.dart';
 import 'package:fixnum/fixnum.dart';
 
-import 'package:app/core/models/song/song.dart';
-
-import 'package:app/core/models/song/song_detail_event.dart';
+import 'package:app/gen/api.dart';
+import 'package:app/core/models/models.dart';
 
 extension PlaybackStateDTOMappingGRPC on PlaybackStateDTO {
   PlaybackState toDomain() => PlaybackState(

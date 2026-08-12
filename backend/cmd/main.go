@@ -8,7 +8,7 @@ import (
 	"net"
 	"time"
 
-	pb "example.com/music-app/gen/go/app/v1"
+	pb "example.com/music-app/gen/go/music_room/v1"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection" // For debugging with grpcurl

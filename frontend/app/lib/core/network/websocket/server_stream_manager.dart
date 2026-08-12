@@ -4,7 +4,7 @@ import './websocket.dart';
 import 'dart:typed_data';
 
 import 'package:protobuf/protobuf.dart' as $pb;
-import 'package:app/generated/app/v1/contracts.pb.dart';
+import 'package:app/gen/api.dart';
 
 /// Manages active server-streaming sessions over a shared transport layer.
 ///

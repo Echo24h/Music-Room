@@ -3,7 +3,7 @@ package services
 import (
 	"context"
 
-	pb "example.com/music-app/gen/go/app/v1"
+	pb "example.com/music-app/gen/go/music_room/v1"
 )
 
 // MusicServer implements the pb.MusicServiceServer interface.

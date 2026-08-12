@@ -1,5 +1,5 @@
 import 'package:app/core/sources/grpc_source.dart';
-import 'package:app/generated/app/v1/contracts.pbgrpc.dart';
+import 'package:app/gen/api.dart';
 import 'package:app/core/models/song/song_event.dart';
 import 'package:app/core/models/song/song.dart';
 import 'package:app/core/network/app_network.dart';

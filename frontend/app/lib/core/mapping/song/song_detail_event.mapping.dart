@@ -1,6 +1,6 @@
 // import 'package:app/core/models/song/song_detail.dart';
 // import 'package:app/core/models/song/song_detail_event.dart';
-// import 'package:app/generated/app/v1/contracts.pbgrpc.dart';
+// import 'package:app/gen/music_room/v1/contracts.pbgrpc.dart';
 // import 'package:app/core/mapping/mappers.dart';
 
 // // =============================================================================

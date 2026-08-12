@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package music_room.v1;
+
+import "google/api/annotations.proto";
+import "music_room/v1/dto/event.proto";
+
+option go_package = "music_room/v1;pbv1";
+
+service EventService {
+  rpc GetMusicEvents(GetMusicEventsRequest) returns (GetMusicEventsResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/events"};
+  }
+  rpc GetMusicEvent(GetMusicEventRequest) returns (GetMusicEventResponse) {
+    option (google.api.http) = {get: "/v1/events/{id}"};
+  }
+}
+
+message GetMusicEventRequest {
+  string id = 1;
+}
+
+message GetMusicEventResponse {
+  MusicEventDTO event = 1;
+}
+
+// Get music events for a specific user ID
+
+message GetMusicEventsRequest {
+  string user_id = 1;
+}
+
+message GetMusicEventsResponse {
+  repeated MusicEventDTO events = 1;
+}

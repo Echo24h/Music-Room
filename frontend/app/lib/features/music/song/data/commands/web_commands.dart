@@ -1,7 +1,6 @@
 import 'package:app/core/network/websocket/bidirectional_stream_manager.dart';
 import 'package:app/core/network/websocket/server_stream_manager.dart';
-import 'package:app/generated/openapi_client/lib/api.dart';
-import 'package:app/generated/app/v1/contracts.pbgrpc.dart';
+import 'package:app/gen/api.dart';
 import 'package:app/core/commands/categories/http_commands.dart';
 
 import 'package:app/core/commands/categories/websocket_commands.dart';

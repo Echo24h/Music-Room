@@ -1,7 +1,7 @@
 import 'package:app/core/sources/http_source.dart';
 import 'package:app/core/sources/web_socket_source.dart';
 import 'package:app/core/models/song/song_event.dart';
-import 'package:app/generated/openapi_client/lib/api.dart';
+import 'package:app/gen/openapi_client/lib/api.dart';
 import 'package:app/core/models/song/song_detail.dart';
 import 'package:app/core/network/app_network.dart';
 

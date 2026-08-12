@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package music_room.v1;
+
+import "music_room/v1/dto/music.proto";
+
+option go_package = "music_room/v1;pbv1";
+
+message UserDTO {
+  string id = 1;
+  string username = 2;
+  string avatar_url = 3;
+  repeated PlaylistDTO playlists = 4;
+}
+
+message FriendDTO {
+  string id = 1;
+  string username = 2;
+  string avatar_url = 3;
+}

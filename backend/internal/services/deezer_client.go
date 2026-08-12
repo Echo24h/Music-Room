@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	pb "example.com/music-app/gen/go/app/v1"
+	pb "example.com/music-app/gen/go/music_room/v1"
 )
 
 // DeezerClient is a thin wrapper around Deezer's public API.

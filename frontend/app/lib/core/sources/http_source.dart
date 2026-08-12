@@ -1,6 +1,6 @@
 import 'package:app/core/sources/source.dart';
 import 'package:app/core/network/app_network.dart';
-import 'package:app/generated/openapi_client/lib/api.dart';
+import 'package:app/gen/openapi_client/lib/api.dart';
 import 'package:app/core/commands/command_executor.dart';
 
 /// Abstract base class for standard HTTP REST data sources.
