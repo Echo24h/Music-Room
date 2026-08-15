@@ -28,3 +28,14 @@ func HashSessionToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
 }
+
+// wrapper : donne une methode a NewSessionToken pour satisfaire une interface.
+type SessionTokenGenerator struct{}
+
+func NewSessionTokenGenerator() SessionTokenGenerator {
+	return SessionTokenGenerator{}
+}
+
+func (SessionTokenGenerator) NewSessionToken() (string, []byte, error) {
+	return NewSessionToken()
+}
