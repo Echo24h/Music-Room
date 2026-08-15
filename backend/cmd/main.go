@@ -33,6 +33,7 @@ import (
 
 	// 3. Import your register package for the AuthServer
 	"example.com/music-app/internal/auth/login"
+	"example.com/music-app/internal/auth/logout"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/security"
 	"example.com/music-app/internal/user"
@@ -132,6 +133,7 @@ func main() {
 	sessionTTLDays := config.Getenv("APP_SESSION_TTL_DAYS", 30)
 	loginSvc := login.NewService(userRepo, sessionRepo, hasher, tokenGen,
 		time.Duration(sessionTTLDays)*24*time.Hour)
+	logoutSvc := logout.NewService(sessionRepo, tokenGen)
 
 	redisClient := redis.NewClient(&redis.Options{
 		Addr: redisAddr,
@@ -158,7 +160,7 @@ func main() {
 	pb.RegisterMusicServiceServer(grpcServer, services.NewMusicServer(deezerClient))
 
 	// Create an AuthServer instance
-	authServer := services.NewAuthServer(registerSvc, loginSvc)
+	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
 
 	go func() {

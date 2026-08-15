@@ -6,6 +6,7 @@ import (
 
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"example.com/music-app/internal/auth/login"
+	"example.com/music-app/internal/auth/logout"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/user"
 	"google.golang.org/grpc/codes"
@@ -18,10 +19,11 @@ type AuthServer struct {
 	pb.UnimplementedAuthServiceServer
 	register *register.Service
 	login    *login.Service
+	logout   *logout.Service
 }
 
-func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service) *AuthServer {
-	return &AuthServer{register: registerSvc, login: loginSvc}
+func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service, logoutSvc *logout.Service) *AuthServer {
+	return &AuthServer{register: registerSvc, login: loginSvc, logout: logoutSvc}
 }
 
 func (s *AuthServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
@@ -46,6 +48,8 @@ func toGRPCError(err error) error {
 		return status.Error(codes.AlreadyExists, err.Error())
 	case errors.Is(err, login.ErrInvalidCredentials):
 		return status.Error(codes.Unauthenticated, err.Error())
+	case errors.Is(err, logout.ErrMissingToken):
+		return status.Error(codes.Unauthenticated, err.Error())
 	default:
 		return status.Error(codes.Internal, "registration failed")
 	}
@@ -64,4 +68,17 @@ func (s *AuthServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.Login
 		DisplayName:   res.DisplayName,
 		Email:         res.Email,
 	}, nil
+}
+
+func (s *AuthServer) Logout(ctx context.Context, req *pb.LogoutRequest) (*pb.LogoutResponse, error) {
+	token, err := bearerToken(ctx)
+	if err != nil {
+		return nil, status.Error(codes.Unauthenticated, "missing session token")
+	}
+
+	if err := s.logout.Logout(ctx, token); err != nil {
+		return nil, toGRPCError(err)
+	}
+
+	return &pb.LogoutResponse{}, nil
 }
