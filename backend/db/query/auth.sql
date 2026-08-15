@@ -1,23 +1,97 @@
--- Refresh-token rotation (docs/data-model.md 5).
+-- Server-side session tokens (docs/data-model.md 5).
 --
 -- token_hash is a SHA-256 of the opaque string handed to the client. The plaintext
 -- token never reaches the database, so a dump of this table cannot be replayed.
+--
+-- There is no refresh flow here on purpose. The session token is the credential,
+-- GetSessionByHash runs on every authenticated request, and revocation takes
+-- effect on the next one because the row is the source of truth.
 
--- Issued at login and again on every refresh. rotated_from_id is NULL for the
--- first token of a chain and set to the predecessor's id on each rotation, which
--- is what makes GetRefreshTokenSuccessor-style theft detection possible later.
--- name: CreateRefreshToken :one
-INSERT INTO refresh_tokens (user_id, device_id, token_hash, rotated_from_id,
-                            user_agent, ip_address, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+-- Issued at login. expires_at is the absolute cap, computed by the caller from a
+-- configured window; last_used_at defaults to NOW() and carries the idle timeout.
+-- device_id is nullable so a client that has not registered a device yet can still
+-- log in -- the device row is created on first heartbeat, not at signup.
+-- name: CreateSession :one
+INSERT INTO user_sessions (user_id, device_id, token_hash,
+                           user_agent, ip_address, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
--- Validation on refresh. Deliberately does NOT filter on revoked_at or
--- expires_at: the handler has to distinguish "unknown token" (garbage, 401) from
--- "known but already revoked" (theft, revoke the whole family) from "expired"
--- (normal, ask the user to log in). Filtering here would collapse all three into
--- ErrNoRows.
--- name: GetRefreshTokenByHash :one
-SELECT id, user_id, device_id, rotated_from_id, expires_at, revoked_at, created_at
-FROM refresh_tokens
-WHERE token_hash = $1;
+-- The authentication path: one indexed lookup per request.
+--
+-- Deliberately does NOT filter on revoked_at or expires_at. The handler has to
+-- distinguish "unknown token" (garbage, 401) from "revoked" (tell the client to
+-- log in again, and log which reason) from "expired" (same, but not suspicious)
+-- from "idle too long" (a last_used_at comparison it can only make with the row in
+-- hand). Filtering here would collapse all four into ErrNoRows.
+--
+-- Joins users because the caller needs the account state anyway: a session on a
+-- suspended or deleted account must not authenticate, and that check is free here
+-- rather than a second round trip.
+-- name: GetSessionByHash :one
+SELECT sqlc.embed(s), u.public_id AS user_public_id, u.status AS user_status,
+       u.email_verified_at
+FROM user_sessions s
+JOIN users u ON u.id = s.user_id
+WHERE s.token_hash = $1;
+
+-- Slides the idle window. Called after a request authenticates, and the caller is
+-- expected to skip it unless last_used_at is already older than a threshold
+-- (~1 min): otherwise this is one write per request on the hot path, which is the
+-- single strongest argument for moving session tracking to Redis later.
+--
+-- No lock and no read-modify-write: concurrent requests on the same session race
+-- to set the same column and last-write-wins is exactly the desired semantics.
+-- name: TouchSession :exec
+UPDATE user_sessions
+SET last_used_at = NOW()
+WHERE id = $1
+  AND revoked_at IS NULL;
+
+-- Logout of the current session. Keyed by hash because that is what the caller
+-- holds; the row is kept for audit rather than deleted.
+-- name: RevokeSessionByHash :exec
+UPDATE user_sessions
+SET revoked_at = NOW(), revoked_reason = $2
+WHERE token_hash = $1
+  AND revoked_at IS NULL;
+
+-- "Sign out that device" from the active-sessions screen. Scoped by user_id as
+-- well as public_id so a leaked UUID cannot revoke someone else's session.
+-- name: RevokeSessionByPublicID :execrows
+UPDATE user_sessions
+SET revoked_at = NOW(), revoked_reason = $3
+WHERE public_id = $1
+  AND user_id = $2
+  AND revoked_at IS NULL;
+
+-- Mass revocation: password change, credential unlink, account suspension, or the
+-- user pressing "sign out everywhere". except_session_id keeps the caller's own
+-- session alive -- pass 0 to kill every session including it.
+-- name: RevokeAllUserSessions :execrows
+UPDATE user_sessions
+SET revoked_at = NOW(), revoked_reason = sqlc.arg('revoked_reason')
+WHERE user_id = sqlc.arg('user_id')
+  AND id <> sqlc.arg('except_session_id')
+  AND revoked_at IS NULL;
+
+-- Backs the active-sessions screen. Expiry is filtered here rather than in the
+-- service because this is a display query, not an authorization decision: a row
+-- that is live-but-expired is simply not shown.
+-- name: ListActiveSessionsForUser :many
+SELECT s.public_id, s.device_id, s.user_agent, s.ip_address, s.expires_at,
+       s.last_used_at, s.created_at,
+       d.name AS device_name, d.platform AS device_platform
+FROM user_sessions s
+LEFT JOIN devices d ON d.id = s.device_id
+WHERE s.user_id = $1
+  AND s.revoked_at IS NULL
+  AND s.expires_at > NOW()
+ORDER BY s.last_used_at DESC;
+
+-- Pruning cron. Revoked and expired rows are audit evidence for a while, so the
+-- cutoff is a retention window the caller passes in, not NOW().
+-- name: DeleteExpiredSessions :execrows
+DELETE FROM user_sessions
+WHERE expires_at < sqlc.arg('cutoff')
+   OR (revoked_at IS NOT NULL AND revoked_at < sqlc.arg('cutoff'));

@@ -1,9 +1,14 @@
--- Credentials, one-shot tokens, refresh-token rotation and login throttling
+-- Credentials, one-shot tokens, server-side sessions and login throttling
 -- (docs/data-model.md 5).
 --
 -- Nothing here stores a usable secret. Every *_hash column is a SHA-256 of the
 -- value handed to the client, and the OAuth provider tokens are encrypted at
 -- rest by the app before they reach the column.
+--
+-- Auth is opaque session tokens, not JWTs: user_sessions IS the session store,
+-- and it is read on every authenticated request. There is no access/refresh
+-- split, because the only reason for one is that a signed token cannot be
+-- revoked -- and a row can.
 
 -- +goose Up
 
@@ -48,31 +53,64 @@ CREATE INDEX user_tokens_user_purpose_idx
     ON user_tokens (user_id, purpose)
     WHERE consumed_at IS NULL;
 
--- Refresh-token rotation with reuse detection. Presenting an already-rotated
--- token means theft, and the whole chain for that user is revoked.
-CREATE TABLE refresh_tokens (
-    id              BIGSERIAL   PRIMARY KEY,
-    user_id         BIGINT      NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    device_id       BIGINT      REFERENCES devices (id) ON DELETE SET NULL,
-    token_hash      BYTEA       NOT NULL,
-    rotated_from_id BIGINT      REFERENCES refresh_tokens (id) ON DELETE SET NULL,
-    user_agent      TEXT,
-    ip_address      INET,
-    expires_at      TIMESTAMPTZ NOT NULL,
-    revoked_at      TIMESTAMPTZ,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+-- Server-side sessions. The client holds one opaque token; this row is the
+-- session. Authenticating a request is a lookup on token_hash, which is why
+-- that index has to stay the single hottest read in the schema.
+--
+-- Two independent lifetimes, both enforced in the service layer rather than by
+-- a constraint, because "has it expired?" is a question about NOW() and NOW()
+-- is not immutable:
+--
+--   expires_at    absolute cap. A session dies at this instant no matter how
+--                 active it was. Set from a fixed window at login.
+--   last_used_at  idle timeout. The service compares it against a configured
+--                 window and rejects a session that has been quiet too long.
+--
+-- public_id is what the "active sessions" screen shows and revokes by. The
+-- client cannot address another session by its token -- it does not have it --
+-- and BIGSERIAL ids must not leak (docs/data-model.md 2).
+CREATE TABLE user_sessions (
+    id             BIGSERIAL   PRIMARY KEY,
+    public_id      UUID        NOT NULL DEFAULT gen_random_uuid(),
+    user_id        BIGINT      NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    device_id      BIGINT      REFERENCES devices (id) ON DELETE SET NULL,
+    token_hash     BYTEA       NOT NULL,
+    user_agent     TEXT,
+    ip_address     INET,
+    expires_at     TIMESTAMPTZ NOT NULL,
+    last_used_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    revoked_at     TIMESTAMPTZ,
+    revoked_reason session_revoked_reason,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CONSTRAINT refresh_tokens_token_hash_key UNIQUE (token_hash)
+    CONSTRAINT user_sessions_public_id_key UNIQUE (public_id),
+    CONSTRAINT user_sessions_token_hash_key UNIQUE (token_hash),
+    -- A reason without a timestamp, or the reverse, means the revocation path
+    -- was half-applied. Cheap to assert, and it keeps the audit trail honest.
+    CONSTRAINT user_sessions_revoked_consistency CHECK (
+        (revoked_at IS NULL) = (revoked_reason IS NULL)
+    )
 );
 
--- "Revoke the whole family" walks the chain by user; "was this token already
--- rotated?" looks up the successor by rotated_from_id.
-CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens (user_id) WHERE revoked_at IS NULL;
-CREATE INDEX refresh_tokens_rotated_from_id_idx ON refresh_tokens (rotated_from_id);
+-- No index is declared for the authentication path: UNIQUE (token_hash) above
+-- already provides it. Worth stating explicitly, because that constraint is
+-- load-bearing for latency, not just for correctness -- every authenticated
+-- request is a lookup through it.
+
+-- "List my active sessions" and "revoke every session of this user" (password
+-- change, account suspension). Partial: revoked rows are only ever read by the
+-- audit path, which does not need this index.
+CREATE INDEX user_sessions_user_id_idx ON user_sessions (user_id) WHERE revoked_at IS NULL;
+
+-- Pruning cron only. It deletes on "expired before the cutoff OR revoked before
+-- the cutoff"; this index serves the first term, and the second falls back to a
+-- scan, which is acceptable for a batch job that runs off the request path.
+CREATE INDEX user_sessions_expires_at_idx ON user_sessions (expires_at);
 
 -- Durable audit trail for brute-force throttling. Not an FK on email: failed
 -- attempts against unknown addresses are exactly what we need to record. The
--- live rate counter belongs in Redis; this is the history.
+-- live rate counter is a candidate for Redis later; until then it is counted
+-- off this table, which is what the (email, created_at DESC) index is for.
 CREATE TABLE login_attempts (
     id             BIGSERIAL   PRIMARY KEY,
     email          CITEXT      NOT NULL,
@@ -87,6 +125,6 @@ CREATE INDEX login_attempts_ip_created_at_idx ON login_attempts (ip_address, cre
 
 -- +goose Down
 DROP TABLE IF EXISTS login_attempts;
-DROP TABLE IF EXISTS refresh_tokens;
+DROP TABLE IF EXISTS user_sessions;
 DROP TABLE IF EXISTS user_tokens;
 DROP TABLE IF EXISTS user_oauth_accounts;

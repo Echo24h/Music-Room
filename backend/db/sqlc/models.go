@@ -502,6 +502,51 @@ func (ns NullResourceVisibility) Value() (driver.Value, error) {
 	return string(ns.ResourceVisibility), nil
 }
 
+type SessionRevokedReason string
+
+const (
+	SessionRevokedReasonLogout         SessionRevokedReason = "logout"
+	SessionRevokedReasonUserRevoked    SessionRevokedReason = "user_revoked"
+	SessionRevokedReasonPasswordChange SessionRevokedReason = "password_change"
+	SessionRevokedReasonAdmin          SessionRevokedReason = "admin"
+	SessionRevokedReasonSuspectedTheft SessionRevokedReason = "suspected_theft"
+)
+
+func (e *SessionRevokedReason) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SessionRevokedReason(s)
+	case string:
+		*e = SessionRevokedReason(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SessionRevokedReason: %T", src)
+	}
+	return nil
+}
+
+type NullSessionRevokedReason struct {
+	SessionRevokedReason SessionRevokedReason
+	Valid                bool // Valid is true if SessionRevokedReason is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSessionRevokedReason) Scan(value interface{}) error {
+	if value == nil {
+		ns.SessionRevokedReason, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SessionRevokedReason.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSessionRevokedReason) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SessionRevokedReason), nil
+}
+
 type TokenPurpose string
 
 const (
@@ -902,19 +947,6 @@ type PlaylistSong struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
-type RefreshToken struct {
-	ID            int64
-	UserID        int64
-	DeviceID      pgtype.Int8
-	TokenHash     []byte
-	RotatedFromID pgtype.Int8
-	UserAgent     pgtype.Text
-	IpAddress     *netip.Addr
-	ExpiresAt     pgtype.Timestamptz
-	RevokedAt     pgtype.Timestamptz
-	CreatedAt     pgtype.Timestamptz
-}
-
 type Song struct {
 	ID              int64
 	DeezerSongID    int64
@@ -993,6 +1025,21 @@ type UserProfile struct {
 	PreferencesVisibility VisibilityScope
 	CreatedAt             pgtype.Timestamptz
 	UpdatedAt             pgtype.Timestamptz
+}
+
+type UserSession struct {
+	ID            int64
+	PublicID      pgtype.UUID
+	UserID        int64
+	DeviceID      pgtype.Int8
+	TokenHash     []byte
+	UserAgent     pgtype.Text
+	IpAddress     *netip.Addr
+	ExpiresAt     pgtype.Timestamptz
+	LastUsedAt    pgtype.Timestamptz
+	RevokedAt     pgtype.Timestamptz
+	RevokedReason NullSessionRevokedReason
+	CreatedAt     pgtype.Timestamptz
 }
 
 type UserToken struct {

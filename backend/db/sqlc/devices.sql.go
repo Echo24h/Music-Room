@@ -42,7 +42,7 @@ type UpsertDeviceParams struct {
 // Devices attached to an account (docs/data-model.md 11).
 // Called on every login. The client sends a stable device_identifier it generated
 // once at install time, so the same phone reuses one row instead of accumulating
-// one per login -- which matters because refresh_tokens and activity_logs both
+// one per login -- which matters because user_sessions and activity_logs both
 // reference devices.id.
 //
 // push_token is COALESCEd from the existing row: a plain login sends no push

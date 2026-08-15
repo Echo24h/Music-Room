@@ -10,7 +10,9 @@ Driven by the mandatory part of the subject (`en.subject.pdf`, chapter V):
 
 | Decision | Choice | Consequence |
 | --- | --- | --- |
-| "Sessions" | **Listening sessions = Track Vote rooms** (modelled as `events`) | Named `events` to match the subject's wording ("your event is public"). Auth-side refresh tokens are still included in §5, because JWT revocation is on the auth to-do list. |
+| "Sessions" — two meanings | **Listening sessions = Track Vote rooms** (`events`); **auth sessions = `user_sessions`** (§5) | The rooms are named `events` to match the subject's wording ("your event is public"), which leaves "session" free for the auth sense. The auth table is still prefixed `user_` so neither reading of the bare word can be mistaken for the other in a query. |
+| Authentication | **Opaque server-side session tokens, not JWTs** | `user_sessions` is the session store and is read on every authenticated request. No access/refresh split, no signature verification, no token-rotation chain — see §5. |
+| Session store | **Postgres only, for now** | Redis is running in the stack but holds nothing session-related. It is a plausible future home for the hot lookup; §5 records what would have to move and what the cost is today. |
 | Services covered | **All three** | Track Vote (§10), Playlist Editor (§9), Control Delegation (§11). |
 | Deezer catalog | **One flat `songs` cache table** | No `artists` / `albums` / `genres` / `song_likes` tables. Rationale in §8.1 — it is the load-bearing simplification of this model. |
 | Membership / roles / invites | **Postgres is the source of truth** | Real tables (`*_members`, `*_invitations`, `visibility`, `*_license`). OpenFGA tuples are *derived* from these rows, so the DB stays self-consistent and the app is shippable before FGA exists. See §14. |
@@ -21,11 +23,11 @@ Explicitly **out of scope**: subscriptions/billing, offline-sync journals, IoT b
 
 ## 2. Conventions
 
-- **PKs**: `BIGSERIAL`, matching the existing `users` table. Externally addressable entities (`users`, `playlists`, `events`) also carry a `public_id UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE`; the API exposes `public_id` only, so sequential IDs are never enumerable by a client.
+- **PKs**: `BIGSERIAL`, matching the existing `users` table. Externally addressable entities (`users`, `playlists`, `events`, `user_sessions`) also carry a `public_id UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE`; the API exposes `public_id` only, so sequential IDs are never enumerable by a client.
 - **Time**: `TIMESTAMPTZ`, always UTC. Every table has `created_at`; every mutable table has `updated_at` maintained by a shared trigger.
 - **Deletes**: hard deletes everywhere except `playlists` and `events`, which use `deleted_at` (they are referenced by logs and op history).
 - **Enums**: native Postgres `ENUM` types — `sqlc` generates real Go types for them, which is worth the rigidity. Caveat for migrations: `ALTER TYPE ... ADD VALUE` cannot run inside a transaction, so any migration adding an enum value needs `-- +goose NO TRANSACTION`. Values are never removed.
-- **Secrets**: only hashes are stored. `password_hash` (Argon2id), and every token column is a SHA-256 of the value handed to the client, so a DB leak does not yield usable tokens.
+- **Secrets**: only hashes are stored. `password_hash` (Argon2id), and every token column — including `user_sessions.token_hash`, which is the live credential — is a SHA-256 of the value handed to the client, so a DB leak does not yield usable tokens. SHA-256 rather than Argon2id for tokens on purpose: they are 256 bits of CSPRNG output, not guessable secrets, and the session lookup is on the hot path of every request.
 - **Ordering**: playlist ordering uses fractional `NUMERIC` positions (§9.3), never a dense integer sequence. Event queue ordering is derived from votes (§10.1).
 - **Naming**: `songs`, not `tracks` — the existing proto contract already says `SongDTO` / `GetSong` / `SearchSongs`, and the DB should not introduce a second vocabulary for the same thing.
 
@@ -35,6 +37,7 @@ Explicitly **out of scope**: subscriptions/billing, offline-sync journals, IoT b
 CREATE TYPE user_status         AS ENUM ('active', 'suspended', 'deleted');
 CREATE TYPE oauth_provider      AS ENUM ('google', 'facebook', 'deezer');
 CREATE TYPE token_purpose       AS ENUM ('email_verification', 'password_reset');
+CREATE TYPE session_revoked_reason AS ENUM ('logout', 'user_revoked', 'password_change', 'admin', 'suspected_theft');
 CREATE TYPE visibility_scope    AS ENUM ('public', 'friends', 'private');   -- profile fields
 CREATE TYPE resource_visibility AS ENUM ('public', 'private');              -- playlists, events
 CREATE TYPE edit_license        AS ENUM ('everyone', 'invited_only');
@@ -55,7 +58,7 @@ CREATE TYPE event_op_type       AS ENUM ('create', 'suggest_song', 'vote', 'play
 erDiagram
     users ||--|| user_profiles : "has"
     users ||--o{ user_oauth_accounts : "links"
-    users ||--o{ refresh_tokens : "holds"
+    users ||--o{ user_sessions : "holds"
     users ||--o{ user_music_preferences : "states"
     users ||--o{ friendships : "participates in"
     users ||--o{ friend_requests : "sends"
@@ -88,7 +91,7 @@ erDiagram
 
 | § | Domain | Tables |
 | --- | --- | --- |
-| 5 | Identity & auth | `users`, `user_oauth_accounts`, `user_tokens`, `refresh_tokens`, `login_attempts` |
+| 5 | Identity & auth | `users`, `user_oauth_accounts`, `user_tokens`, `user_sessions`, `login_attempts` |
 | 6 | Profile, preferences, media | `user_profiles`, `user_music_preferences`, `images` |
 | 7 | Social graph | `friend_requests`, `friendships`, `user_blocks` |
 | 8 | Deezer song cache | `songs` |
@@ -103,12 +106,27 @@ erDiagram
 
 Subject V.1: signup by mail/password **or** social (Facebook/Google), ability to link a social account afterwards, mandatory email validation, password reset.
 
+**Authentication is opaque server-side session tokens, not JWTs.** The client is handed 256 bits of
+CSPRNG output at login and sends it back on every request; the server hashes it and looks up
+`user_sessions`. That one decision removes three mechanisms the earlier draft of this section carried:
+
+| Not here | Why it existed under JWT | Why it is gone |
+| --- | --- | --- |
+| Access/refresh token split | A signed token cannot be revoked, so it has to be short-lived, so something longer-lived has to mint replacements | Revocation is `UPDATE user_sessions SET revoked_at = NOW()`, effective on the very next request. Nothing needs to be short-lived to be safe. |
+| Rotation chain (`rotated_from_id`) + reuse detection | The only way to notice a stolen refresh token, since the access token itself was unverifiable server-side | Nothing to rotate: there is one credential and it is checked against the store every time. Theft is handled by revocation, not detection (§13). |
+| Signature verification / key management | Every request had to verify an HMAC or RSA signature and the signing key had to be rotated | One indexed lookup on `token_hash`. No keys to manage, no algorithm-confusion class of bug. |
+
+The cost of the trade is explicit and accepted: **every authenticated request now performs a database
+read.** That read is a unique-index hit on a narrow table, which is about the cheapest query Postgres
+can serve, and it buys instant revocation and a truthful "these are your active sessions" screen.
+`GetSessionByHash` joins `users` in the same round trip so the account-status check is free.
+
 ```mermaid
 erDiagram
     users ||--o{ user_oauth_accounts : "links"
     users ||--o{ user_tokens : "issues"
-    users ||--o{ refresh_tokens : "holds"
-    refresh_tokens }o--o| devices : "bound to"
+    users ||--o{ user_sessions : "holds"
+    user_sessions }o--o| devices : "bound to"
 
     users {
         bigint id PK
@@ -147,16 +165,18 @@ erDiagram
         timestamptz created_at
     }
 
-    refresh_tokens {
+    user_sessions {
         bigint id PK
+        uuid public_id UK "exposed by the API, revocation handle"
         bigint user_id FK
         bigint device_id FK "nullable"
-        bytea token_hash UK
-        bigint rotated_from_id FK "self-ref, reuse detection"
+        bytea token_hash UK "sha256 of the session token"
         text user_agent
         inet ip_address
-        timestamptz expires_at
-        timestamptz revoked_at
+        timestamptz expires_at "absolute cap"
+        timestamptz last_used_at "idle timeout"
+        timestamptz revoked_at "nullable"
+        session_revoked_reason revoked_reason "nullable, paired with revoked_at"
         timestamptz created_at
     }
 
@@ -175,9 +195,14 @@ erDiagram
 - `password_hash` is nullable: a Google-first signup has no password. The invariant is "at least one usable credential", enforced in the service layer, not by a constraint — a user can legitimately unlink their last provider *after* setting a password.
 - `users.email` is `NOT NULL UNIQUE`. Facebook may not return an email; in that case the signup flow must prompt for one before the account row is created. This keeps email as the single account identity and makes provider linking unambiguous.
 - Unique indexes: `(provider, provider_user_id)` — one Music Room account per provider identity; `(user_id, provider)` — one Google account per user.
-- `refresh_tokens.rotated_from_id` implements refresh-token rotation: presenting an already-rotated token means theft, and the whole chain for that `user_id` is revoked. This is the concrete answer to the "session theft" hazard in V.6.
-- `login_attempts` backs brute-force throttling (V.6). Rows older than ~30 days are pruned by a cron. The live counter should be in Redis; this table is the durable audit trail.
-- **WebSocket token expiry** (open item in `notes20261108.md`): with this schema, the socket carries a short-lived access token and the client re-authenticates in-band before expiry using its refresh token, which is validated against `refresh_tokens`. No schema change needed either way.
+- **Two independent lifetimes, both enforced in Go, not by a constraint.** `expires_at` is the absolute cap — a session dies at that instant however active it was. `last_used_at` carries the idle timeout: the service compares it against a configured window and rejects a session that has been quiet too long. Neither can be a `CHECK`, because both are questions about `NOW()` and `NOW()` is not immutable, so it cannot appear in a check constraint or an index predicate. Same reason `user_tokens` enforces its single-use window in the service layer.
+- **`last_used_at` is the one write on the hot path**, and the reason it is worth naming: updating it on literally every request turns a read-only auth check into a read *and* a write. `TouchSession` is therefore meant to be called conditionally — skip it unless `last_used_at` is already older than ~1 minute. Concurrent requests on the same session race to write the same column; last-write-wins is exactly right here, so no lock and no read-modify-write.
+- **`revoked_at` + `revoked_reason` move together**, asserted by `CHECK ((revoked_at IS NULL) = (revoked_reason IS NULL))`. Revoked rows are kept rather than deleted: "why am I logged out" is answerable, and V.6 wants the trail. The `session_revoked_reason` values distinguish a normal logout from a mass revocation after a password change from a session the user killed from their device list from a suspected theft.
+- **`public_id` is the revocation handle.** The active-sessions screen has to name *other* sessions, and the client does not hold their tokens — it only has its own. Per §2, a BIGSERIAL must never be exposed, so sessions get a UUID like `users` / `playlists` / `events` do. `RevokeSessionByPublicID` scopes the update by `user_id` as well, so a leaked UUID alone revokes nothing.
+- **Session theft is answered by revocation, not detection** (V.6's "session theft" hazard). A stolen session token is usable until the row is revoked — there is no in-band signal that distinguishes the thief from the owner. What the schema provides instead: the user can see every live session with its device, IP and last-use time and kill any of them, and a password change mass-revokes. `user_agent` / `ip_address` are stored to make that screen legible and to let a future anomaly check flag `suspected_theft`; they are not consulted during authentication, because tying a session to an IP breaks every mobile client that changes network.
+- `login_attempts` backs brute-force throttling (V.6). Rows older than ~30 days are pruned by a cron. The live counter is a Redis candidate; until then it is counted off this table, which is what the `(email, created_at DESC)` index is for.
+- **WebSocket auth** is simpler than it was under the JWT plan, and in one respect harder. Simpler: the socket presents the session token at handshake and there is no in-band re-authentication dance, because nothing expires in minutes. Harder: a session can be revoked *while a socket is open*, and revoking a row does not close a live connection. So the server has to either re-validate periodically on long-lived streams or push revocations to the goroutine holding the socket. Single-instance that is an in-process registry; multi-instance it wants Redis pub/sub, which is the second thing on the "if Redis, then" list below.
+- **Redis holds nothing session-related today.** Sessions live in Postgres and are read from Postgres. If that changes, these are the candidates, in the order they would actually start to hurt: (1) cache `token_hash → session` to take the per-request read off Postgres, with revocation doing a write-through delete — note the cache must be authoritative or revocation stops being instant, which is the whole point of the design; (2) pub/sub to close live WebSockets on revocation across instances; (3) the `login_attempts` rate counter; (4) buffering `activity_logs` writes (§12). None of these change this schema — that is deliberate, and it is why the decision can wait.
 
 ## 6. Profile, preferences and media
 
@@ -723,7 +748,8 @@ The subject calls out competition problems twice, so here is the whole story in 
 | Two users move the same song | `playlists.revision` row lock serialises them; the second op is broadcast and the loser rebases |
 | Client missed updates while offline | Replay `playlist_ops` / `event_ops` from the last seen revision |
 | Two clients add the same song to a queue | Partial unique index on `(event_id, song_id) WHERE status IN ('queued','playing')` |
-| Stolen refresh token replayed | `rotated_from_id` chain detection revokes the family |
+| Stolen session token replayed | Not detected in-band, by design (§5). Mitigation is revocation, which lands on the attacker's next request because every request reads `user_sessions` |
+| Two requests on one session both slide the idle window | Single-column `UPDATE last_used_at = NOW()`, no lock, last-write-wins — the desired semantics, not a race to fix |
 
 No `SERIALIZABLE` isolation anywhere: every hot path is either a unique-constraint insert or a single-row read-modify-write, both of which are correct under `READ COMMITTED` and need no retry loops.
 
@@ -755,10 +781,10 @@ As implemented in `backend/db/schema` — flat files, one per group. Flat is not
 | --- | --- | --- |
 | 1 | `00001_create_users` | pre-existing bootstrap table |
 | 2 | `00002_extensions` | `citext`, `pgcrypto`, `set_updated_at()` trigger function |
-| 3 | `00003_enums` | the 15 types from §2 |
+| 3 | `00003_enums` | the 16 types from §2 |
 | 4 | `00004_alter_users` | rename `name` → `display_name`; add `public_id`, `password_hash`, `status`, `email_verified_at`, `last_login_at`, `updated_at`; `email` → `citext` |
 | 5 | `00005_devices` | `devices` |
-| 6 | `00006_auth` | `user_oauth_accounts`, `user_tokens`, `refresh_tokens`, `login_attempts` |
+| 6 | `00006_auth` | `user_oauth_accounts`, `user_tokens`, `user_sessions`, `login_attempts` |
 | 7 | `00007_media` | `images` |
 | 8 | `00008_profile` | `user_profiles`, `user_music_preferences` |
 | 9 | `00009_social` | `friend_requests`, `friendships`, `user_blocks` |
@@ -768,7 +794,7 @@ As implemented in `backend/db/schema` — flat files, one per group. Flat is not
 | 13 | `00013_delegation` | `device_control_licenses` |
 | 14 | `00014_activity_logs` | partitioned parent + 25 monthly partitions + `DEFAULT` |
 
-**The delegation domain is split across two migrations.** An earlier draft of this section put `devices` and `device_control_licenses` together at step 10, after the auth tables — which cannot work: `refresh_tokens.device_id` references `devices`, so `devices` has to land *before* auth, while `device_control_licenses.event_id` references `events`, so it has to land *after*. Splitting the domain is cheaper than deferred constraints. With that ordering, no forward references remain.
+**The delegation domain is split across two migrations.** An earlier draft of this section put `devices` and `device_control_licenses` together at step 10, after the auth tables — which cannot work: `user_sessions.device_id` references `devices`, so `devices` has to land *before* auth, while `device_control_licenses.event_id` references `events`, so it has to land *after*. Splitting the domain is cheaper than deferred constraints. With that ordering, no forward references remain.
 
 **Two implementation notes that only the real tooling surfaces:**
 
@@ -781,9 +807,13 @@ As implemented in `backend/db/schema` — flat files, one per group. Flat is not
 - `sqlc.yaml` carries type overrides: `citext` → `string` (sqlc has no built-in mapping and emits `interface{}` without it) and `inet` → `*netip.Addr` (the default `netip.Prefix` is a strange type for a single client IP).
 - `user_profiles` and `event_playback_states` got the `created_at` column that §2 requires of every table but the diagrams omitted.
 
+**The session-token change was applied in place, not as a 15th migration.** `00003_enums` and `00006_auth` were edited where they stand: `refresh_tokens` is gone and `user_sessions` takes its place, and `session_revoked_reason` joins the enum list. That is the right call for a schema with no deployed database — a `00015_drop_refresh_tokens` would leave the history telling a story about an auth design that never actually ran. **It does mean goose will not notice.** An existing local database already has version 6 recorded in `goose_db_version`, so `goose.Up` on boot is a no-op and the app will run happily against a `refresh_tokens` table that the code no longer references. Recreate the volume — `make fclean`, or `docker compose down -v` — rather than trying to migrate forward.
+
 ## 16. Open questions
 
 1. **Deezer playback.** `songs.preview_url` is a 30-second clip — full playback needs the Deezer SDK with a *premium* user OAuth token. Does the demo run on previews (no extra schema), or on per-user Deezer OAuth (already covered by `user_oauth_accounts.provider = 'deezer'`, but it changes the delegation story since playback then happens on the grantor's authenticated device)?
 2. **Event lifecycle.** Does an ended event keep its queue as history, or auto-convert to a playlist? The latter wants an `events.result_playlist_id` column.
 3. **Vote finality.** §10.2 forbids unvoting so the tiebreaker stays exact. If the UI must let a user take a vote back, the tiebreak semantics need a decision: either accept an approximation (stamp `score_reached_at` on decrements too, so a song dropping from 5 to 4 sorts behind a song that reached 4 earlier), or replay from `event_queue_votes` to recover the true "first reached N" instant. The former is one line; the latter is a job.
 4. **`display_name` uniqueness.** Global unique handle (searchable, squattable) or non-unique display name plus a separate `username`? Currently modelled as unique.
+5. **Session lifetimes.** Two numbers are unset and both are service config, not schema: the absolute window written into `expires_at` at login, and the idle window `last_used_at` is compared against. A mobile music app argues for a long absolute window (weeks — nobody wants to re-log-in to vote on a song) and a generous idle one; the V.6 security framing argues the other way. Pick both together, since a long absolute cap with no idle timeout is the weakest combination.
+6. **When does Redis take over session lookup?** §5 lists the candidates. The trigger is a measurement, not a preference: if the per-request `GetSessionByHash` shows up in latency profiles under the demo's concurrency, cache it; if it does not, the added invalidation-correctness risk buys nothing. Worth deciding *before* the WebSocket revocation work, because a multi-instance socket registry wants Redis anyway and the two would share it.

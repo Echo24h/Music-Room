@@ -1,6 +1,6 @@
 -- Devices attached to an account (docs/data-model.md 11).
 --
--- Created before the auth tables because refresh_tokens.device_id references it,
+-- Created before the auth tables because user_sessions.device_id references it,
 -- and before activity_logs, which reads platform/model/app_version from here
 -- instead of duplicating them on every log row.
 --
