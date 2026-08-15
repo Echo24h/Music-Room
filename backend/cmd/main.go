@@ -142,6 +142,10 @@ func main() {
 	deezerClient := services.NewDeezerClient()
 	pb.RegisterMusicServiceServer(grpcServer, services.NewMusicServer(deezerClient))
 
+	// Create an AuthServer instance
+	authServer := services.NewAuthServer()
+	pb.RegisterAuthServiceServer(grpcServer, authServer)
+
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)
 		if err := grpcServer.Serve(lis); err != nil {
