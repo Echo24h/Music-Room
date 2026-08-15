@@ -40,3 +40,15 @@ func (r *Repository) Create(ctx context.Context, userID int64, tokenHash []byte,
 		ExpiresAt: row.ExpiresAt.Time,
 	}, nil
 }
+
+// Revoke marque la session revoquee. la ligne est gardee pour l'audit,
+// jamais supprimee : "pourquoi suis-je deconnecte" doit rester repondable.
+func (r *Repository) Revoke(ctx context.Context, tokenHash []byte) error {
+	return r.q.RevokeSessionByHash(ctx, sqlc.RevokeSessionByHashParams{
+		TokenHash: tokenHash,
+		RevokedReason: sqlc.NullSessionRevokedReason{
+			SessionRevokedReason: sqlc.SessionRevokedReasonLogout,
+			Valid:                true,
+		},
+	})
+}
