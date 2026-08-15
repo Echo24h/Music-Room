@@ -7,6 +7,7 @@ option go_package = "music_room/v1;pbv1";
 service AuthService {
   rpc Register(RegisterRequest) returns (RegisterResponse);
   rpc Login(LoginRequest) returns (LoginResponse);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
 }
 
 message RegisterRequest {
@@ -34,3 +35,7 @@ message LoginResponse {
   string display_name = 4;
   string email = 5;
 }
+
+message LogoutRequest {}
+
+message LogoutResponse {}
