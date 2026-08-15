@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/user"
 	"google.golang.org/grpc/codes"
@@ -16,10 +17,11 @@ import (
 type AuthServer struct {
 	pb.UnimplementedAuthServiceServer
 	register *register.Service
+	login    *login.Service
 }
 
-func NewAuthServer(registerSvc *register.Service) *AuthServer {
-	return &AuthServer{register: registerSvc}
+func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service) *AuthServer {
+	return &AuthServer{register: registerSvc, login: loginSvc}
 }
 
 func (s *AuthServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
@@ -42,7 +44,24 @@ func toGRPCError(err error) error {
 	case errors.Is(err, user.ErrEmailTaken),
 		errors.Is(err, user.ErrDisplayNameTaken):
 		return status.Error(codes.AlreadyExists, err.Error())
+	case errors.Is(err, login.ErrInvalidCredentials):
+		return status.Error(codes.Unauthenticated, err.Error())
 	default:
 		return status.Error(codes.Internal, "registration failed")
 	}
+}
+
+func (s *AuthServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.LoginResponse, error) {
+	res, err := s.login.Login(ctx, req.GetEmail(), req.GetPassword())
+	if err != nil {
+		return nil, toGRPCError(err)
+	}
+
+	return &pb.LoginResponse{
+		SessionToken:  res.SessionToken,
+		ExpiresAtUnix: res.ExpiresAt.Unix(),
+		UserPublicId:  res.UserPublicID,
+		DisplayName:   res.DisplayName,
+		Email:         res.Email,
+	}, nil
 }

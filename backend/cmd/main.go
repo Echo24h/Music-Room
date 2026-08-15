@@ -21,8 +21,8 @@ import (
 	"example.com/music-app/db"
 
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
-
 	"example.com/music-app/internal/config"
+	"example.com/music-app/internal/session"
 
 	"net/http"
 
@@ -32,6 +32,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	// 3. Import your register package for the AuthServer
+	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/security"
 	"example.com/music-app/internal/user"
@@ -126,6 +127,12 @@ func main() {
 	minPasswordLen := config.Getenv("APP_MIN_PASSWORD_LENGTH", register.DefaultMinPasswordLen)
 	registerSvc := register.NewService(userRepo, hasher, minPasswordLen)
 
+	sessionRepo := session.NewRepository(pool)
+	tokenGen := security.NewSessionTokenGenerator()
+	sessionTTLDays := config.Getenv("APP_SESSION_TTL_DAYS", 30)
+	loginSvc := login.NewService(userRepo, sessionRepo, hasher, tokenGen,
+		time.Duration(sessionTTLDays)*24*time.Hour)
+
 	redisClient := redis.NewClient(&redis.Options{
 		Addr: redisAddr,
 		DB:   redisDB,
@@ -151,7 +158,7 @@ func main() {
 	pb.RegisterMusicServiceServer(grpcServer, services.NewMusicServer(deezerClient))
 
 	// Create an AuthServer instance
-	authServer := services.NewAuthServer(registerSvc)
+	authServer := services.NewAuthServer(registerSvc, loginSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
 
 	go func() {
