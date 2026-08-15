@@ -123,7 +123,8 @@ func main() {
 	// Assemblage de la chaîne auth : repository -> service -> handler.
 	userRepo := user.NewRepository(pool)
 	hasher := security.NewArgon2Hasher()
-	registerSvc := register.NewService(userRepo, hasher)
+	minPasswordLen := config.Getenv("APP_MIN_PASSWORD_LENGTH", register.DefaultMinPasswordLen)
+	registerSvc := register.NewService(userRepo, hasher, minPasswordLen)
 
 	redisClient := redis.NewClient(&redis.Options{
 		Addr: redisAddr,

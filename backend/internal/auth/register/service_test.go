@@ -43,7 +43,7 @@ func (f *fakeCreator) Create(ctx context.Context, displayName, email, passwordHa
 func TestRegisterCreatesUser(t *testing.T) {
 	hasher := &fakeHasher{}
 	creator := &fakeCreator{}
-	svc := NewService(creator, hasher)
+	svc := NewService(creator, hasher, DefaultMinPasswordLen)
 
 	got, err := svc.Register(context.Background(), "  neo@matrix.io ", "hunter2hunter2", " Neo ")
 	if err != nil {
@@ -86,7 +86,7 @@ func TestRegisterRejectsBadInput(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			creator := &fakeCreator{}
-			svc := NewService(creator, &fakeHasher{})
+			svc := NewService(creator, &fakeHasher{}, DefaultMinPasswordLen)
 
 			_, err := svc.Register(context.Background(), tc.email, tc.password, tc.displayName)
 			if !errors.Is(err, tc.want) {
@@ -102,10 +102,21 @@ func TestRegisterRejectsBadInput(t *testing.T) {
 
 func TestRegisterPropagatesRepositoryError(t *testing.T) {
 	creator := &fakeCreator{err: user.ErrEmailTaken}
-	svc := NewService(creator, &fakeHasher{})
+	svc := NewService(creator, &fakeHasher{}, DefaultMinPasswordLen)
 
 	_, err := svc.Register(context.Background(), "neo@matrix.io", "hunter2hunter2", "Neo")
 	if !errors.Is(err, user.ErrEmailTaken) {
 		t.Fatalf("attendu ErrEmailTaken, got %v", err)
+	}
+}
+
+func TestMinPasswordLenCannotBeLowered(t *testing.T) {
+	// La config demande 3, mais le plancher est 8.
+	svc := NewService(&fakeCreator{}, &fakeHasher{}, 3)
+
+	// 7 caracteres : doit etre refuse malgre la config a 3.
+	_, err := svc.Register(context.Background(), "neo@matrix.io", "1234567", "Neo")
+	if !errors.Is(err, ErrPasswordTooShort) {
+		t.Fatalf("la config ne doit pas pouvoir descendre sous le plancher, got %v", err)
 	}
 }

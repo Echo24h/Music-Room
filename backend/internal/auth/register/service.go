@@ -15,7 +15,8 @@ var (
 	ErrDisplayNameInvalid = errors.New("display name invalide")
 )
 
-const minPasswordLen = 8
+// Plancher absolu, fallback si non configuré
+const DefaultMinPasswordLen = 8
 
 // Hasher est ce dont ce service a besoin du package security : rien de plus.
 // L'interface est déclarée ici, côté consommateur, pour que register ne
@@ -30,12 +31,20 @@ type UserCreator interface {
 }
 
 type Service struct {
-	users  UserCreator
-	hasher Hasher
+	users          UserCreator
+	hasher         Hasher
+	minPasswordLen int
 }
 
-func NewService(users UserCreator, hasher Hasher) *Service {
-	return &Service{users: users, hasher: hasher}
+func NewService(users UserCreator, hasher Hasher, minPasswordLen int) *Service {
+	if minPasswordLen < DefaultMinPasswordLen {
+		minPasswordLen = DefaultMinPasswordLen
+	}
+	return &Service{
+		users:          users,
+		hasher:         hasher,
+		minPasswordLen: minPasswordLen,
+	}
 }
 
 // Register valide les entrées, hashe le mot de passe et crée le compte.
@@ -46,7 +55,7 @@ func (s *Service) Register(ctx context.Context, email, password, displayName str
 	if _, err := mail.ParseAddress(email); err != nil {
 		return user.User{}, ErrEmailInvalid
 	}
-	if len(password) < minPasswordLen {
+	if len(password) < s.minPasswordLen {
 		return user.User{}, ErrPasswordTooShort
 	}
 	if displayName == "" {
