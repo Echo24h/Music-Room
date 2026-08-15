@@ -39,6 +39,13 @@ class AuthServiceClient extends $grpc.Client {
     return $createUnaryCall(_$register, request, options: options);
   }
 
+  $grpc.ResponseFuture<$0.LoginResponse> login(
+    $0.LoginRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$login, request, options: options);
+  }
+
   // method descriptors
 
   static final _$register =
@@ -46,6 +53,10 @@ class AuthServiceClient extends $grpc.Client {
           '/music_room.v1.AuthService/Register',
           ($0.RegisterRequest value) => value.writeToBuffer(),
           $0.RegisterResponse.fromBuffer);
+  static final _$login = $grpc.ClientMethod<$0.LoginRequest, $0.LoginResponse>(
+      '/music_room.v1.AuthService/Login',
+      ($0.LoginRequest value) => value.writeToBuffer(),
+      $0.LoginResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('music_room.v1.AuthService')
@@ -60,6 +71,13 @@ abstract class AuthServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.RegisterRequest.fromBuffer(value),
         ($0.RegisterResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.LoginRequest, $0.LoginResponse>(
+        'Login',
+        login_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.LoginRequest.fromBuffer(value),
+        ($0.LoginResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.RegisterResponse> register_Pre($grpc.ServiceCall $call,
@@ -69,4 +87,12 @@ abstract class AuthServiceBase extends $grpc.Service {
 
   $async.Future<$0.RegisterResponse> register(
       $grpc.ServiceCall call, $0.RegisterRequest request);
+
+  $async.Future<$0.LoginResponse> login_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.LoginRequest> $request) async {
+    return login($call, await $request);
+  }
+
+  $async.Future<$0.LoginResponse> login(
+      $grpc.ServiceCall call, $0.LoginRequest request);
 }
