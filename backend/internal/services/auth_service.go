@@ -6,6 +6,7 @@ import (
 
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"example.com/music-app/internal/auth/register"
+	"example.com/music-app/internal/user"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -38,10 +39,9 @@ func (s *AuthServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb
 // que le client comprend. Une erreur inconnue reste volontairement opaque.
 func toGRPCError(err error) error {
 	switch {
-	case errors.Is(err, register.ErrEmailInvalid),
-		errors.Is(err, register.ErrPasswordTooShort),
-		errors.Is(err, register.ErrDisplayNameInvalid):
-		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, user.ErrEmailTaken),
+		errors.Is(err, user.ErrDisplayNameTaken):
+		return status.Error(codes.AlreadyExists, err.Error())
 	default:
 		return status.Error(codes.Internal, "registration failed")
 	}
