@@ -1,0 +1,462 @@
+# Music Room — Permissions
+
+Companion to `authz/model.fga`. That file is the machine-readable model; this one is the
+rules in plain language, grouped by use case, with the part of each rule that OpenFGA
+**cannot** answer stated next to it.
+
+Every rule below reads:
+
+> A user **{user}** can **{action}** on **{object}** **IF** {conditions}.
+
+Status: **first draft.** The model has not been validated against a running OpenFGA server —
+the `fga` CLI is not installed and there is no `openfga` service in `docker-compose.yaml`.
+Nothing here is wired into a handler yet.
+
+---
+
+## How to read the tables
+
+Each category ends with a table:
+
+| Column | Means |
+| --- | --- |
+| **Relation** | The `Check(user, relation, object)` the handler calls. |
+| **Source of truth** | The Postgres table/column the tuple is derived from (`docs/data-model.md`). |
+| **Still checked in Go** | What must *also* be true. `Check()` returning `true` is necessary, never sufficient, wherever this column is non-empty. |
+
+That last column is the whole reason this document exists. A model file read on its own
+makes authorization look finished; it is not, and the gaps are deliberate rather than
+forgotten.
+
+---
+
+## 0. Rules that apply everywhere
+
+These are true of every rule below and are not repeated.
+
+- **Authentication first.** Every `Check()` presumes a resolved `user:<id>` from a valid
+  `user_sessions` row whose owner is `status = 'active'` (§5). An expired, revoked or
+  idle-timed-out session is a 401 before authorization is consulted at all.
+- **Soft-deleted resources are invisible.** `playlists.deleted_at` / `events.deleted_at`
+  being non-NULL is a 404, checked in the same query that loads the row. It is not a tuple —
+  see `authz/model.fga`, "What is deliberately NOT here".
+- **Every action is logged.** V.6 requires an `activity_logs` row for any action, including
+  the denied ones. A denial is `result_code = 7` (PERMISSION_DENIED), and denials are the
+  rows worth having.
+- **Blocks cut both ways.** One `user_blocks` row produces two tuples. See §5.
+
+---
+
+## 1. Account and sessions
+
+> A user can **change their email, change their password, view their active sessions, revoke
+> a session, or delete their account** on **their own user** **IF** they are that user.
+> There is no other condition and no other actor — there is no platform admin role in this
+> model.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `user#can_manage_account` | `users`, `self` tuple | Password change requires the current password; email change requires re-verification (`user_tokens`, purpose `email_verification`). |
+| `user#can_manage_sessions` | `user_sessions.user_id` | The session being revoked must belong to the caller — a row check, since sessions are not FGA objects. |
+
+**Why sessions are not an FGA object type.** "Is this session mine?" is
+`WHERE user_id = $me` on a row the handler has already loaded. Making it a tuple would add a
+write to the login path — the hottest write in the system — to answer a question Postgres
+answers for free.
+
+---
+
+## 2. Profile information
+
+Seven fields, each with its own `public` / `friends` / `private` setting (§6).
+
+> A user can **view a given profile field** of **another user** **IF** they are that user,
+> **or** the field is set to public, **or** the field is set to friends-only and the two are
+> friends — **and** neither has blocked the other.
+
+> A user can **edit any field of a profile, and change any field's visibility setting**, on
+> **their own user** **IF** they are that user.
+
+The tri-state column is encoded as two wildcard flags per field: `<field>_public` present
+means public, `<field>_friends` present means friends-only, neither present means private.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `user#can_view_first_name` | `user_profiles.first_name_visibility` | — |
+| `user#can_view_last_name` | `user_profiles.last_name_visibility` | — |
+| `user#can_view_bio` | `user_profiles.bio_visibility` | — |
+| `user#can_view_birth_date` | `user_profiles.birth_date_visibility` | — |
+| `user#can_view_location` | `user_profiles.location_visibility` | city + country_code, one setting |
+| `user#can_view_phone` | `user_profiles.phone_visibility` | — |
+| `user#can_view_profile` | account existence | Base card: `display_name` + avatar. Always visible unless blocked. |
+| `user#can_edit_profile` | `self` tuple | — |
+
+**Sync invariant.** At most one of `<field>_public` / `<field>_friends` may exist per field
+per user. Both present is not an error FGA will report — it silently reads as public, which
+is the wrong direction to fail in. The sync must delete before it writes.
+
+**Cost.** ~9 tuples per account at signup (`self`, `anyone`, and one visibility flag per
+non-private field), plus 2 per friendship and 2 per block. For a 42 demo this is nothing; it
+is written down because a per-field model is the kind of thing that looks expensive until
+someone counts.
+
+**Reading a profile is one `BatchCheck`, not seven `Check`s.** The handler asks for all
+seven field relations in one call and redacts the ones that come back false.
+
+---
+
+## 3. Profile picture
+
+> **Anyone** can **view** a **user's profile picture**. There is no condition.
+
+> A user can **upload or replace their profile picture** on **their own user** **IF** they
+> are that user.
+
+> A user can **delete an image** **IF** they uploaded it.
+
+Product decision, taken deliberately: there is no `avatar_visibility` column in §6 and none
+is wanted. Avatars are public.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `image#can_view` (via `public`) | `user_profiles.avatar_image_id` | — |
+| `user#can_edit_profile` | `self` tuple | Upload goes through the Rust `image-service`; size/type/rate limits are enforced there and are not authorization. |
+| `image#can_delete` | `images.owner_user_id` | Deleting an original must cascade its `source_image_id` variants — a repository concern, not a `Check()`. |
+
+Derived variants (`thumb`, `medium`) inherit the original's visibility through the `original`
+relation, so a permission decided once at upload covers every size.
+
+---
+
+## 4. Music preferences
+
+> A user can **view another user's music preferences** **IF** they are that user, **or** the
+> preferences are public, **or** they are friends and preferences are friends-only — **and**
+> neither has blocked the other.
+
+> A user can **add, remove or re-weight a genre preference** on **their own user** **IF**
+> they are that user.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `user#can_view_preferences` | `user_profiles.preferences_visibility` | — |
+| `user#can_manage_preferences` | `self` tuple | `weight` must be 1..5 — validation, not authorization. |
+
+Taste matching ("collaborate with people with the same musical tastes", V.2.3) reads other
+users' preferences and must therefore filter by `can_view_preferences`, or it becomes a
+side channel that leaks private preferences through a recommendation list. This is the
+non-obvious one in this category.
+
+---
+
+## 5. Friends and blocks
+
+> A user can **send a friend request** to **another user** **IF** neither has blocked the
+> other.
+
+> A user can **accept or decline a friend request** **IF** they are its addressee.
+> A user can **cancel a friend request** **IF** they are its requester.
+
+> A user can **block or unblock** **another user** unconditionally.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `user#can_send_friend_request` | `user_blocks` (both directions) | Not already friends; no open pending request either way — the partial unique index in §7 enforces it, the handler should report it. |
+| — | `friend_requests.addressee_id` / `requester_id` | Row ownership. Not an FGA object: a request has exactly two parties, both named on the row. |
+| — | `user_blocks` | Blocking is always allowed; the interesting work is the cascade below. |
+
+**Blocking is directional in Postgres and bidirectional in FGA, on purpose.** `user_blocks`
+records who blocked whom (§7, and it needs to, for appeals and for un-blocking). But a block
+that hides A from B while leaving B visible to A is a mute, not a harassment control. One row
+therefore writes two `blocked` tuples, and `but not blocked` subtracts from profile viewing,
+friend requests and invitations in both directions.
+
+**Blocking has a cascade the model cannot perform.** Creating a block must, in the same unit
+of work: delete any `friendships` row for the pair, cancel open `friend_requests`, revoke
+`device_control_licenses` between them (delegation is friends-only — §11), and delete the
+corresponding tuples. FGA's exclusion stops *future* access; it does not clean up standing
+grants. This is the single most likely place for the two stores to drift.
+
+---
+
+## 6. Song catalog
+
+> **Any authenticated user** can **search the catalog, read song details, and read a song's
+> preview URL**. There is no condition.
+
+No `song` type exists in the model. The Deezer cache (§8) carries no per-user access
+distinction, so a type would mean one tuple per cached song to express "everyone".
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| — | `songs` | Authentication only. Rate limiting on the Deezer read-through path is a separate concern. |
+
+---
+
+## 7. Playlists — finding and reading
+
+> A user can **view a playlist, its songs and its member list** **IF** the playlist is
+> public, **or** they are its owner, admin, editor or viewer.
+
+> A user can **subscribe to a playlist's live edit stream and replay its operation journal**
+> **IF** they can view the playlist.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `playlist#can_view` | `playlists.visibility`, `playlist_members` | `deleted_at IS NULL`. |
+
+**The stream is where this gets missed.** `ListPlaylistOpsSince` and the gRPC/WebSocket
+subscription must run the same `can_view` check as the snapshot read, *and* re-run it if the
+playlist's visibility changes mid-stream — a subscriber who was allowed in while the playlist
+was public keeps receiving ops after it goes private unless something drops them. WebSocket
+connections currently bypass interceptors entirely (`/ws` is a bespoke handler in
+`main.go`); that is called out in `notes20261108.md` and it is a real hole, not a detail.
+
+---
+
+## 8. Playlists — editing songs
+
+> A user can **add a song to, remove a song from, or move a song within** a **playlist**
+> **IF** they are its owner, admin or editor, **or** the playlist's edit license is
+> "everyone" and they can view the playlist.
+
+One permission covers all three operations. §9.1 defines a single write access, and
+"may add but may not remove" is a distinction nobody has asked for.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `playlist#can_edit_songs` | `playlist_members.role`, `playlists.edit_license` | `deleted_at IS NULL`; the three-step revision transaction (§9.2) — `BumpPlaylistRevision` → change → `AppendPlaylistOp`, in that order. |
+
+**`can_view and open_edit`, not bare `open_edit`.** The two columns are independent: a
+*private* playlist with `edit_license = 'everyone'` is editable by its members and nobody
+else. Collapsing them would silently make every private playlist world-writable, which is
+the worst available failure mode and is why the intersection is spelled out in the model file
+too.
+
+---
+
+## 9. Playlists — settings, membership, lifecycle
+
+> A user can **rename a playlist, set its cover, change its visibility, or change its edit
+> license** **IF** they are its owner or admin.
+
+> A user can **invite another user to a playlist** **IF** they are its owner, admin or
+> editor — **and** neither they nor the invitee has blocked the other.
+
+> A user can **accept or decline a playlist invitation** **IF** they are its invitee.
+
+> A user can **change another member's role, or remove a member** **IF** they are the
+> playlist's owner or admin.
+
+> A user can **delete a playlist, or transfer its ownership** **IF** they are its owner.
+
+Editors can invite. That was an explicit decision: the Playlist Editor is a collaborative
+tool and requiring an admin round-trip to add a collaborator defeats it.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `playlist#can_rename`, `#can_set_cover`, `#can_change_visibility`, `#can_change_license` | `playlist_members.role` | Each writes a `playlist_ops` row (`rename`, `visibility_change`, `license_change`). A visibility change must also rewrite the `public` tuple. |
+| `playlist#can_invite` + `user#can_receive_invitation` | `playlist_members.role`, `user_blocks` | **Two checks, on two objects** — one on the playlist, one on the invitee. No pending invitation already open (partial unique index, §9.1). Invitees need not be friends: that is the point (§9.1). |
+| — | `playlist_invitations.invitee_user_id` | Row ownership; plus `status = 'pending'` and `expires_at` not passed. |
+| `playlist#can_manage_members` | `playlist_members.role` | An admin may not demote or remove the owner. Rank comparison is Go's job — FGA answers "may you manage members", not "may you outrank this one". |
+| `playlist#can_delete`, `#can_transfer_ownership` | `playlists.owner_id` | Transfer rewrites both `owner` tuples and both `playlist_members` rows atomically. |
+
+---
+
+## 10. Events — finding and reading
+
+> A user can **find and view an event, its queue and its member list** **IF** the event is
+> public, **or** they are its host, admin, editor or viewer.
+
+Private means invited-only can *find* it as well as vote in it (§10) — discovery and read are
+the same permission, so a private event must never appear in a search result or a listing.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `event#can_view` | `events.visibility`, `event_members` | `deleted_at IS NULL`. Listings must use `ListObjects(user, can_view, event)` — filtering a full `SELECT` in Go is how private events leak into search. |
+| `queue_entry#can_view` | inherited from parent event | — |
+
+---
+
+## 11. Events — suggesting and voting
+
+The three vote licenses (§10.3) are mutually exclusive and each gets its own rule.
+
+> A user can **vote for, or suggest, a track in an event** whose license is **"everyone"**
+> **IF** they can view the event.
+
+> A user can **vote for, or suggest, a track in an event** whose license is
+> **"invited only"** **IF** they are a member of the event.
+
+> A user can **vote for, or suggest, a track in an event** whose license is
+> **"location and time"** **IF** they can view the event, **and** the current time at the
+> venue falls inside the daily vote window, **and** they are physically inside the venue
+> radius.
+
+The window is a CEL condition on the tuple (`within_vote_window`), evaluated against the
+request time and the venue's IANA zone. **The radius is not** — CEL has no geospatial
+functions, so the distance test stays in the Go handler and runs after `Check()` passes.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `event#can_vote` / `#can_suggest_song` | `events.vote_license`, `event_members` | `events.status IN ('scheduled','live')`; entry `status = 'queued'`. |
+| `event#can_vote_window` (condition) | `vote_window_start/_end/_timezone` | **Venue radius**: distance from `(venue_latitude, venue_longitude)` ≤ `venue_radius_meters`, using coordinates the client sends with the vote and which are persisted on `event_queue_votes` as the audit trail. |
+| — | `event_queue_votes` unique `(queue_entry_id, user_id)` | One vote per user per entry, `ON CONFLICT DO NOTHING`. Votes are final; there is no unvote (§10.2). |
+
+**Under `location_time`, the host cannot vote from home.** `can_vote_window` does not fall
+back to membership. That is the strict reading of §10.3 and it is intentional — a location
+license the organisers can ignore is not a location license. It is also the rule most likely
+to surprise someone during the demo, which is why it is stated twice (here and in the model
+file).
+
+**Suggesting is gated by the same license as voting.** The subject phrases them as one
+capability. If suggesting should ever be more open than voting, `can_suggest_song` is already
+its own relation and only its definition changes.
+
+---
+
+## 12. Events — playback and queue management
+
+> A user can **play, pause, skip, seek or change the current track of an event** **IF** they
+> are its host or admin — **or** they hold a live control license on the device the event is
+> playing through, granting that specific capability.
+
+> A user can **remove a track from the queue** **IF** they suggested it, **or** they are the
+> event's host or admin.
+
+The delegated path is a second `Check()` against the **device**, not the event. Details in
+§13.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `event#can_control_playback` | `event_members.role` | `events.status = 'live'` or `'paused'`. |
+| `device#can_play_pause` / `#can_skip` / `#can_seek` / `#can_change_song` / `#can_set_volume` | `device_control_licenses.*` booleans | The device must be the one named in `event_playback_states.controller_device_id`. |
+| `queue_entry#can_remove` | `event_queue_entries.suggested_by_id` | Entry `status = 'queued'` — you cannot un-suggest a song that is already playing. |
+
+**Two objects, one action.** "Can this user press skip?" is
+`Check(user, can_control_playback, event:X)` **OR**
+`Check(user, can_skip, device:Y)` with `request_event_id` in the context. Both are legitimate
+routes and the handler must try both; the delegated one exists precisely so a non-member
+friend can drive the speaker.
+
+---
+
+## 13. Events — settings, membership, lifecycle
+
+> A user can **rename an event, change its visibility, change its vote license, or set its
+> venue and vote window** **IF** they are its host or admin.
+
+> A user can **start, pause, resume or end an event** **IF** they are its host or admin.
+
+> A user can **invite another user to an event** **IF** they are its host, admin or editor —
+> **and** neither they nor the invitee has blocked the other.
+
+> A user can **accept or decline an event invitation** **IF** they are its invitee.
+
+> A user can **change a member's role or remove a member** **IF** they are its host or admin.
+
+> A user can **delete an event, or transfer hosting** **IF** they are its host.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `event#can_change_settings` | `event_members.role` | A change to `vote_license` rewrites the license flag tuples — **delete the other two**, since exactly one must exist. A change to `location_time` requires the venue/window columns to be present (the `CHECK` in §10.3). |
+| `event#can_change_status` | `event_members.role` | Legal transitions only: `scheduled → live → paused ⇄ live → ended`, and `ended` is terminal. State machines are not relationships. |
+| `event#can_invite` + `user#can_receive_invitation` | `event_members.role`, `user_blocks` | Two checks, two objects. Invitees need not be friends. |
+| `event#can_manage_members` | `event_members.role` | Cannot demote or remove the host. |
+| `event#can_delete`, `#can_transfer_ownership` | `events.host_id` | — |
+
+**Seeding an event from a playlist** (`events.source_playlist_id`) requires
+`Check(user, can_view, playlist:X)` at creation time. It is a read of the playlist, and
+skipping it would let anyone copy a private playlist's contents into a public event — a full
+disclosure through a feature that does not look like a read.
+
+---
+
+## 14. Devices and control delegation
+
+> A user can **register, rename, view or deactivate a device** **IF** it is attached to their
+> account.
+
+> A user can **grant control of a device to another user** **IF** they own the device
+> **and** the grantee is their friend.
+
+> A user can **revoke a control license** **IF** they own the device.
+
+> A user can **exercise a specific capability (play/pause, skip, seek, change song, set
+> volume) on a device** **IF** they own it, **or** they hold a live license granting that
+> capability, **and** the license has not expired, **and** — when the license is scoped to an
+> event — the request is for that event.
+
+The license hangs off the **device**, not the user (§11): granting a friend control of the
+living-room tablet says nothing about the phone.
+
+| Relation | Source of truth | Still checked in Go |
+| --- | --- | --- |
+| `device#can_manage_*` (via `owner`) | `devices.user_id` | — |
+| `device#can_grant_control` | `devices.user_id` | **Friendship**: a `friendships` row must exist between grantor and grantee. This is a write-time precondition, not a check-time question, so it is not in the model. |
+| `device#can_skip` etc. | `device_control_licenses` booleans, `expires_at`, `event_id` | Expiry and event scope are the `license_active` condition — Go supplies `current_time` and `request_event_id` as context. |
+| `device#can_revoke_control` | `devices.user_id` | Revocation sets `revoked_at` **and deletes the tuple**. Revocation is not a condition parameter; it must land on the grantee's next request. |
+
+**Three ways a grant dies, and only one of them is automatic.** `expires_at` passing is
+handled by the condition. `revoked_at` being set requires the revoke handler to delete the
+tuple. **Unfriending requires the unfriend handler to delete the tuple** — FGA has no
+friendship precondition to re-evaluate, so a grant to an ex-friend stays live forever unless
+something deletes it. Same for blocking (§5). These two cascades are the delegation domain's
+sharpest edge.
+
+**`expires_at` is nullable and CEL has no null.** A non-expiring grant is written with the
+sentinel `9999-12-31T23:59:59Z`. It is a magic value; it is cheaper than carrying a
+`has_expiry` boolean next to a timestamp that would then mean nothing.
+
+---
+
+## 15. Activity logs
+
+> A user can **read their own activity log** **IF** they are its subject.
+
+No FGA type. `activity_logs.user_id = $me` is the whole rule, and the table is partitioned
+and write-heavy (§12) — adding a tuple per log row is not a trade anyone should make.
+
+There is no admin-facing log reader, because there is no platform admin role in this model.
+
+---
+
+## 16. Not in the model, and why
+
+Collected so nobody has to reconstruct the reasoning from an absence.
+
+| Thing | Where it lives instead | Why |
+| --- | --- | --- |
+| Venue radius (`location_time`) | Go handler, after `Check()` | CEL has no geospatial functions. The time half of the same license *is* a condition. |
+| `events.status`, `queue_entry.status`, `deleted_at` | The query that loads the row | Changes on every pause/skip. Tuples would mean a write per playback event. |
+| Delegation's friends-only rule | Write-time precondition | It gates the creation of the grant, not the use of it. Consequence: unfriending must delete grant tuples. |
+| Friend requests, friendships, sessions, logs | Row ownership (`WHERE user_id = $me`) | Two named parties on the row. FGA is for questions with a graph in them. |
+| Songs | Nothing | No per-user distinction exists. |
+| Platform admin / moderator | Nothing | Decided: per-resource roles only. `session_revoked_reason = 'admin'` is an ops action over SQL, not an in-app role. |
+| Rate limits, upload size, password strength | Validation layer | Not authorization, and conflating them makes both harder to reason about. |
+
+---
+
+## 17. Open questions
+
+1. **Who writes the tuples, and when does the gap close?** §14 says "Postgres transaction
+   first, then the FGA write, with a reconciliation job for the gap", and that the `*_ops`
+   journals are the retry source. That covers playlists and events, which have journals.
+   `user_blocks`, `friendships`, `user_profiles.*_visibility` and `device_control_licenses`
+   have **no journal** — a failed tuple write there has no retry source and no way to be
+   detected short of a full reconciliation sweep. Either those tables need an outbox, or the
+   sweep needs to be frequent enough to be a real answer.
+2. **Does a visibility change need to fan out to live subscribers?** §7 above. Making a
+   playlist private should disconnect subscribers who lost `can_view`, and nothing in the
+   current stream design does that.
+3. **WebSocket authorization.** `/ws` bypasses interceptors entirely today
+   (`notes20261108.md`). Whatever the answer, it has to cover both the initial handshake and
+   permission changes mid-connection — the second is the hard half.
+4. **Does an editor's invite need to be rate-limited?** Editors can invite (§9), and an
+   editor who invites 500 people is a spam vector the partial unique index does not stop
+   (it only prevents duplicate *pending* invites to the same person).
+5. **Contextual tuples for the `location_time` geo check?** If we ever want FGA to be the
+   single answer, Go could precompute `within_venue: bool` and pass it as a context
+   parameter. It would move the boundary without moving the actual computation, which is why
+   it was not done now — but it makes `ListObjects` for "events I can vote in right now"
+   possible, which the current split does not.

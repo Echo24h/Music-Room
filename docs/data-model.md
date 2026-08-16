@@ -770,7 +770,8 @@ Postgres holds the truth; FGA tuples are a derived index for fast `Check` / `Lis
 Consequences for the schema, which is why this is decided now rather than later:
 
 - Every table that produces tuples is mutated **only** through a repository method that writes the row and the tuple in the same logical unit — Postgres transaction first, then the FGA write, with a reconciliation job for the gap. The `*_ops` journals double as the retry source for failed tuple writes.
-- The `location_time` vote license does **not** map to FGA. It depends on request-time coordinates and clock, which relationship tuples cannot express; it stays a per-handler check in Go after the FGA `Check` passes.
+- The `location_time` vote license maps to FGA only **halfway**. The daily wall-clock window is a CEL `condition` on the tuple (`within_vote_window`, evaluated against the request time and `vote_window_timezone`), so expiry-shaped logic does not get reimplemented per handler. The **venue radius does not** — CEL has no geospatial functions, so the distance test stays a per-handler check in Go after the FGA `Check` passes. Consequence: a `Check` passing means "in the window", never "at the venue".
+- The model itself is `authz/model.fga`, with the rules in plain language, per use case, in `docs/permissions.md`. That second file also carries the *residual* Go checks — the things that must be true in addition to a `Check` returning true. Read it before wiring any handler; the model file alone makes authorization look finished.
 - The backfill in `notes20261108.md` step 5 is a straight `SELECT` over the seven tables above.
 
 ## 15. Migration order
