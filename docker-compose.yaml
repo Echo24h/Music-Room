@@ -32,6 +32,91 @@ services:
       timeout: 3s
       retries: 10
 
+  # --- OpenFGA -----------------------------------------------------------------------------
+  # Its own database, deliberately: FGA tuples are derived from the app's Postgres (see
+  # docs/data-model.md §14), and sharing one instance would invite a join that hides the
+  # derivation. Credentials are inline and identical to the app DB — same (imperfect) practice,
+  # kept consistent rather than half-fixed.
+  openfga-postgres:
+    image: postgres:16-alpine
+    container_name: music-room-openfga-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: openfga
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: secret
+    ports:
+      - "5433:5432"
+    volumes:
+      - openfga_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d openfga"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # `openfga run` does not create its own schema; migration is a separate subcommand. Runs to
+  # completion on every `up` and is a no-op once applied.
+  openfga-migrate:
+    image: openfga/openfga:latest
+    container_name: music-room-openfga-migrate
+    restart: on-failure
+    command: migrate
+    environment:
+      OPENFGA_DATASTORE_ENGINE: postgres
+      OPENFGA_DATASTORE_URI: postgres://postgres:secret@openfga-postgres:5432/openfga?sslmode=disable
+    depends_on:
+      openfga-postgres:
+        condition: service_healthy
+
+  openfga:
+    image: openfga/openfga:latest
+    container_name: music-room-openfga
+    restart: unless-stopped
+    command: run
+    environment:
+      OPENFGA_DATASTORE_ENGINE: postgres
+      OPENFGA_DATASTORE_URI: postgres://postgres:secret@openfga-postgres:5432/openfga?sslmode=disable
+      OPENFGA_LOG_FORMAT: json
+    ports:
+      - "8081:8081"   # gRPC
+      - "8082:8080"   # HTTP  (host 8080 belongs to image-service)
+    depends_on:
+      openfga-migrate:
+        condition: service_completed_successfully
+    # The image is Chainguard static: no shell, no curl, so CMD-SHELL and wget healthchecks all
+    # fail. grpc_health_probe ships in the image for exactly this.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/grpc_health_probe", "-addr=localhost:8081"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Pushes authz/model.fga into a store at a fixed ID, then exits. Re-runnable: `make fga-model`.
+  #
+  # The ID is a hardcoded ULID so backend config can be static instead of discovering the store
+  # at boot. Two consequences, both accepted:
+  #   - `store import --store-id` does not create a `stores` row, so GetStore 404s and
+  #     ListStores is empty. Write/Check against the ID work correctly; the store is invisible
+  #     to the store registry only.
+  #   - Authorization models are immutable and versioned, so every run appends a new version.
+  #     Check uses the latest. Expected, not a leak.
+  # (ULIDs are Crockford base32, which has no I/L/O/U — hence "AVTHZ".)
+  openfga-init:
+    image: openfga/cli:latest
+    container_name: music-room-openfga-init
+    restart: on-failure
+    command: >
+      store import
+      --api-url http://openfga:8080
+      --store-id 01MRAVTHZ00000000000000000
+      --file /authz/store.yaml
+    volumes:
+      - ./authz:/authz:ro
+    depends_on:
+      openfga:
+        condition: service_healthy
+
   backend:
     build:
       context: ./backend
@@ -63,3 +148,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  openfga_postgres_data:

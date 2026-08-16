@@ -8,9 +8,6 @@ Every rule below reads:
 
 > A user **{user}** can **{action}** on **{object}** **IF** {conditions}.
 
-Status: **first draft.** The model has not been validated against a running OpenFGA server —
-the `fga` CLI is not installed and there is no `openfga` service in `docker-compose.yaml`.
-Nothing here is wired into a handler yet.
 
 ---
 
@@ -56,7 +53,7 @@ These are true of every rule below and are not repeated.
 
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
-| `user#can_manage_account` | `users`, `self` tuple | Password change requires the current password; email change requires re-verification (`user_tokens`, purpose `email_verification`). |
+| `user#can_manage_account` | `users`, `account_owner` tuple | Password change requires the current password; email change requires re-verification (`user_tokens`, purpose `email_verification`). |
 | `user#can_manage_sessions` | `user_sessions.user_id` | The session being revoked must belong to the caller — a row check, since sessions are not FGA objects. |
 
 **Why sessions are not an FGA object type.** "Is this session mine?" is
@@ -89,16 +86,11 @@ means public, `<field>_friends` present means friends-only, neither present mean
 | `user#can_view_location` | `user_profiles.location_visibility` | city + country_code, one setting |
 | `user#can_view_phone` | `user_profiles.phone_visibility` | — |
 | `user#can_view_profile` | account existence | Base card: `display_name` + avatar. Always visible unless blocked. |
-| `user#can_edit_profile` | `self` tuple | — |
+| `user#can_edit_profile` | `account_owner` tuple | — |
 
 **Sync invariant.** At most one of `<field>_public` / `<field>_friends` may exist per field
 per user. Both present is not an error FGA will report — it silently reads as public, which
 is the wrong direction to fail in. The sync must delete before it writes.
-
-**Cost.** ~9 tuples per account at signup (`self`, `anyone`, and one visibility flag per
-non-private field), plus 2 per friendship and 2 per block. For a 42 demo this is nothing; it
-is written down because a per-field model is the kind of thing that looks expensive until
-someone counts.
 
 **Reading a profile is one `BatchCheck`, not seven `Check`s.** The handler asks for all
 seven field relations in one call and redacts the ones that come back false.
@@ -120,7 +112,7 @@ is wanted. Avatars are public.
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
 | `image#can_view` (via `public`) | `user_profiles.avatar_image_id` | — |
-| `user#can_edit_profile` | `self` tuple | Upload goes through the Rust `image-service`; size/type/rate limits are enforced there and are not authorization. |
+| `user#can_edit_profile` | `account_owner` tuple | Upload goes through the Rust `image-service`; size/type/rate limits are enforced there and are not authorization. |
 | `image#can_delete` | `images.owner_user_id` | Deleting an original must cascade its `source_image_id` variants — a repository concern, not a `Check()`. |
 
 Derived variants (`thumb`, `medium`) inherit the original's visibility through the `original`
@@ -140,7 +132,7 @@ relation, so a permission decided once at upload covers every size.
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
 | `user#can_view_preferences` | `user_profiles.preferences_visibility` | — |
-| `user#can_manage_preferences` | `self` tuple | `weight` must be 1..5 — validation, not authorization. |
+| `user#can_manage_preferences` | `account_owner` tuple | `weight` must be 1..5 — validation, not authorization. |
 
 Taste matching ("collaborate with people with the same musical tastes", V.2.3) reads other
 users' preferences and must therefore filter by `can_view_preferences`, or it becomes a

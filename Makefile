@@ -18,7 +18,8 @@ PUB_NAME     ?= openapi_client
 .PHONY: all help clean fclean re backend frontend \
         backend-build backend-test backend-test-coverage backend-lint tidy \
         buf-dep buf-lint buf-format buf-generate buf-breaking \
-        generate-openapi build-runner build-runner-clean rebuild-runner generate
+        generate-openapi build-runner build-runner-clean rebuild-runner generate \
+        openfga fga-validate fga-model
 
 ## Default target: Build and start Docker containers in detached mode
 all:
@@ -37,6 +38,9 @@ help:
 	@echo "  backend-test-coverage Run Go backend unit tests with HTML coverage report"
 	@echo "  backend-lint          Run golangci-lint on Go backend code"
 	@echo "  tidy                  Run 'go mod tidy' inside the backend directory"
+	@echo "  openfga               Start the OpenFGA server and its database"
+	@echo "  fga-validate          Validate authz/model.fga locally (requires the fga CLI)"
+	@echo "  fga-model             Push authz/model.fga into the running OpenFGA store"
 	@echo "  clean                 Stop Docker containers and remove build/test artifacts"
 	@echo "  fclean                Full Docker clean (containers, volumes, images, generated code)"
 	@echo "  re                    Rebuild and restart the Docker environment"
@@ -84,6 +88,23 @@ backend-lint:
 ## Download dependencies and prune backend go.mod
 tidy:
 	cd $(BACKEND_DIR) && go mod tidy
+
+# ==============================================================================
+# OpenFGA
+# ==============================================================================
+
+## Start the OpenFGA server, its database, and push the model
+openfga:
+	docker compose up -d openfga-init
+
+## Validate the authorization model locally — NOTE: this does not catch the server-side
+## 512-byte cap on condition expressions, so `fga-model` is the real check
+fga-validate:
+	fga model validate --file authz/model.fga
+
+## Push authz/model.fga into the running store (appends a new immutable model version)
+fga-model:
+	docker compose run --rm openfga-init
 
 # ==============================================================================
 # Docker Management & Cleanup

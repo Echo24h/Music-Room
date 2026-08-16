@@ -1,142 +1,42 @@
-# Music Room — OpenFGA authorization model
-#
-# FIRST DRAFT. Not yet validated against a running OpenFGA server: the `fga` CLI is not
-# installed in this repo and there is no `openfga` service in docker-compose.yaml. Target
-# syntax is OpenFGA >= 1.8 (parenthesised mixed `and`/`or`, conditions). Validate with
-# `fga model validate --file authz/model.fga` before writing any tuple-sync code.
-#
-# ---------------------------------------------------------------------------------------
-# Relationship to the database
-# ---------------------------------------------------------------------------------------
-# Postgres is the source of truth; every tuple here is DERIVED from a row in
-# `backend/db/schema` (docs/data-model.md §14). The sync is one-directional and mechanical:
-# write the row in a Postgres transaction, then write the tuple, and let the `*_ops`
-# journals drive reconciliation for the gap. Nothing in this file may be the only place a
-# fact is recorded — if FGA is wiped, replaying the seven source tables must rebuild it
-# exactly.
-#
-# The plain-language rules, the per-use-case breakdown, and the residual Go checks that
-# each `Check()` still depends on are in docs/permissions.md. Read that file alongside
-# this one; this file alone will make you think authorization is finished when it is not.
-#
-# ---------------------------------------------------------------------------------------
-# What is deliberately NOT here
-# ---------------------------------------------------------------------------------------
-#   * `song` — the Deezer cache (§8) is world-readable to any authenticated account. A type
-#     with no discriminating relation is noise in the model and a tuple per song in the
-#     store.
-#   * `user_session`, `friend_request`, `friendship`, `activity_log` — these are answered by
-#     row ownership (`WHERE user_id = $me`), not by a relationship question. Putting them in
-#     FGA would double the write path for no read that FGA is better at.
-#   * Geographic distance for the `location_time` vote license. CEL has no geospatial
-#     functions; the venue-radius test stays in the Go handler, after `Check()` passes. The
-#     *time* half of that license does live here — see `within_vote_window`.
-#   * Resource state: `events.status`, `playlists.deleted_at`, `queue_entry.status`. These
-#     change often and are read on the same query the handler already runs. Encoding them as
-#     tuples would mean a tuple write on every pause/resume.
-
 model
   schema 1.1
 
-# =========================================================================================
-# CONDITIONS
-# =========================================================================================
+# Draft. Validated with `fga model validate` AND against a live server — the two disagree,
+# see the note above `within_vote_window` at the bottom of this file.
+#
+# Tuples here are *derived* from Postgres, never authored directly. Postgres is the source of
+# truth (docs/data-model.md §14); this file is a mechanical projection of it, with exactly one
+# exception, documented on `user#blocked`.
+#
+# The rules in plain language, per use case, live in docs/permissions.md. That file also carries
+# the *residual* Go checks — what must be true in addition to a Check returning true. Read it
+# before wiring a handler; this file alone makes authorization look finished.
+#
+# Conditions must be declared AFTER all types (the grammar requires it), so they are at the end.
+#
+# Deliberately absent: `song` (the catalog is world-readable), `user_session`, `friend_request`,
+# `friendship`, `activity_log`, geo distance, and resource state (`events.status`, `deleted_at`).
 
-# device_control_licenses (§11): time-bounded, and optionally scoped to a single event.
-#
-# Folds two columns into one predicate so that "you can always drive my speaker" and "you
-# can drive my speaker during tonight's party" are the same tuple shape with different
-# parameters, rather than two relations.
-#
-# `expires_at` is NULLABLE in Postgres (NULL = never expires) and CEL has no null. The sync
-# layer writes the sentinel 9999-12-31T23:59:59Z for a non-expiring grant. This is a magic
-# value and it is the price of not carrying a `has_expiry: bool` alongside a timestamp that
-# would then be meaningless.
-#
-# `revoked_at` is NOT a parameter. Revocation deletes the tuple — it must take effect on the
-# grantee's next request, and a condition that has to be re-evaluated is slower and more
-# fragile than an absent tuple.
-#
-# `grant_event_id` is the empty string for a standing grant (device_control_licenses.event_id
-# IS NULL); `request_event_id` comes from the request context and is the empty string when
-# the action is not event-scoped.
-condition license_active(
-    current_time: timestamp,
-    expires_at: timestamp,
-    grant_event_id: string,
-    request_event_id: string,
-) {
-    current_time < expires_at &&
-    (grant_event_id == "" || grant_event_id == request_event_id)
-}
-
-# events.vote_license = 'location_time' (§10.3): the daily wall-clock window half.
-#
-# The columns are `TIME` values plus an IANA zone name, but CEL cannot parse "16:00", so the
-# sync layer converts each bound to minutes-since-midnight. `venue_timezone` is carried in
-# the tuple because a wall-clock window is meaningless without the venue's zone.
-#
-# The ternary handles a window that crosses midnight (22:00–02:00), where end < start and the
-# naive `start <= m < end` is empty for every m. CEL has no local bindings, so the
-# minute-of-day expression is repeated rather than named — do not "simplify" it by dropping
-# the branch.
-#
-# The venue-radius half of this license is NOT here. See the header.
-condition within_vote_window(
-    current_time: timestamp,
-    window_start_minutes: int,
-    window_end_minutes: int,
-    venue_timezone: string,
-) {
-    window_start_minutes <= window_end_minutes
-        ? current_time.getHours(venue_timezone) * 60 + current_time.getMinutes(venue_timezone) >= window_start_minutes
-          && current_time.getHours(venue_timezone) * 60 + current_time.getMinutes(venue_timezone) < window_end_minutes
-        : current_time.getHours(venue_timezone) * 60 + current_time.getMinutes(venue_timezone) >= window_start_minutes
-          || current_time.getHours(venue_timezone) * 60 + current_time.getMinutes(venue_timezone) < window_end_minutes
-}
-
-# =========================================================================================
-# USER — identity, social graph, and per-field profile visibility
-# =========================================================================================
-#
-# Three tuple classes are written once per account at signup and never change:
-#   user:<id> self       user:<id>      — "I am me"
-#   user:*    anyone     user:<id>      — "this account exists and is reachable"
-# and then one flag per profile field, below.
-#
-# BLOCKS ARE WRITTEN IN BOTH DIRECTIONS, and this is the one place the tuples are not a
-# transcription of the row. `user_blocks` is directional in Postgres (blocker_id → blocked_id,
-# §7), but a block that hides A from B while leaving B visible to A is not a harassment
-# control — it is a mute. So one `user_blocks` row produces two tuples:
-#   user:<blocked>  blocked  user:<blocker>
-#   user:<blocker>  blocked  user:<blocked>
-# and `but not blocked` therefore cuts both ways for viewing, inviting and friending. If
-# product ever wants a one-way mute, that is a different relation, not a change to this one.
-#
-# PROFILE FIELD VISIBILITY (§6) encodes the tri-state `visibility_scope` column as two
-# wildcard flags per field:
-#   <field>_public  present  <=>  <field>_visibility = 'public'
-#   <field>_friends present  <=>  <field>_visibility = 'friends'
-#   neither present          <=>  <field>_visibility = 'private'
-# INVARIANT the sync layer must hold: at most one of the two flags exists per field per user.
-# Both present is not a contradiction FGA will catch — it silently reads as 'public'.
 type user
   relations
-    define self: [user]
+    # `self` is a reserved keyword in the DSL, hence `account_owner`. It means "is this user".
+    define account_owner: [user]
     define anyone: [user:*]
     define friend: [user]
+
+    # One `user_blocks` row is written as TWO tuples, one per direction. This is the single place
+    # tuples are not a transcription of Postgres: a one-way block is a mute, not a harassment
+    # control, so enforcement is symmetric even though the DB row is directional.
     define blocked: [user]
 
     # --- account: only the account holder, always ---------------------------------------
-    define can_edit_profile: self
-    define can_manage_account: self          # email, password, delete account
-    define can_manage_sessions: self         # list and revoke user_sessions rows
-    define can_manage_devices: self          # register, rename, deactivate devices
-    define can_manage_preferences: self      # user_music_preferences rows
+    define can_edit_profile: account_owner
+    define can_manage_account: account_owner      # email, password, delete account
+    define can_manage_sessions: account_owner     # list and revoke user_sessions rows
+    define can_manage_devices: account_owner      # register, rename, deactivate devices
+    define can_manage_preferences: account_owner  # user_music_preferences rows
 
     # --- base profile card: display_name + avatar ----------------------------------------
-    # Profile pictures are public by product decision — there is no `avatar_visibility`
-    # column in §6 and none is wanted. Blocks still hide the whole card.
     define can_view_profile: anyone but not blocked
 
     # --- social actions, checked on the TARGET user --------------------------------------
@@ -144,48 +44,38 @@ type user
     define can_receive_invitation: anyone but not blocked   # add to a playlist/event invite list
 
     # --- per-field profile visibility (§6) ------------------------------------------------
+    # `visibility_scope` is tri-state; FGA has no enums, so each field gets two wildcard flags
+    # and "neither present" means private. Invariant the sync layer must hold: at most one of
+    # <field>_public / <field>_friends exists per field per user. Both present silently reads as
+    # public — a fail-OPEN direction, so a visibility change must delete before it writes.
     define first_name_public: [user:*]
     define first_name_friends: [user:*]
-    define can_view_first_name: (self or first_name_public or (friend and first_name_friends)) but not blocked
+    define can_view_first_name: (account_owner or first_name_public or (friend and first_name_friends)) but not blocked
 
     define last_name_public: [user:*]
     define last_name_friends: [user:*]
-    define can_view_last_name: (self or last_name_public or (friend and last_name_friends)) but not blocked
+    define can_view_last_name: (account_owner or last_name_public or (friend and last_name_friends)) but not blocked
 
     define bio_public: [user:*]
     define bio_friends: [user:*]
-    define can_view_bio: (self or bio_public or (friend and bio_friends)) but not blocked
+    define can_view_bio: (account_owner or bio_public or (friend and bio_friends)) but not blocked
 
     define birth_date_public: [user:*]
     define birth_date_friends: [user:*]
-    define can_view_birth_date: (self or birth_date_public or (friend and birth_date_friends)) but not blocked
+    define can_view_birth_date: (account_owner or birth_date_public or (friend and birth_date_friends)) but not blocked
 
     define location_public: [user:*]
     define location_friends: [user:*]
-    define can_view_location: (self or location_public or (friend and location_friends)) but not blocked
+    define can_view_location: (account_owner or location_public or (friend and location_friends)) but not blocked
 
     define phone_public: [user:*]
     define phone_friends: [user:*]
-    define can_view_phone: (self or phone_public or (friend and phone_friends)) but not blocked
+    define can_view_phone: (account_owner or phone_public or (friend and phone_friends)) but not blocked
 
     define preferences_public: [user:*]
     define preferences_friends: [user:*]
-    define can_view_preferences: (self or preferences_public or (friend and preferences_friends)) but not blocked
+    define can_view_preferences: (account_owner or preferences_public or (friend and preferences_friends)) but not blocked
 
-# =========================================================================================
-# PLAYLIST (§9)
-# =========================================================================================
-#
-# `owner` mirrors playlists.owner_id AND the `owner`-role row that §9.1 guarantees exists in
-# playlist_members, so no rule has to special-case the owner column.
-#
-#   public     present  <=>  playlists.visibility = 'public'
-#   open_edit  present  <=>  playlists.edit_license = 'everyone'
-#
-# Note the shape of `can_edit_songs`: `can_view and open_edit`, not bare `open_edit`. That is
-# §9.1 exactly — an open edit license grants editing to whoever can already *see* the
-# playlist, so a private playlist with edit_license='everyone' is still only editable by its
-# members. The two columns are independent and the model must not collapse them.
 type playlist
   relations
     define owner: [user]
@@ -200,6 +90,10 @@ type playlist
 
     # add_song / remove_song / move_song are one permission. §9.1 defines a single write
     # access, and a viewer who may add but not remove is a product decision nobody has made.
+    #
+    # `can_view and open_edit`, never bare `open_edit`: visibility and edit_license are
+    # independent columns, so a private playlist with edit_license = 'everyone' would otherwise
+    # be world-writable. That is the worst available failure mode.
     define can_edit_songs: owner or admin or editor or (can_view and open_edit)
 
     define can_rename: owner or admin
@@ -211,23 +105,6 @@ type playlist
     define can_delete: owner
     define can_transfer_ownership: owner
 
-# =========================================================================================
-# EVENT — Track Vote room (§10)
-# =========================================================================================
-#
-# The three `vote_license` values are three MUTUALLY EXCLUSIVE wildcard flags. Exactly one is
-# present per event; the sync layer deletes the other two on a license change.
-#
-#   open_vote      <=>  vote_license = 'everyone'
-#   invited_vote   <=>  vote_license = 'invited_only'
-#   window_vote    <=>  vote_license = 'location_time'   (carries the condition)
-#
-# CONSEQUENCE WORTH KNOWING: under `location_time`, `can_vote` does not fall back to
-# membership — the host themself cannot vote from home, outside the window. That is the
-# strict reading of §10.3 ("Requires being inside the venue circle AND inside the daily vote
-# window", with no membership escape hatch) and it is deliberate: a location license whose
-# organisers can ignore it is not a location license. Flip it by adding `or member` to
-# can_vote_window if product disagrees.
 type event
   relations
     define host: [user]
@@ -236,6 +113,8 @@ type event
     define viewer: [user]
     define public: [user:*]
 
+    # Mutually exclusive: `vote_license` is a single enum column, so exactly one of these three
+    # flags exists per event. The sync layer deletes the other two on a license change.
     define open_vote: [user:*]
     define invited_vote: [user:*]
     define window_vote: [user:* with within_vote_window]
@@ -243,6 +122,8 @@ type event
     define member: host or admin or editor or viewer
     define can_view: member or public
 
+    # Under `location_time` there is no membership fallback: the host cannot vote from home.
+    # That is a strict reading of §10.3, taken deliberately. Add `or member` here to relax it.
     define can_vote_everyone: can_view and open_vote
     define can_vote_invited: member and invited_vote
     define can_vote_window: can_view and window_vote
@@ -264,13 +145,6 @@ type event
     define can_delete: host
     define can_transfer_ownership: host
 
-# =========================================================================================
-# QUEUE ENTRY (§10) — event_queue_entries
-# =========================================================================================
-#
-# Exists for exactly one rule that is not answerable at the event level: the person who
-# suggested a song may pull it back out of the queue without being an admin. Everything else
-# is inherited from the parent event.
 type queue_entry
   relations
     define parent: [event]
@@ -280,23 +154,13 @@ type queue_entry
     define can_vote: can_vote from parent
     define can_remove: suggester or can_manage_queue from parent
 
-# =========================================================================================
-# DEVICE — Control Delegation (§11)
-# =========================================================================================
-#
-# One grant relation per capability boolean on device_control_licenses, so the sync is
-# column-for-relation. Each grant carries `license_active`, which is what makes expiry and
-# event-scoping ("you can drive my speaker, but only during tonight's party") a property of
-# the tuple rather than five copies of the same date check in Go.
-#
-# NOT modelled: delegation is friends-only ("give the music control to different friends",
-# §11). That is a precondition on the WRITE — the service layer refuses to create the license
-# without a `friendships` row — not a question asked at check time. If two users unfriend, the
-# grant tuple must be deleted by the unfriend handler; FGA will not notice on its own.
 type device
   relations
     define owner: [user]
 
+    # Friends-only delegation is a WRITE-time precondition, not modelled here: there is nothing
+    # to re-evaluate at check time. Consequence: unfriending must delete these tuples, or a
+    # revoked friend keeps driving the speaker.
     define play_pause_grant: [user with license_active]
     define skip_grant: [user with license_active]
     define seek_grant: [user with license_active]
@@ -315,25 +179,52 @@ type device
     define can_grant_control: owner
     define can_revoke_control: owner
 
-# =========================================================================================
-# IMAGE (§6)
-# =========================================================================================
-#
-# An image is visible through whatever it is attached to. `public` is set for avatars, which
-# are public by product decision. Playlist and event covers borrow their host resource's
-# `can_view`, so a private playlist's cover is not fetchable by URL guessing.
-#
-# `original` mirrors images.source_image_id: a thumb/medium variant inherits its original's
-# visibility, so attaching a permission to an upload does not have to be repeated per variant.
-# Deletion does NOT inherit — `can_delete` is the uploader only, and cascade-deleting variants
-# is the repository's job, not a Check().
 type image
   relations
     define owner: [user]
+
+    # Avatars. Product decision, taken deliberately: there is no `avatar_visibility` column in
+    # §6 and none is wanted — anyone may view a profile picture.
     define public: [user:*]
+
     define playlist_cover_of: [playlist]
     define event_cover_of: [event]
     define original: [image]
 
+    # Flat `or` chain on purpose: a parenthesised `from` expression is awkward to read and buys
+    # nothing here. `original` lets a resized derivative inherit the source image's audience.
     define can_view: owner or public or can_view from playlist_cover_of or can_view from event_cover_of or can_view from original
     define can_delete: owner
+
+# --- conditions -------------------------------------------------------------------------------
+#
+# Two hard limits, both learned the hard way:
+#
+#   1. A condition expression is capped at 512 bytes. `fga model validate` does NOT check this —
+#      it reports is_valid: true and the server then rejects WriteAuthorizationModel with
+#      "invalid Condition.Expression: value length must be at most 512 bytes". Keep these short.
+#   2. CEL has no local bindings, so a repeated subexpression cannot be factored out; the only
+#      way to stay under the cap is to need it once.
+
+# `expires_at` NULL in Postgres becomes the sentinel 9999-12-31T23:59:59Z, because CEL has no
+# null. `revoked_at` is NOT a parameter: revocation deletes the tuple, so there is nothing to
+# evaluate. `grant_event_id == ""` means a standing grant, not scoped to one event.
+condition license_active(current_time: timestamp, expires_at: timestamp, grant_event_id: string, request_event_id: string) {
+    current_time < expires_at && (grant_event_id == "" || grant_event_id == request_event_id)
+}
+
+# Daily wall-clock window, in minutes since local midnight. Minutes rather than "16:00" because
+# CEL cannot parse a clock string; the timezone is a parameter because getHours/getMinutes need
+# one and the venue's zone is not the server's.
+#
+# The modular form handles a window crossing midnight (22:00 -> 02:00) in the same branch as a
+# normal one, which is what keeps it under the 512-byte cap. Both operands stay positive for
+# inputs in 0..1439, so CEL's truncate-toward-zero `%` never sees a negative — validate that
+# range at write time. start == end means an empty window, not a full day.
+#
+# This covers the TIME half of `location_time` only. CEL has no geospatial functions, so the
+# venue radius stays a Go check after Check passes: a pass means "in the window", never "at the
+# venue".
+condition within_vote_window(current_time: timestamp, window_start_minutes: int, window_end_minutes: int, venue_timezone: string) {
+    (current_time.getHours(venue_timezone) * 60 + current_time.getMinutes(venue_timezone) - window_start_minutes + 1440) % 1440 < (window_end_minutes - window_start_minutes + 1440) % 1440
+}
