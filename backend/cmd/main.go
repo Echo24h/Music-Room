@@ -21,7 +21,6 @@ import (
 	"example.com/music-app/db"
 
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
-	sqlc "example.com/music-app/db/sqlc"
 
 	"example.com/music-app/internal/config"
 
@@ -31,6 +30,11 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc/credentials/insecure"
+
+	// 3. Import your register package for the AuthServer
+	"example.com/music-app/internal/auth/register"
+	"example.com/music-app/internal/security"
+	"example.com/music-app/internal/user"
 )
 
 // 2. Helper function to apply migrations on boot
@@ -115,8 +119,12 @@ func main() {
 	if err := pool.Ping(ctx); err != nil {
 		log.Fatalf("Database ping failed: %v\n", err)
 	}
-	queries := sqlc.New(pool)
-	_, _ = queries, pool
+
+	// Assemblage de la chaîne auth : repository -> service -> handler.
+	userRepo := user.NewRepository(pool)
+	hasher := security.NewArgon2Hasher()
+	minPasswordLen := config.Getenv("APP_MIN_PASSWORD_LENGTH", register.DefaultMinPasswordLen)
+	registerSvc := register.NewService(userRepo, hasher, minPasswordLen)
 
 	redisClient := redis.NewClient(&redis.Options{
 		Addr: redisAddr,
@@ -141,6 +149,10 @@ func main() {
 	// Create a DeezerClient instance
 	deezerClient := services.NewDeezerClient()
 	pb.RegisterMusicServiceServer(grpcServer, services.NewMusicServer(deezerClient))
+
+	// Create an AuthServer instance
+	authServer := services.NewAuthServer(registerSvc)
+	pb.RegisterAuthServiceServer(grpcServer, authServer)
 
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)
