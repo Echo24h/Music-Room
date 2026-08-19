@@ -33,6 +33,8 @@ import (
 
 	// 3. Import your register package for the AuthServer
 	"example.com/music-app/internal/auth/register"
+	"example.com/music-app/internal/authz"
+	"example.com/music-app/internal/authz/outbox"
 	"example.com/music-app/internal/security"
 	"example.com/music-app/internal/user"
 )
@@ -120,8 +122,28 @@ func main() {
 		log.Fatalf("Database ping failed: %v\n", err)
 	}
 
+	// OpenFGA. Le boot échoue si le store est injoignable ou vide : une écriture
+	// de tuple qui part dans le vide ne se voit pas, et le premier symptôme
+	// serait une permission refusée sans raison, longtemps après.
+	fgaClient, err := authz.NewClient(authz.Config{
+		APIURL:  config.Getenv("APP_OPENFGA_API_URL", "http://localhost:8082"),
+		StoreID: config.Getenv("APP_OPENFGA_STORE_ID", "01MRAVTHZ00000000000000000"),
+		ModelID: config.Getenv("APP_OPENFGA_MODEL_ID", ""),
+	})
+	if err != nil {
+		log.Fatalf("OpenFGA client: %v", err)
+	}
+	modelID, err := fgaClient.Ping(ctx)
+	if err != nil {
+		log.Fatalf("OpenFGA: %v", err)
+	}
+	log.Printf("OpenFGA ready, authorization model %s", modelID)
+
+	tupleOutbox := outbox.New(fgaClient)
+	outbox.LogBacklog(ctx, pool)
+
 	// Assemblage de la chaîne auth : repository -> service -> handler.
-	userRepo := user.NewRepository(pool)
+	userRepo := user.NewRepository(pool, tupleOutbox)
 	hasher := security.NewArgon2Hasher()
 	minPasswordLen := config.Getenv("APP_MIN_PASSWORD_LENGTH", register.DefaultMinPasswordLen)
 	registerSvc := register.NewService(userRepo, hasher, minPasswordLen)
@@ -135,6 +157,16 @@ func main() {
 	if err := pingRedis(ctx, redisClient); err != nil {
 		log.Fatalf("Redis ping failed: %v", err)
 	}
+
+	// Reprend les changements de tuples dont la tentative synchrone a échoué, et
+	// ceux dont le processus est mort avant de la faire. Sans lui, l'outbox
+	// garantit qu'aucun changement n'est perdu mais rien ne les rattrape jamais.
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	defer stopWorker()
+	go outbox.NewWorker(tupleOutbox, pool, outbox.WorkerConfig{
+		Interval:  time.Duration(config.Getenv("APP_OPENFGA_SYNC_INTERVAL_SECONDS", 15)) * time.Second,
+		BatchSize: int32(config.Getenv("APP_OPENFGA_SYNC_BATCH", 20)),
+	}).Run(workerCtx)
 
 	lis, err := net.Listen("tcp", grpcAddr)
 	if err != nil {

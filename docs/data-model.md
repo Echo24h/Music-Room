@@ -769,7 +769,7 @@ Postgres holds the truth; FGA tuples are a derived index for fast `Check` / `Lis
 
 Consequences for the schema, which is why this is decided now rather than later:
 
-- Every table that produces tuples is mutated **only** through a repository method that writes the row and the tuple in the same logical unit — Postgres transaction first, then the FGA write, with a reconciliation job for the gap. The `*_ops` journals double as the retry source for failed tuple writes.
+- Every table that produces tuples is mutated **only** through a repository method that writes the row and the tuple in the same logical unit. **Implemented** as a transactional outbox: `openfga_tuple_outbox` (migration 15) takes one row per logical change, inserted *inside* the domain transaction, and `backend/internal/authz/outbox` delivers it — an inline attempt right after commit, then a background worker for whatever that could not land. Writing the intent inside the transaction is what makes "a committed change always has a durable tuple intent" an invariant of the database rather than a property of the code path; the earlier plan (commit, then write, then log failures) left a window in which a crash lost the change with no record it was owed. An earlier draft of this bullet named the `*_ops` journals as the retry source, which only ever covered playlists and events.
 - The `location_time` vote license maps to FGA only **halfway**. The daily wall-clock window is a CEL `condition` on the tuple (`within_vote_window`, evaluated against the request time and `vote_window_timezone`), so expiry-shaped logic does not get reimplemented per handler. The **venue radius does not** — CEL has no geospatial functions, so the distance test stays a per-handler check in Go after the FGA `Check` passes. Consequence: a `Check` passing means "in the window", never "at the venue".
 - The model itself is `authz/model.fga`, with the rules in plain language, per use case, in `docs/permissions.md`. That second file also carries the *residual* Go checks — the things that must be true in addition to a `Check` returning true. Read it before wiring any handler; the model file alone makes authorization look finished.
 - The backfill in `notes20261108.md` step 5 is a straight `SELECT` over the seven tables above.
@@ -794,6 +794,7 @@ As implemented in `backend/db/schema` — flat files, one per group. Flat is not
 | 12 | `00012_events` | `events`, `event_members`, `event_invitations`, `event_queue_entries`, `event_queue_votes`, `event_playback_states`, `event_ops` |
 | 13 | `00013_delegation` | `device_control_licenses` |
 | 14 | `00014_activity_logs` | partitioned parent + 25 monthly partitions + `DEFAULT` |
+| 15 | `00015_openfga_outbox` | `openfga_tuple_outbox` — the transactional outbox from §14 |
 
 **The delegation domain is split across two migrations.** An earlier draft of this section put `devices` and `device_control_licenses` together at step 10, after the auth tables — which cannot work: `user_sessions.device_id` references `devices`, so `devices` has to land *before* auth, while `device_control_licenses.event_id` references `events`, so it has to land *after*. Splitting the domain is cheaper than deferred constraints. With that ordering, no forward references remain.
 

@@ -431,13 +431,20 @@ Collected so nobody has to reconstruct the reasoning from an absence.
 
 ## 17. Open questions
 
-1. **Who writes the tuples, and when does the gap close?** §14 says "Postgres transaction
-   first, then the FGA write, with a reconciliation job for the gap", and that the `*_ops`
-   journals are the retry source. That covers playlists and events, which have journals.
+1. ~~**Who writes the tuples, and when does the gap close?**~~ **Answered.** The `*_ops`
+   journals were never a real retry source — they only cover playlists and events, leaving
    `user_blocks`, `friendships`, `user_profiles.*_visibility` and `device_control_licenses`
-   have **no journal** — a failed tuple write there has no retry source and no way to be
-   detected short of a full reconciliation sweep. Either those tables need an outbox, or the
-   sweep needs to be frequent enough to be a real answer.
+   with no way to detect a failed tuple write short of a full sweep. Replaced by a
+   transactional outbox: `openfga_tuple_outbox` (migration 15), one row per logical change,
+   inserted *inside* the domain transaction, drained by `backend/internal/authz/outbox` —
+   inline after commit, then a worker every 15s. It covers every table uniformly because it
+   is keyed on the change, not on the domain.
+
+   Two properties worth knowing before relying on it. Delivery is **eventual**: a `Check`
+   can lag a mutation by the retry backoff, and `CountPendingTupleChanges` is the honest
+   measure of by how much. And the periodic full sweep in `notes20260816.md` is still not
+   built — the outbox catches everything it knows it owes, so the remaining gap is a tuple
+   written *correctly* that later drifts for a reason outside this path.
 2. **Does a visibility change need to fan out to live subscribers?** §7 above. Making a
    playlist private should disconnect subscribers who lost `can_view`, and nothing in the
    current stream design does that.

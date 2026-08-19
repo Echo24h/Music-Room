@@ -891,6 +891,18 @@ type LoginAttempt struct {
 	CreatedAt     pgtype.Timestamptz
 }
 
+type OpenfgaTupleOutbox struct {
+	ID            int64
+	Payload       []byte
+	ObjectKey     string
+	Origin        string
+	Status        string
+	Attempts      int32
+	LastError     pgtype.Text
+	NextAttemptAt pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+}
+
 type Playlist struct {
 	ID                   int64
 	PublicID             pgtype.UUID

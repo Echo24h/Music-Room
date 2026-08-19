@@ -19,7 +19,9 @@ PUB_NAME     ?= openapi_client
         backend-build backend-test backend-test-coverage backend-lint tidy \
         buf-dep buf-lint buf-format buf-generate buf-breaking \
         generate-openapi build-runner build-runner-clean rebuild-runner generate \
-        openfga fga-validate fga-model
+        openfga fga-validate fga-model sqlc-generate \
+        docker-backend-build docker-backend-test docker-backend-test-integration \
+        docker-backend-lint
 
 ## Default target: Build and start Docker containers in detached mode
 all:
@@ -38,6 +40,11 @@ help:
 	@echo "  backend-test-coverage Run Go backend unit tests with HTML coverage report"
 	@echo "  backend-lint          Run golangci-lint on Go backend code"
 	@echo "  tidy                  Run 'go mod tidy' inside the backend directory"
+	@echo "  sqlc-generate         Regenerate db/sqlc (containerised sqlc)"
+	@echo "  docker-backend-build  Build the backend with a containerised Go toolchain"
+	@echo "  docker-backend-test   Run backend unit tests in a container"
+	@echo "  docker-backend-test-integration  ... plus tests needing live Postgres/OpenFGA"
+	@echo "  docker-backend-lint   gofmt + go vet in a container"
 	@echo "  openfga               Start the OpenFGA server and its database"
 	@echo "  fga-validate          Validate authz/model.fga locally (requires the fga CLI)"
 	@echo "  fga-model             Push authz/model.fga into the running OpenFGA store"
@@ -59,10 +66,12 @@ help:
 # Application Execution & Backend Tooling
 # ==============================================================================
 
-## Start Postgres & Redis containers then run the Go backend server
+## Start Postgres, Redis & OpenFGA containers then run the Go backend server
+## OpenFGA is not optional here: the backend refuses to boot without a reachable
+## store holding an authorization model.
 backend:
-	docker compose up -d postgres redis
-	cd $(BACKEND_DIR) && go run $(MAIN_FILE)
+	docker compose up -d postgres redis openfga-init
+	cd $(BACKEND_DIR) && APP_OPENFGA_API_URL=http://localhost:8082 go run $(MAIN_FILE)
 
 ## Run the Flutter frontend app
 frontend:
@@ -88,6 +97,45 @@ backend-lint:
 ## Download dependencies and prune backend go.mod
 tidy:
 	cd $(BACKEND_DIR) && go mod tidy
+
+# ------------------------------------------------------------------------------
+# Containerised Go toolchain
+#
+# For machines with no local Go install. The REPO ROOT is mounted, not
+# backend/, because internal/authz's tests read authz/model.fga -- they assert
+# the relation constants still match the real model, which only works if the
+# model is visible. A named volume keeps the module cache between runs.
+# ------------------------------------------------------------------------------
+# Debian rather than alpine: -race needs cgo, and this image already has gcc.
+GO_IMAGE   ?= golang:1.25
+GO_CACHE   ?= music-room-gomod
+GO_IN_DOCKER = docker run --rm -v "$(CURDIR)":/src -v $(GO_CACHE):/go/pkg/mod \
+               -w /src/$(BACKEND_DIR) $(GO_IMAGE)
+# Integration tests dial the services on published host ports, so they need the
+# host's network rather than the container's.
+GO_IN_DOCKER_NET = docker run --rm --network host -v "$(CURDIR)":/src \
+                   -v $(GO_CACHE):/go/pkg/mod -w /src/$(BACKEND_DIR) $(GO_IMAGE)
+
+## Build the backend in a container
+docker-backend-build:
+	$(GO_IN_DOCKER) go build ./...
+
+## Run backend unit tests in a container (excludes the ones needing live services)
+docker-backend-test:
+	$(GO_IN_DOCKER) go test -race ./...
+
+## Run every test including those that need Postgres and OpenFGA running
+docker-backend-test-integration:
+	docker compose up -d postgres openfga-init
+	$(GO_IN_DOCKER_NET) go test -tags=integration ./...
+
+## gofmt + vet in a container
+docker-backend-lint:
+	$(GO_IN_DOCKER) sh -c 'gofmt -l . && go vet ./...'
+
+## Regenerate db/sqlc from db/schema + db/query in a container
+sqlc-generate:
+	docker run --rm -v "$(CURDIR)/$(BACKEND_DIR)":/src -w /src sqlc/sqlc:latest generate
 
 # ==============================================================================
 # OpenFGA

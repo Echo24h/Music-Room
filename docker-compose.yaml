@@ -128,11 +128,21 @@ services:
       APP_DATABASE_URL: postgres://postgres:secret@postgres:5432/music_room?sslmode=disable
       APP_REDIS_ADDR: redis:6379
       APP_REDIS_DB: "0"
+      # Port 8080 inside the network, 8082 from the host -- 8080 on the host
+      # belongs to image-service. The store id is the fixed ULID openfga-init
+      # imports into; see the comment on that service.
+      APP_OPENFGA_API_URL: http://openfga:8080
+      APP_OPENFGA_STORE_ID: "01MRAVTHZ00000000000000000"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      # Not just service_healthy: the backend refuses to boot against a store
+      # with no authorization model, so it has to wait for the import, not
+      # merely for the server to answer.
+      openfga-init:
+        condition: service_completed_successfully
     ports:
       - "50051:50051"
 

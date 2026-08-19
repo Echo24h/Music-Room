@@ -1,5 +1,19 @@
 -- Profile with per-field visibility (docs/data-model.md 6).
 
+-- Called in the same transaction as CreateUser. Registration used to insert only
+-- the users row, which meant the carefully chosen *_visibility defaults on this
+-- table never applied to anybody -- the row they default on was never created,
+-- and GetUserProfile returned no rows for every account in the system.
+--
+-- Every column is left to its default, and the whole row comes back, because the
+-- caller derives the new user's FGA visibility tuples from it. Reading the values
+-- rather than restating them in Go is the point: the defaults live in exactly one
+-- place, and changing one here cannot silently disagree with the graph.
+-- name: CreateUserProfile :one
+INSERT INTO user_profiles (user_id)
+VALUES ($1)
+RETURNING *;
+
 -- Returns the whole row INCLUDING the *_visibility columns, because resolving
 -- what a given viewer may see is a Go decision, not a SQL one: it needs the
 -- viewer's friendship status (a PK lookup on friendships with the pair sorted)

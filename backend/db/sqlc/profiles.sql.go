@@ -11,13 +11,54 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getUserProfile = `-- name: GetUserProfile :one
+const createUserProfile = `-- name: CreateUserProfile :one
 
+INSERT INTO user_profiles (user_id)
+VALUES ($1)
+RETURNING user_id, first_name, last_name, bio, birth_date, city, country_code, phone_number, avatar_image_id, first_name_visibility, last_name_visibility, bio_visibility, birth_date_visibility, location_visibility, phone_visibility, preferences_visibility, created_at, updated_at
+`
+
+// Profile with per-field visibility (docs/data-model.md 6).
+// Called in the same transaction as CreateUser. Registration used to insert only
+// the users row, which meant the carefully chosen *_visibility defaults on this
+// table never applied to anybody -- the row they default on was never created,
+// and GetUserProfile returned no rows for every account in the system.
+//
+// Every column is left to its default, and the whole row comes back, because the
+// caller derives the new user's FGA visibility tuples from it. Reading the values
+// rather than restating them in Go is the point: the defaults live in exactly one
+// place, and changing one here cannot silently disagree with the graph.
+func (q *Queries) CreateUserProfile(ctx context.Context, userID int64) (UserProfile, error) {
+	row := q.db.QueryRow(ctx, createUserProfile, userID)
+	var i UserProfile
+	err := row.Scan(
+		&i.UserID,
+		&i.FirstName,
+		&i.LastName,
+		&i.Bio,
+		&i.BirthDate,
+		&i.City,
+		&i.CountryCode,
+		&i.PhoneNumber,
+		&i.AvatarImageID,
+		&i.FirstNameVisibility,
+		&i.LastNameVisibility,
+		&i.BioVisibility,
+		&i.BirthDateVisibility,
+		&i.LocationVisibility,
+		&i.PhoneVisibility,
+		&i.PreferencesVisibility,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getUserProfile = `-- name: GetUserProfile :one
 SELECT user_id, first_name, last_name, bio, birth_date, city, country_code, phone_number, avatar_image_id, first_name_visibility, last_name_visibility, bio_visibility, birth_date_visibility, location_visibility, phone_visibility, preferences_visibility, created_at, updated_at FROM user_profiles
 WHERE user_id = $1
 `
 
-// Profile with per-field visibility (docs/data-model.md 6).
 // Returns the whole row INCLUDING the *_visibility columns, because resolving
 // what a given viewer may see is a Go decision, not a SQL one: it needs the
 // viewer's friendship status (a PK lookup on friendships with the pair sorted)
