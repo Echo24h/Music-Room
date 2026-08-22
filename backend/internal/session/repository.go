@@ -2,9 +2,11 @@ package session
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	sqlc "example.com/music-app/db/sqlc"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -13,6 +15,16 @@ import (
 type Session struct {
 	PublicID  string
 	ExpiresAt time.Time
+}
+
+// Details : tout ce que la base sait d'une session.
+// aucun jugement ici : le service decide si elle est valable.
+type Details struct {
+	UserPublicID string
+	ExpiresAt    time.Time
+	RevokedAt    time.Time
+	IsRevoked    bool
+	UserStatus   string
 }
 
 type Repository struct {
@@ -51,4 +63,27 @@ func (r *Repository) Revoke(ctx context.Context, tokenHash []byte) error {
 			Valid:                true,
 		},
 	})
+}
+
+var ErrNotFound = errors.New("session not found")
+
+// FindByHash lit la session portant cette empreinte.
+// ne filtre ni les revoquees ni les expirees : le service doit pouvoir
+// distinguer les cas pour les logs (data-model 5).
+func (r *Repository) FindByHash(ctx context.Context, tokenHash []byte) (Details, error) {
+	row, err := r.q.GetSessionByHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Details{}, ErrNotFound
+		}
+		return Details{}, err
+	}
+
+	return Details{
+		UserPublicID: row.UserPublicID.String(),
+		ExpiresAt:    row.UserSession.ExpiresAt.Time,
+		RevokedAt:    row.UserSession.RevokedAt.Time,
+		IsRevoked:    row.UserSession.RevokedAt.Valid,
+		UserStatus:   string(row.UserStatus),
+	}, nil
 }
