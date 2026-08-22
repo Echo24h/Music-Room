@@ -53,6 +53,22 @@ class AuthServiceClient extends $grpc.Client {
     return $createUnaryCall(_$logout, request, options: options);
   }
 
+  $grpc.ResponseFuture<$0.RequestEmailVerificationResponse>
+      requestEmailVerification(
+    $0.RequestEmailVerificationRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$requestEmailVerification, request,
+        options: options);
+  }
+
+  $grpc.ResponseFuture<$0.VerifyEmailResponse> verifyEmail(
+    $0.VerifyEmailRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$verifyEmail, request, options: options);
+  }
+
   // method descriptors
 
   static final _$register =
@@ -69,6 +85,17 @@ class AuthServiceClient extends $grpc.Client {
           '/music_room.v1.AuthService/Logout',
           ($0.LogoutRequest value) => value.writeToBuffer(),
           $0.LogoutResponse.fromBuffer);
+  static final _$requestEmailVerification = $grpc.ClientMethod<
+          $0.RequestEmailVerificationRequest,
+          $0.RequestEmailVerificationResponse>(
+      '/music_room.v1.AuthService/RequestEmailVerification',
+      ($0.RequestEmailVerificationRequest value) => value.writeToBuffer(),
+      $0.RequestEmailVerificationResponse.fromBuffer);
+  static final _$verifyEmail =
+      $grpc.ClientMethod<$0.VerifyEmailRequest, $0.VerifyEmailResponse>(
+          '/music_room.v1.AuthService/VerifyEmail',
+          ($0.VerifyEmailRequest value) => value.writeToBuffer(),
+          $0.VerifyEmailResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('music_room.v1.AuthService')
@@ -97,6 +124,24 @@ abstract class AuthServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.LogoutRequest.fromBuffer(value),
         ($0.LogoutResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.RequestEmailVerificationRequest,
+            $0.RequestEmailVerificationResponse>(
+        'RequestEmailVerification',
+        requestEmailVerification_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.RequestEmailVerificationRequest.fromBuffer(value),
+        ($0.RequestEmailVerificationResponse value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.VerifyEmailRequest, $0.VerifyEmailResponse>(
+            'VerifyEmail',
+            verifyEmail_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.VerifyEmailRequest.fromBuffer(value),
+            ($0.VerifyEmailResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.RegisterResponse> register_Pre($grpc.ServiceCall $call,
@@ -122,4 +167,21 @@ abstract class AuthServiceBase extends $grpc.Service {
 
   $async.Future<$0.LogoutResponse> logout(
       $grpc.ServiceCall call, $0.LogoutRequest request);
+
+  $async.Future<$0.RequestEmailVerificationResponse>
+      requestEmailVerification_Pre($grpc.ServiceCall $call,
+          $async.Future<$0.RequestEmailVerificationRequest> $request) async {
+    return requestEmailVerification($call, await $request);
+  }
+
+  $async.Future<$0.RequestEmailVerificationResponse> requestEmailVerification(
+      $grpc.ServiceCall call, $0.RequestEmailVerificationRequest request);
+
+  $async.Future<$0.VerifyEmailResponse> verifyEmail_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.VerifyEmailRequest> $request) async {
+    return verifyEmail($call, await $request);
+  }
+
+  $async.Future<$0.VerifyEmailResponse> verifyEmail(
+      $grpc.ServiceCall call, $0.VerifyEmailRequest request);
 }
