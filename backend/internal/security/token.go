@@ -39,3 +39,7 @@ func NewSessionTokenGenerator() SessionTokenGenerator {
 func (SessionTokenGenerator) NewSessionToken() (string, []byte, error) {
 	return NewSessionToken()
 }
+
+func (SessionTokenGenerator) HashSessionToken(token string) []byte {
+	return HashSessionToken(token)
+}
