@@ -66,3 +66,7 @@ func NewEmailCode() (code string, hash []byte, err error) {
 	code = fmt.Sprintf("%0*d", codeDigits, n.Int64())
 	return code, HashSessionToken(code), nil
 }
+
+func (SessionTokenGenerator) NewEmailCode() (string, []byte, error) {
+	return NewEmailCode()
+}
