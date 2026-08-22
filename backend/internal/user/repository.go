@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	sqlc "example.com/music-app/db/sqlc"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -22,9 +23,23 @@ type Repository struct {
 	q *sqlc.Queries
 }
 
+// Credentials est ce que le login a besoin de savoir. Un type distinct de User
+// parce qu'il porte le hash du mot de passe : rien de tout ça ne doit finir
+// dans une réponse API.
+type Credentials struct {
+	ID           int64
+	PublicID     string
+	DisplayName  string
+	Email        string
+	PasswordHash string
+	HasPassword  bool
+	Status       string
+}
+
 var (
 	ErrEmailTaken       = errors.New("email already taken")
 	ErrDisplayNameTaken = errors.New("display name already taken")
+	ErrNotFound         = errors.New("user not found")
 )
 
 func NewRepository(db sqlc.DBTX) *Repository {
@@ -63,4 +78,25 @@ func translateError(err error) error {
 		}
 	}
 	return err
+}
+
+// FindCredentialsByEmail lit l'utilisateur pour une tentative de connexion.
+func (r *Repository) FindCredentialsByEmail(ctx context.Context, email string) (Credentials, error) {
+	row, err := r.q.GetUserByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Credentials{}, ErrNotFound
+		}
+		return Credentials{}, err
+	}
+
+	return Credentials{
+		ID:           row.ID,
+		PublicID:     row.PublicID.String(),
+		DisplayName:  row.DisplayName,
+		Email:        row.Email,
+		PasswordHash: row.PasswordHash.String,
+		HasPassword:  row.PasswordHash.Valid,
+		Status:       string(row.Status),
+	}, nil
 }
