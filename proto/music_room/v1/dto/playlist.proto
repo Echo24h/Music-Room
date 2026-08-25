@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package music_room.v1;
+
+option go_package = "music_room/v1;pbv1";
+
+message PlaylistDTO {
+  int64 id = 1;
+  string public_id = 2;
+  int64 owner_id = 3;
+  string title = 4;
+  string image_url = 5;
+  int32 track_count = 6;
+  bool is_my_playlist = 7;
+  repeated string participant_avatars = 8;
+}

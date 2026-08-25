@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package music_room.v1;
+
+import "google/api/annotations.proto";
+// import "music_room/v1/dto/common.proto";
+import "music_room/v1/dto/song.proto";
+
+option go_package = "music_room/v1;pbv1";
+
+service MusicProviderService {
+  rpc GetSong(GetSongRequest) returns (GetSongResponse) {
+    option (google.api.http) = {get: "/v1/songs/{id}"};
+  }
+  rpc SearchSongs(SearchSongsRequest) returns (SearchSongsResponse) {
+    option (google.api.http) = {get: "/v1/songs/search"};
+  }
+}
+
+// Get a specific song by ID
+
+message GetSongRequest {
+  string id = 1;
+}
+
+message GetSongResponse {
+  SongDTO song = 1;
+}
+
+// Search for songs by query
+
+message SearchSongsRequest {
+  string query = 1;
+}
+
+message SearchSongsResponse {
+  repeated SongDTO songs = 1;
+}

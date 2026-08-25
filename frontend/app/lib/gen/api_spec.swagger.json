@@ -12,7 +12,7 @@
       "name": "EventService"
     },
     {
-      "name": "MusicService"
+      "name": "MusicProviderService"
     },
     {
       "name": "UserService"
@@ -85,39 +85,9 @@
         ]
       }
     },
-    "/v1/playlists/{playlist_id}/songs": {
-      "get": {
-        "operationId": "MusicService_GetSongs",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1GetSongsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "playlist_id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "tags": [
-          "MusicService"
-        ]
-      }
-    },
     "/v1/songs/search": {
       "get": {
-        "operationId": "MusicService_SearchSongs",
+        "operationId": "MusicProviderService_SearchSongs",
         "responses": {
           "200": {
             "description": "A successful response.",
@@ -141,13 +111,13 @@
           }
         ],
         "tags": [
-          "MusicService"
+          "MusicProviderService"
         ]
       }
     },
     "/v1/songs/{id}": {
       "get": {
-        "operationId": "MusicService_GetSong",
+        "operationId": "MusicProviderService_GetSong",
         "responses": {
           "200": {
             "description": "A successful response.",
@@ -171,37 +141,7 @@
           }
         ],
         "tags": [
-          "MusicService"
-        ]
-      }
-    },
-    "/v1/songs/{id}/detail": {
-      "get": {
-        "operationId": "MusicService_GetSongDetail",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1GetSongDetailResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "tags": [
-          "MusicService"
+          "MusicProviderService"
         ]
       }
     },
@@ -294,36 +234,6 @@
           "UserService"
         ]
       }
-    },
-    "/v1/users/{user_id}/playlists": {
-      "get": {
-        "operationId": "MusicService_GetPlaylists",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1GetPlaylistsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/rpcStatus"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "user_id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "tags": [
-          "MusicService"
-        ]
-      }
     }
   },
   "definitions": {
@@ -411,43 +321,11 @@
         }
       }
     },
-    "v1GetPlaylistsResponse": {
-      "type": "object",
-      "properties": {
-        "playlists": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/v1PlaylistDTO"
-          }
-        }
-      }
-    },
-    "v1GetSongDetailResponse": {
-      "type": "object",
-      "properties": {
-        "song_detail": {
-          "$ref": "#/definitions/v1SongDetailDTO"
-        }
-      }
-    },
     "v1GetSongResponse": {
       "type": "object",
       "properties": {
         "song": {
           "$ref": "#/definitions/v1SongDTO"
-        }
-      }
-    },
-    "v1GetSongsResponse": {
-      "type": "object",
-      "properties": {
-        "songs": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/v1SongDTO"
-          }
         }
       }
     },
@@ -479,29 +357,19 @@
         }
       }
     },
-    "v1PlaybackStateDTO": {
-      "type": "object",
-      "properties": {
-        "playing": {
-          "type": "boolean"
-        },
-        "current_position_ms": {
-          "type": "string",
-          "format": "int64",
-          "title": "Real-time position tracking"
-        },
-        "updated_at_timestamp": {
-          "type": "string",
-          "format": "int64",
-          "title": "Server timestamp for clock drift correction"
-        }
-      }
-    },
     "v1PlaylistDTO": {
       "type": "object",
       "properties": {
         "id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "public_id": {
           "type": "string"
+        },
+        "owner_id": {
+          "type": "string",
+          "format": "int64"
         },
         "title": {
           "type": "string"
@@ -540,33 +408,42 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string"
+          "type": "string",
+          "format": "int64"
+        },
+        "deezer_song_id": {
+          "type": "string",
+          "format": "int64"
         },
         "title": {
           "type": "string"
         },
-        "artist": {
+        "duration_seconds": {
+          "type": "string",
+          "format": "int64"
+        },
+        "artist_name": {
           "type": "string"
         },
-        "duration": {
+        "deezer_artist_id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "album_title": {
           "type": "string"
         },
-        "album_art_url": {
+        "deezer_album_id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "cover_url": {
           "type": "string"
         },
-        "is_liked": {
-          "type": "boolean"
-        }
-      }
-    },
-    "v1SongDetailDTO": {
-      "type": "object",
-      "properties": {
-        "song": {
-          "$ref": "#/definitions/v1SongDTO"
+        "preview_url": {
+          "type": "string"
         },
-        "playback_state": {
-          "$ref": "#/definitions/v1PlaybackStateDTO"
+        "deezer_link": {
+          "type": "string"
         }
       }
     },
