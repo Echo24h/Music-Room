@@ -15,6 +15,9 @@
       "name": "MusicProviderService"
     },
     {
+      "name": "PlaylistService"
+    },
+    {
       "name": "UserService"
     }
   ],
@@ -82,6 +85,185 @@
         ],
         "tags": [
           "UserService"
+        ]
+      }
+    },
+    "/v1/playlists": {
+      "post": {
+        "operationId": "PlaylistService_CreatePlaylist",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1CreatePlaylistResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1CreatePlaylistRequest"
+            }
+          }
+        ],
+        "tags": [
+          "PlaylistService"
+        ]
+      }
+    },
+    "/v1/playlists/{playlist_id}": {
+      "get": {
+        "operationId": "PlaylistService_GetPlaylist",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1GetPlaylistResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          }
+        ],
+        "tags": [
+          "PlaylistService"
+        ]
+      }
+    },
+    "/v1/playlists/{playlist_id}/songs": {
+      "post": {
+        "operationId": "PlaylistService_AddSongToPlaylist",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1AddSongToPlaylistResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PlaylistServiceAddSongToPlaylistBody"
+            }
+          }
+        ],
+        "tags": [
+          "PlaylistService"
+        ]
+      }
+    },
+    "/v1/playlists/{playlist_id}/songs/{playlist_song_id}": {
+      "delete": {
+        "operationId": "PlaylistService_RemoveSongFromPlaylist",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1RemoveSongFromPlaylistResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "playlist_song_id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          }
+        ],
+        "tags": [
+          "PlaylistService"
+        ]
+      }
+    },
+    "/v1/playlists/{playlist_id}/visibility": {
+      "patch": {
+        "operationId": "PlaylistService_SetPlaylistVisibility",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1SetPlaylistVisibilityResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PlaylistServiceSetPlaylistVisibilityBody"
+            }
+          }
+        ],
+        "tags": [
+          "PlaylistService"
         ]
       }
     },
@@ -237,6 +419,28 @@
     }
   },
   "definitions": {
+    "PlaylistServiceAddSongToPlaylistBody": {
+      "type": "object",
+      "properties": {
+        "deezer_song_id": {
+          "type": "string",
+          "format": "int64",
+          "description": "The ID of the song from the music provider service, not the internal song ID."
+        },
+        "user_id": {
+          "type": "string",
+          "format": "int64"
+        }
+      }
+    },
+    "PlaylistServiceSetPlaylistVisibilityBody": {
+      "type": "object",
+      "properties": {
+        "visibility": {
+          "type": "string"
+        }
+      }
+    },
     "protobufAny": {
       "type": "object",
       "properties": {
@@ -264,6 +468,44 @@
             "type": "object",
             "$ref": "#/definitions/protobufAny"
           }
+        }
+      }
+    },
+    "v1AddSongToPlaylistResponse": {
+      "type": "object",
+      "properties": {
+        "playlist": {
+          "$ref": "#/definitions/v1PlaylistDTO"
+        },
+        "songs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1PlaylistSongDTO"
+          }
+        }
+      }
+    },
+    "v1CreatePlaylistRequest": {
+      "type": "object",
+      "properties": {
+        "owner_id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "name": {
+          "type": "string"
+        },
+        "visibility": {
+          "type": "string"
+        }
+      }
+    },
+    "v1CreatePlaylistResponse": {
+      "type": "object",
+      "properties": {
+        "playlist": {
+          "$ref": "#/definitions/v1PlaylistDTO"
         }
       }
     },
@@ -321,6 +563,21 @@
         }
       }
     },
+    "v1GetPlaylistResponse": {
+      "type": "object",
+      "properties": {
+        "playlist": {
+          "$ref": "#/definitions/v1PlaylistDTO"
+        },
+        "songs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1PlaylistSongDTO"
+          }
+        }
+      }
+    },
     "v1GetSongResponse": {
       "type": "object",
       "properties": {
@@ -371,23 +628,80 @@
           "type": "string",
           "format": "int64"
         },
-        "title": {
+        "name": {
           "type": "string"
         },
-        "image_url": {
+        "cover_image_id": {
           "type": "string"
         },
-        "track_count": {
+        "visibility": {
+          "type": "string"
+        },
+        "song_count": {
           "type": "integer",
           "format": "int32"
         },
-        "is_my_playlist": {
-          "type": "boolean"
+        "total_duration_seconds": {
+          "type": "integer",
+          "format": "int32"
         },
-        "participant_avatars": {
+        "deleted_at": {
+          "type": "string",
+          "format": "int64"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "int64"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "int64"
+        }
+      }
+    },
+    "v1PlaylistSongDTO": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "playlist_id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "song_id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "position": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "added_by_id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "int64"
+        },
+        "song": {
+          "$ref": "#/definitions/v1SongDTO"
+        }
+      }
+    },
+    "v1RemoveSongFromPlaylistResponse": {
+      "type": "object",
+      "properties": {
+        "playlist": {
+          "$ref": "#/definitions/v1PlaylistDTO"
+        },
+        "songs": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "object",
+            "$ref": "#/definitions/v1PlaylistSongDTO"
           }
         }
       }
@@ -401,6 +715,14 @@
             "type": "object",
             "$ref": "#/definitions/v1SongDTO"
           }
+        }
+      }
+    },
+    "v1SetPlaylistVisibilityResponse": {
+      "type": "object",
+      "properties": {
+        "playlist": {
+          "$ref": "#/definitions/v1PlaylistDTO"
         }
       }
     },

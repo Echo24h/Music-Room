@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addPlaylistOwner = `-- name: AddPlaylistOwner :exec
+INSERT INTO playlist_members (playlist_id, user_id, role)
+VALUES ($1, $2, 'owner')
+`
+
+type AddPlaylistOwnerParams struct {
+	PlaylistID int64
+	UserID     int64
+}
+
+func (q *Queries) AddPlaylistOwner(ctx context.Context, arg AddPlaylistOwnerParams) error {
+	_, err := q.db.Exec(ctx, addPlaylistOwner, arg.PlaylistID, arg.UserID)
+	return err
+}
+
 const addSongToPlaylist = `-- name: AddSongToPlaylist :one
 INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
 VALUES ($1, $2, $3, $4)
@@ -38,6 +53,56 @@ func (q *Queries) AddSongToPlaylist(ctx context.Context, arg AddSongToPlaylistPa
 		arg.AddedByID,
 	)
 	var i PlaylistSong
+	err := row.Scan(
+		&i.ID,
+		&i.PlaylistID,
+		&i.SongID,
+		&i.Position,
+		&i.AddedByID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const addSongToPlaylistAtEnd = `-- name: AddSongToPlaylistAtEnd :one
+INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
+SELECT $1,
+       $2,
+       COALESCE((
+           SELECT MAX(position)
+           FROM playlist_songs
+           WHERE playlist_id = $1
+       ), 0) + 1,
+       NULLIF($3::bigint, 0)
+FROM playlists
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING id,
+          playlist_id,
+          song_id,
+          position::bigint AS position,
+          added_by_id,
+          created_at
+`
+
+type AddSongToPlaylistAtEndParams struct {
+	PlaylistID int64
+	SongID     int64
+	AddedByID  int64
+}
+
+type AddSongToPlaylistAtEndRow struct {
+	ID         int64
+	PlaylistID int64
+	SongID     int64
+	Position   int64
+	AddedByID  pgtype.Int8
+	CreatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) AddSongToPlaylistAtEnd(ctx context.Context, arg AddSongToPlaylistAtEndParams) (AddSongToPlaylistAtEndRow, error) {
+	row := q.db.QueryRow(ctx, addSongToPlaylistAtEnd, arg.PlaylistID, arg.SongID, arg.AddedByID)
+	var i AddSongToPlaylistAtEndRow
 	err := row.Scan(
 		&i.ID,
 		&i.PlaylistID,
@@ -172,6 +237,87 @@ func (q *Queries) CreatePlaylist(ctx context.Context, arg CreatePlaylistParams) 
 	return i, err
 }
 
+const createPlaylistSimple = `-- name: CreatePlaylistSimple :one
+INSERT INTO playlists (owner_id, name, visibility)
+VALUES ($1, $2, $3)
+RETURNING id, public_id, owner_id, name, description, cover_image_id, visibility, edit_license, revision, song_count, total_duration_seconds, deleted_at, created_at, updated_at
+`
+
+type CreatePlaylistSimpleParams struct {
+	OwnerID    int64
+	Name       string
+	Visibility ResourceVisibility
+}
+
+// Simple mutations used by the first playlist API.
+// Authorization is intentionally kept outside this service for now.
+func (q *Queries) CreatePlaylistSimple(ctx context.Context, arg CreatePlaylistSimpleParams) (Playlist, error) {
+	row := q.db.QueryRow(ctx, createPlaylistSimple, arg.OwnerID, arg.Name, arg.Visibility)
+	var i Playlist
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.CoverImageID,
+		&i.Visibility,
+		&i.EditLicense,
+		&i.Revision,
+		&i.SongCount,
+		&i.TotalDurationSeconds,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const decrementPlaylistStats = `-- name: DecrementPlaylistStats :exec
+UPDATE playlists
+SET song_count = GREATEST(song_count - 1, 0),
+    total_duration_seconds = GREATEST(total_duration_seconds - $2, 0)
+WHERE id = $1
+`
+
+type DecrementPlaylistStatsParams struct {
+	ID                   int64
+	TotalDurationSeconds int32
+}
+
+func (q *Queries) DecrementPlaylistStats(ctx context.Context, arg DecrementPlaylistStatsParams) error {
+	_, err := q.db.Exec(ctx, decrementPlaylistStats, arg.ID, arg.TotalDurationSeconds)
+	return err
+}
+
+const getPlaylistByID = `-- name: GetPlaylistByID :one
+SELECT id, public_id, owner_id, name, description, cover_image_id, visibility, edit_license, revision, song_count, total_duration_seconds, deleted_at, created_at, updated_at FROM playlists
+WHERE id = $1
+  AND deleted_at IS NULL
+`
+
+func (q *Queries) GetPlaylistByID(ctx context.Context, id int64) (Playlist, error) {
+	row := q.db.QueryRow(ctx, getPlaylistByID, id)
+	var i Playlist
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.CoverImageID,
+		&i.Visibility,
+		&i.EditLicense,
+		&i.Revision,
+		&i.SongCount,
+		&i.TotalDurationSeconds,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getPlaylistForUser = `-- name: GetPlaylistForUser :one
 SELECT p.id, p.public_id, p.owner_id, p.name, p.description, p.cover_image_id, p.visibility, p.edit_license, p.revision, p.song_count, p.total_duration_seconds, p.deleted_at, p.created_at, p.updated_at, m.role AS viewer_role
 FROM playlists p
@@ -220,6 +366,113 @@ func (q *Queries) GetPlaylistForUser(ctx context.Context, arg GetPlaylistForUser
 		&i.ViewerRole,
 	)
 	return i, err
+}
+
+const getPlaylistSongDuration = `-- name: GetPlaylistSongDuration :one
+SELECT s.duration_seconds
+FROM playlist_songs ps
+JOIN songs s ON s.id = ps.song_id
+WHERE ps.id = $1
+  AND ps.playlist_id = $2
+`
+
+type GetPlaylistSongDurationParams struct {
+	ID         int64
+	PlaylistID int64
+}
+
+func (q *Queries) GetPlaylistSongDuration(ctx context.Context, arg GetPlaylistSongDurationParams) (int32, error) {
+	row := q.db.QueryRow(ctx, getPlaylistSongDuration, arg.ID, arg.PlaylistID)
+	var duration_seconds int32
+	err := row.Scan(&duration_seconds)
+	return duration_seconds, err
+}
+
+const getPlaylistSongsByPlaylistID = `-- name: GetPlaylistSongsByPlaylistID :many
+SELECT ps.id,
+       ps.playlist_id,
+       ps.song_id,
+       ps.position::bigint AS position,
+       ps.added_by_id,
+       ps.created_at,
+       s.id, s.deezer_song_id, s.title, s.duration_seconds, s.artist_name, s.deezer_artist_id, s.album_title, s.deezer_album_id, s.cover_url, s.preview_url, s.deezer_link, s.explicit_lyrics, s.readable, s.rank, s.synced_at, s.created_at
+FROM playlist_songs ps
+JOIN songs s ON s.id = ps.song_id
+WHERE ps.playlist_id = $1
+ORDER BY ps.position
+`
+
+type GetPlaylistSongsByPlaylistIDRow struct {
+	ID         int64
+	PlaylistID int64
+	SongID     int64
+	Position   int64
+	AddedByID  pgtype.Int8
+	CreatedAt  pgtype.Timestamptz
+	Song       Song
+}
+
+func (q *Queries) GetPlaylistSongsByPlaylistID(ctx context.Context, playlistID int64) ([]GetPlaylistSongsByPlaylistIDRow, error) {
+	rows, err := q.db.Query(ctx, getPlaylistSongsByPlaylistID, playlistID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetPlaylistSongsByPlaylistIDRow
+	for rows.Next() {
+		var i GetPlaylistSongsByPlaylistIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlaylistID,
+			&i.SongID,
+			&i.Position,
+			&i.AddedByID,
+			&i.CreatedAt,
+			&i.Song.ID,
+			&i.Song.DeezerSongID,
+			&i.Song.Title,
+			&i.Song.DurationSeconds,
+			&i.Song.ArtistName,
+			&i.Song.DeezerArtistID,
+			&i.Song.AlbumTitle,
+			&i.Song.DeezerAlbumID,
+			&i.Song.CoverUrl,
+			&i.Song.PreviewUrl,
+			&i.Song.DeezerLink,
+			&i.Song.ExplicitLyrics,
+			&i.Song.Readable,
+			&i.Song.Rank,
+			&i.Song.SyncedAt,
+			&i.Song.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const incrementPlaylistStats = `-- name: IncrementPlaylistStats :exec
+UPDATE playlists AS p
+SET song_count = song_count + 1,
+    total_duration_seconds = total_duration_seconds + COALESCE((
+        SELECT s.duration_seconds FROM songs AS s WHERE s.id = $2
+    ), 0)
+WHERE p.id = $1
+  AND p.deleted_at IS NULL
+`
+
+type IncrementPlaylistStatsParams struct {
+	ID   int64
+	ID_2 int64
+}
+
+func (q *Queries) IncrementPlaylistStats(ctx context.Context, arg IncrementPlaylistStatsParams) error {
+	_, err := q.db.Exec(ctx, incrementPlaylistStats, arg.ID, arg.ID_2)
+	return err
 }
 
 const listPlaylistOpsSince = `-- name: ListPlaylistOpsSince :many
@@ -331,4 +584,76 @@ func (q *Queries) ListPlaylistSongs(ctx context.Context, playlistID int64) ([]Li
 		return nil, err
 	}
 	return items, nil
+}
+
+const playlistSongExists = `-- name: PlaylistSongExists :one
+SELECT EXISTS(
+  SELECT 1
+  FROM playlist_songs
+  WHERE playlist_id = $1
+    AND song_id = $2
+)
+`
+
+type PlaylistSongExistsParams struct {
+	PlaylistID int64
+	SongID     int64
+}
+
+func (q *Queries) PlaylistSongExists(ctx context.Context, arg PlaylistSongExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, playlistSongExists, arg.PlaylistID, arg.SongID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const removePlaylistSong = `-- name: RemovePlaylistSong :exec
+DELETE FROM playlist_songs AS ps
+WHERE ps.id = $1
+  AND ps.playlist_id = $2
+`
+
+type RemovePlaylistSongParams struct {
+	ID         int64
+	PlaylistID int64
+}
+
+func (q *Queries) RemovePlaylistSong(ctx context.Context, arg RemovePlaylistSongParams) error {
+	_, err := q.db.Exec(ctx, removePlaylistSong, arg.ID, arg.PlaylistID)
+	return err
+}
+
+const setPlaylistVisibility = `-- name: SetPlaylistVisibility :one
+UPDATE playlists
+SET visibility = $2
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING id, public_id, owner_id, name, description, cover_image_id, visibility, edit_license, revision, song_count, total_duration_seconds, deleted_at, created_at, updated_at
+`
+
+type SetPlaylistVisibilityParams struct {
+	ID         int64
+	Visibility ResourceVisibility
+}
+
+func (q *Queries) SetPlaylistVisibility(ctx context.Context, arg SetPlaylistVisibilityParams) (Playlist, error) {
+	row := q.db.QueryRow(ctx, setPlaylistVisibility, arg.ID, arg.Visibility)
+	var i Playlist
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.CoverImageID,
+		&i.Visibility,
+		&i.EditLicense,
+		&i.Revision,
+		&i.SongCount,
+		&i.TotalDurationSeconds,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

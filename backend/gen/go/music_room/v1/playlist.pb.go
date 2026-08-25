@@ -22,17 +22,20 @@ const (
 )
 
 type PlaylistDTO struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Id                 int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	PublicId           string                 `protobuf:"bytes,2,opt,name=public_id,json=publicId,proto3" json:"public_id,omitempty"`
-	OwnerId            int64                  `protobuf:"varint,3,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
-	Title              string                 `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
-	ImageUrl           string                 `protobuf:"bytes,5,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
-	TrackCount         int32                  `protobuf:"varint,6,opt,name=track_count,json=trackCount,proto3" json:"track_count,omitempty"`
-	IsMyPlaylist       bool                   `protobuf:"varint,7,opt,name=is_my_playlist,json=isMyPlaylist,proto3" json:"is_my_playlist,omitempty"`
-	ParticipantAvatars []string               `protobuf:"bytes,8,rep,name=participant_avatars,json=participantAvatars,proto3" json:"participant_avatars,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Id                   int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	PublicId             string                 `protobuf:"bytes,2,opt,name=public_id,json=publicId,proto3" json:"public_id,omitempty"`
+	OwnerId              int64                  `protobuf:"varint,3,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	Name                 string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	CoverImageId         string                 `protobuf:"bytes,5,opt,name=cover_image_id,json=coverImageId,proto3" json:"cover_image_id,omitempty"`
+	Visibility           string                 `protobuf:"bytes,6,opt,name=visibility,proto3" json:"visibility,omitempty"`
+	SongCount            int32                  `protobuf:"varint,7,opt,name=song_count,json=songCount,proto3" json:"song_count,omitempty"`
+	TotalDurationSeconds int32                  `protobuf:"varint,8,opt,name=total_duration_seconds,json=totalDurationSeconds,proto3" json:"total_duration_seconds,omitempty"`
+	DeletedAt            int64                  `protobuf:"varint,9,opt,name=deleted_at,json=deletedAt,proto3" json:"deleted_at,omitempty"`
+	CreatedAt            int64                  `protobuf:"varint,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt            int64                  `protobuf:"varint,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *PlaylistDTO) Reset() {
@@ -86,37 +89,150 @@ func (x *PlaylistDTO) GetOwnerId() int64 {
 	return 0
 }
 
-func (x *PlaylistDTO) GetTitle() string {
+func (x *PlaylistDTO) GetName() string {
 	if x != nil {
-		return x.Title
+		return x.Name
 	}
 	return ""
 }
 
-func (x *PlaylistDTO) GetImageUrl() string {
+func (x *PlaylistDTO) GetCoverImageId() string {
 	if x != nil {
-		return x.ImageUrl
+		return x.CoverImageId
 	}
 	return ""
 }
 
-func (x *PlaylistDTO) GetTrackCount() int32 {
+func (x *PlaylistDTO) GetVisibility() string {
 	if x != nil {
-		return x.TrackCount
+		return x.Visibility
+	}
+	return ""
+}
+
+func (x *PlaylistDTO) GetSongCount() int32 {
+	if x != nil {
+		return x.SongCount
 	}
 	return 0
 }
 
-func (x *PlaylistDTO) GetIsMyPlaylist() bool {
+func (x *PlaylistDTO) GetTotalDurationSeconds() int32 {
 	if x != nil {
-		return x.IsMyPlaylist
+		return x.TotalDurationSeconds
 	}
-	return false
+	return 0
 }
 
-func (x *PlaylistDTO) GetParticipantAvatars() []string {
+func (x *PlaylistDTO) GetDeletedAt() int64 {
 	if x != nil {
-		return x.ParticipantAvatars
+		return x.DeletedAt
+	}
+	return 0
+}
+
+func (x *PlaylistDTO) GetCreatedAt() int64 {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return 0
+}
+
+func (x *PlaylistDTO) GetUpdatedAt() int64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
+type PlaylistSongDTO struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	PlaylistId    int64                  `protobuf:"varint,2,opt,name=playlist_id,json=playlistId,proto3" json:"playlist_id,omitempty"`
+	SongId        int64                  `protobuf:"varint,3,opt,name=song_id,json=songId,proto3" json:"song_id,omitempty"`
+	Position      int32                  `protobuf:"varint,4,opt,name=position,proto3" json:"position,omitempty"`
+	AddedById     int64                  `protobuf:"varint,5,opt,name=added_by_id,json=addedById,proto3" json:"added_by_id,omitempty"`
+	CreatedAt     int64                  `protobuf:"varint,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Song          *SongDTO               `protobuf:"bytes,7,opt,name=song,proto3" json:"song,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlaylistSongDTO) Reset() {
+	*x = PlaylistSongDTO{}
+	mi := &file_music_room_v1_dto_playlist_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlaylistSongDTO) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlaylistSongDTO) ProtoMessage() {}
+
+func (x *PlaylistSongDTO) ProtoReflect() protoreflect.Message {
+	mi := &file_music_room_v1_dto_playlist_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlaylistSongDTO.ProtoReflect.Descriptor instead.
+func (*PlaylistSongDTO) Descriptor() ([]byte, []int) {
+	return file_music_room_v1_dto_playlist_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *PlaylistSongDTO) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *PlaylistSongDTO) GetPlaylistId() int64 {
+	if x != nil {
+		return x.PlaylistId
+	}
+	return 0
+}
+
+func (x *PlaylistSongDTO) GetSongId() int64 {
+	if x != nil {
+		return x.SongId
+	}
+	return 0
+}
+
+func (x *PlaylistSongDTO) GetPosition() int32 {
+	if x != nil {
+		return x.Position
+	}
+	return 0
+}
+
+func (x *PlaylistSongDTO) GetAddedById() int64 {
+	if x != nil {
+		return x.AddedById
+	}
+	return 0
+}
+
+func (x *PlaylistSongDTO) GetCreatedAt() int64 {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return 0
+}
+
+func (x *PlaylistSongDTO) GetSong() *SongDTO {
+	if x != nil {
+		return x.Song
 	}
 	return nil
 }
@@ -125,17 +241,36 @@ var File_music_room_v1_dto_playlist_proto protoreflect.FileDescriptor
 
 const file_music_room_v1_dto_playlist_proto_rawDesc = "" +
 	"\n" +
-	" music_room/v1/dto/playlist.proto\x12\rmusic_room.v1\"\x80\x02\n" +
+	" music_room/v1/dto/playlist.proto\x12\rmusic_room.v1\x1a\x1cmusic_room/v1/dto/song.proto\"\xe1\x02\n" +
 	"\vPlaylistDTO\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tpublic_id\x18\x02 \x01(\tR\bpublicId\x12\x19\n" +
-	"\bowner_id\x18\x03 \x01(\x03R\aownerId\x12\x14\n" +
-	"\x05title\x18\x04 \x01(\tR\x05title\x12\x1b\n" +
-	"\timage_url\x18\x05 \x01(\tR\bimageUrl\x12\x1f\n" +
-	"\vtrack_count\x18\x06 \x01(\x05R\n" +
-	"trackCount\x12$\n" +
-	"\x0eis_my_playlist\x18\a \x01(\bR\fisMyPlaylist\x12/\n" +
-	"\x13participant_avatars\x18\b \x03(\tR\x12participantAvatarsB\x14Z\x12music_room/v1;pbv1b\x06proto3"
+	"\bowner_id\x18\x03 \x01(\x03R\aownerId\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12$\n" +
+	"\x0ecover_image_id\x18\x05 \x01(\tR\fcoverImageId\x12\x1e\n" +
+	"\n" +
+	"visibility\x18\x06 \x01(\tR\n" +
+	"visibility\x12\x1d\n" +
+	"\n" +
+	"song_count\x18\a \x01(\x05R\tsongCount\x124\n" +
+	"\x16total_duration_seconds\x18\b \x01(\x05R\x14totalDurationSeconds\x12\x1d\n" +
+	"\n" +
+	"deleted_at\x18\t \x01(\x03R\tdeletedAt\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\n" +
+	" \x01(\x03R\tcreatedAt\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\v \x01(\x03R\tupdatedAt\"\xe2\x01\n" +
+	"\x0fPlaylistSongDTO\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1f\n" +
+	"\vplaylist_id\x18\x02 \x01(\x03R\n" +
+	"playlistId\x12\x17\n" +
+	"\asong_id\x18\x03 \x01(\x03R\x06songId\x12\x1a\n" +
+	"\bposition\x18\x04 \x01(\x05R\bposition\x12\x1e\n" +
+	"\vadded_by_id\x18\x05 \x01(\x03R\taddedById\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\x06 \x01(\x03R\tcreatedAt\x12*\n" +
+	"\x04song\x18\a \x01(\v2\x16.music_room.v1.SongDTOR\x04songB\x14Z\x12music_room/v1;pbv1b\x06proto3"
 
 var (
 	file_music_room_v1_dto_playlist_proto_rawDescOnce sync.Once
@@ -149,16 +284,19 @@ func file_music_room_v1_dto_playlist_proto_rawDescGZIP() []byte {
 	return file_music_room_v1_dto_playlist_proto_rawDescData
 }
 
-var file_music_room_v1_dto_playlist_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_music_room_v1_dto_playlist_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_music_room_v1_dto_playlist_proto_goTypes = []any{
-	(*PlaylistDTO)(nil), // 0: music_room.v1.PlaylistDTO
+	(*PlaylistDTO)(nil),     // 0: music_room.v1.PlaylistDTO
+	(*PlaylistSongDTO)(nil), // 1: music_room.v1.PlaylistSongDTO
+	(*SongDTO)(nil),         // 2: music_room.v1.SongDTO
 }
 var file_music_room_v1_dto_playlist_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: music_room.v1.PlaylistSongDTO.song:type_name -> music_room.v1.SongDTO
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_music_room_v1_dto_playlist_proto_init() }
@@ -166,13 +304,14 @@ func file_music_room_v1_dto_playlist_proto_init() {
 	if File_music_room_v1_dto_playlist_proto != nil {
 		return
 	}
+	file_music_room_v1_dto_song_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_music_room_v1_dto_playlist_proto_rawDesc), len(file_music_room_v1_dto_playlist_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

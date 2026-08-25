@@ -40,3 +40,12 @@ RETURNING *;
 -- name: GetSongsByIDs :many
 SELECT * FROM songs
 WHERE id = ANY($1::BIGINT[]);
+
+-- name: DeleteSong :execrows
+DELETE FROM songs
+WHERE id = $1;
+
+
+-- name: GetSongByDeezerID :one
+SELECT * FROM songs
+WHERE deezer_song_id = $1;

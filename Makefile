@@ -126,6 +126,28 @@ buf-generate:
 buf-breaking:
 	buf breaking --against '.git#branch=main'
 
+## Clean generated code and artifacts from buf-generate
+buf-clean:
+	rm -rf $(BACKEND_DIR)/gen $(FRONTEND_DIR)/lib/gen
+
+## Clean and regenerate code from proto in one step
+buf-rebuild: buf-clean buf-generate
+
+# ==============================================================================
+# SQLC Code Generation
+# ==============================================================================
+
+## Generate Go code from SQL queries using sqlc
+sqlc-generate:
+	cd $(BACKEND_DIR) && sqlc generate
+
+## Clean generated Go code from SQL queries
+sqlc-clean:
+	rm -rf $(BACKEND_DIR)/db/sqlc
+
+### Clean and regenerate Go code from SQL queries in one step
+sqlc-rebuild: sqlc-clean sqlc-generate
+
 # ==============================================================================
 # Frontend & OpenAPI Code Generation
 # ==============================================================================

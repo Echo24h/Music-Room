@@ -97,3 +97,94 @@ SELECT * FROM playlist_ops
 WHERE playlist_id = sqlc.arg('playlist_id')
   AND revision > sqlc.arg('since_revision')
 ORDER BY revision;
+
+-- Simple mutations used by the first playlist API.
+-- Authorization is intentionally kept outside this service for now.
+-- name: CreatePlaylistSimple :one
+INSERT INTO playlists (owner_id, name, visibility)
+VALUES ($1, $2, $3)
+RETURNING *;
+
+-- name: AddPlaylistOwner :exec
+INSERT INTO playlist_members (playlist_id, user_id, role)
+VALUES ($1, $2, 'owner');
+
+-- name: SetPlaylistVisibility :one
+UPDATE playlists
+SET visibility = $2
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- name: AddSongToPlaylistAtEnd :one
+INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
+SELECT $1,
+       $2,
+       COALESCE((
+           SELECT MAX(position)
+           FROM playlist_songs
+           WHERE playlist_id = $1
+       ), 0) + 1,
+       NULLIF(sqlc.arg('added_by_id')::bigint, 0)
+FROM playlists
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING id,
+          playlist_id,
+          song_id,
+          position::bigint AS position,
+          added_by_id,
+          created_at;
+
+-- name: IncrementPlaylistStats :exec
+UPDATE playlists AS p
+SET song_count = song_count + 1,
+    total_duration_seconds = total_duration_seconds + COALESCE((
+        SELECT s.duration_seconds FROM songs AS s WHERE s.id = $2
+    ), 0)
+WHERE p.id = $1
+  AND p.deleted_at IS NULL;
+
+-- name: GetPlaylistSongDuration :one
+SELECT s.duration_seconds
+FROM playlist_songs ps
+JOIN songs s ON s.id = ps.song_id
+WHERE ps.id = $1
+  AND ps.playlist_id = $2;
+
+-- name: RemovePlaylistSong :exec
+DELETE FROM playlist_songs AS ps
+WHERE ps.id = $1
+  AND ps.playlist_id = $2;
+
+-- name: DecrementPlaylistStats :exec
+UPDATE playlists
+SET song_count = GREATEST(song_count - 1, 0),
+    total_duration_seconds = GREATEST(total_duration_seconds - $2, 0)
+WHERE id = $1;
+
+-- name: GetPlaylistByID :one
+SELECT * FROM playlists
+WHERE id = $1
+  AND deleted_at IS NULL;
+
+-- name: GetPlaylistSongsByPlaylistID :many
+SELECT ps.id,
+       ps.playlist_id,
+       ps.song_id,
+       ps.position::bigint AS position,
+       ps.added_by_id,
+       ps.created_at,
+       sqlc.embed(s)
+FROM playlist_songs ps
+JOIN songs s ON s.id = ps.song_id
+WHERE ps.playlist_id = $1
+ORDER BY ps.position;
+
+-- name: PlaylistSongExists :one
+SELECT EXISTS(
+  SELECT 1
+  FROM playlist_songs
+  WHERE playlist_id = $1
+    AND song_id = $2
+);
