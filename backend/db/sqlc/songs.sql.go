@@ -11,6 +11,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteSong = `-- name: DeleteSong :execrows
+DELETE FROM songs
+WHERE id = $1
+`
+
+func (q *Queries) DeleteSong(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSong, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getSongByDeezerID = `-- name: GetSongByDeezerID :one
+SELECT id, deezer_song_id, title, duration_seconds, artist_name, deezer_artist_id, album_title, deezer_album_id, cover_url, preview_url, deezer_link, explicit_lyrics, readable, rank, synced_at, created_at FROM songs
+WHERE deezer_song_id = $1
+`
+
+func (q *Queries) GetSongByDeezerID(ctx context.Context, deezerSongID int64) (Song, error) {
+	row := q.db.QueryRow(ctx, getSongByDeezerID, deezerSongID)
+	var i Song
+	err := row.Scan(
+		&i.ID,
+		&i.DeezerSongID,
+		&i.Title,
+		&i.DurationSeconds,
+		&i.ArtistName,
+		&i.DeezerArtistID,
+		&i.AlbumTitle,
+		&i.DeezerAlbumID,
+		&i.CoverUrl,
+		&i.PreviewUrl,
+		&i.DeezerLink,
+		&i.ExplicitLyrics,
+		&i.Readable,
+		&i.Rank,
+		&i.SyncedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getSongsByIDs = `-- name: GetSongsByIDs :many
 SELECT id, deezer_song_id, title, duration_seconds, artist_name, deezer_artist_id, album_title, deezer_album_id, cover_url, preview_url, deezer_link, explicit_lyrics, readable, rank, synced_at, created_at FROM songs
 WHERE id = ANY($1::BIGINT[])

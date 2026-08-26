@@ -22,3 +22,11 @@ SELECT id, public_id, display_name, email, password_hash, status,
 FROM users
 WHERE email = $1
   AND status <> 'deleted';
+
+-- name: UserExists :one
+SELECT EXISTS(
+  SELECT 1
+  FROM users
+  WHERE id = $1
+    AND status <> 'deleted'
+);

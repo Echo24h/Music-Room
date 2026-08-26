@@ -28,6 +28,8 @@ import (
 
 	"net/http"
 
+	"example.com/music-app/internal/music_provider"
+	"example.com/music-app/internal/playlist"
 	"example.com/music-app/internal/services"
 	"github.com/gorilla/websocket"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
@@ -163,8 +165,11 @@ func main() {
 	reflection.Register(grpcServer)
 
 	// Create a DeezerClient instance
-	deezerClient := services.NewDeezerClient()
-	pb.RegisterMusicServiceServer(grpcServer, services.NewMusicServer(deezerClient))
+	deezerClient := music_provider.NewDeezerClient()
+	pb.RegisterMusicProviderServiceServer(grpcServer, music_provider.NewService(deezerClient))
+
+	// Create a PlaylistService instance
+	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, deezerClient))
 
 	// Create an AuthServer instance
 	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc)
@@ -181,7 +186,10 @@ func main() {
 	gwmux := runtime.NewServeMux()
 	opts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
 
-	if err := pb.RegisterMusicServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+	if err := pb.RegisterMusicProviderServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
+	}
+	if err := pb.RegisterPlaylistServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
 		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
 	}
 

@@ -5,3 +5,8 @@ notes*.md
 .env
 .env.*
 !.env.example
+backend/gen/
+frontend/app/lib/gen/
+frontend/app/gen/
+frontend/app/macos/Runner/Configs/Local.xcconfig
+frontend/app/ios/Flutter/Local.xcconfig

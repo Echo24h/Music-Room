@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:uuid/uuid.dart';
-import 'package:app/gen/api.dart';
+import 'package:app/gen/music_room/v1/dto/common.pb.dart';
 import 'package:protobuf/protobuf.dart' as $pb;
 import './websocket.dart';
 

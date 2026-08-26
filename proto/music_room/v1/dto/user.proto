@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package music_room.v1;
 
-import "music_room/v1/dto/music.proto";
+import "music_room/v1/dto/playlist.proto";
 
 option go_package = "music_room/v1;pbv1";
 
