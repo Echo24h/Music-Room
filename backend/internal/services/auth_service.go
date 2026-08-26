@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/auth/emailverif"
 	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/logout"
 	"example.com/music-app/internal/auth/register"
@@ -17,13 +18,19 @@ import (
 // erreurs métier en codes gRPC. Aucune règle métier, aucun SQL.
 type AuthServer struct {
 	pb.UnimplementedAuthServiceServer
-	register *register.Service
-	login    *login.Service
-	logout   *logout.Service
+	register   *register.Service
+	login      *login.Service
+	logout     *logout.Service
+	emailVerif *emailverif.Service
 }
 
-func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service, logoutSvc *logout.Service) *AuthServer {
-	return &AuthServer{register: registerSvc, login: loginSvc, logout: logoutSvc}
+func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service, logoutSvc *logout.Service, emailVerifSvc *emailverif.Service) *AuthServer {
+	return &AuthServer{
+		register:   registerSvc,
+		login:      loginSvc,
+		logout:     logoutSvc,
+		emailVerif: emailVerifSvc,
+	}
 }
 
 func (s *AuthServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
@@ -50,8 +57,12 @@ func toGRPCError(err error) error {
 		return status.Error(codes.Unauthenticated, err.Error())
 	case errors.Is(err, logout.ErrMissingToken):
 		return status.Error(codes.Unauthenticated, err.Error())
+	case errors.Is(err, emailverif.ErrInvalidCode):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, emailverif.ErrAlreadyVerified):
+		return status.Error(codes.FailedPrecondition, err.Error())
 	default:
-		return status.Error(codes.Internal, "registration failed")
+		return status.Error(codes.Internal, "internal error")
 	}
 }
 
@@ -81,4 +92,15 @@ func (s *AuthServer) Logout(ctx context.Context, req *pb.LogoutRequest) (*pb.Log
 	}
 
 	return &pb.LogoutResponse{}, nil
+}
+
+func (s *AuthServer) RequestEmailVerification(ctx context.Context, req *pb.RequestEmailVerificationRequest) (*pb.RequestEmailVerificationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "needs the auth interceptor")
+}
+
+func (s *AuthServer) VerifyEmail(ctx context.Context, req *pb.VerifyEmailRequest) (*pb.VerifyEmailResponse, error) {
+	if err := s.emailVerif.Verify(ctx, req.GetCode()); err != nil {
+		return nil, toGRPCError(err)
+	}
+	return &pb.VerifyEmailResponse{}, nil
 }

@@ -96,3 +96,42 @@ const LogoutResponse$json = {
 /// Descriptor for `LogoutResponse`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List logoutResponseDescriptor =
     $convert.base64Decode('Cg5Mb2dvdXRSZXNwb25zZQ==');
+
+@$core.Deprecated('Use requestEmailVerificationRequestDescriptor instead')
+const RequestEmailVerificationRequest$json = {
+  '1': 'RequestEmailVerificationRequest',
+};
+
+/// Descriptor for `RequestEmailVerificationRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List requestEmailVerificationRequestDescriptor =
+    $convert.base64Decode('Ch9SZXF1ZXN0RW1haWxWZXJpZmljYXRpb25SZXF1ZXN0');
+
+@$core.Deprecated('Use requestEmailVerificationResponseDescriptor instead')
+const RequestEmailVerificationResponse$json = {
+  '1': 'RequestEmailVerificationResponse',
+};
+
+/// Descriptor for `RequestEmailVerificationResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List requestEmailVerificationResponseDescriptor =
+    $convert.base64Decode('CiBSZXF1ZXN0RW1haWxWZXJpZmljYXRpb25SZXNwb25zZQ==');
+
+@$core.Deprecated('Use verifyEmailRequestDescriptor instead')
+const VerifyEmailRequest$json = {
+  '1': 'VerifyEmailRequest',
+  '2': [
+    {'1': 'code', '3': 1, '4': 1, '5': 9, '10': 'code'},
+  ],
+};
+
+/// Descriptor for `VerifyEmailRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List verifyEmailRequestDescriptor = $convert
+    .base64Decode('ChJWZXJpZnlFbWFpbFJlcXVlc3QSEgoEY29kZRgBIAEoCVIEY29kZQ==');
+
+@$core.Deprecated('Use verifyEmailResponseDescriptor instead')
+const VerifyEmailResponse$json = {
+  '1': 'VerifyEmailResponse',
+};
+
+/// Descriptor for `VerifyEmailResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List verifyEmailResponseDescriptor =
+    $convert.base64Decode('ChNWZXJpZnlFbWFpbFJlc3BvbnNl');

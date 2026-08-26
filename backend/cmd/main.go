@@ -22,7 +22,9 @@ import (
 
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
 	"example.com/music-app/internal/config"
+	"example.com/music-app/internal/mailer"
 	"example.com/music-app/internal/session"
+	"example.com/music-app/internal/token"
 
 	"net/http"
 
@@ -32,6 +34,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	// 3. Import your register package for the AuthServer
+	"example.com/music-app/internal/auth/emailverif"
 	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/logout"
 	"example.com/music-app/internal/auth/register"
@@ -134,6 +137,10 @@ func main() {
 	loginSvc := login.NewService(userRepo, sessionRepo, hasher, tokenGen,
 		time.Duration(sessionTTLDays)*24*time.Hour)
 	logoutSvc := logout.NewService(sessionRepo, tokenGen)
+	tokenRepo := token.NewRepository(pool)
+	codeTTLMinutes := config.Getenv("APP_EMAIL_CODE_TTL_MINUTES", 15)
+	emailVerifSvc := emailverif.NewService(tokenRepo, tokenGen, buildMailer(),
+		time.Duration(codeTTLMinutes)*time.Minute)
 
 	redisClient := redis.NewClient(&redis.Options{
 		Addr: redisAddr,
@@ -160,7 +167,7 @@ func main() {
 	pb.RegisterMusicServiceServer(grpcServer, services.NewMusicServer(deezerClient))
 
 	// Create an AuthServer instance
-	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc)
+	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
 
 	go func() {
@@ -198,4 +205,29 @@ func pingRedis(ctx context.Context, client *redis.Client) error {
 	}
 
 	return nil
+}
+
+// buildMailer choisit l'implementation selon APP_MAILER.
+// "log" par defaut : aucune config requise pour lancer le projet.
+func buildMailer() mailer.Mailer {
+	if config.Getenv("APP_MAILER", "log") != "smtp" {
+		log.Println("Mailer: log (les emails sont ecrits dans les logs)")
+		return mailer.NewLogMailer()
+	}
+
+	m, err := mailer.NewSMTPMailer(mailer.SMTPConfig{
+		Host:     config.Getenv("APP_SMTP_HOST", ""),
+		Port:     config.Getenv("APP_SMTP_PORT", 587),
+		Username: config.Getenv("APP_SMTP_USERNAME", ""),
+		Password: config.Getenv("APP_SMTP_PASSWORD", ""),
+		From:     config.Getenv("APP_SMTP_FROM", ""),
+	})
+	if err != nil {
+		// smtp demande mais config incomplete : on refuse de demarrer plutot
+		// que de retomber silencieusement sur les logs.
+		log.Fatalf("APP_MAILER=smtp mais la config est incomplete: %v", err)
+	}
+
+	log.Println("Mailer: smtp")
+	return m
 }

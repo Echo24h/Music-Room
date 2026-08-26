@@ -417,6 +417,183 @@ class LogoutResponse extends $pb.GeneratedMessage {
   static LogoutResponse? _defaultInstance;
 }
 
+class RequestEmailVerificationRequest extends $pb.GeneratedMessage {
+  factory RequestEmailVerificationRequest() => create();
+
+  RequestEmailVerificationRequest._();
+
+  factory RequestEmailVerificationRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory RequestEmailVerificationRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RequestEmailVerificationRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'music_room.v1'),
+      createEmptyInstance: create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RequestEmailVerificationRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RequestEmailVerificationRequest copyWith(
+          void Function(RequestEmailVerificationRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as RequestEmailVerificationRequest))
+          as RequestEmailVerificationRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static RequestEmailVerificationRequest create() =>
+      RequestEmailVerificationRequest._();
+  @$core.override
+  RequestEmailVerificationRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static RequestEmailVerificationRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RequestEmailVerificationRequest>(
+          create);
+  static RequestEmailVerificationRequest? _defaultInstance;
+}
+
+class RequestEmailVerificationResponse extends $pb.GeneratedMessage {
+  factory RequestEmailVerificationResponse() => create();
+
+  RequestEmailVerificationResponse._();
+
+  factory RequestEmailVerificationResponse.fromBuffer(
+          $core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory RequestEmailVerificationResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RequestEmailVerificationResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'music_room.v1'),
+      createEmptyInstance: create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RequestEmailVerificationResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RequestEmailVerificationResponse copyWith(
+          void Function(RequestEmailVerificationResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as RequestEmailVerificationResponse))
+          as RequestEmailVerificationResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static RequestEmailVerificationResponse create() =>
+      RequestEmailVerificationResponse._();
+  @$core.override
+  RequestEmailVerificationResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static RequestEmailVerificationResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RequestEmailVerificationResponse>(
+          create);
+  static RequestEmailVerificationResponse? _defaultInstance;
+}
+
+class VerifyEmailRequest extends $pb.GeneratedMessage {
+  factory VerifyEmailRequest({
+    $core.String? code,
+  }) {
+    final result = create();
+    if (code != null) result.code = code;
+    return result;
+  }
+
+  VerifyEmailRequest._();
+
+  factory VerifyEmailRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory VerifyEmailRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'VerifyEmailRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'music_room.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'code')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  VerifyEmailRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  VerifyEmailRequest copyWith(void Function(VerifyEmailRequest) updates) =>
+      super.copyWith((message) => updates(message as VerifyEmailRequest))
+          as VerifyEmailRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static VerifyEmailRequest create() => VerifyEmailRequest._();
+  @$core.override
+  VerifyEmailRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static VerifyEmailRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<VerifyEmailRequest>(create);
+  static VerifyEmailRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get code => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set code($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCode() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCode() => $_clearField(1);
+}
+
+class VerifyEmailResponse extends $pb.GeneratedMessage {
+  factory VerifyEmailResponse() => create();
+
+  VerifyEmailResponse._();
+
+  factory VerifyEmailResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory VerifyEmailResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'VerifyEmailResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'music_room.v1'),
+      createEmptyInstance: create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  VerifyEmailResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  VerifyEmailResponse copyWith(void Function(VerifyEmailResponse) updates) =>
+      super.copyWith((message) => updates(message as VerifyEmailResponse))
+          as VerifyEmailResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static VerifyEmailResponse create() => VerifyEmailResponse._();
+  @$core.override
+  VerifyEmailResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static VerifyEmailResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<VerifyEmailResponse>(create);
+  static VerifyEmailResponse? _defaultInstance;
+}
+
 const $core.bool _omitFieldNames =
     $core.bool.fromEnvironment('protobuf.omit_field_names');
 const $core.bool _omitMessageNames =
