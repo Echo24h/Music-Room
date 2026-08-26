@@ -3,6 +3,11 @@
 # ==============================================================================
 BACKEND_DIR  ?= backend
 FRONTEND_DIR ?= frontend/app
+MACOS_DIR    := $(FRONTEND_DIR)/macos
+IOS_DIR      := $(FRONTEND_DIR)/ios
+MACOS_LOCAL_CONFIG := $(MACOS_DIR)/Runner/Configs/Local.xcconfig
+IOS_LOCAL_CONFIG   := $(IOS_DIR)/Flutter/Local.xcconfig
+
 BUILD_DIR    ?= $(BACKEND_DIR)/bin
 APP_NAME     ?= app-backend
 MAIN_FILE    ?= cmd/main.go
@@ -18,7 +23,8 @@ PUB_NAME     ?= openapi_client
 .PHONY: all help clean fclean re backend frontend \
         backend-build backend-test backend-test-coverage backend-lint tidy \
         buf-dep buf-lint buf-format buf-generate buf-breaking \
-        generate-openapi build-runner build-runner-clean rebuild-runner generate
+        generate-openapi build-runner build-runner-clean rebuild-runner generate \
+		setup-local-configs provision-macos provision-ios provision-all run-macos run-ios
 
 ## Default target: Build and start Docker containers in detached mode
 all:
@@ -50,6 +56,12 @@ help:
 	@echo "  build-runner-clean     Clean the build_runner cache"
 	@echo "  rebuild-runner        Clean cache and regenerate Flutter code in one step"
 	@echo "  generate              Run all code generation pipelines (buf + openapi + build-runner)"
+	@echo "  setup-local-configs   Generate untracked Local.xcconfig templates for iOS & macOS"
+	@echo "  provision-macos       Register bundle ID and fetch macOS provisioning profile via Xcode"
+	@echo "  provision-ios         Register bundle ID and fetch iOS provisioning profile via Xcode"
+	@echo "  provision-all         Run provisioning for both macOS and iOS"
+	@echo "  run-macos             Launch Flutter macOS desktop application"
+	@echo "  run-ios               Launch Flutter iOS application"
 
 # ==============================================================================
 # Application Execution & Backend Tooling
@@ -174,3 +186,36 @@ rebuild-runner: build-runner-clean build-runner
 
 ## Run all code generation pipelines sequentially
 generate: buf-generate generate-openapi build-runner
+
+# ----------------------------------------------------------------------
+# Apple config
+# ----------------------------------------------------------------------
+
+# ----------------------------------------------------------------------
+# 1. Config Setup (Run once when setting up the repository)
+# ----------------------------------------------------------------------
+setup-local-configs:
+	@if [ ! -f $(MACOS_LOCAL_CONFIG) ]; then \
+		echo "Creating $(MACOS_LOCAL_CONFIG)..."; \
+		if [ -f $(MACOS_DIR)/Runner/Configs/Local.xcconfig.template ]; then \
+			cp $(MACOS_DIR)/Runner/Configs/Local.xcconfig.template $(MACOS_LOCAL_CONFIG); \
+		else \
+			printf "DEVELOPMENT_TEAM = \nPRODUCT_BUNDLE_IDENTIFIER = com.echoroom.musicroom.local\nCODE_SIGN_STYLE = Automatic\n" > $(MACOS_LOCAL_CONFIG); \
+		fi; \
+	else \
+		echo "$(MACOS_LOCAL_CONFIG) already exists."; \
+	fi
+	@if [ ! -f $(IOS_LOCAL_CONFIG) ]; then \
+		echo "Creating $(IOS_LOCAL_CONFIG)..."; \
+		if [ -f $(IOS_DIR)/Flutter/Local.xcconfig.template ]; then \
+			cp $(IOS_DIR)/Flutter/Local.xcconfig.template $(IOS_LOCAL_CONFIG); \
+		else \
+			printf "DEVELOPMENT_TEAM = \nPRODUCT_BUNDLE_IDENTIFIER = com.echoroom.musicroom.local\nCODE_SIGN_STYLE = Automatic\n" > $(IOS_LOCAL_CONFIG); \
+		fi; \
+	else \
+		echo "$(IOS_LOCAL_CONFIG) already exists."; \
+	fi
+	@echo "⚠️  Please open and update your DEVELOPMENT_TEAM and PRODUCT_BUNDLE_IDENTIFIER in:"
+	@echo "   - $(MACOS_LOCAL_CONFIG)"
+	@echo "   - $(IOS_LOCAL_CONFIG)"
+

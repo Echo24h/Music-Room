@@ -332,9 +332,9 @@ class _HomePageState extends State<HomePage> {
                       onTap: () {
                         // Handle click here (e.g., navigate or open profile)
                         debugPrint('Clicked on ${friend.username}');
-                        if (friend.username.contains("test-")) {
-                          context.push('/${friend.username}');
-                        }
+                        // if (friend.username.contains("test-")) {
+                        //   context.push('/${friend.username}');
+                        // }
                       },
                       child: Column(
                         children: [
