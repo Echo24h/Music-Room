@@ -9,6 +9,7 @@ import (
 	"time"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"github.com/joho/godotenv"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection" // For debugging with grpcurl
@@ -107,6 +108,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	loadDotenv()
 	ctx := context.Background()
 	dbURL := config.Getenv("APP_DATABASE_URL", "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable")
 	grpcAddr := config.Getenv("APP_GRPC_ADDR", ":50051")
@@ -280,4 +282,14 @@ func buildOAuthRegistry() oauth.Registry {
 	log.Printf("OAuth providers: %v", names)
 
 	return oauth.NewRegistry(configured...)
+}
+
+func loadDotenv() {
+	for _, path := range []string{".env", "../.env"} {
+		if err := godotenv.Load(path); err == nil {
+			log.Printf("Config chargee depuis %s", path)
+			return
+		}
+	}
+	log.Println("Pas de .env : variables d'environnement uniquement")
 }
