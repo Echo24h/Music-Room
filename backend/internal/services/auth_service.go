@@ -8,6 +8,7 @@ import (
 	"example.com/music-app/internal/auth/emailverif"
 	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/logout"
+	"example.com/music-app/internal/auth/oauth"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/user"
 	"google.golang.org/grpc/codes"
@@ -22,14 +23,16 @@ type AuthServer struct {
 	login      *login.Service
 	logout     *logout.Service
 	emailVerif *emailverif.Service
+	oauth      *oauth.Service
 }
 
-func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service, logoutSvc *logout.Service, emailVerifSvc *emailverif.Service) *AuthServer {
+func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service, logoutSvc *logout.Service, emailVerifSvc *emailverif.Service, oauthSvc *oauth.Service) *AuthServer {
 	return &AuthServer{
 		register:   registerSvc,
 		login:      loginSvc,
 		logout:     logoutSvc,
 		emailVerif: emailVerifSvc,
+		oauth:      oauthSvc,
 	}
 }
 
@@ -61,6 +64,13 @@ func toGRPCError(err error) error {
 		return status.Error(codes.InvalidArgument, err.Error())
 	case errors.Is(err, emailverif.ErrAlreadyVerified):
 		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, oauth.ErrUnknownProvider):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, oauth.ErrNoEmail):
+		return status.Error(codes.FailedPrecondition, "provider did not return an email")
+	case errors.Is(err, oauth.ErrExchangeFailed),
+		errors.Is(err, user.ErrIdentityAlreadyLinked):
+		return status.Error(codes.Unauthenticated, "oauth login failed")
 	default:
 		return status.Error(codes.Internal, "internal error")
 	}
@@ -103,4 +113,19 @@ func (s *AuthServer) VerifyEmail(ctx context.Context, req *pb.VerifyEmailRequest
 		return nil, toGRPCError(err)
 	}
 	return &pb.VerifyEmailResponse{}, nil
+}
+
+func (s *AuthServer) OAuthLogin(ctx context.Context, req *pb.OAuthLoginRequest) (*pb.OAuthLoginResponse, error) {
+	res, err := s.oauth.Login(ctx, req.GetProvider(), req.GetCode(), req.GetRedirectUri())
+	if err != nil {
+		return nil, toGRPCError(err)
+	}
+
+	return &pb.OAuthLoginResponse{
+		SessionToken:  res.SessionToken,
+		ExpiresAtUnix: res.ExpiresAt.Unix(),
+		UserPublicId:  res.UserPublicID,
+		DisplayName:   res.DisplayName,
+		Email:         res.Email,
+	}, nil
 }
