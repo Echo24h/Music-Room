@@ -1,5 +1,53 @@
 -- Music Track Vote (docs/data-model.md 10).
 
+-- Simple mutations used by the first live-playlist API. Mirrors the pattern
+-- used by playlists.sql: authorization is intentionally kept outside this
+-- service for now.
+-- name: CreateEventSimple :one
+INSERT INTO events (host_id, source_playlist_id, name, description, visibility, vote_license)
+VALUES (
+    sqlc.arg('host_id'),
+    NULLIF(sqlc.arg('source_playlist_id')::bigint, 0),
+    sqlc.arg('name'),
+    NULLIF(sqlc.arg('description')::text, ''),
+    sqlc.arg('visibility'),
+    sqlc.arg('vote_license')
+)
+RETURNING *;
+
+-- name: AddEventOwner :exec
+INSERT INTO event_members (event_id, user_id, role)
+VALUES (sqlc.arg('event_id'), sqlc.arg('user_id'), 'owner');
+
+-- name: EventExists :one
+SELECT EXISTS(
+    SELECT 1 FROM events WHERE id = sqlc.arg('id') AND deleted_at IS NULL
+);
+
+-- name: GetEventByID :one
+SELECT * FROM events
+WHERE id = sqlc.arg('id')
+  AND deleted_at IS NULL;
+
+-- name: ListEventsByHost :many
+SELECT * FROM events
+WHERE host_id = sqlc.arg('host_id')
+  AND deleted_at IS NULL
+ORDER BY created_at DESC;
+
+-- Adds a song to an event's live vote queue. The partial unique index
+-- event_queue_entries_one_active_per_song ((event_id, song_id) WHERE status IN
+-- ('queued', 'playing')) turns a re-suggestion of an already-queued song into a
+-- unique_violation, which the service surfaces as AlreadyExists.
+-- name: SuggestSongToQueue :one
+INSERT INTO event_queue_entries (event_id, song_id, suggested_by_id)
+VALUES (
+    sqlc.arg('event_id'),
+    sqlc.arg('song_id'),
+    NULLIF(sqlc.arg('suggested_by_id')::bigint, 0)
+)
+RETURNING *;
+
 -- The vote. This is the one query in the codebase whose exact shape is
 -- load-bearing; the reasoning is in the comment above event_queue_votes in
 -- 00012_events.sql and is summarised here.

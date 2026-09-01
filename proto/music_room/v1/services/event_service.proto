@@ -7,6 +7,8 @@ import "music_room/v1/dto/event.proto";
 
 option go_package = "music_room/v1;pbv1";
 
+// Music Track Vote: turns a playlist into a live, collaborative listening
+// session where members suggest songs and vote for what plays next.
 service EventService {
   rpc GetMusicEvents(GetMusicEventsRequest) returns (GetMusicEventsResponse) {
     option (google.api.http) = {get: "/v1/users/{user_id}/events"};
@@ -14,22 +16,93 @@ service EventService {
   rpc GetMusicEvent(GetMusicEventRequest) returns (GetMusicEventResponse) {
     option (google.api.http) = {get: "/v1/events/{id}"};
   }
+  // Starts a live playlist: creates an event, optionally seeding its vote
+  // queue from an existing playlist's songs (source_playlist_id).
+  rpc CreateEvent(CreateEventRequest) returns (CreateEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/events"
+      body: "*"
+    };
+  }
+  // Adds a song to the live vote queue.
+  rpc SuggestSong(SuggestSongRequest) returns (SuggestSongResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_id}/queue"
+      body: "*"
+    };
+  }
+  // Casts an upvote for a queued song. Upvote-only and idempotent: voting
+  // twice for the same entry is a no-op.
+  rpc CastVote(CastVoteRequest) returns (CastVoteResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_id}/queue/{queue_entry_id}/vote"
+      body: "*"
+    };
+  }
+  // Lists the live vote queue ordered by vote_count desc, then by the time
+  // the entry reached that vote count (ties broken in suggestion order).
+  rpc ListEventQueue(ListEventQueueRequest) returns (ListEventQueueResponse) {
+    option (google.api.http) = {get: "/v1/events/{event_id}/queue"};
+  }
 }
 
 message GetMusicEventRequest {
-  string id = 1;
+  int64 id = 1;
 }
 
 message GetMusicEventResponse {
   MusicEventDTO event = 1;
 }
 
-// Get music events for a specific user ID
+// Get music events hosted by a specific user ID.
 
 message GetMusicEventsRequest {
-  string user_id = 1;
+  int64 user_id = 1;
 }
 
 message GetMusicEventsResponse {
   repeated MusicEventDTO events = 1;
+}
+
+message CreateEventRequest {
+  int64 host_id = 1; // The user ID of the event host (the one who will be able to manage the event).
+  string name = 2;
+  string description = 3;
+  string visibility = 4; // defaults to "public" when empty.
+  string vote_license = 5; // defaults to "everyone" when empty.
+  int64 source_playlist_id = 6; // 0 = start empty; otherwise seeds the queue with the playlist's songs.
+}
+message CreateEventResponse {
+  MusicEventDTO event = 1;
+  repeated EventQueueEntryDTO queue = 2;
+}
+
+message SuggestSongRequest {
+  int64 event_id = 1;
+  int64 deezer_song_id = 2; // The ID of the song from the music provider service, not the internal song ID.
+  int64 user_id = 3;
+}
+message SuggestSongResponse {
+  MusicEventDTO event = 1;
+  repeated EventQueueEntryDTO queue = 2;
+}
+
+message CastVoteRequest {
+  int64 event_id = 1;
+  int64 queue_entry_id = 2;
+  int64 user_id = 3;
+  double voter_latitude = 4; // optional, audit trail for location_time events.
+  double voter_longitude = 5; // optional, audit trail for location_time events.
+}
+message CastVoteResponse {
+  bool accepted = 1; // false when the user had already voted or the song is no longer queued.
+  repeated EventQueueEntryDTO queue = 2;
+}
+
+message ListEventQueueRequest {
+  int64 event_id = 1;
+  int64 viewer_id = 2; // used to fill EventQueueEntryDTO.viewer_has_voted.
+}
+message ListEventQueueResponse {
+  repeated EventQueueEntryDTO queue = 1;
 }
