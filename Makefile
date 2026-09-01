@@ -22,12 +22,13 @@ PUB_NAME     ?= openapi_client
 
 .PHONY: all help clean fclean re backend frontend \
         backend-build backend-test backend-test-coverage backend-lint tidy \
-        buf-dep buf-lint buf-format buf-generate buf-breaking \
+	buf-dep buf-lint buf-format buf-generate buf-breaking buf-clean buf-rebuild \
+	sqlc-generate sqlc-clean sqlc-rebuild \
         generate-openapi build-runner build-runner-clean rebuild-runner generate \
 		setup-local-configs provision-macos provision-ios provision-all run-macos run-ios
 
 ## Default target: Build and start Docker containers in detached mode
-all:
+all: buf-rebuild sqlc-rebuild
 	docker compose up --build -d
 
 ## Help target to display available commands
@@ -106,8 +107,8 @@ clean:
 	docker compose down
 	rm -rf $(BUILD_DIR) $(BACKEND_DIR)/coverage.out $(BACKEND_DIR)/coverage.html
 
-## Full cleanup: remove containers, volumes, local images, orphans, and generated clients
-fclean: clean
+## Full cleanup: remove containers, volumes, local images, orphans, and generated code
+fclean: clean buf-clean sqlc-clean
 	docker compose down -v --rmi local --remove-orphans
 	rm -rf $(OPENAPI_OUT)
 
