@@ -6,6 +6,7 @@ notes*.md
 .env.*
 !.env.example
 backend/gen/
+backend/db/sqlc/
 frontend/app/lib/gen/
 frontend/app/gen/
 frontend/app/macos/Runner/Configs/Local.xcconfig
