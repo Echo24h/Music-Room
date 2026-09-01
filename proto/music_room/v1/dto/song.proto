@@ -15,5 +15,4 @@ message SongDTO {
   int64 deezer_album_id = 8;
   string cover_url = 9;
   string preview_url = 10;
-  string deezer_link = 11;
 }

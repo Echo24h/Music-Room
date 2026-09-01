@@ -44,6 +44,26 @@ service EventService {
   rpc ListEventQueue(ListEventQueueRequest) returns (ListEventQueueResponse) {
     option (google.api.http) = {get: "/v1/events/{event_id}/queue"};
   }
+
+  // The radio station: what is currently playing for this event.
+  rpc GetEventPlayback(GetEventPlaybackRequest) returns (GetEventPlaybackResponse) {
+    option (google.api.http) = {get: "/v1/events/{event_id}/playback"};
+  }
+  // Ends the current song (if any) and starts playing the top-voted queued
+  // song, making the live playlist actually play music.
+  rpc PlayNextInEventQueue(PlayNextInEventQueueRequest) returns (PlayNextInEventQueueResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_id}/playback/next"
+      body: "*"
+    };
+  }
+  // Pauses, resumes or seeks the song currently playing.
+  rpc SetEventPlayback(SetEventPlaybackRequest) returns (SetEventPlaybackResponse) {
+    option (google.api.http) = {
+      patch: "/v1/events/{event_id}/playback"
+      body: "*"
+    };
+  }
 }
 
 message GetMusicEventRequest {
@@ -105,4 +125,30 @@ message ListEventQueueRequest {
 }
 message ListEventQueueResponse {
   repeated EventQueueEntryDTO queue = 1;
+}
+
+message GetEventPlaybackRequest {
+  int64 event_id = 1;
+}
+message GetEventPlaybackResponse {
+  EventPlaybackDTO playback = 1;
+}
+
+message PlayNextInEventQueueRequest {
+  int64 event_id = 1;
+  int64 user_id = 2; // becomes the new controller_user_id.
+}
+message PlayNextInEventQueueResponse {
+  EventPlaybackDTO playback = 1;
+  repeated EventQueueEntryDTO queue = 2;
+}
+
+message SetEventPlaybackRequest {
+  int64 event_id = 1;
+  int64 user_id = 2;
+  bool is_paused = 3;
+  int32 position_ms = 4;
+}
+message SetEventPlaybackResponse {
+  EventPlaybackDTO playback = 1;
 }

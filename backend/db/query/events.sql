@@ -19,6 +19,12 @@ RETURNING *;
 INSERT INTO event_members (event_id, user_id, role)
 VALUES (sqlc.arg('event_id'), sqlc.arg('user_id'), 'owner');
 
+-- Every event gets a playback row at creation so the radio station always has
+-- something to read, even before anything has played (paused, no current song).
+-- name: CreateEventPlaybackState :exec
+INSERT INTO event_playback_states (event_id)
+VALUES (sqlc.arg('event_id'));
+
 -- name: EventExists :one
 SELECT EXISTS(
     SELECT 1 FROM events WHERE id = sqlc.arg('id') AND deleted_at IS NULL
@@ -124,5 +130,56 @@ ORDER BY e.vote_count DESC, e.score_reached_at;
 UPDATE event_playback_states
 SET is_paused   = sqlc.arg('is_paused'),
     position_ms = sqlc.arg('position_ms')
+WHERE event_id = sqlc.arg('event_id')
+RETURNING *;
+
+-- The radio station read path: current playback state, no join. A fresh
+-- event has current_entry_id NULL, which the LEFT JOIN version of this query
+-- used to scan into a non-nullable embedded Song and crash -- fetch the song
+-- separately (GetQueueEntrySong) only when there is one.
+-- name: GetEventPlaybackState :one
+SELECT * FROM event_playback_states
+WHERE event_id = sqlc.arg('event_id');
+
+-- Only ever called with a queue entry id known to exist (current_entry_id),
+-- so no LEFT JOIN / NULL-scan risk here.
+-- name: GetQueueEntrySong :one
+SELECT s.* FROM event_queue_entries e
+JOIN songs s ON s.id = e.song_id
+WHERE e.id = sqlc.arg('id');
+
+-- name: GetNextQueuedEntry :one
+SELECT e.*, sqlc.embed(s)
+FROM event_queue_entries e
+JOIN songs s ON s.id = e.song_id
+WHERE e.event_id = sqlc.arg('event_id')
+  AND e.status = 'queued'
+ORDER BY e.vote_count DESC, e.score_reached_at
+LIMIT 1;
+
+-- name: MarkQueueEntryPlaying :exec
+UPDATE event_queue_entries SET status = 'playing' WHERE id = sqlc.arg('id');
+
+-- name: MarkQueueEntryPlayed :exec
+UPDATE event_queue_entries SET status = 'played', played_at = NOW() WHERE id = sqlc.arg('id');
+
+-- Advances the radio station to a new song: reset the playhead, unpause, and
+-- record who (if anyone) triggered it.
+-- name: StartEventPlayback :one
+UPDATE event_playback_states
+SET current_entry_id   = sqlc.arg('current_entry_id'),
+    controller_user_id = NULLIF(sqlc.arg('controller_user_id')::bigint, 0),
+    is_paused           = FALSE,
+    position_ms         = 0,
+    started_at          = NOW()
+WHERE event_id = sqlc.arg('event_id')
+RETURNING *;
+
+-- Pause, resume or seek the song currently playing.
+-- name: SetEventPlaybackState :one
+UPDATE event_playback_states
+SET is_paused           = sqlc.arg('is_paused'),
+    position_ms         = sqlc.arg('position_ms'),
+    controller_user_id  = NULLIF(sqlc.arg('controller_user_id')::bigint, 0)
 WHERE event_id = sqlc.arg('event_id')
 RETURNING *;

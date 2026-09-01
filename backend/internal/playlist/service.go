@@ -243,7 +243,7 @@ func songDTO(song db.Song) *pb.SongDTO {
 		DurationSeconds: int64(song.DurationSeconds), ArtistName: song.ArtistName,
 		DeezerArtistId: song.DeezerArtistID.Int64, AlbumTitle: song.AlbumTitle,
 		DeezerAlbumId: song.DeezerAlbumID.Int64, CoverUrl: song.CoverUrl.String,
-		PreviewUrl: song.PreviewUrl.String, DeezerLink: song.DeezerLink.String,
+		PreviewUrl: song.PreviewUrl.String,
 	}
 }
 

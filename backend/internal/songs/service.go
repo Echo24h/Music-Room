@@ -25,7 +25,6 @@ type FromDeezer struct {
 	DeezerAlbumID   int64
 	CoverURL        string
 	PreviewURL      string
-	DeezerLink      string
 }
 
 var ErrNotFound = errors.New("song not found")
@@ -63,7 +62,6 @@ func (s *Service) AddSong(ctx context.Context, input FromDeezer) (sqlc.Song, err
 		DeezerAlbumID:   optionalInt8(input.DeezerAlbumID),
 		CoverUrl:        optionalText(input.CoverURL),
 		PreviewUrl:      optionalText(input.PreviewURL),
-		DeezerLink:      optionalText(input.DeezerLink),
 		Readable:        true,
 	})
 }
@@ -95,7 +93,6 @@ func (s *Service) AddSongFromDeezer(ctx context.Context, deezerSongID int64) (sq
 		DeezerAlbumID:   deezerSong.GetDeezerAlbumId(),
 		CoverURL:        deezerSong.GetCoverUrl(),
 		PreviewURL:      deezerSong.GetPreviewUrl(),
-		DeezerLink:      deezerSong.GetDeezerLink(),
 	})
 }
 
