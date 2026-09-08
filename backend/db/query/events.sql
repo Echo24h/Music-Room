@@ -141,6 +141,15 @@ RETURNING *;
 SELECT * FROM event_playback_states
 WHERE event_id = sqlc.arg('event_id');
 
+-- Same read, but locking the row: used inside playNext's transaction so two
+-- concurrent advances for the same event (the auto-advance timer racing a
+-- manual skip, or two suggestions racing to start an idle radio) serialise
+-- instead of both starting a song at once.
+-- name: GetEventPlaybackStateForUpdate :one
+SELECT * FROM event_playback_states
+WHERE event_id = sqlc.arg('event_id')
+FOR UPDATE;
+
 -- Only ever called with a queue entry id known to exist (current_entry_id),
 -- so no LEFT JOIN / NULL-scan risk here.
 -- name: GetQueueEntrySong :one
@@ -181,5 +190,17 @@ UPDATE event_playback_states
 SET is_paused           = sqlc.arg('is_paused'),
     position_ms         = sqlc.arg('position_ms'),
     controller_user_id  = NULLIF(sqlc.arg('controller_user_id')::bigint, 0)
+WHERE event_id = sqlc.arg('event_id')
+RETURNING *;
+
+-- Clears "now playing" when the queue runs dry, so the radio reports
+-- silence instead of leaving a finished (or skipped) song looking current
+-- with a playhead that drifts past its own duration until someone
+-- intervenes manually.
+-- name: StopEventPlayback :one
+UPDATE event_playback_states
+SET current_entry_id = NULL,
+    is_paused         = TRUE,
+    position_ms       = 0
 WHERE event_id = sqlc.arg('event_id')
 RETURNING *;

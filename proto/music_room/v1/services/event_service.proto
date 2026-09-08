@@ -95,6 +95,9 @@ message CreateEventRequest {
 message CreateEventResponse {
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
+  // Set when seeding the queue also started the radio (e.g. from a source
+  // playlist); absent for an event that starts silent.
+  EventPlaybackDTO playback = 3;
 }
 
 message SuggestSongRequest {
@@ -105,6 +108,9 @@ message SuggestSongRequest {
 message SuggestSongResponse {
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
+  // Set when this suggestion started the radio because it was silent
+  // (nothing was currently playing); absent otherwise.
+  EventPlaybackDTO playback = 3;
 }
 
 message CastVoteRequest {

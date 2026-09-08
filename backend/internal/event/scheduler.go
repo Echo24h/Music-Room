@@ -42,7 +42,7 @@ func (s *Service) cancelAutoAdvance(eventID int64) {
 func (s *Service) autoAdvance(eventID int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, _, err := s.playNext(ctx, eventID, 0); err != nil {
+	if _, _, err := s.playNext(ctx, eventID, 0, false); err != nil {
 		return // file vide ou erreur transitoire : on attend un déclenchement manuel.
 	}
 }

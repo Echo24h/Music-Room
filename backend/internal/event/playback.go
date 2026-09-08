@@ -33,29 +33,72 @@ func (s *Service) PlayNextInEventQueue(ctx context.Context, req *pb.PlayNextInEv
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
-	playback, queueDto, err := s.playNext(ctx, req.GetEventId(), req.GetUserId())
+	playback, queueDto, err := s.playNext(ctx, req.GetEventId(), req.GetUserId(), false)
 	if err != nil {
 		return nil, err
 	}
 	return &pb.PlayNextInEventQueueResponse{Playback: playback, Queue: queueDto}, nil
 }
 
-// playNext contient la logique partagée entre l'appel manuel (RPC) et
-// l'avancement automatique du minuteur (scheduler.go).
-func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64) (*pb.EventPlaybackDTO, []*pb.EventQueueEntryDTO, error) {
+// errAlreadyPlaying signale un no-op de playNext(onlyIfIdle=true) : la radio
+// jouait déjà quelque chose, ce n'est pas une erreur pour l'appelant.
+var errAlreadyPlaying = errors.New("event playback: already playing")
+
+// autoStartIfIdle démarre la lecture si la radio est silencieuse (aucun
+// morceau en cours), pour qu'un événement qui vient d'être créé ou dont la
+// file vient de se vider reparte tout seul dès qu'un morceau devient
+// disponible, sans qu'un client ait besoin d'appeler PlayNextInEventQueue à
+// la main. Ne fait jamais rien si un morceau est déjà en cours ou en pause :
+// un simple ajout à la file ne doit jamais couper ce qui joue.
+func (s *Service) autoStartIfIdle(ctx context.Context, eventID, controllerUserID int64) *pb.EventPlaybackDTO {
+	playback, _, err := s.playNext(ctx, eventID, controllerUserID, true)
+	if err != nil {
+		return nil // rien à jouer, ou déjà en cours : ce n'est qu'un coup de pouce.
+	}
+	return playback
+}
+
+// playNext contient la logique partagée entre l'appel manuel (RPC),
+// l'avancement automatique du minuteur (scheduler.go) et le démarrage
+// automatique d'une radio silencieuse (autoStartIfIdle ci-dessus). Si
+// onlyIfIdle est vrai, elle ne touche à rien quand un morceau est déjà en
+// cours et renvoie errAlreadyPlaying.
+func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64, onlyIfIdle bool) (*pb.EventPlaybackDTO, []*pb.EventQueueEntryDTO, error) {
 	tx, queries, err := s.beginTx(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer tx.Rollback(ctx)
 
-	current, err := queries.GetEventPlaybackState(ctx, eventID)
+	// Verrouille la ligne : deux avancées concurrentes pour le même événement
+	// (le minuteur d'auto-advance face à un skip manuel, ou deux suggestions
+	// qui tentent toutes deux de démarrer une radio silencieuse) se
+	// sérialisent au lieu de démarrer chacune un morceau.
+	current, err := queries.GetEventPlaybackStateForUpdate(ctx, eventID)
 	if err != nil {
 		return nil, nil, databaseError(err)
+	}
+	if onlyIfIdle && current.CurrentEntryID.Valid {
+		return nil, nil, errAlreadyPlaying
 	}
 	next, err := queries.GetNextQueuedEntry(ctx, eventID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
+			// La file est à sec : si un morceau était en cours, on arrête
+			// proprement la radio plutôt que de le laisser affiché comme
+			// "en cours" avec une position qui dérive au-delà de sa durée.
+			if current.CurrentEntryID.Valid {
+				if err := queries.MarkQueueEntryPlayed(ctx, current.CurrentEntryID.Int64); err != nil {
+					return nil, nil, databaseError(err)
+				}
+				if _, err := queries.StopEventPlayback(ctx, eventID); err != nil {
+					return nil, nil, databaseError(err)
+				}
+				if err := commitTx(ctx, tx, "could not stop the event playback"); err != nil {
+					return nil, nil, err
+				}
+				s.cancelAutoAdvance(eventID)
+			}
 			return nil, nil, status.Error(codes.FailedPrecondition, "the queue is empty")
 		}
 		return nil, nil, databaseError(err)

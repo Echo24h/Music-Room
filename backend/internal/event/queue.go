@@ -83,11 +83,16 @@ func (s *Service) CreateEvent(ctx context.Context, req *pb.CreateEventRequest) (
 		return nil, err
 	}
 
+	// Seeded from a playlist: let the radio start playing right away instead
+	// of sitting silent until a client remembers to call
+	// PlayNextInEventQueue.
+	playback := s.autoStartIfIdle(ctx, created.ID, req.GetHostId())
+
 	queueDto, err := s.listQueue(ctx, created.ID, req.GetHostId())
 	if err != nil {
 		return nil, err
 	}
-	return &pb.CreateEventResponse{Event: eventDTO(created), Queue: queueDto}, nil
+	return &pb.CreateEventResponse{Event: eventDTO(created), Queue: queueDto, Playback: playback}, nil
 }
 
 // SuggestSong ajoute un morceau à la file de vote en direct, en le récupérant
@@ -133,6 +138,11 @@ func (s *Service) SuggestSong(ctx context.Context, req *pb.SuggestSongRequest) (
 		return nil, err
 	}
 
+	// The radio may have been sitting silent (fresh event, or a queue that
+	// just ran dry): a new suggestion is a good reason to start it right
+	// away rather than making the client call PlayNextInEventQueue itself.
+	playback := s.autoStartIfIdle(ctx, req.GetEventId(), req.GetUserId())
+
 	event, err := db.New(s.pool).GetEventByID(ctx, req.GetEventId())
 	if err != nil {
 		return nil, databaseError(err)
@@ -141,7 +151,7 @@ func (s *Service) SuggestSong(ctx context.Context, req *pb.SuggestSongRequest) (
 	if err != nil {
 		return nil, err
 	}
-	return &pb.SuggestSongResponse{Event: eventDTO(event), Queue: queueDto}, nil
+	return &pb.SuggestSongResponse{Event: eventDTO(event), Queue: queueDto, Playback: playback}, nil
 }
 
 // CastVote enregistre un vote pour un morceau en attente. Zéro ligne affectée
