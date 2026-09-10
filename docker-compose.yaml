@@ -38,6 +38,9 @@ services:
       dockerfile: Dockerfile
     container_name: music-room-backend
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     environment:
       APP_GRPC_ADDR: ":50051"
       APP_HTTP_ADDR: ":8081"
