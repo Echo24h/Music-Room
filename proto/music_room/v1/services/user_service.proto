@@ -27,6 +27,20 @@ service UserService {
     };
   }
 
+  // Uploads an avatar: image_data goes through the Rust image-service to
+  // produce a square thumbnail, both the original and the thumbnail are
+  // stored, and any previous avatar is replaced (old files and images rows
+  // removed). See internal/user/service.go.
+  rpc UploadAvatar(UploadAvatarRequest) returns (UploadAvatarResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}/avatar"
+      body: "*"
+    };
+  }
+  rpc DeleteAvatar(DeleteAvatarRequest) returns (DeleteAvatarResponse) {
+    option (google.api.http) = {delete: "/v1/users/{user_id}/avatar"};
+  }
+
   rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse) {
     option (google.api.http) = {get: "/v1/users/{user_id}/friends"};
   }
@@ -102,6 +116,24 @@ message UpdateUserProfileRequest {
 }
 
 message UpdateUserProfileResponse {
+  UserDTO user = 1;
+}
+
+message UploadAvatarRequest {
+  int64 user_id = 1;
+  bytes image_data = 2;
+  string content_type = 3; // image/png | image/jpeg | image/webp
+}
+
+message UploadAvatarResponse {
+  UserDTO user = 1;
+}
+
+message DeleteAvatarRequest {
+  int64 user_id = 1;
+}
+
+message DeleteAvatarResponse {
   UserDTO user = 1;
 }
 

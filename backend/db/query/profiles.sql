@@ -23,11 +23,13 @@ WHERE user_id = $1;
 -- name: UpsertUserProfile :one
 INSERT INTO user_profiles (
     user_id, first_name, last_name, bio, birth_date, city, country_code, phone_number,
+    avatar_image_id,
     first_name_visibility, last_name_visibility, bio_visibility, birth_date_visibility,
     location_visibility, phone_visibility, preferences_visibility
 ) VALUES (
     sqlc.arg('user_id'), sqlc.narg('first_name'), sqlc.narg('last_name'), sqlc.narg('bio'),
     sqlc.narg('birth_date'), sqlc.narg('city'), sqlc.narg('country_code'), sqlc.narg('phone_number'),
+    sqlc.narg('avatar_image_id'),
     COALESCE(sqlc.narg('first_name_visibility')::visibility_scope, 'friends'),
     COALESCE(sqlc.narg('last_name_visibility')::visibility_scope, 'friends'),
     COALESCE(sqlc.narg('bio_visibility')::visibility_scope, 'public'),
@@ -44,6 +46,7 @@ SET first_name             = COALESCE(sqlc.narg('first_name'),             user_
     city                   = COALESCE(sqlc.narg('city'),                   user_profiles.city),
     country_code           = COALESCE(sqlc.narg('country_code'),           user_profiles.country_code),
     phone_number           = COALESCE(sqlc.narg('phone_number'),           user_profiles.phone_number),
+    avatar_image_id        = COALESCE(sqlc.narg('avatar_image_id'),        user_profiles.avatar_image_id),
     first_name_visibility  = COALESCE(sqlc.narg('first_name_visibility')::visibility_scope,  user_profiles.first_name_visibility),
     last_name_visibility   = COALESCE(sqlc.narg('last_name_visibility')::visibility_scope,   user_profiles.last_name_visibility),
     bio_visibility         = COALESCE(sqlc.narg('bio_visibility')::visibility_scope,         user_profiles.bio_visibility),
@@ -53,3 +56,10 @@ SET first_name             = COALESCE(sqlc.narg('first_name'),             user_
     preferences_visibility = COALESCE(sqlc.narg('preferences_visibility')::visibility_scope, user_profiles.preferences_visibility)
 WHERE user_profiles.user_id = sqlc.arg('user_id')
 RETURNING *;
+
+-- UpsertUserProfile cannot SET a column back to NULL (see its comment
+-- above) -- DeleteAvatar needs exactly that, so it gets its own query.
+-- name: ClearUserAvatar :exec
+UPDATE user_profiles
+SET avatar_image_id = NULL
+WHERE user_id = $1;

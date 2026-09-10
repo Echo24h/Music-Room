@@ -71,3 +71,28 @@ func validVisibilityScope(value string) (string, error) {
 		return "", status.Error(codes.InvalidArgument, "visibility must be public, friends or private")
 	}
 }
+
+// avatarExtensions : formats acceptés en upload -> extension de fichier pour
+// l'original stocké. Le thumbnail, lui, est toujours en .png : image-service
+// encode systématiquement en PNG (voir internal/media/client.go).
+var avatarExtensions = map[string]string{
+	"image/png":  "png",
+	"image/jpeg": "jpg",
+	"image/webp": "webp",
+}
+
+const maxAvatarBytes = 5 << 20 // 5 Mio
+
+func validAvatarUpload(contentType string, data []byte) (ext string, err error) {
+	ext, ok := avatarExtensions[contentType]
+	if !ok {
+		return "", status.Error(codes.InvalidArgument, "content_type must be image/png, image/jpeg or image/webp")
+	}
+	if len(data) == 0 {
+		return "", status.Error(codes.InvalidArgument, "image_data is required")
+	}
+	if len(data) > maxAvatarBytes {
+		return "", status.Error(codes.InvalidArgument, "image must be smaller than 5MB")
+	}
+	return ext, nil
+}

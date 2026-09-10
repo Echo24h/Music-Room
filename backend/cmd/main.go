@@ -24,6 +24,7 @@ import (
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
 	"example.com/music-app/internal/config"
 	"example.com/music-app/internal/mailer"
+	"example.com/music-app/internal/media"
 	"example.com/music-app/internal/session"
 	"example.com/music-app/internal/token"
 
@@ -191,8 +192,13 @@ func main() {
 	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc, oauthSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
 
-	// Create a UserService instance (profile, music preferences, friends)
-	pb.RegisterUserServiceServer(grpcServer, user.NewService(pool))
+	// Create a UserService instance (profile, music preferences, friends, avatar)
+	avatarStore, err := media.NewStore(config.Getenv("APP_IMAGE_STORAGE_DIR", "data/images"))
+	if err != nil {
+		log.Fatalf("could not create avatar storage directory: %v", err)
+	}
+	imageServiceClient := media.NewClient(config.Getenv("APP_IMAGE_SERVICE_URL", "http://localhost:8080"))
+	pb.RegisterUserServiceServer(grpcServer, user.NewService(pool, imageServiceClient, avatarStore))
 
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)
@@ -224,7 +230,11 @@ func main() {
 	// 3. Create top-level HTTP router to combine WebSocket and Gateway
 	topMux := http.NewServeMux()
 	topMux.HandleFunc("/ws", handleWebSocket) // WebSocket endpoint
-	topMux.Handle("/", gwmux)                 // gRPC-Gateway REST routes
+	// Serves avatar files written by UserService.UploadAvatar: images.storage_key
+	// is the path relative to avatarStore's directory, so /media/<storage_key>
+	// resolves straight to the file on disk.
+	topMux.Handle("/media/", http.StripPrefix("/media/", http.FileServer(http.Dir(avatarStore.Dir()))))
+	topMux.Handle("/", gwmux) // gRPC-Gateway REST routes
 
 	log.Printf("HTTP Gateway and WebSocket server listening on %s", httpAddr)
 	if err := http.ListenAndServe(httpAddr, topMux); err != nil {

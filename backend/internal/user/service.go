@@ -8,6 +8,7 @@ import (
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/media"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,16 +17,23 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// avatarSize : un seul thumbnail carré, pas de variante "medium" -- rien
+// dans le sujet (V.1) ne demande plusieurs tailles d'avatar.
+const avatarSize = 512
+
 // Service implémente UserService : profil (V.1), préférences musicales
-// (V.1) et graphe social (V.1 amis). Ne pas confondre avec Repository, qui
-// sert les besoins internes de l'inscription/connexion.
+// (V.1), graphe social (V.1 amis) et avatar (V.1, via image-service). Ne pas
+// confondre avec Repository, qui sert les besoins internes de
+// l'inscription/connexion.
 type Service struct {
 	pb.UnimplementedUserServiceServer
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	images  *media.Client
+	avatars *media.Store
 }
 
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+func NewService(pool *pgxpool.Pool, images *media.Client, avatars *media.Store) *Service {
+	return &Service{pool: pool, images: images, avatars: avatars}
 }
 
 func (s *Service) beginTx(ctx context.Context) (pgx.Tx, *db.Queries, error) {
@@ -207,6 +215,173 @@ func (s *Service) UpdateUserProfile(ctx context.Context, req *pb.UpdateUserProfi
 		return nil, err
 	}
 	return &pb.UpdateUserProfileResponse{User: dto}, nil
+}
+
+// UploadAvatar stocke l'original envoyé, en dérive un thumbnail carré via
+// image-service, et remplace l'avatar existant s'il y en avait un (fichiers
+// ET lignes `images` de l'ancien avatar supprimés). Les deux nouveaux
+// fichiers sont écrits sur disque AVANT le commit -- une ligne `images` ne
+// doit jamais pointer vers un fichier qui n'existe pas encore -- et les
+// anciens fichiers ne sont supprimés qu'APRÈS, une fois la transaction
+// commitée : un rollback ne doit pas laisser le profil sans avatar valide.
+func (s *Service) UploadAvatar(ctx context.Context, req *pb.UploadAvatarRequest) (*pb.UploadAvatarResponse, error) {
+	if req.GetUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "user_id is required")
+	}
+	ext, err := validAvatarUpload(req.GetContentType(), req.GetImageData())
+	if err != nil {
+		return nil, err
+	}
+
+	queries := db.New(s.pool)
+	target, err := queries.GetUserByID(ctx, req.GetUserId())
+	if err != nil {
+		return nil, databaseError(err, "user not found")
+	}
+
+	thumb, err := s.images.Resize(ctx, req.GetImageData(), avatarSize, avatarSize)
+	if err != nil {
+		if errors.Is(err, media.ErrInvalidImage) {
+			return nil, status.Error(codes.InvalidArgument, "invalid image data")
+		}
+		return nil, status.Error(codes.Internal, "could not process image")
+	}
+
+	originalKey, err := media.NewObjectKey("avatars", ext)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not generate storage key")
+	}
+	thumbKey, err := media.NewObjectKey("avatars", "png")
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not generate storage key")
+	}
+	if err := s.avatars.Save(originalKey, req.GetImageData()); err != nil {
+		return nil, status.Error(codes.Internal, "could not save image")
+	}
+	if err := s.avatars.Save(thumbKey, thumb); err != nil {
+		return nil, status.Error(codes.Internal, "could not save image")
+	}
+
+	tx, txQueries, err := s.beginTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	previousProfile, err := txQueries.GetUserProfile(ctx, req.GetUserId())
+	hadAvatar := err == nil && previousProfile.AvatarImageID.Valid
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, status.Error(codes.Internal, "could not load profile")
+	}
+
+	original, err := txQueries.CreateImage(ctx, db.CreateImageParams{
+		OwnerUserID: req.GetUserId(), StorageKey: originalKey, ContentType: req.GetContentType(),
+		ByteSize: pgtype.Int4{Int32: int32(len(req.GetImageData())), Valid: true}, Variant: "original",
+	})
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not save image")
+	}
+	thumbImage, err := txQueries.CreateImage(ctx, db.CreateImageParams{
+		OwnerUserID: req.GetUserId(), StorageKey: thumbKey, ContentType: "image/png",
+		Width: pgtype.Int4{Int32: avatarSize, Valid: true}, Height: pgtype.Int4{Int32: avatarSize, Valid: true},
+		ByteSize: pgtype.Int4{Int32: int32(len(thumb)), Valid: true}, Variant: "thumb",
+		SourceImageID: pgtype.Int8{Int64: original.ID, Valid: true},
+	})
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not save image")
+	}
+
+	if _, err := txQueries.UpsertUserProfile(ctx, db.UpsertUserProfileParams{
+		UserID: req.GetUserId(), AvatarImageID: pgtype.Int8{Int64: thumbImage.ID, Valid: true},
+	}); err != nil {
+		return nil, translateProfileError(err)
+	}
+
+	var oldFiles []string
+	if hadAvatar {
+		oldThumb, err := txQueries.DeleteImage(ctx, previousProfile.AvatarImageID.Int64)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, status.Error(codes.Internal, "could not remove previous avatar")
+		}
+		if err == nil {
+			oldFiles = append(oldFiles, oldThumb.StorageKey)
+			if oldThumb.SourceImageID.Valid {
+				if oldOriginal, err := txQueries.DeleteImage(ctx, oldThumb.SourceImageID.Int64); err == nil {
+					oldFiles = append(oldFiles, oldOriginal.StorageKey)
+				}
+			}
+		}
+	}
+
+	if err := commitTx(ctx, tx, "could not save avatar"); err != nil {
+		return nil, err
+	}
+	for _, key := range oldFiles {
+		s.avatars.Delete(key)
+	}
+
+	dto, err := s.buildUserDTO(ctx, queries, target, relationSelf)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.UploadAvatarResponse{User: dto}, nil
+}
+
+// DeleteAvatar retire l'avatar courant, s'il y en a un -- pas d'erreur si
+// l'utilisateur n'en avait pas (une suppression sans effet reste un succès).
+func (s *Service) DeleteAvatar(ctx context.Context, req *pb.DeleteAvatarRequest) (*pb.DeleteAvatarResponse, error) {
+	if req.GetUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "user_id is required")
+	}
+	queries := db.New(s.pool)
+
+	target, err := queries.GetUserByID(ctx, req.GetUserId())
+	if err != nil {
+		return nil, databaseError(err, "user not found")
+	}
+
+	tx, txQueries, err := s.beginTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	profile, err := txQueries.GetUserProfile(ctx, req.GetUserId())
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, status.Error(codes.Internal, "could not load profile")
+	}
+
+	var oldFiles []string
+	if err == nil && profile.AvatarImageID.Valid {
+		if err := txQueries.ClearUserAvatar(ctx, req.GetUserId()); err != nil {
+			return nil, status.Error(codes.Internal, "could not remove avatar")
+		}
+		oldThumb, err := txQueries.DeleteImage(ctx, profile.AvatarImageID.Int64)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, status.Error(codes.Internal, "could not remove avatar")
+		}
+		if err == nil {
+			oldFiles = append(oldFiles, oldThumb.StorageKey)
+			if oldThumb.SourceImageID.Valid {
+				if oldOriginal, err := txQueries.DeleteImage(ctx, oldThumb.SourceImageID.Int64); err == nil {
+					oldFiles = append(oldFiles, oldOriginal.StorageKey)
+				}
+			}
+		}
+	}
+
+	if err := commitTx(ctx, tx, "could not remove avatar"); err != nil {
+		return nil, err
+	}
+	for _, key := range oldFiles {
+		s.avatars.Delete(key)
+	}
+
+	dto, err := s.buildUserDTO(ctx, queries, target, relationSelf)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.DeleteAvatarResponse{User: dto}, nil
 }
 
 // SetMusicPreferences remplace tout l'ensemble (delete + reinsert dans une

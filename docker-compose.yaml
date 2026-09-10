@@ -47,14 +47,20 @@ services:
       APP_DATABASE_URL: postgres://postgres:secret@postgres:5432/music_room?sslmode=disable
       APP_REDIS_ADDR: redis:6379
       APP_REDIS_DB: "0"
+      APP_IMAGE_SERVICE_URL: http://image-service:8080
+      APP_IMAGE_STORAGE_DIR: /data/images
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      image-service:
+        condition: service_started
     ports:
       - "50051:50051"
       - "8081:8081"
+    volumes:
+      - image_data:/data/images
 
   image-service:
     build:
@@ -68,3 +74,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  image_data:
