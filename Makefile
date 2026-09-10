@@ -16,6 +16,9 @@ SWAGGER_PATH ?= $(FRONTEND_DIR)/lib/gen/api_spec.swagger.json
 OPENAPI_OUT  ?= $(FRONTEND_DIR)/lib/gen/openapi_client
 PUB_NAME     ?= openapi_client
 
+API_TESTS_DIR  ?= tests
+API_TESTS_VENV ?= $(API_TESTS_DIR)/.venv
+
 # ==============================================================================
 # Targets
 # ==============================================================================
@@ -25,7 +28,8 @@ PUB_NAME     ?= openapi_client
 	buf-dep buf-lint buf-format buf-generate buf-breaking buf-clean buf-rebuild \
 	sqlc-generate sqlc-clean sqlc-rebuild \
         generate-openapi build-runner build-runner-clean rebuild-runner generate \
-		setup-local-configs provision-macos provision-ios provision-all run-macos run-ios
+		setup-local-configs provision-macos provision-ios provision-all run-macos run-ios \
+		api-test-up api-test-down api-test-deps api-test
 
 ## Default target: Build and start Docker containers in detached mode
 all: buf-rebuild sqlc-rebuild
@@ -63,6 +67,10 @@ help:
 	@echo "  provision-all         Run provisioning for both macOS and iOS"
 	@echo "  run-macos             Launch Flutter macOS desktop application"
 	@echo "  run-ios               Launch Flutter iOS application"
+	@echo "  api-test              Start the stack, install deps and run the Python API test suite"
+	@echo "  api-test-up           Start postgres/redis/backend for the API test suite"
+	@echo "  api-test-down         Stop postgres/redis/backend started for the API test suite"
+	@echo "  api-test-deps         Create/refresh the tests/.venv virtualenv"
 
 # ==============================================================================
 # Application Execution & Backend Tooling
@@ -97,6 +105,27 @@ backend-lint:
 ## Download dependencies and prune backend go.mod
 tidy:
 	cd $(BACKEND_DIR) && go mod tidy
+
+# ==============================================================================
+# Python API integration tests (tests/) -- black-box, over the REST gateway
+# ==============================================================================
+
+## Start postgres/redis/backend for the Python API test suite
+api-test-up:
+	docker compose up --build -d postgres redis backend
+
+## Stop the containers started for the Python API test suite
+api-test-down:
+	docker compose stop postgres redis backend
+
+## Create/refresh the virtualenv used by the API test suite
+api-test-deps:
+	python3 -m venv $(API_TESTS_VENV)
+	$(API_TESTS_VENV)/bin/pip install -q -r $(API_TESTS_DIR)/requirements.txt
+
+## Start the stack, install deps and run the Python API test suite
+api-test: api-test-up api-test-deps
+	$(API_TESTS_VENV)/bin/pytest $(API_TESTS_DIR) -v
 
 # ==============================================================================
 # Docker Management & Cleanup

@@ -11,3 +11,6 @@ frontend/app/lib/gen/
 frontend/app/gen/
 frontend/app/macos/Runner/Configs/Local.xcconfig
 frontend/app/ios/Flutter/Local.xcconfig
+venv/
+pytest_cache/
+__pycache__/
