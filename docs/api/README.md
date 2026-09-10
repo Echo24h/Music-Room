@@ -1,0 +1,119 @@
+# Music Room — Documentation de l'API
+
+Référence humaine de l'API, un fichier par service gRPC, organisée par
+chapitre du sujet (`en.subject.pdf`). Chaque fichier détaille, RPC par RPC,
+les champs de la requête et de la réponse — pas juste leur nom, mais leur
+type, leur caractère optionnel et ce qu'ils déclenchent côté serveur.
+
+La référence *technique* (méthodes, types, codes HTTP) reste aussi
+auto-générée depuis les `.proto` (exigence V.4 : *"self-generated with
+Swagger"*), en OpenAPI v2 :
+
+```
+frontend/app/lib/gen/api_spec.swagger.json   # régénéré par buf
+```
+
+Régénérer après tout changement de `.proto` :
+
+```bash
+make buf-rebuild
+```
+
+Ce document (les fichiers de ce dossier) est écrit et maintenu à la main ;
+le Swagger généré est la source de vérité *mécanique*, celui-ci est la
+source de vérité *pour comprendre pourquoi*.
+
+## Les services
+
+| Fichier | Service gRPC | Chapitre du sujet |
+| --- | --- | --- |
+| [`auth-service.md`](auth-service.md) | `AuthService` | V.1 Utilisateur (compte) |
+| [`user-service.md`](user-service.md) | `UserService` | V.1 Profil, préférences musicales, réseau social |
+| [`music-provider-service.md`](music-provider-service.md) | `MusicProviderService` | support technique (catalogue Deezer) |
+| [`playlist-service.md`](playlist-service.md) | `PlaylistService` | V.2.3 Music Playlist Editor |
+| [`event-service.md`](event-service.md) | `EventService` | V.2.1 Music Track Vote |
+| [`delegation-service.md`](delegation-service.md) | `DelegationService` | V.2.2 Music Control Delegation |
+
+Pour les trous restants par rapport au sujet (RPC manquantes, écarts
+connus), voir [`docs/todo.md`](../todo.md).
+
+## Transport : REST/JSON et gRPC natif
+
+Chaque service gRPC est aussi exposé en REST/JSON via grpc-gateway, sur le
+même backend :
+
+| | Défaut | Variable d'env |
+| --- | --- | --- |
+| gRPC natif | `:50051` | `APP_GRPC_ADDR` |
+| REST/JSON (grpc-gateway) | `:8081` (`:8080` en local hors Docker) | `APP_HTTP_ADDR` |
+
+Chaque fichier de service donne, pour les RPC qui en ont un, le verbe et le
+chemin REST (annotation `google.api.http` du `.proto`). **`AuthService` n'a
+aucun mapping REST** — toutes ses RPC ne sont accessibles qu'en gRPC natif
+(voir [`auth-service.md`](auth-service.md)).
+
+Un champ du message lié à un paramètre de chemin (`{playlist_id}` par
+exemple) n'apparaît pas dans le corps JSON : grpc-gateway le lit dans l'URL.
+Sur un `GET`/`DELETE` sans `body`, les champs restants passent en paramètres
+de requête (`?viewer_id=42`) plutôt que dans un corps.
+
+## Conventions JSON
+
+Le JSON REST est produit par `protojson` (pas un encodeur maison), ce qui
+implique quelques surprises pour qui vient d'un JSON "naturel" :
+
+- **Les champs `int64` (ids, timestamps Unix, compteurs) reviennent en
+  chaîne** : `"id": "42"`, pas `"id": 42`. C'est vrai pour tout `int64` du
+  proto, y compris les timestamps (`created_at`, `friends_since_unix`...),
+  qui sont des secondes Unix en chaîne, pas de l'ISO 8601. Un client convertit
+  avec `int(...)`/`Int64.parse(...)` ; les tests de ce dépôt en tiennent
+  compte (`tests/conftest.py`).
+- **Les champs `int32`/`bool`/`string` restent natifs** (`42`, `true`,
+  `"texte"`).
+- **Les champs `bytes` sont en base64 standard** (`image_data` des RPC
+  d'upload d'image — voir `user-service.md` §Avatar et `playlist-service.md`
+  §Cover).
+- **Les enums du domaine (`visibility`, `edit_license`, `vote_license`,
+  `status`...) sont des `string`**, pas l'enum protobuf natif : chaque champ
+  concerné liste ses valeurs possibles dans sa description.
+- **Un champ omis dans le JSON de réponse vaut sa valeur zéro** (`""` pour
+  `string`, `"0"` pour `int64`, `false` pour `bool`, `[]` pour `repeated`) —
+  protojson n'envoie jamais `null`.
+
+## Erreurs
+
+Une erreur gRPC traverse grpc-gateway sous cette forme, quel que soit le
+service :
+
+```json
+{ "code": 5, "message": "user not found", "details": [] }
+```
+
+`code` est le code numérique standard du package `google.golang.org/grpc/codes`
+(pas le code HTTP). grpc-gateway traduit aussi ce code en statut HTTP sur la
+réponse elle-même ; le tableau ci-dessous liste les codes effectivement
+utilisés dans ce backend et leur statut HTTP (mapping par défaut de
+grpc-gateway, `runtime.HTTPStatusFromCode` — les lignes cochées ✓ ont été
+vérifiées empiriquement pendant ce travail de documentation, les autres
+suivent le mapping par défaut documenté de la librairie) :
+
+| Code | Nom | HTTP | Vérifié | Exemple |
+| --- | --- | --- | --- | --- |
+| 3 | `InvalidArgument` | 400 | ✓ | champ requis manquant, format invalide |
+| 5 | `NotFound` | 404 | ✓ | ressource inexistante, ou existante mais non visible (confond volontairement les deux, voir chaque service) |
+| 6 | `AlreadyExists` | 409 | ✓ | doublon (email, display_name, demande d'ami déjà pendante...) |
+| 7 | `PermissionDenied` | 403 | ✓ | l'appelant n'a pas le droit de faire cette action |
+| 9 | `FailedPrecondition` | 400 | ✓ | l'état actuel ne permet pas l'opération (ex. file de lecture vide) |
+| 13 | `Internal` | 500 | — | panne interne (base de données, `image-service` injoignable...) |
+| 16 | `Unauthenticated` | — (gRPC only) | — | identifiants invalides, token de session manquant (`AuthService` uniquement, pas de mapping REST) |
+| 12 | `Unimplemented` | — (gRPC only) | — | RPC pas encore implémentée côté serveur (`AuthService.RequestEmailVerification`) |
+
+## Authentification — écart important
+
+`AuthService.Login`/`OAuthLogin` renvoient un `session_token` opaque, mais
+**aucun intercepteur ne le vérifie** sur les appels suivants : chaque
+service fait confiance à l'`user_id` (ou équivalent — `owner_id`,
+`viewer_id`, `blocker_id`...) que le client met dans le corps de la requête.
+Tant que ce n'est pas câblé, n'importe quel appelant peut se faire passer
+pour n'importe quel utilisateur en changeant simplement cet id. Détail et
+plan dans [`docs/todo.md`](../todo.md) §2.
