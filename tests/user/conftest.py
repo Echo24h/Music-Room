@@ -4,7 +4,52 @@ utilise sans rien importer (voir tests/conftest.py pour les fixtures
 partagées entre les quatre services : api, make_user, make_song,
 make_friendship)."""
 
+import requests
+
 import pytest
+
+# 1x1 transparent PNG, valid enough for image-service (image::load_from_memory)
+# to accept and resize -- pixel content doesn't matter for these tests.
+TINY_PNG_BASE64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+    "+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
+
+
+@pytest.fixture
+def tiny_png_base64():
+    return TINY_PNG_BASE64
+
+
+@pytest.fixture
+def upload_avatar(api):
+    def _upload(user_id, image_base64=TINY_PNG_BASE64, content_type="image/png"):
+        return api.post(
+            f"/v1/users/{user_id}/avatar",
+            json={"image_data": image_base64, "content_type": content_type},
+        )
+
+    return _upload
+
+
+@pytest.fixture
+def delete_avatar(api):
+    def _delete(user_id):
+        return api.delete(f"/v1/users/{user_id}/avatar")
+
+    return _delete
+
+
+@pytest.fixture
+def fetch_media(api):
+    """GET direct sur /media/<storage_key> -- pas de JSON ici (fichier
+    binaire), donc en dehors du client Api partagé."""
+
+    def _fetch(storage_key):
+        r = requests.get(f"{api.base_url}/media/{storage_key}", timeout=10)
+        return r.status_code, r.content
+
+    return _fetch
 
 
 @pytest.fixture
