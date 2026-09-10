@@ -11,7 +11,7 @@ message PlaylistDTO {
   string public_id = 2;
   int64 owner_id = 3;
   string name = 4;
-  string cover_image_id = 5;
+  string cover_storage_key = 5; // empty if no cover; served at GET /media/{cover_storage_key}
   string visibility = 6; // public | private
   int32 song_count = 7;
   int32 total_duration_seconds = 8;

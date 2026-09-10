@@ -8,6 +8,7 @@ import (
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/media"
 	"example.com/music-app/internal/music_provider"
 	songservice "example.com/music-app/internal/songs"
 	"github.com/jackc/pgx/v5"
@@ -17,14 +18,20 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// coverSize : un seul thumbnail carré, même choix que l'avatar
+// (internal/user/service.go) -- rien dans le sujet ne demande plusieurs tailles.
+const coverSize = 512
+
 type Service struct {
 	pb.UnimplementedPlaylistServiceServer
 	pool   *pgxpool.Pool
 	deezer *music_provider.DeezerClient
+	images *media.Client
+	covers *media.Store
 }
 
-func NewService(pool *pgxpool.Pool, deezer *music_provider.DeezerClient) *Service {
-	return &Service{pool: pool, deezer: deezer}
+func NewService(pool *pgxpool.Pool, deezer *music_provider.DeezerClient, images *media.Client, covers *media.Store) *Service {
+	return &Service{pool: pool, deezer: deezer, images: images, covers: covers}
 }
 
 // beginTx démarre une transaction et retourne un Queries qui y est lié.
@@ -86,7 +93,7 @@ func (s *Service) CreatePlaylist(ctx context.Context, req *pb.CreatePlaylistRequ
 	if err := commitTx(ctx, tx, "could not save playlist"); err != nil {
 		return nil, err
 	}
-	return &pb.CreatePlaylistResponse{Playlist: playlistDTO(created)}, nil
+	return &pb.CreatePlaylistResponse{Playlist: playlistDTO(ctx, db.New(s.pool), created)}, nil
 }
 
 func (s *Service) SetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylistVisibilityRequest) (*pb.SetPlaylistVisibilityResponse, error) {
@@ -97,13 +104,14 @@ func (s *Service) SetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylist
 	if err != nil {
 		return nil, err
 	}
-	updated, err := db.New(s.pool).SetPlaylistVisibility(ctx, db.SetPlaylistVisibilityParams{
+	queries := db.New(s.pool)
+	updated, err := queries.SetPlaylistVisibility(ctx, db.SetPlaylistVisibilityParams{
 		ID: req.GetPlaylistId(), Visibility: db.ResourceVisibility(visibility),
 	})
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	return &pb.SetPlaylistVisibilityResponse{Playlist: playlistDTO(updated)}, nil
+	return &pb.SetPlaylistVisibilityResponse{Playlist: playlistDTO(ctx, queries, updated)}, nil
 }
 
 // InviteToPlaylist ajoute invitee_user_id aux membres d'une playlist, pour
@@ -135,6 +143,159 @@ func (s *Service) InviteToPlaylist(ctx context.Context, req *pb.InviteToPlaylist
 		return nil, databaseError(err)
 	}
 	return &pb.InviteToPlaylistResponse{}, nil
+}
+
+// SetPlaylistCover stocke l'original envoyé, en dérive un thumbnail carré
+// via image-service, et remplace la cover existante s'il y en avait une
+// (fichiers ET lignes `images` de l'ancienne supprimés) -- même séquence que
+// UserService.UploadAvatar (internal/user/service.go), à qui ce commentaire
+// renvoie pour le détail du raisonnement (écriture avant commit, suppression
+// des anciens fichiers seulement après).
+func (s *Service) SetPlaylistCover(ctx context.Context, req *pb.SetPlaylistCoverRequest) (*pb.SetPlaylistCoverResponse, error) {
+	if req.GetPlaylistId() <= 0 || req.GetUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id and user_id are required")
+	}
+	ext, err := validCoverUpload(req.GetContentType(), req.GetImageData())
+	if err != nil {
+		return nil, err
+	}
+
+	queries := db.New(s.pool)
+	current, err := queries.GetPlaylistByID(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if current.OwnerID != req.GetUserId() {
+		return nil, status.Error(codes.PermissionDenied, "only the owner can set this playlist's cover")
+	}
+
+	thumb, err := s.images.Resize(ctx, req.GetImageData(), coverSize, coverSize)
+	if err != nil {
+		if errors.Is(err, media.ErrInvalidImage) {
+			return nil, status.Error(codes.InvalidArgument, "invalid image data")
+		}
+		return nil, status.Error(codes.Internal, "could not process image")
+	}
+
+	originalKey, err := media.NewObjectKey("playlists", ext)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not generate storage key")
+	}
+	thumbKey, err := media.NewObjectKey("playlists", "png")
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not generate storage key")
+	}
+	if err := s.covers.Save(originalKey, req.GetImageData()); err != nil {
+		return nil, status.Error(codes.Internal, "could not save image")
+	}
+	if err := s.covers.Save(thumbKey, thumb); err != nil {
+		return nil, status.Error(codes.Internal, "could not save image")
+	}
+
+	tx, txQueries, err := s.beginTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	original, err := txQueries.CreateImage(ctx, db.CreateImageParams{
+		OwnerUserID: current.OwnerID, StorageKey: originalKey, ContentType: req.GetContentType(),
+		ByteSize: pgtype.Int4{Int32: int32(len(req.GetImageData())), Valid: true}, Variant: "original",
+	})
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not save image")
+	}
+	thumbImage, err := txQueries.CreateImage(ctx, db.CreateImageParams{
+		OwnerUserID: current.OwnerID, StorageKey: thumbKey, ContentType: "image/png",
+		Width: pgtype.Int4{Int32: coverSize, Valid: true}, Height: pgtype.Int4{Int32: coverSize, Valid: true},
+		ByteSize: pgtype.Int4{Int32: int32(len(thumb)), Valid: true}, Variant: "thumb",
+		SourceImageID: pgtype.Int8{Int64: original.ID, Valid: true},
+	})
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not save image")
+	}
+
+	updated, err := txQueries.SetPlaylistCover(ctx, db.SetPlaylistCoverParams{
+		PlaylistID: req.GetPlaylistId(), CoverImageID: pgtype.Int8{Int64: thumbImage.ID, Valid: true},
+	})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+
+	oldFiles := deletePreviousCoverImages(ctx, txQueries, current.CoverImageID)
+
+	if err := commitTx(ctx, tx, "could not save playlist cover"); err != nil {
+		return nil, err
+	}
+	for _, key := range oldFiles {
+		s.covers.Delete(key)
+	}
+
+	return &pb.SetPlaylistCoverResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
+}
+
+// DeletePlaylistCover retire la cover courante, s'il y en a une -- pas
+// d'erreur si la playlist n'en avait pas.
+func (s *Service) DeletePlaylistCover(ctx context.Context, req *pb.DeletePlaylistCoverRequest) (*pb.DeletePlaylistCoverResponse, error) {
+	if req.GetPlaylistId() <= 0 || req.GetUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id and user_id are required")
+	}
+	queries := db.New(s.pool)
+	current, err := queries.GetPlaylistByID(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if current.OwnerID != req.GetUserId() {
+		return nil, status.Error(codes.PermissionDenied, "only the owner can remove this playlist's cover")
+	}
+
+	tx, txQueries, err := s.beginTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	if current.CoverImageID.Valid {
+		if err := txQueries.ClearPlaylistCover(ctx, req.GetPlaylistId()); err != nil {
+			return nil, databaseError(err)
+		}
+	}
+	oldFiles := deletePreviousCoverImages(ctx, txQueries, current.CoverImageID)
+
+	if err := commitTx(ctx, tx, "could not remove playlist cover"); err != nil {
+		return nil, err
+	}
+	for _, key := range oldFiles {
+		s.covers.Delete(key)
+	}
+
+	updated, err := db.New(s.pool).GetPlaylistByID(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.DeletePlaylistCoverResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
+}
+
+// deletePreviousCoverImages supprime les lignes `images` de l'ancienne
+// cover (le thumbnail puis, via source_image_id, l'original qu'il pointait)
+// et renvoie leurs storage_key -- à l'appelant de supprimer les fichiers
+// eux-mêmes, et seulement après le commit (voir SetPlaylistCover). Ne fait
+// rien si `coverImageID` n'était pas renseigné.
+func deletePreviousCoverImages(ctx context.Context, queries *db.Queries, coverImageID pgtype.Int8) []string {
+	if !coverImageID.Valid {
+		return nil
+	}
+	oldThumb, err := queries.DeleteImage(ctx, coverImageID.Int64)
+	if err != nil {
+		return nil
+	}
+	files := []string{oldThumb.StorageKey}
+	if oldThumb.SourceImageID.Valid {
+		if oldOriginal, err := queries.DeleteImage(ctx, oldThumb.SourceImageID.Int64); err == nil {
+			files = append(files, oldOriginal.StorageKey)
+		}
+	}
+	return files
 }
 
 func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlaylistRequest) (*pb.AddSongToPlaylistResponse, error) {
@@ -208,12 +369,13 @@ func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlayli
 		return nil, err
 	}
 
-	playlist, err := db.New(s.pool).GetPlaylistByID(ctx, req.GetPlaylistId())
+	freshQueries := db.New(s.pool)
+	playlist, err := freshQueries.GetPlaylistByID(ctx, req.GetPlaylistId())
 	if err != nil {
 		return nil, databaseError(err)
 	}
 	return &pb.AddSongToPlaylistResponse{
-		Playlist: playlistDTO(playlist),
+		Playlist: playlistDTO(ctx, freshQueries, playlist),
 		Songs: []*pb.PlaylistSongDTO{{
 			Id: song.ID, PlaylistId: song.PlaylistID, AddedById: song.AddedByID.Int64, SongId: song.SongID,
 			Position: int32(song.Position), CreatedAt: song.CreatedAt.Time.Unix(), Song: songDTO(storedSong),
@@ -298,7 +460,7 @@ func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	return &pb.GetPlaylistResponse{Playlist: playlistDTO(playlistRow.Playlist), Songs: playlistSongsDTO(songs)}, nil
+	return &pb.GetPlaylistResponse{Playlist: playlistDTO(ctx, queries, playlistRow.Playlist), Songs: playlistSongsDTO(songs)}, nil
 }
 
 // appendPlaylistOp journalise une mutation dans playlist_ops, à la revision
@@ -329,7 +491,7 @@ func (s *Service) fetchPlaylistWithSongs(ctx context.Context, playlistID int64) 
 	if err != nil {
 		return nil, nil, databaseError(err)
 	}
-	return playlistDTO(playlist), playlistSongsDTO(songs), nil
+	return playlistDTO(ctx, queries, playlist), playlistSongsDTO(songs), nil
 }
 
 func playlistSongsDTO(songs []db.GetPlaylistSongsByPlaylistIDRow) []*pb.PlaylistSongDTO {
@@ -354,11 +516,22 @@ func songDTO(song db.Song) *pb.SongDTO {
 	}
 }
 
-func playlistDTO(p db.Playlist) *pb.PlaylistDTO {
+// playlistDTO résout la clé de stockage de la cover (si `p` en a une) avant
+// de construire le DTO -- même geste que buildUserDTO pour l'avatar
+// (internal/user/service.go) : un échec de cette lecture annexe ne doit pas
+// faire échouer la réponse entière.
+func playlistDTO(ctx context.Context, queries *db.Queries, p db.Playlist) *pb.PlaylistDTO {
+	coverKey := ""
+	if p.CoverImageID.Valid {
+		if img, err := queries.GetImageByID(ctx, p.CoverImageID.Int64); err == nil {
+			coverKey = img.StorageKey
+		}
+	}
 	return &pb.PlaylistDTO{
 		Id: p.ID, PublicId: hex.EncodeToString(p.PublicID.Bytes[:]), OwnerId: p.OwnerID,
 		Name: p.Name, Visibility: string(p.Visibility), EditLicense: string(p.EditLicense),
 		SongCount: p.SongCount, TotalDurationSeconds: p.TotalDurationSeconds, Revision: p.Revision,
+		CoverStorageKey: coverKey,
 	}
 }
 

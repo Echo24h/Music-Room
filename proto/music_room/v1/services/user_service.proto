@@ -7,43 +7,219 @@ import "music_room/v1/dto/user.proto";
 option go_package = "music_room/v1;pbv1";
 
 service UserService {
+  rpc GetUser(GetUserRequest) returns (GetUserResponse) {
+    option (google.api.http) = {get: "/v1/users/{id}"};
+  }
+  // Partial update: an empty string on any field means "leave unchanged",
+  // same tradeoff as db/query/profiles.sql's UpsertUserProfile -- there is
+  // no way to clear a field back to empty in the same call.
+  rpc UpdateUserProfile(UpdateUserProfileRequest) returns (UpdateUserProfileResponse) {
+    option (google.api.http) = {
+      patch: "/v1/users/{user_id}/profile"
+      body: "*"
+    };
+  }
+  // Replaces the whole preference set (delete + reinsert), not a per-genre upsert.
+  rpc SetMusicPreferences(SetMusicPreferencesRequest) returns (SetMusicPreferencesResponse) {
+    option (google.api.http) = {
+      put: "/v1/users/{user_id}/music-preferences"
+      body: "*"
+    };
+  }
+
+  // Uploads an avatar: image_data goes through the Rust image-service to
+  // produce a square thumbnail, both the original and the thumbnail are
+  // stored, and any previous avatar is replaced (old files and images rows
+  // removed). See internal/user/service.go.
+  rpc UploadAvatar(UploadAvatarRequest) returns (UploadAvatarResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}/avatar"
+      body: "*"
+    };
+  }
+  rpc DeleteAvatar(DeleteAvatarRequest) returns (DeleteAvatarResponse) {
+    option (google.api.http) = {delete: "/v1/users/{user_id}/avatar"};
+  }
+
   rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse) {
     option (google.api.http) = {get: "/v1/users/{user_id}/friends"};
   }
   rpc GetFriend(GetFriendRequest) returns (GetFriendResponse) {
     option (google.api.http) = {get: "/v1/friends/{id}"};
   }
-  rpc GetUser(GetUserRequest) returns (GetUserResponse) {
-    option (google.api.http) = {get: "/v1/users/{id}"};
+
+  rpc SendFriendRequest(SendFriendRequestRequest) returns (SendFriendRequestResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{requester_id}/friend-requests"
+      body: "*"
+    };
+  }
+  rpc ListFriendRequests(ListFriendRequestsRequest) returns (ListFriendRequestsResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/friend-requests"};
+  }
+  rpc AcceptFriendRequest(AcceptFriendRequestRequest) returns (AcceptFriendRequestResponse) {
+    option (google.api.http) = {
+      post: "/v1/friend-requests/{request_id}/accept"
+      body: "*"
+    };
+  }
+  rpc DeclineFriendRequest(DeclineFriendRequestRequest) returns (DeclineFriendRequestResponse) {
+    option (google.api.http) = {
+      post: "/v1/friend-requests/{request_id}/decline"
+      body: "*"
+    };
+  }
+
+  // Blocking also ends any existing friendship and cancels any pending
+  // friend request between the two users (see internal/user/service.go).
+  rpc BlockUser(BlockUserRequest) returns (BlockUserResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{blocker_id}/blocks"
+      body: "*"
+    };
+  }
+  rpc UnblockUser(UnblockUserRequest) returns (UnblockUserResponse) {
+    option (google.api.http) = {delete: "/v1/users/{blocker_id}/blocks/{blocked_id}"};
+  }
+  rpc ListBlockedUsers(ListBlockedUsersRequest) returns (ListBlockedUsersResponse) {
+    option (google.api.http) = {get: "/v1/users/{blocker_id}/blocks"};
   }
 }
 
 // Get user for a specific user ID
 
 message GetUserRequest {
-  string id = 1;
+  int64 id = 1;
+  int64 viewer_id = 2; // 0 = anonymous: only publicly visible fields come back.
 }
 
 message GetUserResponse {
   UserDTO user = 1;
 }
 
+message UpdateUserProfileRequest {
+  int64 user_id = 1;
+  string first_name = 2;
+  string last_name = 3;
+  string bio = 4;
+  string birth_date = 5; // YYYY-MM-DD
+  string city = 6;
+  string country_code = 7;
+  string phone_number = 8;
+  string first_name_visibility = 9; // public | friends | private
+  string last_name_visibility = 10;
+  string bio_visibility = 11;
+  string birth_date_visibility = 12;
+  string location_visibility = 13;
+  string phone_visibility = 14;
+  string preferences_visibility = 15;
+}
+
+message UpdateUserProfileResponse {
+  UserDTO user = 1;
+}
+
+message UploadAvatarRequest {
+  int64 user_id = 1;
+  bytes image_data = 2;
+  string content_type = 3; // image/png | image/jpeg | image/webp
+}
+
+message UploadAvatarResponse {
+  UserDTO user = 1;
+}
+
+message DeleteAvatarRequest {
+  int64 user_id = 1;
+}
+
+message DeleteAvatarResponse {
+  UserDTO user = 1;
+}
+
+message SetMusicPreferencesRequest {
+  int64 user_id = 1;
+  repeated MusicPreferenceDTO preferences = 2;
+}
+
+message SetMusicPreferencesResponse {
+  repeated MusicPreferenceDTO preferences = 1;
+}
+
 // Get friends for a specific user ID
 
 message GetFriendsRequest {
-  string user_id = 1;
+  int64 user_id = 1;
 }
 
 message GetFriendsResponse {
   repeated FriendDTO friends = 1;
 }
 
-// Get friend for a specific friend ID
+// Get friend for a specific friend ID, scoped to the viewer's own friendships
 
 message GetFriendRequest {
-  string id = 1;
+  int64 id = 1;
+  int64 viewer_id = 2;
 }
 
 message GetFriendResponse {
   FriendDTO friend = 1;
+}
+
+message SendFriendRequestRequest {
+  int64 requester_id = 1;
+  int64 addressee_id = 2;
+  string message = 3;
+}
+
+message SendFriendRequestResponse {
+  FriendRequestDTO request = 1;
+}
+
+message ListFriendRequestsRequest {
+  int64 user_id = 1;
+  string direction = 2; // incoming | outgoing
+}
+
+message ListFriendRequestsResponse {
+  repeated FriendRequestDTO requests = 1;
+}
+
+message AcceptFriendRequestRequest {
+  int64 request_id = 1;
+  int64 addressee_id = 2; // must be the request's addressee
+}
+
+message AcceptFriendRequestResponse {
+  FriendDTO friend = 1;
+}
+
+message DeclineFriendRequestRequest {
+  int64 request_id = 1;
+  int64 addressee_id = 2;
+}
+
+message DeclineFriendRequestResponse {}
+
+message BlockUserRequest {
+  int64 blocker_id = 1;
+  int64 blocked_id = 2;
+}
+
+message BlockUserResponse {}
+
+message UnblockUserRequest {
+  int64 blocker_id = 1;
+  int64 blocked_id = 2;
+}
+
+message UnblockUserResponse {}
+
+message ListBlockedUsersRequest {
+  int64 blocker_id = 1;
+}
+
+message ListBlockedUsersResponse {
+  repeated BlockedUserDTO blocked_users = 1;
 }

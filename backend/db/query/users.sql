@@ -30,3 +30,11 @@ SELECT EXISTS(
   WHERE id = $1
     AND status <> 'deleted'
 );
+
+-- Fetch for UserService reads (profile, friends). No password_hash, no email:
+-- this is a public-facing lookup, not the login path.
+-- name: GetUserByID :one
+SELECT id, public_id, display_name, status
+FROM users
+WHERE id = $1
+  AND status <> 'deleted';

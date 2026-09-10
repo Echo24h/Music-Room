@@ -24,6 +24,7 @@ import (
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
 	"example.com/music-app/internal/config"
 	"example.com/music-app/internal/mailer"
+	"example.com/music-app/internal/media"
 	"example.com/music-app/internal/session"
 	"example.com/music-app/internal/token"
 
@@ -178,8 +179,16 @@ func main() {
 	deezerClient := music_provider.NewDeezerClient()
 	pb.RegisterMusicProviderServiceServer(grpcServer, music_provider.NewService(deezerClient))
 
+	// image-service client + local file storage, shared by every service that
+	// stores an image (UserService avatars, PlaylistService covers).
+	mediaStore, err := media.NewStore(config.Getenv("APP_IMAGE_STORAGE_DIR", "data/images"))
+	if err != nil {
+		log.Fatalf("could not create image storage directory: %v", err)
+	}
+	mediaClient := media.NewClient(config.Getenv("APP_IMAGE_SERVICE_URL", "http://localhost:8080"))
+
 	// Create a PlaylistService instance
-	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, deezerClient))
+	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, deezerClient, mediaClient, mediaStore))
 
 	// Create an EventService instance (Music Track Vote / live playlist)
 	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, deezerClient))
@@ -190,6 +199,9 @@ func main() {
 	// Create an AuthServer instance
 	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc, oauthSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
+
+	// Create a UserService instance (profile, music preferences, friends, avatar)
+	pb.RegisterUserServiceServer(grpcServer, user.NewService(pool, mediaClient, mediaStore))
 
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)
@@ -214,11 +226,18 @@ func main() {
 	if err := pb.RegisterDelegationServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
 		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
 	}
+	if err := pb.RegisterUserServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
+	}
 
 	// 3. Create top-level HTTP router to combine WebSocket and Gateway
 	topMux := http.NewServeMux()
 	topMux.HandleFunc("/ws", handleWebSocket) // WebSocket endpoint
-	topMux.Handle("/", gwmux)                 // gRPC-Gateway REST routes
+	// Serves files written by UploadAvatar/SetPlaylistCover: images.storage_key
+	// is the path relative to mediaStore's directory, so /media/<storage_key>
+	// resolves straight to the file on disk.
+	topMux.Handle("/media/", http.StripPrefix("/media/", http.FileServer(http.Dir(mediaStore.Dir()))))
+	topMux.Handle("/", gwmux) // gRPC-Gateway REST routes
 
 	log.Printf("HTTP Gateway and WebSocket server listening on %s", httpAddr)
 	if err := http.ListenAndServe(httpAddr, topMux); err != nil {

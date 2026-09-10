@@ -57,6 +57,10 @@ class Api:
         r = requests.patch(f"{self.base_url}{path}", json=json or {}, timeout=10)
         return r.status_code, self._body(r)
 
+    def put(self, path: str, json=None):
+        r = requests.put(f"{self.base_url}{path}", json=json or {}, timeout=10)
+        return r.status_code, self._body(r)
+
     def delete(self, path: str):
         r = requests.delete(f"{self.base_url}{path}", timeout=10)
         return r.status_code, self._body(r)
@@ -152,10 +156,39 @@ def make_song(db_conn):
     return _make
 
 
+# 1x1 transparent PNG, valid enough for image-service (image::load_from_memory)
+# to accept and resize -- pixel content doesn't matter for these tests. Shared
+# by tests/user (avatar) and tests/playlist_editor (cover).
+TINY_PNG_BASE64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+    "+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
+
+
+@pytest.fixture
+def tiny_png_base64():
+    return TINY_PNG_BASE64
+
+
+@pytest.fixture
+def fetch_media(api):
+    """GET direct sur /media/<storage_key> -- pas de JSON ici (fichier
+    binaire), donc en dehors du client Api."""
+
+    def _fetch(storage_key):
+        r = requests.get(f"{api.base_url}/media/{storage_key}", timeout=10)
+        return r.status_code, r.content
+
+    return _fetch
+
+
 @pytest.fixture
 def make_friendship(db_conn):
-    """Insère directement une ligne friendships : il n'existe pas encore de
-    flux demande/acceptation exposé par l'API (docs/api.md §7.1)."""
+    """Insère directement une ligne friendships, sans passer par le flux
+    demande/acceptation de UserService (voir tests/user/conftest.py:befriend
+    pour l'exercer via l'API) -- pratique quand un test d'un AUTRE service
+    (delegation, playlist, event) veut juste "deux amis" comme donnée de
+    départ, sans que l'amitié elle-même soit ce qui est testé."""
 
     def _make(user_a: int, user_b: int) -> None:
         with db_conn.cursor() as cur:
