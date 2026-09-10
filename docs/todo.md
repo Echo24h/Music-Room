@@ -13,16 +13,6 @@ décrit dans [`docs/api/`](api/README.md).
   avatar (upload + resize via `image-service`) sont faits — voir
   [`api/auth-service.md`](api/auth-service.md#oauthlogin) et
   [`api/user-service.md`](api/user-service.md).)
-- **`RequestEmailVerification` est un stub** — renvoie `Unimplemented`
-  ("needs the auth interceptor", `internal/services/auth_service.go`).
-  `VerifyEmail`, lui, marche (couvert par `tests/auth/test_verify_email.py`,
-  qui pose le code directement en base faute d'un moyen de l'obtenir par
-  l'API).
-- **`toGRPCError` ne traduit pas les erreurs de validation de `Register`**
-  (`register.ErrEmailInvalid`/`ErrPasswordTooShort`/`ErrDisplayNameInvalid`) —
-  elles tombent dans le cas par défaut et ressortent en `Internal` plutôt
-  qu'`InvalidArgument` (`tests/auth/test_register.py` documente ce
-  comportement tel quel).
 
 ## 2. V.6 Sécurisation — le trou le plus critique
 
