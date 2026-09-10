@@ -23,3 +23,11 @@ SET name         = EXCLUDED.name,
     last_seen_at = NOW(),
     is_active    = TRUE
 RETURNING *;
+
+-- name: ListDevicesByUser :many
+SELECT * FROM devices
+WHERE user_id = sqlc.arg('user_id') AND is_active
+ORDER BY last_seen_at DESC NULLS LAST;
+
+-- name: GetDeviceByID :one
+SELECT * FROM devices WHERE id = sqlc.arg('id');

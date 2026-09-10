@@ -32,12 +32,21 @@ service PlaylistService {
   rpc GetPlaylist(GetPlaylistRequest) returns (GetPlaylistResponse) {
     option (google.api.http) = {get: "/v1/playlists/{playlist_id}"};
   }
+  // Invites a user to a private/invited_only playlist so they can find it
+  // and, if the license requires it, edit it. Owner-only.
+  rpc InviteToPlaylist(InviteToPlaylistRequest) returns (InviteToPlaylistResponse) {
+    option (google.api.http) = {
+      post: "/v1/playlists/{playlist_id}/members"
+      body: "*"
+    };
+  }
 }
 
 message CreatePlaylistRequest {
   int64 owner_id = 1;
   string name = 2;
   string visibility = 3;
+  string edit_license = 4; // everyone | invited_only, defaults to "everyone" when empty.
 }
 message CreatePlaylistResponse {
   PlaylistDTO playlist = 1;
@@ -64,6 +73,7 @@ message AddSongToPlaylistResponse {
 message RemoveSongFromPlaylistRequest {
   int64 playlist_id = 1;
   int64 playlist_song_id = 2;
+  int64 user_id = 3;
 }
 message RemoveSongFromPlaylistResponse {
   PlaylistDTO playlist = 1;
@@ -72,8 +82,16 @@ message RemoveSongFromPlaylistResponse {
 
 message GetPlaylistRequest {
   int64 playlist_id = 1;
+  int64 viewer_id = 2; // must be able to view the playlist.
 }
 message GetPlaylistResponse {
   PlaylistDTO playlist = 1;
   repeated PlaylistSongDTO songs = 2;
 }
+
+message InviteToPlaylistRequest {
+  int64 playlist_id = 1;
+  int64 inviter_user_id = 2; // must be the playlist's owner.
+  int64 invitee_user_id = 3;
+}
+message InviteToPlaylistResponse {}

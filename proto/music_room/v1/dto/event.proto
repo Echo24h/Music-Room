@@ -23,6 +23,15 @@ message MusicEventDTO {
   int64 updated_at = 12;
 }
 
+// A member of an event: the host, or a user invited to a private event so
+// they can find it, suggest songs and vote (V.2.1 visibility management).
+message EventMemberDTO {
+  int64 user_id = 1;
+  string display_name = 2;
+  string role = 3; // owner | admin | editor | viewer
+  int64 joined_at = 4;
+}
+
 // One song in the live vote queue of an event.
 message EventQueueEntryDTO {
   int64 id = 1;

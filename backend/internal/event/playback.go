@@ -19,7 +19,19 @@ func (s *Service) GetEventPlayback(ctx context.Context, req *pb.GetEventPlayback
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
-	dto, err := s.loadPlaybackDTO(ctx, db.New(s.pool), req.GetEventId())
+	queries := db.New(s.pool)
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	canView, err := s.canViewEvent(ctx, queries, event, req.GetViewerId())
+	if err != nil {
+		return nil, err
+	}
+	if !canView {
+		return nil, status.Error(codes.NotFound, "event not found")
+	}
+	dto, err := s.loadPlaybackDTO(ctx, queries, req.GetEventId())
 	if err != nil {
 		return nil, err
 	}
@@ -33,6 +45,19 @@ func (s *Service) PlayNextInEventQueue(ctx context.Context, req *pb.PlayNextInEv
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
+	queries := db.New(s.pool)
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	canControl, err := s.canControlPlayback(ctx, queries, event, req.GetUserId(), req.GetDeviceId())
+	if err != nil {
+		return nil, err
+	}
+	if !canControl {
+		return nil, status.Error(codes.PermissionDenied, "not allowed to control playback for this event")
+	}
+
 	playback, queueDto, err := s.playNext(ctx, req.GetEventId(), req.GetUserId(), false)
 	if err != nil {
 		return nil, err
@@ -141,6 +166,18 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
 	queries := db.New(s.pool)
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	canControl, err := s.canControlPlayback(ctx, queries, event, req.GetUserId(), req.GetDeviceId())
+	if err != nil {
+		return nil, err
+	}
+	if !canControl {
+		return nil, status.Error(codes.PermissionDenied, "not allowed to control playback for this event")
+	}
+
 	if _, err := queries.SetEventPlaybackState(ctx, db.SetEventPlaybackStateParams{
 		EventID: req.GetEventId(), IsPaused: req.GetIsPaused(), PositionMs: req.GetPositionMs(),
 		ControllerUserID: req.GetUserId(),

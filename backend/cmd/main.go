@@ -28,6 +28,7 @@ import (
 
 	"net/http"
 
+	"example.com/music-app/internal/delegation"
 	"example.com/music-app/internal/event"
 	"example.com/music-app/internal/music_provider"
 	"example.com/music-app/internal/playlist"
@@ -175,6 +176,9 @@ func main() {
 	// Create an EventService instance (Music Track Vote / live playlist)
 	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, deezerClient))
 
+	// Create a DelegationService instance (Music Control Delegation)
+	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool))
+
 	// Create an AuthServer instance
 	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
@@ -197,6 +201,9 @@ func main() {
 		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
 	}
 	if err := pb.RegisterEventServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
+	}
+	if err := pb.RegisterDelegationServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
 		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
 	}
 

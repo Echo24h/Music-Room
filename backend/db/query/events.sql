@@ -4,20 +4,67 @@
 -- used by playlists.sql: authorization is intentionally kept outside this
 -- service for now.
 -- name: CreateEventSimple :one
-INSERT INTO events (host_id, source_playlist_id, name, description, visibility, vote_license)
+INSERT INTO events (
+    host_id, source_playlist_id, name, description, visibility, vote_license,
+    venue_latitude, venue_longitude, venue_radius_meters,
+    vote_window_start, vote_window_end, vote_window_timezone
+)
 VALUES (
     sqlc.arg('host_id'),
     NULLIF(sqlc.arg('source_playlist_id')::bigint, 0),
     sqlc.arg('name'),
     NULLIF(sqlc.arg('description')::text, ''),
     sqlc.arg('visibility'),
-    sqlc.arg('vote_license')
+    sqlc.arg('vote_license'),
+    sqlc.narg('venue_latitude'),
+    sqlc.narg('venue_longitude'),
+    NULLIF(sqlc.arg('venue_radius_meters')::int, 0),
+    sqlc.narg('vote_window_start'),
+    sqlc.narg('vote_window_end'),
+    NULLIF(sqlc.arg('vote_window_timezone')::text, '')
 )
 RETURNING *;
 
 -- name: AddEventOwner :exec
 INSERT INTO event_members (event_id, user_id, role)
 VALUES (sqlc.arg('event_id'), sqlc.arg('user_id'), 'owner');
+
+-- name: EventMemberExists :one
+SELECT EXISTS(
+    SELECT 1 FROM event_members
+    WHERE event_id = sqlc.arg('event_id') AND user_id = sqlc.arg('user_id')
+);
+
+-- Invited users, direct: the subject only ever describes "invited users",
+-- never a pending/accept step, so this adds the membership row outright.
+-- name: AddEventMember :exec
+INSERT INTO event_members (event_id, user_id, role)
+VALUES (sqlc.arg('event_id'), sqlc.arg('user_id'), 'viewer')
+ON CONFLICT (event_id, user_id) DO NOTHING;
+
+-- "who is invited to this event" (the host included, as the 'owner' row).
+-- name: ListEventMembers :many
+SELECT m.user_id, u.display_name, m.role, m.joined_at
+FROM event_members m
+JOIN users u ON u.id = m.user_id
+WHERE m.event_id = sqlc.arg('event_id')
+ORDER BY m.joined_at;
+
+-- Changes the vote license (and its venue/window) after creation. The three
+-- venue/window columns are always overwritten together with the license --
+-- switching away from location_time clears them, since the CHECK constraint
+-- forbids a non-location_time license from keeping stale venue data.
+-- name: SetEventVoteLicense :one
+UPDATE events
+SET vote_license        = sqlc.arg('vote_license'),
+    venue_latitude       = sqlc.narg('venue_latitude'),
+    venue_longitude      = sqlc.narg('venue_longitude'),
+    venue_radius_meters  = NULLIF(sqlc.arg('venue_radius_meters')::int, 0),
+    vote_window_start    = sqlc.narg('vote_window_start'),
+    vote_window_end      = sqlc.narg('vote_window_end'),
+    vote_window_timezone = NULLIF(sqlc.arg('vote_window_timezone')::text, '')
+WHERE id = sqlc.arg('id')
+RETURNING *;
 
 -- Every event gets a playback row at creation so the radio station always has
 -- something to read, even before anything has played (paused, no current song).

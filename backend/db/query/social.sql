@@ -39,6 +39,13 @@ VALUES (
 )
 RETURNING *;
 
+-- name: AreFriends :one
+SELECT EXISTS(
+    SELECT 1 FROM friendships
+    WHERE user_a_id = LEAST(sqlc.arg('user_id')::bigint, sqlc.arg('other_user_id')::bigint)
+      AND user_b_id = GREATEST(sqlc.arg('user_id')::bigint, sqlc.arg('other_user_id')::bigint)
+);
+
 -- friendships is undirected, so "my friends" has to match either column and then
 -- pick the other one -- that is what the CASE in the JOIN condition does. The OR
 -- in the WHERE clause is served by two indexes (the PK for user_a_id, and

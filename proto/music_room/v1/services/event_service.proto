@@ -16,6 +16,27 @@ service EventService {
   rpc GetMusicEvent(GetMusicEventRequest) returns (GetMusicEventResponse) {
     option (google.api.http) = {get: "/v1/events/{id}"};
   }
+  // Invites a user to a private event so they can find it, suggest songs and
+  // vote (V.2.1 visibility management). Host-only.
+  rpc InviteToEvent(InviteToEventRequest) returns (InviteToEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_id}/members"
+      body: "*"
+    };
+  }
+  // Lists an event's members (the host plus anyone invited) so a caller can
+  // see who is invited to a private event.
+  rpc ListEventMembers(ListEventMembersRequest) returns (ListEventMembersResponse) {
+    option (google.api.http) = {get: "/v1/events/{event_id}/members"};
+  }
+  // Changes an event's vote license (and its venue/vote-window for
+  // location_time) after creation. Host-only.
+  rpc SetEventVoteLicense(SetEventVoteLicenseRequest) returns (SetEventVoteLicenseResponse) {
+    option (google.api.http) = {
+      patch: "/v1/events/{event_id}/vote-license"
+      body: "*"
+    };
+  }
   // Starts a live playlist: creates an event, optionally seeding its vote
   // queue from an existing playlist's songs (source_playlist_id).
   rpc CreateEvent(CreateEventRequest) returns (CreateEventResponse) {
@@ -68,9 +89,42 @@ service EventService {
 
 message GetMusicEventRequest {
   int64 id = 1;
+  int64 viewer_id = 2; // must be the host or an invited member for a private event.
 }
 
 message GetMusicEventResponse {
+  MusicEventDTO event = 1;
+}
+
+message InviteToEventRequest {
+  int64 event_id = 1;
+  int64 inviter_user_id = 2; // must be the event's host.
+  int64 invitee_user_id = 3;
+}
+message InviteToEventResponse {}
+
+message ListEventMembersRequest {
+  int64 event_id = 1;
+  int64 viewer_id = 2; // must be able to view the event.
+}
+message ListEventMembersResponse {
+  repeated EventMemberDTO members = 1;
+}
+
+message SetEventVoteLicenseRequest {
+  int64 event_id = 1;
+  int64 user_id = 2; // must be the event's host.
+  string vote_license = 3; // everyone | invited_only | location_time
+
+  // Required together when vote_license is "location_time"; ignored otherwise.
+  double venue_latitude = 4;
+  double venue_longitude = 5;
+  int32 venue_radius_meters = 6;
+  string vote_window_start = 7; // "HH:MM", venue-local time.
+  string vote_window_end = 8; // "HH:MM", venue-local time.
+  string vote_window_timezone = 9; // IANA zone, e.g. "Europe/Paris".
+}
+message SetEventVoteLicenseResponse {
   MusicEventDTO event = 1;
 }
 
@@ -91,6 +145,14 @@ message CreateEventRequest {
   string visibility = 4; // defaults to "public" when empty.
   string vote_license = 5; // defaults to "everyone" when empty.
   int64 source_playlist_id = 6; // 0 = start empty; otherwise seeds the queue with the playlist's songs.
+
+  // Required together when vote_license is "location_time"; ignored otherwise.
+  double venue_latitude = 7;
+  double venue_longitude = 8;
+  int32 venue_radius_meters = 9;
+  string vote_window_start = 10; // "HH:MM", venue-local time.
+  string vote_window_end = 11; // "HH:MM", venue-local time.
+  string vote_window_timezone = 12; // IANA zone, e.g. "Europe/Paris".
 }
 message CreateEventResponse {
   MusicEventDTO event = 1;
@@ -135,6 +197,7 @@ message ListEventQueueResponse {
 
 message GetEventPlaybackRequest {
   int64 event_id = 1;
+  int64 viewer_id = 2; // must be able to view the event.
 }
 message GetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
@@ -143,6 +206,7 @@ message GetEventPlaybackResponse {
 message PlayNextInEventQueueRequest {
   int64 event_id = 1;
   int64 user_id = 2; // becomes the new controller_user_id.
+  int64 device_id = 3; // required if user_id is not the host: a delegated device (V.2.2).
 }
 message PlayNextInEventQueueResponse {
   EventPlaybackDTO playback = 1;
@@ -154,6 +218,7 @@ message SetEventPlaybackRequest {
   int64 user_id = 2;
   bool is_paused = 3;
   int32 position_ms = 4;
+  int64 device_id = 5; // required if user_id is not the host: a delegated device (V.2.2).
 }
 message SetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;

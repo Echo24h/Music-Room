@@ -25,3 +25,29 @@ WHERE device_id = sqlc.arg('device_id')
   AND (expires_at IS NULL OR expires_at > NOW())
 ORDER BY event_id NULLS LAST
 LIMIT 1;
+
+-- name: GrantDeviceControl :one
+INSERT INTO device_control_licenses (device_id, grantee_user_id, granted_by_id, event_id)
+VALUES (
+    sqlc.arg('device_id'),
+    sqlc.arg('grantee_user_id'),
+    sqlc.arg('granted_by_id'),
+    NULLIF(sqlc.arg('event_id')::bigint, 0)
+)
+RETURNING *;
+
+-- Only the device owner (granted_by_id) can lift their own grant.
+-- name: RevokeDeviceControl :one
+UPDATE device_control_licenses
+SET revoked_at = NOW()
+WHERE id = sqlc.arg('id')
+  AND device_id = sqlc.arg('device_id')
+  AND granted_by_id = sqlc.arg('revoker_user_id')
+  AND revoked_at IS NULL
+RETURNING *;
+
+-- "who currently has control of this device".
+-- name: ListDeviceControlLicensesByDevice :many
+SELECT * FROM device_control_licenses
+WHERE device_id = sqlc.arg('device_id') AND revoked_at IS NULL
+ORDER BY created_at DESC;

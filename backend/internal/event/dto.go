@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strconv"
+	"time"
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
@@ -46,9 +47,8 @@ func validVoteLicense(value string) (string, error) {
 	if value == "" {
 		return "everyone", nil
 	}
-	// location_time requires venue/window fields not yet exposed on this API.
-	if value != "everyone" && value != "invited_only" {
-		return "", status.Error(codes.InvalidArgument, "vote_license must be everyone or invited_only")
+	if value != "everyone" && value != "invited_only" && value != "location_time" {
+		return "", status.Error(codes.InvalidArgument, "vote_license must be everyone, invited_only or location_time")
 	}
 	return value, nil
 }
@@ -63,6 +63,20 @@ func optionalNumeric(value float64) pgtype.Numeric {
 	}
 	_ = n.Scan(strconv.FormatFloat(value, 'f', 6, 64))
 	return n
+}
+
+// parseVoteWindowTime convertit une heure "HH:MM" (créneau de vote,
+// vote_window_start/end) en pgtype.Time. Chaîne vide = non fourni.
+func parseVoteWindowTime(value string) (pgtype.Time, error) {
+	if value == "" {
+		return pgtype.Time{}, nil
+	}
+	t, err := time.Parse("15:04", value)
+	if err != nil {
+		return pgtype.Time{}, status.Error(codes.InvalidArgument, `vote_window_start and vote_window_end must be "HH:MM"`)
+	}
+	micros := (time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute).Microseconds()
+	return pgtype.Time{Microseconds: micros, Valid: true}, nil
 }
 
 func databaseError(err error) error {

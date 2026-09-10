@@ -28,6 +28,23 @@ func (s *Service) CreateEvent(ctx context.Context, req *pb.CreateEventRequest) (
 	if err != nil {
 		return nil, err
 	}
+	venueLatitude := optionalNumeric(req.GetVenueLatitude())
+	venueLongitude := optionalNumeric(req.GetVenueLongitude())
+	windowStart, err := parseVoteWindowTime(req.GetVoteWindowStart())
+	if err != nil {
+		return nil, err
+	}
+	windowEnd, err := parseVoteWindowTime(req.GetVoteWindowEnd())
+	if err != nil {
+		return nil, err
+	}
+	if voteLicense == string(db.VoteLicenseLocationTime) {
+		hasVenue := venueLatitude.Valid && venueLongitude.Valid && req.GetVenueRadiusMeters() > 0
+		hasWindow := windowStart.Valid && windowEnd.Valid && req.GetVoteWindowTimezone() != ""
+		if err := requireVenueAndWindow(hasVenue, hasWindow); err != nil {
+			return nil, err
+		}
+	}
 
 	tx, queries, err := s.beginTx(ctx)
 	if err != nil {
@@ -58,6 +75,8 @@ func (s *Service) CreateEvent(ctx context.Context, req *pb.CreateEventRequest) (
 		HostID: req.GetHostId(), SourcePlaylistID: req.GetSourcePlaylistId(),
 		Name: req.GetName(), Description: req.GetDescription(),
 		Visibility: db.ResourceVisibility(visibility), VoteLicense: db.VoteLicense(voteLicense),
+		VenueLatitude: venueLatitude, VenueLongitude: venueLongitude, VenueRadiusMeters: req.GetVenueRadiusMeters(),
+		VoteWindowStart: windowStart, VoteWindowEnd: windowEnd, VoteWindowTimezone: req.GetVoteWindowTimezone(),
 	})
 	if err != nil {
 		return nil, databaseError(err)
@@ -108,11 +127,15 @@ func (s *Service) SuggestSong(ctx context.Context, req *pb.SuggestSongRequest) (
 	}
 	defer tx.Rollback(ctx)
 
-	exists, err := queries.EventExists(ctx, req.GetEventId())
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	if !exists {
+	canView, err := s.canViewEvent(ctx, queries, event, req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	if !canView {
 		return nil, status.Error(codes.NotFound, "event not found")
 	}
 
@@ -143,10 +166,6 @@ func (s *Service) SuggestSong(ctx context.Context, req *pb.SuggestSongRequest) (
 	// away rather than making the client call PlayNextInEventQueue itself.
 	playback := s.autoStartIfIdle(ctx, req.GetEventId(), req.GetUserId())
 
-	event, err := db.New(s.pool).GetEventByID(ctx, req.GetEventId())
-	if err != nil {
-		return nil, databaseError(err)
-	}
 	queueDto, err := s.listQueue(ctx, req.GetEventId(), req.GetUserId())
 	if err != nil {
 		return nil, err
@@ -162,7 +181,26 @@ func (s *Service) CastVote(ctx context.Context, req *pb.CastVoteRequest) (*pb.Ca
 		return nil, status.Error(codes.InvalidArgument, "event_id, queue_entry_id and user_id are required")
 	}
 	queries := db.New(s.pool)
-	_, err := queries.CastQueueVote(ctx, db.CastQueueVoteParams{
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	canView, err := s.canViewEvent(ctx, queries, event, req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	if !canView {
+		return nil, status.Error(codes.NotFound, "event not found")
+	}
+	canVote, err := s.canVoteInEvent(ctx, queries, event, req.GetUserId(), req.GetVoterLatitude(), req.GetVoterLongitude())
+	if err != nil {
+		return nil, err
+	}
+	if !canVote {
+		return nil, status.Error(codes.PermissionDenied, "not allowed to vote in this event")
+	}
+
+	_, err = queries.CastQueueVote(ctx, db.CastQueueVoteParams{
 		QueueEntryID:   req.GetQueueEntryId(),
 		UserID:         req.GetUserId(),
 		VoterLatitude:  optionalNumeric(req.GetVoterLatitude()),
@@ -190,6 +228,18 @@ func (s *Service) ListEventQueue(ctx context.Context, req *pb.ListEventQueueRequ
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
+	queries := db.New(s.pool)
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	canView, err := s.canViewEvent(ctx, queries, event, req.GetViewerId())
+	if err != nil {
+		return nil, err
+	}
+	if !canView {
+		return nil, status.Error(codes.NotFound, "event not found")
+	}
 	queueDto, err := s.listQueue(ctx, req.GetEventId(), req.GetViewerId())
 	if err != nil {
 		return nil, err
@@ -201,11 +251,130 @@ func (s *Service) GetMusicEvent(ctx context.Context, req *pb.GetMusicEventReques
 	if req.GetId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "id is required")
 	}
-	found, err := db.New(s.pool).GetEventByID(ctx, req.GetId())
+	queries := db.New(s.pool)
+	found, err := queries.GetEventByID(ctx, req.GetId())
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	canView, err := s.canViewEvent(ctx, queries, found, req.GetViewerId())
+	if err != nil {
+		return nil, err
+	}
+	if !canView {
+		return nil, status.Error(codes.NotFound, "event not found")
+	}
 	return &pb.GetMusicEventResponse{Event: eventDTO(found)}, nil
+}
+
+// InviteToEvent ajoute invitee_user_id aux invités d'un événement, pour
+// qu'il puisse le trouver et voter même si l'événement est privé (V.2.1 :
+// "invited users are the only ones who can find the event and vote"). Seul
+// l'hôte peut inviter ; pas de flux d'acceptation séparé, le sujet ne
+// décrit que des "invited users", jamais une invitation en attente.
+func (s *Service) InviteToEvent(ctx context.Context, req *pb.InviteToEventRequest) (*pb.InviteToEventResponse, error) {
+	if req.GetEventId() <= 0 || req.GetInviterUserId() <= 0 || req.GetInviteeUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "event_id, inviter_user_id and invitee_user_id are required")
+	}
+	queries := db.New(s.pool)
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if event.HostID != req.GetInviterUserId() {
+		return nil, status.Error(codes.PermissionDenied, "only the host can invite users to this event")
+	}
+	inviteeExists, err := queries.UserExists(ctx, req.GetInviteeUserId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if !inviteeExists {
+		return nil, status.Error(codes.NotFound, "invitee not found")
+	}
+	if err := queries.AddEventMember(ctx, db.AddEventMemberParams{
+		EventID: req.GetEventId(), UserID: req.GetInviteeUserId(),
+	}); err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.InviteToEventResponse{}, nil
+}
+
+// ListEventMembers liste les membres d'un événement (l'hôte inclus), pour
+// qu'un appelant puisse savoir qui est invité à un événement privé.
+func (s *Service) ListEventMembers(ctx context.Context, req *pb.ListEventMembersRequest) (*pb.ListEventMembersResponse, error) {
+	if req.GetEventId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "event_id is required")
+	}
+	queries := db.New(s.pool)
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	canView, err := s.canViewEvent(ctx, queries, event, req.GetViewerId())
+	if err != nil {
+		return nil, err
+	}
+	if !canView {
+		return nil, status.Error(codes.NotFound, "event not found")
+	}
+	rows, err := queries.ListEventMembers(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	members := make([]*pb.EventMemberDTO, len(rows))
+	for i, row := range rows {
+		members[i] = &pb.EventMemberDTO{
+			UserId: row.UserID, DisplayName: row.DisplayName,
+			Role: string(row.Role), JoinedAt: row.JoinedAt.Time.Unix(),
+		}
+	}
+	return &pb.ListEventMembersResponse{Members: members}, nil
+}
+
+// SetEventVoteLicense change la licence de vote (et son lieu/créneau pour
+// location_time) après création. Réservé à l'hôte.
+func (s *Service) SetEventVoteLicense(ctx context.Context, req *pb.SetEventVoteLicenseRequest) (*pb.SetEventVoteLicenseResponse, error) {
+	if req.GetEventId() <= 0 || req.GetUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "event_id and user_id are required")
+	}
+	voteLicense, err := validVoteLicense(req.GetVoteLicense())
+	if err != nil {
+		return nil, err
+	}
+	venueLatitude := optionalNumeric(req.GetVenueLatitude())
+	venueLongitude := optionalNumeric(req.GetVenueLongitude())
+	windowStart, err := parseVoteWindowTime(req.GetVoteWindowStart())
+	if err != nil {
+		return nil, err
+	}
+	windowEnd, err := parseVoteWindowTime(req.GetVoteWindowEnd())
+	if err != nil {
+		return nil, err
+	}
+	if voteLicense == string(db.VoteLicenseLocationTime) {
+		hasVenue := venueLatitude.Valid && venueLongitude.Valid && req.GetVenueRadiusMeters() > 0
+		hasWindow := windowStart.Valid && windowEnd.Valid && req.GetVoteWindowTimezone() != ""
+		if err := requireVenueAndWindow(hasVenue, hasWindow); err != nil {
+			return nil, err
+		}
+	}
+
+	queries := db.New(s.pool)
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if event.HostID != req.GetUserId() {
+		return nil, status.Error(codes.PermissionDenied, "only the host can change this event's vote license")
+	}
+	updated, err := queries.SetEventVoteLicense(ctx, db.SetEventVoteLicenseParams{
+		ID: req.GetEventId(), VoteLicense: db.VoteLicense(voteLicense),
+		VenueLatitude: venueLatitude, VenueLongitude: venueLongitude, VenueRadiusMeters: req.GetVenueRadiusMeters(),
+		VoteWindowStart: windowStart, VoteWindowEnd: windowEnd, VoteWindowTimezone: req.GetVoteWindowTimezone(),
+	})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.SetEventVoteLicenseResponse{Event: eventDTO(updated)}, nil
 }
 
 // GetMusicEvents liste les playlists en direct dont l'utilisateur est l'hôte.
