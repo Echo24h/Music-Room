@@ -2,31 +2,17 @@
 social), exposés en fixtures pour que chaque fichier de ce dossier les
 utilise sans rien importer (voir tests/conftest.py pour les fixtures
 partagées entre les quatre services : api, make_user, make_song,
-make_friendship)."""
-
-import requests
+make_friendship, tiny_png_base64, fetch_media)."""
 
 import pytest
 
-# 1x1 transparent PNG, valid enough for image-service (image::load_from_memory)
-# to accept and resize -- pixel content doesn't matter for these tests.
-TINY_PNG_BASE64 = (
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
-    "+A8AAQUBAScY42YAAAAASUVORK5CYII="
-)
-
 
 @pytest.fixture
-def tiny_png_base64():
-    return TINY_PNG_BASE64
-
-
-@pytest.fixture
-def upload_avatar(api):
-    def _upload(user_id, image_base64=TINY_PNG_BASE64, content_type="image/png"):
+def upload_avatar(api, tiny_png_base64):
+    def _upload(user_id, image_base64=None, content_type="image/png"):
         return api.post(
             f"/v1/users/{user_id}/avatar",
-            json={"image_data": image_base64, "content_type": content_type},
+            json={"image_data": image_base64 or tiny_png_base64, "content_type": content_type},
         )
 
     return _upload
@@ -38,18 +24,6 @@ def delete_avatar(api):
         return api.delete(f"/v1/users/{user_id}/avatar")
 
     return _delete
-
-
-@pytest.fixture
-def fetch_media(api):
-    """GET direct sur /media/<storage_key> -- pas de JSON ici (fichier
-    binaire), donc en dehors du client Api partagé."""
-
-    def _fetch(storage_key):
-        r = requests.get(f"{api.base_url}/media/{storage_key}", timeout=10)
-        return r.status_code, r.content
-
-    return _fetch
 
 
 @pytest.fixture
