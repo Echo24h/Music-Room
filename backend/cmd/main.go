@@ -9,6 +9,7 @@ import (
 	"time"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"github.com/joho/godotenv"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection" // For debugging with grpcurl
@@ -41,6 +42,7 @@ import (
 	"example.com/music-app/internal/auth/emailverif"
 	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/logout"
+	"example.com/music-app/internal/auth/oauth"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/security"
 	"example.com/music-app/internal/user"
@@ -108,6 +110,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	loadDotenv()
 	ctx := context.Background()
 	dbURL := config.Getenv("APP_DATABASE_URL", "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable")
 	grpcAddr := config.Getenv("APP_GRPC_ADDR", ":50051")
@@ -145,6 +148,11 @@ func main() {
 	codeTTLMinutes := config.Getenv("APP_EMAIL_CODE_TTL_MINUTES", 15)
 	emailVerifSvc := emailverif.NewService(tokenRepo, tokenGen, buildMailer(),
 		time.Duration(codeTTLMinutes)*time.Minute)
+	oauthSvc := oauth.NewService(
+		buildOAuthRegistry(),
+		userRepo, sessionRepo, tokenGen,
+		time.Duration(sessionTTLDays)*24*time.Hour,
+	)
 
 	redisClient := redis.NewClient(&redis.Options{
 		Addr: redisAddr,
@@ -180,7 +188,7 @@ func main() {
 	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool))
 
 	// Create an AuthServer instance
-	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc)
+	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc, oauthSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
 
 	go func() {
@@ -252,4 +260,50 @@ func buildMailer() mailer.Mailer {
 
 	log.Println("Mailer: smtp")
 	return m
+}
+
+// buildOAuthRegistry n'enregistre que les providers configures.
+// un constructeur renvoie nil sans identifiants : on l'ecarte plutot que
+// d'echouer au premier appel.
+func buildOAuthRegistry() oauth.Registry {
+	var configured []oauth.Provider
+
+	if p := oauth.NewGoogleProvider(
+		config.Getenv("APP_OAUTH_GOOGLE_CLIENT_ID", ""),
+		config.Getenv("APP_OAUTH_GOOGLE_CLIENT_SECRET", ""),
+	); p != nil {
+		configured = append(configured, p)
+	}
+
+	if p := oauth.NewFacebookProvider(
+		config.Getenv("APP_OAUTH_FACEBOOK_CLIENT_ID", ""),
+		config.Getenv("APP_OAUTH_FACEBOOK_CLIENT_SECRET", ""),
+	); p != nil {
+		configured = append(configured, p)
+	}
+
+	if p := oauth.NewIntra42Provider(
+		config.Getenv("APP_OAUTH_INTRA42_CLIENT_ID", ""),
+		config.Getenv("APP_OAUTH_INTRA42_CLIENT_SECRET", ""),
+	); p != nil {
+		configured = append(configured, p)
+	}
+
+	names := make([]string, 0, len(configured))
+	for _, p := range configured {
+		names = append(names, p.Name())
+	}
+	log.Printf("OAuth providers: %v", names)
+
+	return oauth.NewRegistry(configured...)
+}
+
+func loadDotenv() {
+	for _, path := range []string{".env", "../.env"} {
+		if err := godotenv.Load(path); err == nil {
+			log.Printf("Config chargee depuis %s", path)
+			return
+		}
+	}
+	log.Println("Pas de .env : variables d'environnement uniquement")
 }

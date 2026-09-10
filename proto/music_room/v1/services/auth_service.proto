@@ -10,6 +10,7 @@ service AuthService {
   rpc Logout(LogoutRequest) returns (LogoutResponse);
   rpc RequestEmailVerification(RequestEmailVerificationRequest) returns (RequestEmailVerificationResponse);
   rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
+  rpc OAuthLogin(OAuthLoginRequest) returns (OAuthLoginResponse);
 }
 
 message RegisterRequest {
@@ -51,3 +52,18 @@ message VerifyEmailRequest {
 }
 
 message VerifyEmailResponse {}
+
+message OAuthLoginRequest {
+  string provider = 1;
+  string code = 2;
+  string redirect_uri = 3;
+}
+
+message OAuthLoginResponse {
+  string session_token = 1;
+  int64 expires_at_unix = 2;
+
+  string user_public_id = 3;
+  string display_name = 4;
+  string email = 5;
+}
