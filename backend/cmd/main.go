@@ -191,6 +191,9 @@ func main() {
 	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc, oauthSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
 
+	// Create a UserService instance (profile, music preferences, friends)
+	pb.RegisterUserServiceServer(grpcServer, user.NewService(pool))
+
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)
 		if err := grpcServer.Serve(lis); err != nil {
@@ -212,6 +215,9 @@ func main() {
 		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
 	}
 	if err := pb.RegisterDelegationServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
+	}
+	if err := pb.RegisterUserServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
 		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
 	}
 
