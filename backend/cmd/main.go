@@ -179,8 +179,16 @@ func main() {
 	deezerClient := music_provider.NewDeezerClient()
 	pb.RegisterMusicProviderServiceServer(grpcServer, music_provider.NewService(deezerClient))
 
+	// image-service client + local file storage, shared by every service that
+	// stores an image (UserService avatars, PlaylistService covers).
+	mediaStore, err := media.NewStore(config.Getenv("APP_IMAGE_STORAGE_DIR", "data/images"))
+	if err != nil {
+		log.Fatalf("could not create image storage directory: %v", err)
+	}
+	mediaClient := media.NewClient(config.Getenv("APP_IMAGE_SERVICE_URL", "http://localhost:8080"))
+
 	// Create a PlaylistService instance
-	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, deezerClient))
+	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, deezerClient, mediaClient, mediaStore))
 
 	// Create an EventService instance (Music Track Vote / live playlist)
 	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, deezerClient))
@@ -193,12 +201,7 @@ func main() {
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
 
 	// Create a UserService instance (profile, music preferences, friends, avatar)
-	avatarStore, err := media.NewStore(config.Getenv("APP_IMAGE_STORAGE_DIR", "data/images"))
-	if err != nil {
-		log.Fatalf("could not create avatar storage directory: %v", err)
-	}
-	imageServiceClient := media.NewClient(config.Getenv("APP_IMAGE_SERVICE_URL", "http://localhost:8080"))
-	pb.RegisterUserServiceServer(grpcServer, user.NewService(pool, imageServiceClient, avatarStore))
+	pb.RegisterUserServiceServer(grpcServer, user.NewService(pool, mediaClient, mediaStore))
 
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)
@@ -230,10 +233,10 @@ func main() {
 	// 3. Create top-level HTTP router to combine WebSocket and Gateway
 	topMux := http.NewServeMux()
 	topMux.HandleFunc("/ws", handleWebSocket) // WebSocket endpoint
-	// Serves avatar files written by UserService.UploadAvatar: images.storage_key
-	// is the path relative to avatarStore's directory, so /media/<storage_key>
+	// Serves files written by UploadAvatar/SetPlaylistCover: images.storage_key
+	// is the path relative to mediaStore's directory, so /media/<storage_key>
 	// resolves straight to the file on disk.
-	topMux.Handle("/media/", http.StripPrefix("/media/", http.FileServer(http.Dir(avatarStore.Dir()))))
+	topMux.Handle("/media/", http.StripPrefix("/media/", http.FileServer(http.Dir(mediaStore.Dir()))))
 	topMux.Handle("/", gwmux) // gRPC-Gateway REST routes
 
 	log.Printf("HTTP Gateway and WebSocket server listening on %s", httpAddr)

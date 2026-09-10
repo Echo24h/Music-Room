@@ -38,3 +38,30 @@ func validEditLicense(value string) (string, error) {
 	}
 	return value, nil
 }
+
+// coverExtensions/maxCoverBytes/validCoverUpload mirror
+// internal/user/access.go's avatar validation -- same formats, same limit.
+// Kept separate rather than shared: two call sites don't justify a package
+// just for this, and each service already owns its own small validators
+// (validEditLicense right above, for instance).
+var coverExtensions = map[string]string{
+	"image/png":  "png",
+	"image/jpeg": "jpg",
+	"image/webp": "webp",
+}
+
+const maxCoverBytes = 5 << 20 // 5 Mio
+
+func validCoverUpload(contentType string, data []byte) (ext string, err error) {
+	ext, ok := coverExtensions[contentType]
+	if !ok {
+		return "", status.Error(codes.InvalidArgument, "content_type must be image/png, image/jpeg or image/webp")
+	}
+	if len(data) == 0 {
+		return "", status.Error(codes.InvalidArgument, "image_data is required")
+	}
+	if len(data) > maxCoverBytes {
+		return "", status.Error(codes.InvalidArgument, "image must be smaller than 5MB")
+	}
+	return ext, nil
+}

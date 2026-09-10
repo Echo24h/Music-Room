@@ -183,3 +183,19 @@ SELECT EXISTS(
   WHERE playlist_id = $1
     AND song_id = $2
 );
+
+-- name: SetPlaylistCover :one
+UPDATE playlists
+SET cover_image_id = sqlc.arg('cover_image_id')
+WHERE id = sqlc.arg('playlist_id')
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- SetPlaylistCover cannot SET the column back to NULL (a bound param means
+-- "this value", never "clear it") -- DeletePlaylistCover needs exactly that,
+-- same reasoning as UserService's ClearUserAvatar.
+-- name: ClearPlaylistCover :exec
+UPDATE playlists
+SET cover_image_id = NULL
+WHERE id = $1
+  AND deleted_at IS NULL;
