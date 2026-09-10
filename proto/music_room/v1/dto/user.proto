@@ -53,3 +53,10 @@ message FriendRequestDTO {
   string message = 5;
   int64 created_at = 6;
 }
+
+message BlockedUserDTO {
+  int64 id = 1;
+  string public_id = 2;
+  string display_name = 3;
+  int64 blocked_at_unix = 4;
+}

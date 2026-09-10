@@ -96,6 +96,42 @@ WHERE (f.user_a_id = sqlc.arg('viewer_id') OR f.user_b_id = sqlc.arg('viewer_id'
   AND u.id = sqlc.arg('friend_id')
   AND u.status = 'active';
 
+-- Blocking ends the friendship first (if any) -- see BlockUser's transaction
+-- in internal/user/service.go, which runs this before CancelPendingFriendRequestsBetween
+-- and the insert into user_blocks.
+-- name: DeleteFriendship :exec
+DELETE FROM friendships
+WHERE user_a_id = LEAST(sqlc.arg('user_id')::bigint, sqlc.arg('other_user_id')::bigint)
+  AND user_b_id = GREATEST(sqlc.arg('user_id')::bigint, sqlc.arg('other_user_id')::bigint);
+
+-- Cancelled rather than deleted, same reasoning as friend_requests being
+-- "directional and auditable" (docs/data-model.md 7): a block should leave a
+-- trace of the request it invalidated, not erase it.
+-- name: CancelPendingFriendRequestsBetween :exec
+UPDATE friend_requests
+SET status = 'cancelled', responded_at = NOW()
+WHERE status = 'pending'
+  AND ((requester_id = sqlc.arg('user_id') AND addressee_id = sqlc.arg('other_user_id'))
+    OR (requester_id = sqlc.arg('other_user_id') AND addressee_id = sqlc.arg('user_id')));
+
+-- Idempotent on purpose: blocking someone already blocked is not an error,
+-- it is the state the caller wanted.
+-- name: BlockUser :exec
+INSERT INTO user_blocks (blocker_id, blocked_id)
+VALUES (sqlc.arg('blocker_id'), sqlc.arg('blocked_id'))
+ON CONFLICT (blocker_id, blocked_id) DO NOTHING;
+
+-- name: UnblockUser :exec
+DELETE FROM user_blocks
+WHERE blocker_id = sqlc.arg('blocker_id') AND blocked_id = sqlc.arg('blocked_id');
+
+-- name: ListBlockedUsers :many
+SELECT u.id, u.public_id, u.display_name, b.created_at AS blocked_at
+FROM user_blocks b
+JOIN users u ON u.id = b.blocked_id
+WHERE b.blocker_id = sqlc.arg('blocker_id')
+ORDER BY b.created_at DESC;
+
 -- friendships is undirected, so "my friends" has to match either column and then
 -- pick the other one -- that is what the CASE in the JOIN condition does. The OR
 -- in the WHERE clause is served by two indexes (the PK for user_a_id, and

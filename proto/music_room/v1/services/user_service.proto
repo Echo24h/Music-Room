@@ -55,6 +55,21 @@ service UserService {
       body: "*"
     };
   }
+
+  // Blocking also ends any existing friendship and cancels any pending
+  // friend request between the two users (see internal/user/service.go).
+  rpc BlockUser(BlockUserRequest) returns (BlockUserResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{blocker_id}/blocks"
+      body: "*"
+    };
+  }
+  rpc UnblockUser(UnblockUserRequest) returns (UnblockUserResponse) {
+    option (google.api.http) = {delete: "/v1/users/{blocker_id}/blocks/{blocked_id}"};
+  }
+  rpc ListBlockedUsers(ListBlockedUsersRequest) returns (ListBlockedUsersResponse) {
+    option (google.api.http) = {get: "/v1/users/{blocker_id}/blocks"};
+  }
 }
 
 // Get user for a specific user ID
@@ -154,3 +169,25 @@ message DeclineFriendRequestRequest {
 }
 
 message DeclineFriendRequestResponse {}
+
+message BlockUserRequest {
+  int64 blocker_id = 1;
+  int64 blocked_id = 2;
+}
+
+message BlockUserResponse {}
+
+message UnblockUserRequest {
+  int64 blocker_id = 1;
+  int64 blocked_id = 2;
+}
+
+message UnblockUserResponse {}
+
+message ListBlockedUsersRequest {
+  int64 blocker_id = 1;
+}
+
+message ListBlockedUsersResponse {
+  repeated BlockedUserDTO blocked_users = 1;
+}

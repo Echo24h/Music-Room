@@ -426,6 +426,83 @@ func (s *Service) DeclineFriendRequest(ctx context.Context, req *pb.DeclineFrien
 	return &pb.DeclineFriendRequestResponse{}, nil
 }
 
+// BlockUser rompt d'abord toute amitié et annule toute demande en attente
+// entre les deux comptes, avant de poser le blocage -- pour qu'un blocage ne
+// laisse jamais une amitié ou une demande active derrière lui. L'insertion
+// elle-même est idempotente : bloquer quelqu'un de déjà bloqué n'est pas une
+// erreur.
+func (s *Service) BlockUser(ctx context.Context, req *pb.BlockUserRequest) (*pb.BlockUserResponse, error) {
+	if req.GetBlockerId() <= 0 || req.GetBlockedId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "blocker_id and blocked_id are required")
+	}
+	if req.GetBlockerId() == req.GetBlockedId() {
+		return nil, status.Error(codes.InvalidArgument, "cannot block yourself")
+	}
+
+	tx, queries, err := s.beginTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	blockedExists, err := queries.UserExists(ctx, req.GetBlockedId())
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not check user")
+	}
+	if !blockedExists {
+		return nil, status.Error(codes.NotFound, "user not found")
+	}
+
+	if err := queries.DeleteFriendship(ctx, db.DeleteFriendshipParams{
+		UserID: req.GetBlockerId(), OtherUserID: req.GetBlockedId(),
+	}); err != nil {
+		return nil, status.Error(codes.Internal, "could not update friendship")
+	}
+	if err := queries.CancelPendingFriendRequestsBetween(ctx, db.CancelPendingFriendRequestsBetweenParams{
+		UserID: req.GetBlockerId(), OtherUserID: req.GetBlockedId(),
+	}); err != nil {
+		return nil, status.Error(codes.Internal, "could not cancel pending friend requests")
+	}
+	if err := queries.BlockUser(ctx, db.BlockUserParams{
+		BlockerID: req.GetBlockerId(), BlockedID: req.GetBlockedId(),
+	}); err != nil {
+		return nil, status.Error(codes.Internal, "could not block user")
+	}
+	if err := commitTx(ctx, tx, "could not block user"); err != nil {
+		return nil, err
+	}
+	return &pb.BlockUserResponse{}, nil
+}
+
+func (s *Service) UnblockUser(ctx context.Context, req *pb.UnblockUserRequest) (*pb.UnblockUserResponse, error) {
+	if req.GetBlockerId() <= 0 || req.GetBlockedId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "blocker_id and blocked_id are required")
+	}
+	if err := db.New(s.pool).UnblockUser(ctx, db.UnblockUserParams{
+		BlockerID: req.GetBlockerId(), BlockedID: req.GetBlockedId(),
+	}); err != nil {
+		return nil, status.Error(codes.Internal, "could not unblock user")
+	}
+	return &pb.UnblockUserResponse{}, nil
+}
+
+func (s *Service) ListBlockedUsers(ctx context.Context, req *pb.ListBlockedUsersRequest) (*pb.ListBlockedUsersResponse, error) {
+	if req.GetBlockerId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "blocker_id is required")
+	}
+	rows, err := db.New(s.pool).ListBlockedUsers(ctx, req.GetBlockerId())
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not list blocked users")
+	}
+	blocked := make([]*pb.BlockedUserDTO, len(rows))
+	for i, r := range rows {
+		blocked[i] = &pb.BlockedUserDTO{
+			Id: r.ID, PublicId: publicIDHex(r.PublicID), DisplayName: r.DisplayName, BlockedAtUnix: r.BlockedAt.Time.Unix(),
+		}
+	}
+	return &pb.ListBlockedUsersResponse{BlockedUsers: blocked}, nil
+}
+
 func friendRequestDTO(id, requesterID, addresseeID int64, requestStatus string, message pgtype.Text, createdAt pgtype.Timestamptz) *pb.FriendRequestDTO {
 	return &pb.FriendRequestDTO{
 		Id: id, RequesterId: requesterID, AddresseeId: addresseeID, Status: requestStatus,
