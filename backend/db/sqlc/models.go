@@ -331,6 +331,7 @@ const (
 	OauthProviderGoogle   OauthProvider = "google"
 	OauthProviderFacebook OauthProvider = "facebook"
 	OauthProviderDeezer   OauthProvider = "deezer"
+	OauthProviderIntra42  OauthProvider = "intra42"
 )
 
 func (e *OauthProvider) Scan(src interface{}) error {
