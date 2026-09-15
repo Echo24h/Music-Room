@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package music_room.v1;
+
+import "google/api/annotations.proto";
+import "music_room/v1/dto/playlist.proto";
+
+option go_package = "music_room/v1;pbv1";
+
+service PlaylistService {
+  rpc CreatePlaylist(CreatePlaylistRequest) returns (CreatePlaylistResponse) {
+    option (google.api.http) = {
+      post: "/v1/playlists"
+      body: "*"
+    };
+  }
+  rpc SetPlaylistVisibility(SetPlaylistVisibilityRequest) returns (SetPlaylistVisibilityResponse) {
+    option (google.api.http) = {
+      patch: "/v1/playlists/{playlist_id}/visibility"
+      body: "*"
+    };
+  }
+  rpc AddSongToPlaylist(AddSongToPlaylistRequest) returns (AddSongToPlaylistResponse) {
+    option (google.api.http) = {
+      post: "/v1/playlists/{playlist_id}/songs"
+      body: "*"
+    };
+  }
+  rpc RemoveSongFromPlaylist(RemoveSongFromPlaylistRequest) returns (RemoveSongFromPlaylistResponse) {
+    option (google.api.http) = {delete: "/v1/playlists/{playlist_id}/songs/{playlist_song_id}"};
+  }
+  rpc GetPlaylist(GetPlaylistRequest) returns (GetPlaylistResponse) {
+    option (google.api.http) = {get: "/v1/playlists/{playlist_id}"};
+  }
+  // Invites a user to a private/invited_only playlist so they can find it
+  // and, if the license requires it, edit it. Owner-only.
+  rpc InviteToPlaylist(InviteToPlaylistRequest) returns (InviteToPlaylistResponse) {
+    option (google.api.http) = {
+      post: "/v1/playlists/{playlist_id}/members"
+      body: "*"
+    };
+  }
+
+  // Uploads a cover: image_data goes through the Rust image-service to
+  // produce a square thumbnail, both the original and the thumbnail are
+  // stored, and any previous cover is replaced. Owner-only. Same pattern as
+  // UserService.UploadAvatar (internal/user/service.go).
+  rpc SetPlaylistCover(SetPlaylistCoverRequest) returns (SetPlaylistCoverResponse) {
+    option (google.api.http) = {
+      post: "/v1/playlists/{playlist_id}/cover"
+      body: "*"
+    };
+  }
+  rpc DeletePlaylistCover(DeletePlaylistCoverRequest) returns (DeletePlaylistCoverResponse) {
+    option (google.api.http) = {delete: "/v1/playlists/{playlist_id}/cover"};
+  }
+}
+
+message CreatePlaylistRequest {
+  int64 owner_id = 1;
+  string name = 2;
+  string visibility = 3;
+  string edit_license = 4; // everyone | invited_only, defaults to "everyone" when empty.
+}
+message CreatePlaylistResponse {
+  PlaylistDTO playlist = 1;
+}
+
+message SetPlaylistVisibilityRequest {
+  int64 playlist_id = 1;
+  string visibility = 2;
+}
+message SetPlaylistVisibilityResponse {
+  PlaylistDTO playlist = 1;
+}
+
+message AddSongToPlaylistRequest {
+  int64 playlist_id = 1;
+  int64 deezer_song_id = 2; // The ID of the song from the music provider service, not the internal song ID.
+  int64 user_id = 3;
+}
+message AddSongToPlaylistResponse {
+  PlaylistDTO playlist = 1;
+  repeated PlaylistSongDTO songs = 2;
+}
+
+message RemoveSongFromPlaylistRequest {
+  int64 playlist_id = 1;
+  int64 playlist_song_id = 2;
+  int64 user_id = 3;
+}
+message RemoveSongFromPlaylistResponse {
+  PlaylistDTO playlist = 1;
+  repeated PlaylistSongDTO songs = 2;
+}
+
+message GetPlaylistRequest {
+  int64 playlist_id = 1;
+  int64 viewer_id = 2; // must be able to view the playlist.
+}
+message GetPlaylistResponse {
+  PlaylistDTO playlist = 1;
+  repeated PlaylistSongDTO songs = 2;
+}
+
+message InviteToPlaylistRequest {
+  int64 playlist_id = 1;
+  int64 inviter_user_id = 2; // must be the playlist's owner.
+  int64 invitee_user_id = 3;
+}
+message InviteToPlaylistResponse {}
+
+message SetPlaylistCoverRequest {
+  int64 playlist_id = 1;
+  int64 user_id = 2; // must be the playlist's owner.
+  bytes image_data = 3;
+  string content_type = 4; // image/png | image/jpeg | image/webp
+}
+message SetPlaylistCoverResponse {
+  PlaylistDTO playlist = 1;
+}
+
+message DeletePlaylistCoverRequest {
+  int64 playlist_id = 1;
+  int64 user_id = 2; // must be the playlist's owner.
+}
+message DeletePlaylistCoverResponse {
+  PlaylistDTO playlist = 1;
+}

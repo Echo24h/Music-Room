@@ -5,6 +5,10 @@ import (
 	"errors"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/auth/emailverif"
+	"example.com/music-app/internal/auth/login"
+	"example.com/music-app/internal/auth/logout"
+	"example.com/music-app/internal/auth/oauth"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/user"
 	"google.golang.org/grpc/codes"
@@ -15,11 +19,21 @@ import (
 // erreurs métier en codes gRPC. Aucune règle métier, aucun SQL.
 type AuthServer struct {
 	pb.UnimplementedAuthServiceServer
-	register *register.Service
+	register   *register.Service
+	login      *login.Service
+	logout     *logout.Service
+	emailVerif *emailverif.Service
+	oauth      *oauth.Service
 }
 
-func NewAuthServer(registerSvc *register.Service) *AuthServer {
-	return &AuthServer{register: registerSvc}
+func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service, logoutSvc *logout.Service, emailVerifSvc *emailverif.Service, oauthSvc *oauth.Service) *AuthServer {
+	return &AuthServer{
+		register:   registerSvc,
+		login:      loginSvc,
+		logout:     logoutSvc,
+		emailVerif: emailVerifSvc,
+		oauth:      oauthSvc,
+	}
 }
 
 func (s *AuthServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
@@ -42,7 +56,76 @@ func toGRPCError(err error) error {
 	case errors.Is(err, user.ErrEmailTaken),
 		errors.Is(err, user.ErrDisplayNameTaken):
 		return status.Error(codes.AlreadyExists, err.Error())
+	case errors.Is(err, login.ErrInvalidCredentials):
+		return status.Error(codes.Unauthenticated, err.Error())
+	case errors.Is(err, logout.ErrMissingToken):
+		return status.Error(codes.Unauthenticated, err.Error())
+	case errors.Is(err, emailverif.ErrInvalidCode):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, emailverif.ErrAlreadyVerified):
+		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, oauth.ErrUnknownProvider):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, oauth.ErrNoEmail):
+		return status.Error(codes.FailedPrecondition, "provider did not return an email")
+	case errors.Is(err, oauth.ErrExchangeFailed),
+		errors.Is(err, user.ErrIdentityAlreadyLinked):
+		return status.Error(codes.Unauthenticated, "oauth login failed")
 	default:
-		return status.Error(codes.Internal, "registration failed")
+		return status.Error(codes.Internal, "internal error")
 	}
+}
+
+func (s *AuthServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.LoginResponse, error) {
+	res, err := s.login.Login(ctx, req.GetEmail(), req.GetPassword())
+	if err != nil {
+		return nil, toGRPCError(err)
+	}
+
+	return &pb.LoginResponse{
+		SessionToken:  res.SessionToken,
+		ExpiresAtUnix: res.ExpiresAt.Unix(),
+		UserPublicId:  res.UserPublicID,
+		DisplayName:   res.DisplayName,
+		Email:         res.Email,
+	}, nil
+}
+
+func (s *AuthServer) Logout(ctx context.Context, req *pb.LogoutRequest) (*pb.LogoutResponse, error) {
+	token, err := bearerToken(ctx)
+	if err != nil {
+		return nil, status.Error(codes.Unauthenticated, "missing session token")
+	}
+
+	if err := s.logout.Logout(ctx, token); err != nil {
+		return nil, toGRPCError(err)
+	}
+
+	return &pb.LogoutResponse{}, nil
+}
+
+func (s *AuthServer) RequestEmailVerification(ctx context.Context, req *pb.RequestEmailVerificationRequest) (*pb.RequestEmailVerificationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "needs the auth interceptor")
+}
+
+func (s *AuthServer) VerifyEmail(ctx context.Context, req *pb.VerifyEmailRequest) (*pb.VerifyEmailResponse, error) {
+	if err := s.emailVerif.Verify(ctx, req.GetCode()); err != nil {
+		return nil, toGRPCError(err)
+	}
+	return &pb.VerifyEmailResponse{}, nil
+}
+
+func (s *AuthServer) OAuthLogin(ctx context.Context, req *pb.OAuthLoginRequest) (*pb.OAuthLoginResponse, error) {
+	res, err := s.oauth.Login(ctx, req.GetProvider(), req.GetCode(), req.GetRedirectUri())
+	if err != nil {
+		return nil, toGRPCError(err)
+	}
+
+	return &pb.OAuthLoginResponse{
+		SessionToken:  res.SessionToken,
+		ExpiresAtUnix: res.ExpiresAt.Unix(),
+		UserPublicId:  res.UserPublicID,
+		DisplayName:   res.DisplayName,
+		Email:         res.Email,
+	}, nil
 }

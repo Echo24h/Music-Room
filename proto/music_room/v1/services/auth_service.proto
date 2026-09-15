@@ -6,6 +6,11 @@ option go_package = "music_room/v1;pbv1";
 
 service AuthService {
   rpc Register(RegisterRequest) returns (RegisterResponse);
+  rpc Login(LoginRequest) returns (LoginResponse);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+  rpc RequestEmailVerification(RequestEmailVerificationRequest) returns (RequestEmailVerificationResponse);
+  rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
+  rpc OAuthLogin(OAuthLoginRequest) returns (OAuthLoginResponse);
 }
 
 message RegisterRequest {
@@ -18,4 +23,47 @@ message RegisterResponse {
   string user_public_id = 1;
   string display_name = 2;
   string email = 3;
+}
+
+message LoginRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message LoginResponse {
+  string session_token = 1;
+  int64 expires_at_unix = 2;
+
+  string user_public_id = 3;
+  string display_name = 4;
+  string email = 5;
+}
+
+message LogoutRequest {}
+
+message LogoutResponse {}
+
+message RequestEmailVerificationRequest {}
+
+message RequestEmailVerificationResponse {}
+
+message VerifyEmailRequest {
+  string code = 1;
+}
+
+message VerifyEmailResponse {}
+
+message OAuthLoginRequest {
+  string provider = 1;
+  string code = 2;
+  string redirect_uri = 3;
+}
+
+message OAuthLoginResponse {
+  string session_token = 1;
+  int64 expires_at_unix = 2;
+
+  string user_public_id = 3;
+  string display_name = 4;
+  string email = 5;
 }

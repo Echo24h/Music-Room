@@ -97,3 +97,105 @@ SELECT * FROM playlist_ops
 WHERE playlist_id = sqlc.arg('playlist_id')
   AND revision > sqlc.arg('since_revision')
 ORDER BY revision;
+
+-- name: AddPlaylistOwner :exec
+INSERT INTO playlist_members (playlist_id, user_id, role)
+VALUES ($1, $2, 'owner');
+
+-- Invited users, direct: like event_members, no pending/accept step.
+-- name: AddPlaylistMember :exec
+INSERT INTO playlist_members (playlist_id, user_id, role)
+VALUES (sqlc.arg('playlist_id'), sqlc.arg('user_id'), 'editor')
+ON CONFLICT (playlist_id, user_id) DO NOTHING;
+
+-- Appends a song at the end (current max position + 1) in the "proper"
+-- concurrency pattern (BumpPlaylistRevision -> this -> AppendPlaylistOp).
+-- position stays NUMERIC in storage (playlist_songs comment: gap-based, for a
+-- future move-song op) but is cast to bigint here since nothing yet inserts
+-- anywhere but the end.
+-- name: AppendSongToPlaylist :one
+INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
+SELECT sqlc.arg('playlist_id'),
+       sqlc.arg('song_id'),
+       COALESCE((
+           SELECT MAX(position) FROM playlist_songs WHERE playlist_id = sqlc.arg('playlist_id')
+       ), 0) + 1,
+       sqlc.arg('added_by_id')
+RETURNING id, playlist_id, song_id, position::bigint AS position, added_by_id, created_at;
+
+-- name: SetPlaylistVisibility :one
+UPDATE playlists
+SET visibility = $2
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
+
+-- name: IncrementPlaylistStats :exec
+UPDATE playlists AS p
+SET song_count = song_count + 1,
+    total_duration_seconds = total_duration_seconds + COALESCE((
+        SELECT s.duration_seconds FROM songs AS s WHERE s.id = $2
+    ), 0)
+WHERE p.id = $1
+  AND p.deleted_at IS NULL;
+
+-- name: GetPlaylistSongDuration :one
+SELECT s.duration_seconds
+FROM playlist_songs ps
+JOIN songs s ON s.id = ps.song_id
+WHERE ps.id = $1
+  AND ps.playlist_id = $2;
+
+-- name: RemovePlaylistSong :exec
+DELETE FROM playlist_songs AS ps
+WHERE ps.id = $1
+  AND ps.playlist_id = $2;
+
+-- name: DecrementPlaylistStats :exec
+UPDATE playlists
+SET song_count = GREATEST(song_count - 1, 0),
+    total_duration_seconds = GREATEST(total_duration_seconds - $2, 0)
+WHERE id = $1;
+
+-- name: GetPlaylistByID :one
+SELECT * FROM playlists
+WHERE id = $1
+  AND deleted_at IS NULL;
+
+-- name: GetPlaylistSongsByPlaylistID :many
+SELECT ps.id,
+       ps.playlist_id,
+       ps.song_id,
+       ps.position::bigint AS position,
+       ps.added_by_id,
+       ps.created_at,
+       sqlc.embed(s)
+FROM playlist_songs ps
+JOIN songs s ON s.id = ps.song_id
+WHERE ps.playlist_id = $1
+ORDER BY ps.position;
+
+-- name: PlaylistSongExists :one
+SELECT EXISTS(
+  SELECT 1
+  FROM playlist_songs
+  WHERE playlist_id = $1
+    AND song_id = $2
+);
+
+-- name: SetPlaylistCover :one
+UPDATE playlists
+SET cover_image_id = sqlc.arg('cover_image_id')
+WHERE id = sqlc.arg('playlist_id')
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- SetPlaylistCover cannot SET the column back to NULL (a bound param means
+-- "this value", never "clear it") -- DeletePlaylistCover needs exactly that,
+-- same reasoning as UserService's ClearUserAvatar.
+-- name: ClearPlaylistCover :exec
+UPDATE playlists
+SET cover_image_id = NULL
+WHERE id = $1
+  AND deleted_at IS NULL;

@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package music_room.v1;
+
+option go_package = "music_room/v1;pbv1";
+
+// Data types for the delegation service (Music Control Delegation, V.2.2).
+
+message DeviceDTO {
+  int64 id = 1;
+  int64 user_id = 2;
+  string device_identifier = 3;
+  string name = 4;
+  string platform = 5; // ios | android | web | desktop
+  bool is_active = 6;
+}
+
+// A grant of playback control over one device to a friend. event_id = 0 means
+// a standing grant ("you can drive my speaker"); set means "for this event
+// only".
+message DeviceControlLicenseDTO {
+  int64 id = 1;
+  int64 device_id = 2;
+  int64 grantee_user_id = 3;
+  int64 granted_by_id = 4;
+  int64 event_id = 5;
+  int64 created_at = 6;
+}

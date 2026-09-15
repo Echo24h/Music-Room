@@ -2,14 +2,57 @@ syntax = "proto3";
 
 package music_room.v1;
 
+import "music_room/v1/dto/song.proto";
+
 option go_package = "music_room/v1;pbv1";
 
-// Data types for the event service
+// Data types for the event service (Music Track Vote / live playlist).
 
 message MusicEventDTO {
-  string id = 1;
-  string title = 2;
-  string description = 3;
-  string image_url = 4;
-  string date = 5;
+  int64 id = 1;
+  string public_id = 2;
+  int64 host_id = 3;
+  int64 source_playlist_id = 4; // 0 = not derived from a playlist.
+  string name = 5;
+  string description = 6;
+  string visibility = 7; // public | private
+  string vote_license = 8; // everyone | invited_only | location_time
+  string status = 9; // scheduled | live | paused | ended
+  int64 revision = 10;
+  int64 created_at = 11;
+  int64 updated_at = 12;
+}
+
+// A member of an event: the host, or a user invited to a private event so
+// they can find it, suggest songs and vote (V.2.1 visibility management).
+message EventMemberDTO {
+  int64 user_id = 1;
+  string display_name = 2;
+  string role = 3; // owner | admin | editor | viewer
+  int64 joined_at = 4;
+}
+
+// One song in the live vote queue of an event.
+message EventQueueEntryDTO {
+  int64 id = 1;
+  int64 event_id = 2;
+  int64 vote_count = 3;
+  int64 score_reached_at = 4;
+  int64 suggested_by_id = 5;
+  bool viewer_has_voted = 6;
+  SongDTO song = 7;
+}
+
+// The "radio station" for an event: what is currently playing, and where.
+// Position_ms is the playhead as of updated_at; a client computes the live
+// position as position_ms + (now - updated_at) when not paused.
+message EventPlaybackDTO {
+  int64 event_id = 1;
+  int64 current_queue_entry_id = 2; // 0 = nothing playing yet.
+  bool is_paused = 3;
+  int32 position_ms = 4;
+  int64 controller_user_id = 5; // 0 = no one has taken control yet.
+  int64 started_at = 6;
+  int64 updated_at = 7;
+  SongDTO current_song = 8; // set only when current_queue_entry_id != 0.
 }

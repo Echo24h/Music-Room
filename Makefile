@@ -3,6 +3,11 @@
 # ==============================================================================
 BACKEND_DIR  ?= backend
 FRONTEND_DIR ?= frontend/app
+MACOS_DIR    := $(FRONTEND_DIR)/macos
+IOS_DIR      := $(FRONTEND_DIR)/ios
+MACOS_LOCAL_CONFIG := $(MACOS_DIR)/Runner/Configs/Local.xcconfig
+IOS_LOCAL_CONFIG   := $(IOS_DIR)/Flutter/Local.xcconfig
+
 BUILD_DIR    ?= $(BACKEND_DIR)/bin
 APP_NAME     ?= app-backend
 MAIN_FILE    ?= cmd/main.go
@@ -11,20 +16,23 @@ SWAGGER_PATH ?= $(FRONTEND_DIR)/lib/gen/api_spec.swagger.json
 OPENAPI_OUT  ?= $(FRONTEND_DIR)/lib/gen/openapi_client
 PUB_NAME     ?= openapi_client
 
+API_TESTS_DIR  ?= tests
+API_TESTS_VENV ?= $(API_TESTS_DIR)/.venv
+
 # ==============================================================================
 # Targets
 # ==============================================================================
 
 .PHONY: all help clean fclean re backend frontend \
         backend-build backend-test backend-test-coverage backend-lint tidy \
-        buf-dep buf-lint buf-format buf-generate buf-breaking \
+	buf-dep buf-lint buf-format buf-generate buf-breaking buf-clean buf-rebuild \
+	sqlc-generate sqlc-clean sqlc-rebuild \
         generate-openapi build-runner build-runner-clean rebuild-runner generate \
-        openfga fga-validate fga-model sqlc-generate \
-        docker-backend-build docker-backend-test docker-backend-test-integration \
-        docker-backend-lint
+		setup-local-configs provision-macos provision-ios provision-all run-macos run-ios \
+		api-test-up api-test-down api-test-deps api-test
 
 ## Default target: Build and start Docker containers in detached mode
-all:
+all: buf-rebuild sqlc-rebuild
 	docker compose up --build -d
 
 ## Help target to display available commands
@@ -61,6 +69,16 @@ help:
 	@echo "  build-runner-clean     Clean the build_runner cache"
 	@echo "  rebuild-runner        Clean cache and regenerate Flutter code in one step"
 	@echo "  generate              Run all code generation pipelines (buf + openapi + build-runner)"
+	@echo "  setup-local-configs   Generate untracked Local.xcconfig templates for iOS & macOS"
+	@echo "  provision-macos       Register bundle ID and fetch macOS provisioning profile via Xcode"
+	@echo "  provision-ios         Register bundle ID and fetch iOS provisioning profile via Xcode"
+	@echo "  provision-all         Run provisioning for both macOS and iOS"
+	@echo "  run-macos             Launch Flutter macOS desktop application"
+	@echo "  run-ios               Launch Flutter iOS application"
+	@echo "  api-test              Start the stack, install deps and run the Python API test suite"
+	@echo "  api-test-up           Start postgres/redis/backend for the API test suite"
+	@echo "  api-test-down         Stop postgres/redis/backend started for the API test suite"
+	@echo "  api-test-deps         Create/refresh the tests/.venv virtualenv"
 
 # ==============================================================================
 # Application Execution & Backend Tooling
@@ -98,61 +116,26 @@ backend-lint:
 tidy:
 	cd $(BACKEND_DIR) && go mod tidy
 
-# ------------------------------------------------------------------------------
-# Containerised Go toolchain
-#
-# For machines with no local Go install. The REPO ROOT is mounted, not
-# backend/, because internal/authz's tests read authz/model.fga -- they assert
-# the relation constants still match the real model, which only works if the
-# model is visible. A named volume keeps the module cache between runs.
-# ------------------------------------------------------------------------------
-# Debian rather than alpine: -race needs cgo, and this image already has gcc.
-GO_IMAGE   ?= golang:1.25
-GO_CACHE   ?= music-room-gomod
-GO_IN_DOCKER = docker run --rm -v "$(CURDIR)":/src -v $(GO_CACHE):/go/pkg/mod \
-               -w /src/$(BACKEND_DIR) $(GO_IMAGE)
-# Integration tests dial the services on published host ports, so they need the
-# host's network rather than the container's.
-GO_IN_DOCKER_NET = docker run --rm --network host -v "$(CURDIR)":/src \
-                   -v $(GO_CACHE):/go/pkg/mod -w /src/$(BACKEND_DIR) $(GO_IMAGE)
-
-## Build the backend in a container
-docker-backend-build:
-	$(GO_IN_DOCKER) go build ./...
-
-## Run backend unit tests in a container (excludes the ones needing live services)
-docker-backend-test:
-	$(GO_IN_DOCKER) go test -race ./...
-
-## Run every test including those that need Postgres and OpenFGA running
-docker-backend-test-integration:
-	docker compose up -d postgres openfga-init
-	$(GO_IN_DOCKER_NET) go test -tags=integration ./...
-
-## gofmt + vet in a container
-docker-backend-lint:
-	$(GO_IN_DOCKER) sh -c 'gofmt -l . && go vet ./...'
-
-## Regenerate db/sqlc from db/schema + db/query in a container
-sqlc-generate:
-	docker run --rm -v "$(CURDIR)/$(BACKEND_DIR)":/src -w /src sqlc/sqlc:latest generate
-
 # ==============================================================================
-# OpenFGA
+# Python API integration tests (tests/) -- black-box, over the REST gateway
 # ==============================================================================
 
-## Start the OpenFGA server, its database, and push the model
-openfga:
-	docker compose up -d openfga-init
+## Start postgres/redis/backend for the Python API test suite
+api-test-up:
+	docker compose up --build -d postgres redis backend
 
-## Validate the authorization model locally — NOTE: this does not catch the server-side
-## 512-byte cap on condition expressions, so `fga-model` is the real check
-fga-validate:
-	fga model validate --file authz/model.fga
+## Stop the containers started for the Python API test suite
+api-test-down:
+	docker compose stop postgres redis backend
 
-## Push authz/model.fga into the running store (appends a new immutable model version)
-fga-model:
-	docker compose run --rm openfga-init
+## Create/refresh the virtualenv used by the API test suite
+api-test-deps:
+	python3 -m venv $(API_TESTS_VENV)
+	$(API_TESTS_VENV)/bin/pip install -q -r $(API_TESTS_DIR)/requirements.txt
+
+## Start the stack, install deps and run the Python API test suite
+api-test: api-test-up api-test-deps
+	$(API_TESTS_VENV)/bin/pytest $(API_TESTS_DIR) -v
 
 # ==============================================================================
 # Docker Management & Cleanup
@@ -163,8 +146,8 @@ clean:
 	docker compose down
 	rm -rf $(BUILD_DIR) $(BACKEND_DIR)/coverage.out $(BACKEND_DIR)/coverage.html
 
-## Full cleanup: remove containers, volumes, local images, orphans, and generated clients
-fclean: clean
+## Full cleanup: remove containers, volumes, local images, orphans, and generated code
+fclean: clean buf-clean sqlc-clean
 	docker compose down -v --rmi local --remove-orphans
 	rm -rf $(OPENAPI_OUT)
 
@@ -195,6 +178,28 @@ buf-generate:
 buf-breaking:
 	buf breaking --against '.git#branch=main'
 
+## Clean generated code and artifacts from buf-generate
+buf-clean:
+	rm -rf $(BACKEND_DIR)/gen $(FRONTEND_DIR)/lib/gen
+
+## Clean and regenerate code from proto in one step
+buf-rebuild: buf-clean buf-generate
+
+# ==============================================================================
+# SQLC Code Generation
+# ==============================================================================
+
+## Generate Go code from SQL queries using sqlc
+sqlc-generate:
+	cd $(BACKEND_DIR) && sqlc generate
+
+## Clean generated Go code from SQL queries
+sqlc-clean:
+	rm -rf $(BACKEND_DIR)/db/sqlc
+
+### Clean and regenerate Go code from SQL queries in one step
+sqlc-rebuild: sqlc-clean sqlc-generate
+
 # ==============================================================================
 # Frontend & OpenAPI Code Generation
 # ==============================================================================
@@ -221,3 +226,36 @@ rebuild-runner: build-runner-clean build-runner
 
 ## Run all code generation pipelines sequentially
 generate: buf-generate generate-openapi build-runner
+
+# ----------------------------------------------------------------------
+# Apple config
+# ----------------------------------------------------------------------
+
+# ----------------------------------------------------------------------
+# 1. Config Setup (Run once when setting up the repository)
+# ----------------------------------------------------------------------
+setup-local-configs:
+	@if [ ! -f $(MACOS_LOCAL_CONFIG) ]; then \
+		echo "Creating $(MACOS_LOCAL_CONFIG)..."; \
+		if [ -f $(MACOS_DIR)/Runner/Configs/Local.xcconfig.template ]; then \
+			cp $(MACOS_DIR)/Runner/Configs/Local.xcconfig.template $(MACOS_LOCAL_CONFIG); \
+		else \
+			printf "DEVELOPMENT_TEAM = \nPRODUCT_BUNDLE_IDENTIFIER = com.echoroom.musicroom.local\nCODE_SIGN_STYLE = Automatic\n" > $(MACOS_LOCAL_CONFIG); \
+		fi; \
+	else \
+		echo "$(MACOS_LOCAL_CONFIG) already exists."; \
+	fi
+	@if [ ! -f $(IOS_LOCAL_CONFIG) ]; then \
+		echo "Creating $(IOS_LOCAL_CONFIG)..."; \
+		if [ -f $(IOS_DIR)/Flutter/Local.xcconfig.template ]; then \
+			cp $(IOS_DIR)/Flutter/Local.xcconfig.template $(IOS_LOCAL_CONFIG); \
+		else \
+			printf "DEVELOPMENT_TEAM = \nPRODUCT_BUNDLE_IDENTIFIER = com.echoroom.musicroom.local\nCODE_SIGN_STYLE = Automatic\n" > $(IOS_LOCAL_CONFIG); \
+		fi; \
+	else \
+		echo "$(IOS_LOCAL_CONFIG) already exists."; \
+	fi
+	@echo "⚠️  Please open and update your DEVELOPMENT_TEAM and PRODUCT_BUNDLE_IDENTIFIER in:"
+	@echo "   - $(MACOS_LOCAL_CONFIG)"
+	@echo "   - $(IOS_LOCAL_CONFIG)"
+

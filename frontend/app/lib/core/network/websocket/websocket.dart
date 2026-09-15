@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 import 'package:protobuf/protobuf.dart';
-import 'package:app/gen/api.dart';
+import 'package:app/gen/music_room/v1/dto/common.pb.dart';
 import 'package:protobuf/protobuf.dart' as $pb;
 import 'package:protobuf/well_known_types/google/protobuf/any.pb.dart' as $any;
 

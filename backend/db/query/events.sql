@@ -1,5 +1,106 @@
 -- Music Track Vote (docs/data-model.md 10).
 
+-- Simple mutations used by the first live-playlist API. Mirrors the pattern
+-- used by playlists.sql: authorization is intentionally kept outside this
+-- service for now.
+-- name: CreateEventSimple :one
+INSERT INTO events (
+    host_id, source_playlist_id, name, description, visibility, vote_license,
+    venue_latitude, venue_longitude, venue_radius_meters,
+    vote_window_start, vote_window_end, vote_window_timezone
+)
+VALUES (
+    sqlc.arg('host_id'),
+    NULLIF(sqlc.arg('source_playlist_id')::bigint, 0),
+    sqlc.arg('name'),
+    NULLIF(sqlc.arg('description')::text, ''),
+    sqlc.arg('visibility'),
+    sqlc.arg('vote_license'),
+    sqlc.narg('venue_latitude'),
+    sqlc.narg('venue_longitude'),
+    NULLIF(sqlc.arg('venue_radius_meters')::int, 0),
+    sqlc.narg('vote_window_start'),
+    sqlc.narg('vote_window_end'),
+    NULLIF(sqlc.arg('vote_window_timezone')::text, '')
+)
+RETURNING *;
+
+-- name: AddEventOwner :exec
+INSERT INTO event_members (event_id, user_id, role)
+VALUES (sqlc.arg('event_id'), sqlc.arg('user_id'), 'owner');
+
+-- name: EventMemberExists :one
+SELECT EXISTS(
+    SELECT 1 FROM event_members
+    WHERE event_id = sqlc.arg('event_id') AND user_id = sqlc.arg('user_id')
+);
+
+-- Invited users, direct: the subject only ever describes "invited users",
+-- never a pending/accept step, so this adds the membership row outright.
+-- name: AddEventMember :exec
+INSERT INTO event_members (event_id, user_id, role)
+VALUES (sqlc.arg('event_id'), sqlc.arg('user_id'), 'viewer')
+ON CONFLICT (event_id, user_id) DO NOTHING;
+
+-- "who is invited to this event" (the host included, as the 'owner' row).
+-- name: ListEventMembers :many
+SELECT m.user_id, u.display_name, m.role, m.joined_at
+FROM event_members m
+JOIN users u ON u.id = m.user_id
+WHERE m.event_id = sqlc.arg('event_id')
+ORDER BY m.joined_at;
+
+-- Changes the vote license (and its venue/window) after creation. The three
+-- venue/window columns are always overwritten together with the license --
+-- switching away from location_time clears them, since the CHECK constraint
+-- forbids a non-location_time license from keeping stale venue data.
+-- name: SetEventVoteLicense :one
+UPDATE events
+SET vote_license        = sqlc.arg('vote_license'),
+    venue_latitude       = sqlc.narg('venue_latitude'),
+    venue_longitude      = sqlc.narg('venue_longitude'),
+    venue_radius_meters  = NULLIF(sqlc.arg('venue_radius_meters')::int, 0),
+    vote_window_start    = sqlc.narg('vote_window_start'),
+    vote_window_end      = sqlc.narg('vote_window_end'),
+    vote_window_timezone = NULLIF(sqlc.arg('vote_window_timezone')::text, '')
+WHERE id = sqlc.arg('id')
+RETURNING *;
+
+-- Every event gets a playback row at creation so the radio station always has
+-- something to read, even before anything has played (paused, no current song).
+-- name: CreateEventPlaybackState :exec
+INSERT INTO event_playback_states (event_id)
+VALUES (sqlc.arg('event_id'));
+
+-- name: EventExists :one
+SELECT EXISTS(
+    SELECT 1 FROM events WHERE id = sqlc.arg('id') AND deleted_at IS NULL
+);
+
+-- name: GetEventByID :one
+SELECT * FROM events
+WHERE id = sqlc.arg('id')
+  AND deleted_at IS NULL;
+
+-- name: ListEventsByHost :many
+SELECT * FROM events
+WHERE host_id = sqlc.arg('host_id')
+  AND deleted_at IS NULL
+ORDER BY created_at DESC;
+
+-- Adds a song to an event's live vote queue. The partial unique index
+-- event_queue_entries_one_active_per_song ((event_id, song_id) WHERE status IN
+-- ('queued', 'playing')) turns a re-suggestion of an already-queued song into a
+-- unique_violation, which the service surfaces as AlreadyExists.
+-- name: SuggestSongToQueue :one
+INSERT INTO event_queue_entries (event_id, song_id, suggested_by_id)
+VALUES (
+    sqlc.arg('event_id'),
+    sqlc.arg('song_id'),
+    NULLIF(sqlc.arg('suggested_by_id')::bigint, 0)
+)
+RETURNING *;
+
 -- The vote. This is the one query in the codebase whose exact shape is
 -- load-bearing; the reasoning is in the comment above event_queue_votes in
 -- 00012_events.sql and is summarised here.
@@ -76,5 +177,77 @@ ORDER BY e.vote_count DESC, e.score_reached_at;
 UPDATE event_playback_states
 SET is_paused   = sqlc.arg('is_paused'),
     position_ms = sqlc.arg('position_ms')
+WHERE event_id = sqlc.arg('event_id')
+RETURNING *;
+
+-- The radio station read path: current playback state, no join. A fresh
+-- event has current_entry_id NULL, which the LEFT JOIN version of this query
+-- used to scan into a non-nullable embedded Song and crash -- fetch the song
+-- separately (GetQueueEntrySong) only when there is one.
+-- name: GetEventPlaybackState :one
+SELECT * FROM event_playback_states
+WHERE event_id = sqlc.arg('event_id');
+
+-- Same read, but locking the row: used inside playNext's transaction so two
+-- concurrent advances for the same event (the auto-advance timer racing a
+-- manual skip, or two suggestions racing to start an idle radio) serialise
+-- instead of both starting a song at once.
+-- name: GetEventPlaybackStateForUpdate :one
+SELECT * FROM event_playback_states
+WHERE event_id = sqlc.arg('event_id')
+FOR UPDATE;
+
+-- Only ever called with a queue entry id known to exist (current_entry_id),
+-- so no LEFT JOIN / NULL-scan risk here.
+-- name: GetQueueEntrySong :one
+SELECT s.* FROM event_queue_entries e
+JOIN songs s ON s.id = e.song_id
+WHERE e.id = sqlc.arg('id');
+
+-- name: GetNextQueuedEntry :one
+SELECT e.*, sqlc.embed(s)
+FROM event_queue_entries e
+JOIN songs s ON s.id = e.song_id
+WHERE e.event_id = sqlc.arg('event_id')
+  AND e.status = 'queued'
+ORDER BY e.vote_count DESC, e.score_reached_at
+LIMIT 1;
+
+-- name: MarkQueueEntryPlaying :exec
+UPDATE event_queue_entries SET status = 'playing' WHERE id = sqlc.arg('id');
+
+-- name: MarkQueueEntryPlayed :exec
+UPDATE event_queue_entries SET status = 'played', played_at = NOW() WHERE id = sqlc.arg('id');
+
+-- Advances the radio station to a new song: reset the playhead, unpause, and
+-- record who (if anyone) triggered it.
+-- name: StartEventPlayback :one
+UPDATE event_playback_states
+SET current_entry_id   = sqlc.arg('current_entry_id'),
+    controller_user_id = NULLIF(sqlc.arg('controller_user_id')::bigint, 0),
+    is_paused           = FALSE,
+    position_ms         = 0,
+    started_at          = NOW()
+WHERE event_id = sqlc.arg('event_id')
+RETURNING *;
+
+-- Pause, resume or seek the song currently playing.
+-- name: SetEventPlaybackState :one
+UPDATE event_playback_states
+SET is_paused           = sqlc.arg('is_paused'),
+    position_ms         = sqlc.arg('position_ms'),
+    controller_user_id  = NULLIF(sqlc.arg('controller_user_id')::bigint, 0)
+WHERE event_id = sqlc.arg('event_id')
+RETURNING *;
+
+-- Clears "now playing" when the queue runs dry, so the radio reports
+-- silence instead of leaving a finished (or skipped) song looking current
+-- with a playhead that drifts past its own duration until someone
+-- intervenes manually.
+-- name: StopEventPlayback :one
+UPDATE event_playback_states
+SET current_entry_id = NULL,
+    is_paused         = TRUE,
+    position_ms       = 0
 WHERE event_id = sqlc.arg('event_id')
 RETURNING *;

@@ -22,3 +22,19 @@ SELECT id, public_id, display_name, email, password_hash, status,
 FROM users
 WHERE email = $1
   AND status <> 'deleted';
+
+-- name: UserExists :one
+SELECT EXISTS(
+  SELECT 1
+  FROM users
+  WHERE id = $1
+    AND status <> 'deleted'
+);
+
+-- Fetch for UserService reads (profile, friends). No password_hash, no email:
+-- this is a public-facing lookup, not the login path.
+-- name: GetUserByID :one
+SELECT id, public_id, display_name, status
+FROM users
+WHERE id = $1
+  AND status <> 'deleted';

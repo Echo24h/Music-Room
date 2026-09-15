@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package music_room.v1;
+
+import "google/api/annotations.proto";
+import "music_room/v1/dto/delegation.proto";
+
+option go_package = "music_room/v1;pbv1";
+
+// Music Control Delegation (V.2.2): a user registers the devices attached to
+// their account and can delegate playback control on one of them to a
+// friend, either as a standing grant or scoped to one event.
+service DelegationService {
+  rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse) {
+    option (google.api.http) = {
+      post: "/v1/users/{user_id}/devices"
+      body: "*"
+    };
+  }
+  rpc ListMyDevices(ListMyDevicesRequest) returns (ListMyDevicesResponse) {
+    option (google.api.http) = {get: "/v1/users/{user_id}/devices"};
+  }
+  // Delegates control of a device to a friend. Friends-only (V.2.2: "give the
+  // music control to different friends").
+  rpc GrantDeviceControl(GrantDeviceControlRequest) returns (GrantDeviceControlResponse) {
+    option (google.api.http) = {
+      post: "/v1/devices/{device_id}/control-licenses"
+      body: "*"
+    };
+  }
+  rpc RevokeDeviceControl(RevokeDeviceControlRequest) returns (RevokeDeviceControlResponse) {
+    option (google.api.http) = {delete: "/v1/devices/{device_id}/control-licenses/{license_id}"};
+  }
+  // Who currently has control of this device.
+  rpc ListDeviceControlLicenses(ListDeviceControlLicensesRequest) returns (ListDeviceControlLicensesResponse) {
+    option (google.api.http) = {get: "/v1/devices/{device_id}/control-licenses"};
+  }
+}
+
+message RegisterDeviceRequest {
+  int64 user_id = 1;
+  string device_identifier = 2; // stable id the client generates once at install time.
+  string name = 3;
+  string platform = 4; // ios | android | web | desktop
+}
+message RegisterDeviceResponse {
+  DeviceDTO device = 1;
+}
+
+message ListMyDevicesRequest {
+  int64 user_id = 1;
+}
+message ListMyDevicesResponse {
+  repeated DeviceDTO devices = 1;
+}
+
+message GrantDeviceControlRequest {
+  int64 device_id = 1;
+  int64 granter_user_id = 2; // must own the device.
+  int64 grantee_user_id = 3; // must be a friend of granter_user_id.
+  int64 event_id = 4; // 0 = standing grant; set = scoped to this event only.
+}
+message GrantDeviceControlResponse {
+  DeviceControlLicenseDTO license = 1;
+}
+
+message RevokeDeviceControlRequest {
+  int64 device_id = 1;
+  int64 license_id = 2;
+  int64 revoker_user_id = 3; // must own the device.
+}
+message RevokeDeviceControlResponse {}
+
+message ListDeviceControlLicensesRequest {
+  int64 device_id = 1;
+  int64 viewer_user_id = 2; // must own the device.
+}
+message ListDeviceControlLicensesResponse {
+  repeated DeviceControlLicenseDTO licenses = 1;
+}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"github.com/joho/godotenv"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection" // For debugging with grpcurl
@@ -21,17 +22,28 @@ import (
 	"example.com/music-app/db"
 
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
-
 	"example.com/music-app/internal/config"
+	"example.com/music-app/internal/mailer"
+	"example.com/music-app/internal/media"
+	"example.com/music-app/internal/session"
+	"example.com/music-app/internal/token"
 
 	"net/http"
 
+	"example.com/music-app/internal/delegation"
+	"example.com/music-app/internal/event"
+	"example.com/music-app/internal/music_provider"
+	"example.com/music-app/internal/playlist"
 	"example.com/music-app/internal/services"
 	"github.com/gorilla/websocket"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc/credentials/insecure"
 
 	// 3. Import your register package for the AuthServer
+	"example.com/music-app/internal/auth/emailverif"
+	"example.com/music-app/internal/auth/login"
+	"example.com/music-app/internal/auth/logout"
+	"example.com/music-app/internal/auth/oauth"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/authz/outbox"
@@ -101,6 +113,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	loadDotenv()
 	ctx := context.Background()
 	dbURL := config.Getenv("APP_DATABASE_URL", "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable")
 	grpcAddr := config.Getenv("APP_GRPC_ADDR", ":50051")
@@ -148,6 +161,22 @@ func main() {
 	minPasswordLen := config.Getenv("APP_MIN_PASSWORD_LENGTH", register.DefaultMinPasswordLen)
 	registerSvc := register.NewService(userRepo, hasher, minPasswordLen)
 
+	sessionRepo := session.NewRepository(pool)
+	tokenGen := security.NewSessionTokenGenerator()
+	sessionTTLDays := config.Getenv("APP_SESSION_TTL_DAYS", 30)
+	loginSvc := login.NewService(userRepo, sessionRepo, hasher, tokenGen,
+		time.Duration(sessionTTLDays)*24*time.Hour)
+	logoutSvc := logout.NewService(sessionRepo, tokenGen)
+	tokenRepo := token.NewRepository(pool)
+	codeTTLMinutes := config.Getenv("APP_EMAIL_CODE_TTL_MINUTES", 15)
+	emailVerifSvc := emailverif.NewService(tokenRepo, tokenGen, buildMailer(),
+		time.Duration(codeTTLMinutes)*time.Minute)
+	oauthSvc := oauth.NewService(
+		buildOAuthRegistry(),
+		userRepo, sessionRepo, tokenGen,
+		time.Duration(sessionTTLDays)*24*time.Hour,
+	)
+
 	redisClient := redis.NewClient(&redis.Options{
 		Addr: redisAddr,
 		DB:   redisDB,
@@ -179,12 +208,32 @@ func main() {
 	reflection.Register(grpcServer)
 
 	// Create a DeezerClient instance
-	deezerClient := services.NewDeezerClient()
-	pb.RegisterMusicServiceServer(grpcServer, services.NewMusicServer(deezerClient))
+	deezerClient := music_provider.NewDeezerClient()
+	pb.RegisterMusicProviderServiceServer(grpcServer, music_provider.NewService(deezerClient))
+
+	// image-service client + local file storage, shared by every service that
+	// stores an image (UserService avatars, PlaylistService covers).
+	mediaStore, err := media.NewStore(config.Getenv("APP_IMAGE_STORAGE_DIR", "data/images"))
+	if err != nil {
+		log.Fatalf("could not create image storage directory: %v", err)
+	}
+	mediaClient := media.NewClient(config.Getenv("APP_IMAGE_SERVICE_URL", "http://localhost:8080"))
+
+	// Create a PlaylistService instance
+	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, deezerClient, mediaClient, mediaStore))
+
+	// Create an EventService instance (Music Track Vote / live playlist)
+	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, deezerClient))
+
+	// Create a DelegationService instance (Music Control Delegation)
+	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool))
 
 	// Create an AuthServer instance
-	authServer := services.NewAuthServer(registerSvc)
+	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc, oauthSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
+
+	// Create a UserService instance (profile, music preferences, friends, avatar)
+	pb.RegisterUserServiceServer(grpcServer, user.NewService(pool, mediaClient, mediaStore))
 
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)
@@ -197,14 +246,30 @@ func main() {
 	gwmux := runtime.NewServeMux()
 	opts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
 
-	if err := pb.RegisterMusicServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+	if err := pb.RegisterMusicProviderServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
+	}
+	if err := pb.RegisterPlaylistServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
+	}
+	if err := pb.RegisterEventServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
+	}
+	if err := pb.RegisterDelegationServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
+	}
+	if err := pb.RegisterUserServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
 		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
 	}
 
 	// 3. Create top-level HTTP router to combine WebSocket and Gateway
 	topMux := http.NewServeMux()
 	topMux.HandleFunc("/ws", handleWebSocket) // WebSocket endpoint
-	topMux.Handle("/", gwmux)                 // gRPC-Gateway REST routes
+	// Serves files written by UploadAvatar/SetPlaylistCover: images.storage_key
+	// is the path relative to mediaStore's directory, so /media/<storage_key>
+	// resolves straight to the file on disk.
+	topMux.Handle("/media/", http.StripPrefix("/media/", http.FileServer(http.Dir(mediaStore.Dir()))))
+	topMux.Handle("/", gwmux) // gRPC-Gateway REST routes
 
 	log.Printf("HTTP Gateway and WebSocket server listening on %s", httpAddr)
 	if err := http.ListenAndServe(httpAddr, topMux); err != nil {
@@ -221,4 +286,75 @@ func pingRedis(ctx context.Context, client *redis.Client) error {
 	}
 
 	return nil
+}
+
+// buildMailer choisit l'implementation selon APP_MAILER.
+// "log" par defaut : aucune config requise pour lancer le projet.
+func buildMailer() mailer.Mailer {
+	if config.Getenv("APP_MAILER", "log") != "smtp" {
+		log.Println("Mailer: log (les emails sont ecrits dans les logs)")
+		return mailer.NewLogMailer()
+	}
+
+	m, err := mailer.NewSMTPMailer(mailer.SMTPConfig{
+		Host:     config.Getenv("APP_SMTP_HOST", ""),
+		Port:     config.Getenv("APP_SMTP_PORT", 587),
+		Username: config.Getenv("APP_SMTP_USERNAME", ""),
+		Password: config.Getenv("APP_SMTP_PASSWORD", ""),
+		From:     config.Getenv("APP_SMTP_FROM", ""),
+	})
+	if err != nil {
+		// smtp demande mais config incomplete : on refuse de demarrer plutot
+		// que de retomber silencieusement sur les logs.
+		log.Fatalf("APP_MAILER=smtp mais la config est incomplete: %v", err)
+	}
+
+	log.Println("Mailer: smtp")
+	return m
+}
+
+// buildOAuthRegistry n'enregistre que les providers configures.
+// un constructeur renvoie nil sans identifiants : on l'ecarte plutot que
+// d'echouer au premier appel.
+func buildOAuthRegistry() oauth.Registry {
+	var configured []oauth.Provider
+
+	if p := oauth.NewGoogleProvider(
+		config.Getenv("APP_OAUTH_GOOGLE_CLIENT_ID", ""),
+		config.Getenv("APP_OAUTH_GOOGLE_CLIENT_SECRET", ""),
+	); p != nil {
+		configured = append(configured, p)
+	}
+
+	if p := oauth.NewFacebookProvider(
+		config.Getenv("APP_OAUTH_FACEBOOK_CLIENT_ID", ""),
+		config.Getenv("APP_OAUTH_FACEBOOK_CLIENT_SECRET", ""),
+	); p != nil {
+		configured = append(configured, p)
+	}
+
+	if p := oauth.NewIntra42Provider(
+		config.Getenv("APP_OAUTH_INTRA42_CLIENT_ID", ""),
+		config.Getenv("APP_OAUTH_INTRA42_CLIENT_SECRET", ""),
+	); p != nil {
+		configured = append(configured, p)
+	}
+
+	names := make([]string, 0, len(configured))
+	for _, p := range configured {
+		names = append(names, p.Name())
+	}
+	log.Printf("OAuth providers: %v", names)
+
+	return oauth.NewRegistry(configured...)
+}
+
+func loadDotenv() {
+	for _, path := range []string{".env", "../.env"} {
+		if err := godotenv.Load(path); err == nil {
+			log.Printf("Config chargee depuis %s", path)
+			return
+		}
+	}
+	log.Println("Pas de .env : variables d'environnement uniquement")
 }

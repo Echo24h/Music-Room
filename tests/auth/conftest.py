@@ -1,0 +1,157 @@
+"""Helpers propres à AuthService (V.1 compte). Seul service gRPC-only du
+projet (pas de mapping REST, voir docs/api.md §1) : ces tests passent par
+`grpcurl` en sous-processus plutôt que par le client `requests` partagé
+(tests/conftest.py). grpcurl s'appuie sur la réflexion serveur
+(grpc.reflection, activée dans cmd/main.go), donc aucun stub Python généré
+n'est nécessaire.
+
+Le statut renvoyé par ces fixtures est le NOM du code gRPC ("OK",
+"InvalidArgument", "AlreadyExists"...), pas un entier HTTP -- comparer avec
+`assert status == "OK"`, pas `== 200`."""
+
+import hashlib
+import json
+import os
+import secrets
+import subprocess
+import uuid
+
+import pytest
+
+GRPC_ADDR = os.environ.get("GRPC_ADDR", "localhost:50051")
+DEFAULT_PASSWORD = "password1234"
+
+
+class GrpcApi:
+    """Petit client gRPC pour AuthService. `token`, quand fourni, part dans
+    le header `authorization: Bearer <token>` (metadata gRPC), exactement
+    comme Logout l'attend (internal/services/authctx.go:bearerToken)."""
+
+    def __init__(self, addr: str):
+        self.addr = addr
+
+    def call(self, method: str, payload: dict, token: str | None = None):
+        cmd = ["grpcurl", "-plaintext"]
+        if token:
+            cmd += ["-H", f"authorization: Bearer {token}"]
+        cmd += ["-d", json.dumps(payload), self.addr, f"music_room.v1.AuthService/{method}"]
+
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        if proc.returncode == 0:
+            body = json.loads(proc.stdout) if proc.stdout.strip() else {}
+            return "OK", body
+
+        code, message = "Unknown", proc.stderr.strip()
+        for line in proc.stderr.splitlines():
+            line = line.strip()
+            if line.startswith("Code:"):
+                code = line[len("Code:") :].strip()
+            elif line.startswith("Message:"):
+                message = line[len("Message:") :].strip()
+        return code, {"message": message}
+
+
+@pytest.fixture(scope="session")
+def grpc():
+    return GrpcApi(GRPC_ADDR)
+
+
+@pytest.fixture
+def unique_account():
+    """(email, password, display_name) prêts pour register(), uniques à
+    chaque appel pour ne jamais entrer en collision avec un test voisin."""
+
+    def _make(password: str = DEFAULT_PASSWORD) -> dict:
+        suffix = uuid.uuid4().hex[:10]
+        return {
+            "email": f"auth-{suffix}@example.test",
+            "password": password,
+            "display_name": f"auth-{suffix}",
+        }
+
+    return _make
+
+
+@pytest.fixture
+def register(grpc, db_conn):
+    """Register() via l'API réelle -- pas d'insertion directe, c'est
+    exactement le chemin que ce dossier teste. Piste les emails créés pour
+    le nettoyage : Register ne renvoie que public_id, jamais l'id interne."""
+    created_emails = []
+
+    def _register(email: str, password: str, display_name: str):
+        status, body = grpc.call(
+            "Register",
+            {"email": email, "password": password, "display_name": display_name},
+        )
+        if status == "OK":
+            created_emails.append(email)
+        return status, body
+
+    yield _register
+
+    if created_emails:
+        with db_conn.cursor() as cur:
+            cur.execute("DELETE FROM users WHERE email = ANY(%s)", (created_emails,))
+
+
+@pytest.fixture
+def login(grpc):
+    def _login(email: str, password: str):
+        return grpc.call("Login", {"email": email, "password": password})
+
+    return _login
+
+
+@pytest.fixture
+def logout(grpc):
+    def _logout(session_token: str):
+        return grpc.call("Logout", {}, token=session_token)
+
+    return _logout
+
+
+@pytest.fixture
+def verify_email(grpc):
+    def _verify(code: str):
+        return grpc.call("VerifyEmail", {"code": code})
+
+    return _verify
+
+
+@pytest.fixture
+def user_id_by_email(db_conn):
+    def _lookup(email: str) -> int:
+        with db_conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE email = %s", (email,))
+            row = cur.fetchone()
+            assert row is not None, f"no user with email {email}"
+            return row[0]
+
+    return _lookup
+
+
+@pytest.fixture
+def issue_email_verification_code(db_conn):
+    """Insère directement un user_tokens (purpose='email_verification') :
+    RequestEmailVerification n'a pas encore d'implémentation
+    (internal/services/auth_service.go renvoie Unimplemented, "needs the
+    auth interceptor"), donc il n'existe aujourd'hui aucun moyen d'obtenir un
+    code par l'API elle-même. token_hash est un simple SHA-256 du code
+    (security.HashSessionToken, db/query/user_tokens.sql), reproductible ici
+    sans dépendre du générateur Go."""
+
+    def _issue(user_id: int, expires_in_minutes: int = 15) -> str:
+        code = f"{secrets.randbelow(10**6):06d}"
+        token_hash = hashlib.sha256(code.encode()).digest()
+        with db_conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO user_tokens (user_id, purpose, token_hash, expires_at)
+                VALUES (%s, 'email_verification', %s, NOW() + make_interval(mins => %s))
+                """,
+                (user_id, token_hash, expires_in_minutes),
+            )
+        return code
+
+    return _issue

@@ -2,3 +2,16 @@
 CLAUDE.md
 notes*.md
 .claude/*
+.env
+.env.*
+!.env.example
+backend/gen/
+backend/db/sqlc/
+backend/data/
+frontend/app/lib/gen/
+frontend/app/gen/
+frontend/app/macos/Runner/Configs/Local.xcconfig
+frontend/app/ios/Flutter/Local.xcconfig
+venv/
+pytest_cache/
+__pycache__/
