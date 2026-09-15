@@ -3,17 +3,12 @@ package user
 import (
 	"context"
 	"errors"
-<<<<<<< HEAD
 	"fmt"
+	"time"
 
 	sqlc "example.com/music-app/db/sqlc"
 	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/authz/outbox"
-=======
-	"time"
-
-	sqlc "example.com/music-app/db/sqlc"
->>>>>>> dev
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -35,8 +30,14 @@ type DB interface {
 }
 
 // Repository écrit et lit la table users.
+//
+// Deux handles sur la même base, pour deux besoins distincts : q pour les
+// requêtes isolées (comme les autres repositories du projet), db pour celles
+// qui doivent ouvrir une transaction — Create en a besoin, parce que la ligne
+// et son intention de synchronisation doivent être atomiques (voir outbox).
 type Repository struct {
 	db     DB
+	q      *sqlc.Queries
 	outbox *outbox.Outbox
 }
 
@@ -59,10 +60,6 @@ var (
 	ErrNotFound         = errors.New("user not found")
 )
 
-<<<<<<< HEAD
-func NewRepository(db DB, ob *outbox.Outbox) *Repository {
-	return &Repository{db: db, outbox: ob}
-=======
 // OAuthIdentity : ce qu'un provider dit d'un utilisateur.
 type OAuthIdentity struct {
 	Provider       string
@@ -74,9 +71,8 @@ type OAuthIdentity struct {
 
 var ErrIdentityAlreadyLinked = errors.New("identity already linked to another account")
 
-func NewRepository(db sqlc.DBTX) *Repository {
-	return &Repository{q: sqlc.New(db)}
->>>>>>> dev
+func NewRepository(db DB, ob *outbox.Outbox) *Repository {
+	return &Repository{db: db, q: sqlc.New(db), outbox: ob}
 }
 
 // Create crée un compte : la ligne users, son user_profiles, et l'intention
