@@ -8,6 +8,9 @@ option go_package = "music_room/v1;pbv1";
 
 message DeviceDTO {
   int64 id = 1;
+  // The id a client names this device by: control licences, and every
+  // playback command routed through it, are authorized against device:<uuid>.
+  string public_id = 7;
   int64 user_id = 2;
   string device_identifier = 3;
   string name = 4;

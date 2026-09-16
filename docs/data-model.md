@@ -23,7 +23,7 @@ Explicitly **out of scope**: subscriptions/billing, offline-sync journals, IoT b
 
 ## 2. Conventions
 
-- **PKs**: `BIGSERIAL`, matching the existing `users` table. Externally addressable entities (`users`, `playlists`, `events`, `user_sessions`) also carry a `public_id UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE`; the API exposes `public_id` only, so sequential IDs are never enumerable by a client.
+- **PKs**: `BIGSERIAL`, matching the existing `users` table. Externally addressable entities (`users`, `playlists`, `events`, `user_sessions`, and since `00017_public_ids` also `devices`, `images`, `event_queue_entries`) carry a `public_id UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE`; the API exposes `public_id` only, so sequential IDs are never enumerable by a client. The permission layer depends on this: an OpenFGA object is named `<type>:<id>` and that id must be the value the client already sent, or every `Check` needs a public-to-internal lookup in Postgres first — see §14.
 - **Time**: `TIMESTAMPTZ`, always UTC. Every table has `created_at`; every mutable table has `updated_at` maintained by a shared trigger.
 - **Deletes**: hard deletes everywhere except `playlists` and `events`, which use `deleted_at` (they are referenced by logs and op history).
 - **Enums**: native Postgres `ENUM` types — `sqlc` generates real Go types for them, which is worth the rigidity. Caveat for migrations: `ALTER TYPE ... ADD VALUE` cannot run inside a transaction, so any migration adding an enum value needs `-- +goose NO TRANSACTION`. Values are never removed.
@@ -795,6 +795,10 @@ As implemented in `backend/db/schema` — flat files, one per group. Flat is not
 | 13 | `00013_delegation` | `device_control_licenses` |
 | 14 | `00014_activity_logs` | partitioned parent + 25 monthly partitions + `DEFAULT` |
 | 15 | `00015_openfga_outbox` | `openfga_tuple_outbox` — the transactional outbox from §14 |
+| 16 | `00016_oauth_intra42` | adds `intra42` to `oauth_provider` (`NO TRANSACTION`) |
+| 17 | `00017_public_ids` | `public_id` on `devices`, `images`, `event_queue_entries` |
+
+**Two migrations once shared the number 15**, `00015_oauth_intra42` and `00015_openfga_outbox`, having arrived from different branches. goose panics on a duplicate version (`duplicate version 15 detected`) rather than picking one, so the backend would not boot at all. The oauth one moved to 16 because it was the one that had *never run*: the recorded version 15 is the outbox, and the `oauth_provider` enum was missing `intra42` — a 42 login was failing on a nonexistent enum value. Numbering is a shared namespace across branches; check it before merging.
 
 **The delegation domain is split across two migrations.** An earlier draft of this section put `devices` and `device_control_licenses` together at step 10, after the auth tables — which cannot work: `user_sessions.device_id` references `devices`, so `devices` has to land *before* auth, while `device_control_licenses.event_id` references `events`, so it has to land *after*. Splitting the domain is cheaper than deferred constraints. With that ordering, no forward references remain.
 

@@ -19,18 +19,9 @@ func (s *Service) GetEventPlayback(ctx context.Context, req *pb.GetEventPlayback
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
+	// event#can_view a déjà répondu, et l'événement existe : son UUID vient
+	// d'être résolu. Plus besoin de relire la ligne pour décider.
 	queries := db.New(s.pool)
-	event, err := queries.GetEventByID(ctx, req.GetEventId())
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	canView, err := s.canViewEvent(ctx, queries, event, req.GetViewerId())
-	if err != nil {
-		return nil, err
-	}
-	if !canView {
-		return nil, status.Error(codes.NotFound, "event not found")
-	}
 	dto, err := s.loadPlaybackDTO(ctx, queries, req.GetEventId())
 	if err != nil {
 		return nil, err

@@ -30,16 +30,21 @@ image service, OpenFGA, OpenFGA's own Postgres, plus two run-once containers tha
 and seed the permission model.
 
 Ports: gRPC `50051`, REST `8081` (`8080` when the backend runs on the host), image service
-`8080`, OpenFGA `8081`/`8082`, Postgres `5432`, OpenFGA's Postgres `5433`, Redis `6379`.
+`8080`, OpenFGA `8083` (gRPC) / `8082` (HTTP), Postgres `5432`, OpenFGA's Postgres `5433`,
+Redis `6379`.
 
 **Branch note.** Everything current is on `permissions`. `main` is far behind — roughly 500
 files and 47,000 lines. Treat `permissions` as the real trunk until it is merged.
 
-**The backend does not compile right now.** `internal/user/repository.go` still contains
-unresolved merge conflict markers from the merge of `dev` — two competing versions of the
-repository constructor, one carrying the permission outbox and one carrying the OAuth identity
-methods. Both halves are wanted, so resolving it is a small but real piece of work, not a
-pick-one. Fix this before anything else; nothing can be run or tested until it is.
+**Build state.** The branch compiles, vets and passes its unit tests. Two things are worth
+knowing before you try to run it:
+
+- `backend/gen/` and `backend/db/sqlc/` are gitignored generated code, and the backend's
+  Dockerfile expects them to be present in the build context. A fresh clone must run
+  `make generate` (or at least `buf generate` + `sqlc generate`) before `make all`, or the
+  image build fails with `no required module provides package .../gen/go/music_room/v1`.
+- No Go toolchain is assumed on the host — the `docker-backend-*` make targets run the
+  compiler in a container.
 
 ---
 
@@ -213,6 +218,12 @@ single event or as a standing grant, revoke a grant, and list who holds what.
 - **118 black-box API tests** (`tests/`, Python) hitting the REST surface of a running stack:
   auth 18, user 44, track vote 25, playlist editor 21, control delegation 10. They cover the
   interesting cases — visibility, licences, concurrency, not-found. `make api-test` runs them.
+  **100 of them are currently red** (401): they predate authentication being enforced — see §4.
+- **Go unit tests**: the auth services, password and token handling, the permission tuple
+  constructors (25 tests, including two that parse `model.fga` so a constant that is not a real
+  relation fails the build), and the interceptor's policy table (26, including one that walks
+  the proto registry and fails if an RPC has no policy entry). `make docker-backend-test` runs
+  them without a Go toolchain on the host.
 - **13 Go unit test files** over the auth services, password and token handling, permission
   tuple construction, and the OpenFGA sync machinery.
 - **Flutter tests** are minimal: the secure token store is tested twice (mocked, and on a real
@@ -222,27 +233,40 @@ single event or as a standing grant, revoke a grant, and list who holds what.
 
 ## 4. What is half-built
 
-**Permissions.** This is the current work, and it is genuinely two systems side by side:
+**Permissions.** Both halves now exist, and this is where most of the recent work went.
 
-- The permission *model* is written (`authz/model.fga`), runs in a container, and is documented
-  rule by rule in `docs/permissions.md`. It covers users, playlists, events, queue entries,
-  devices and images, including per-field profile visibility and the time-window vote licence.
-- The machinery that pushes Postgres rows into it as relationship tuples works, transaction-safe
-  and crash-recoverable — but it is wired to exactly **one** call site: registration. Nothing
-  writes tuples for playlists, events, friendships, blocks or delegation yet.
-- **Nothing reads from it.** There is no permission check anywhere on the request path; the
-  client is deliberately write-only for now. What actually enforces permissions today is
-  hand-written Go in `internal/{user,playlist,event}/access.go` — about 300 lines that work and
-  are tested, but duplicate what the model already describes.
+- The permission *model* (`authz/model.fga`) runs in a container and is documented rule by rule
+  in `docs/permissions.md`. It covers users, playlists, events, queue entries, devices and
+  images, including per-field profile visibility and the time-window vote licence.
+- **Writing** — every mutation that grants or removes a permission pushes its tuples through a
+  transactional outbox, so a committed row always has a durable intent to sync
+  (`docs/authz-sync-summary.md`).
+- **Reading** — `internal/interceptor` authenticates and authorizes every RPC before its
+  handler, from a per-method policy table that denies anything it does not list
+  (`docs/authz-enforcement.md`). The Go checks that duplicated the model
+  (`canViewPlaylist`, `canEditPlaylist`, `canViewEvent`, `canVoteInEvent`) are deleted.
 
-So: the model is the design, the Go checks are the implementation, and they have not met yet.
+What is still decided in Go, on purpose or for now: the venue radius (CEL has no geospatial
+functions), per-field profile redaction (needs a `BatchCheck`), delegated playback (a Check on
+the event OR one on the device, with the relation depending on the button pressed), and
+`events.status`, which nothing checks at all. Each one has its code sketched in `docs/todo.md`
+§2.1, and `grep -rn PLACEHOLDER backend/internal` finds the spots.
 
-**Authentication on requests.** Login issues a session token, and the code to resolve a token
-back to a user exists and is unit-tested (`internal/auth/authn`). But no interceptor calls it.
-Every service still trusts the `user_id` the client puts in the request body. **This means every
-permission check in the app can be bypassed by sending someone else's id.** It is the single
-most important thing left to do, and the Python tests work around it by inserting users straight
-into the database.
+Two gaps worth knowing before trusting any of it: **`/ws` sees no interceptor** (it is a
+bespoke handler on the HTTP mux), and **the session idle timeout is not applied** — `authn`
+checks revocation, absolute expiry and account status, not `last_used_at`.
+
+**Authentication on requests.** Done, and it changed the shape of the API. Every RPC except
+`AuthService`'s requires `authorization: Bearer <session_token>`; requests name objects by
+public UUID (`playlist_public_id`), and the `int64` fields the handlers use are filled in by
+the interceptor after the check, so the object that was authorized and the row that gets
+touched are provably the same one. A `*_public_id` naming the caller is verified against the
+session rather than trusted.
+
+The cost, accepted deliberately: **the Python suite is red — 100 of 118 tests fail with 401.**
+They insert users straight into the database and call REST with no token, and they cannot log
+in either, because `AuthService` is not registered on the gateway. `docs/todo.md` §2.2 has the
+fix.
 
 **Realtime.** The `/ws` endpoint is still an echo server. A transport abstraction exists on the
 backend so a handler could serve either gRPC or WebSocket, and the Flutter side has a WebSocket
@@ -376,13 +400,18 @@ What is connected to the backend: song search, and nothing else. Specifically:
 
 In rough order of importance:
 
-1. **Resolve the merge conflict in `internal/user/repository.go`** — the branch does not build
-   until you do. Ten minutes, but it blocks everything.
-2. **Wire the auth interceptor.** Until the server decides who the caller is, every other
-   permission control is decorative.
-3. **Decide the permission endgame** — either finish the OpenFGA read path and retire the Go
-   checks, or keep the Go checks and stop the model from drifting. Two live systems is the
-   expensive state.
+1. **Put the Python suite back in the green.** It is the only end-to-end coverage this project
+   has, and 100 of its 118 tests are failing on 401 because authentication is now enforced and
+   they were written before it was. Register `AuthService` on the gateway, then give
+   `tests/conftest.py` a fixture that logs in and attaches the token. Everything below is
+   harder to trust until this is done. (`todo.md` §2.2.)
+2. **Close the two holes the interceptor does not cover.** `/ws` sees no interceptor at all,
+   and gRPC streams are denied wholesale — so the first streaming RPC will not work until its
+   check is written, and it needs to drop subscribers who *lose* the permission mid-stream, not
+   just check them at the handshake. (`todo.md` §2.1a and §2.1b.)
+3. **Finish the residual checks.** Four of them, all with the code sketched in `todo.md` §2.1:
+   the per-field profile `BatchCheck`, the delegated-playback Check pair, `events.status`, and
+   `ListObjects` for anything that returns a list.
 4. **Password reset and activity logging** — both explicitly required, both small.
 5. **Connect the Flutter app to the API.** The backend is well ahead of it; login is the
    natural first slice.

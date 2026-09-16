@@ -19,6 +19,34 @@ PUB_NAME     ?= openapi_client
 API_TESTS_DIR  ?= tests
 API_TESTS_VENV ?= $(API_TESTS_DIR)/.venv
 
+# Containerised Go toolchain. No Go is assumed on the host.
+#
+# The repository ROOT is mounted, not backend/: internal/authz's tests read
+# authz/model.fga, which lives above it. Two named volumes keep the module
+# cache and the build cache between runs -- without them every invocation
+# re-downloads the dependency tree.
+GO_IMAGE      ?= golang:1.25-alpine
+GO_MOD_VOLUME ?= music-room-gomod
+GO_BUILD_CACHE ?= music-room-gobuild
+DOCKER_GO = docker run --rm \
+	-v "$(CURDIR):/work" \
+	-v $(GO_MOD_VOLUME):/go/pkg/mod \
+	-v $(GO_BUILD_CACHE):/root/.cache/go-build \
+	-w /work/$(BACKEND_DIR) $(GO_IMAGE)
+
+# The same, joined to the compose network so a test can reach the services by
+# their container names.
+DOCKER_GO_NET = docker run --rm \
+	--network music-room_default \
+	-v "$(CURDIR):/work" \
+	-v $(GO_MOD_VOLUME):/go/pkg/mod \
+	-v $(GO_BUILD_CACHE):/root/.cache/go-build \
+	-e APP_DATABASE_URL=postgres://postgres:secret@postgres:5432/music_room?sslmode=disable \
+	-e APP_OPENFGA_API_URL=http://openfga:8080 \
+	-w /work/$(BACKEND_DIR) $(GO_IMAGE)
+
+FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
+
 # ==============================================================================
 # Targets
 # ==============================================================================
@@ -29,7 +57,9 @@ API_TESTS_VENV ?= $(API_TESTS_DIR)/.venv
 	sqlc-generate sqlc-clean sqlc-rebuild \
         generate-openapi build-runner build-runner-clean rebuild-runner generate \
 		setup-local-configs provision-macos provision-ios provision-all run-macos run-ios \
-		api-test-up api-test-down api-test-deps api-test
+		api-test-up api-test-down api-test-deps api-test \
+		docker-backend-build docker-backend-test docker-backend-test-integration \
+		docker-backend-lint docker-generate openfga fga-validate fga-model
 
 ## Default target: Build and start Docker containers in detached mode
 all: buf-rebuild sqlc-rebuild
@@ -115,6 +145,70 @@ backend-lint:
 ## Download dependencies and prune backend go.mod
 tidy:
 	cd $(BACKEND_DIR) && go mod tidy
+
+# ==============================================================================
+# Containerised Go toolchain -- everything below needs Docker, not Go
+# ==============================================================================
+
+## Build the backend binary in a container
+docker-backend-build:
+	$(DOCKER_GO) go build -o bin/$(APP_NAME) $(MAIN_FILE)
+
+## Run the unit tests in a container
+##
+## No -race: the detector needs cgo and a C compiler, which the alpine image
+## does not carry. `make backend-test` runs it with the race detector when a
+## host toolchain is available.
+docker-backend-test:
+	$(DOCKER_GO) go test ./...
+
+## Run the tests that need live Postgres and OpenFGA (build tag: integration)
+docker-backend-test-integration: openfga
+	docker compose up -d postgres
+	$(DOCKER_GO_NET) go test -tags integration ./...
+
+## gofmt + go vet in a container (golangci-lint is not installed there)
+docker-backend-lint:
+	$(DOCKER_GO) sh -c 'test -z "$$(gofmt -l .)" || { echo "gofmt wants changes in:"; gofmt -l .; exit 1; }'
+	$(DOCKER_GO) go vet ./...
+
+## Regenerate the Go protobuf stubs and db/sqlc in a container
+##
+## The Go half of `make generate` only: the Dart stubs and the OpenAPI client
+## need protoc-gen-dart, dart and openapi-generator on the host.
+docker-generate:
+	docker run --rm -v "$(CURDIR):/work" -v $(GO_MOD_VOLUME):/go/pkg/mod \
+		-v $(GO_BUILD_CACHE):/root/.cache/go-build -w /work $(GO_IMAGE) sh -c '\
+		go install github.com/bufbuild/buf/cmd/buf@v1.47.2 && \
+		go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11 && \
+		go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1 && \
+		go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@v2.30.0 && \
+		go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0 && \
+		export PATH=$$PATH:/go/bin && \
+		printf "version: v2\\nplugins:\\n  - local: protoc-gen-go\\n    out: backend/gen/go\\n  - local: protoc-gen-go-grpc\\n    out: backend/gen/go\\n  - local: protoc-gen-grpc-gateway\\n    out: backend/gen/go\\n    opt:\\n      - generate_unbound_methods=true\\n" > /tmp/buf.gen.go.yaml && \
+		buf generate --template /tmp/buf.gen.go.yaml && \
+		cd backend && sqlc generate'
+
+# ==============================================================================
+# OpenFGA
+# ==============================================================================
+
+## Start the OpenFGA server, its database, and the one-shot store/model import
+openfga:
+	docker compose up -d openfga-init
+
+## Validate authz/model.fga locally.
+##
+## NECESSARY, NOT SUFFICIENT: it does not catch the server's 512-byte cap on a
+## condition expression. `make fga-model` is the real check.
+fga-validate:
+	docker run --rm -v "$(CURDIR)/authz:/authz" openfga/cli:latest model validate --file /authz/model.fga
+
+## Push authz/model.fga into the running store
+fga-model: openfga
+	docker run --rm --network music-room_default -v "$(CURDIR)/authz:/authz" \
+		openfga/cli:latest --api-url http://openfga:8080 \
+		model write --store-id $(FGA_STORE_ID) --file /authz/model.fga
 
 # ==============================================================================
 # Python API integration tests (tests/) -- black-box, over the REST gateway

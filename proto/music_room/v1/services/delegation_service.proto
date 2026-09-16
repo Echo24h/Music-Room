@@ -7,33 +7,46 @@ import "music_room/v1/dto/delegation.proto";
 
 option go_package = "music_room/v1;pbv1";
 
+// Public UUIDs on the wire, internal ids inside the server.
+//
+// Every request that names an object carries its `*_public_id` -- the UUID the
+// API hands back in a DTO. The matching int64 field is filled in by the
+// authorization interceptor once it has resolved that UUID and run the
+// permission check, so a client never sends one. That is what makes the object
+// that was CHECKED and the row the handler TOUCHES provably the same object.
+//
+// The caller's own id comes from the session token, never from the request: a
+// `*_public_id` naming the caller is verified against the session and rejected
+// when it disagrees. See backend/internal/interceptor/policy.go and
+// docs/permissions.md.
+
 // Music Control Delegation (V.2.2): a user registers the devices attached to
 // their account and can delegate playback control on one of them to a
 // friend, either as a standing grant or scoped to one event.
 service DelegationService {
   rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse) {
     option (google.api.http) = {
-      post: "/v1/users/{user_id}/devices"
+      post: "/v1/users/{user_public_id}/devices"
       body: "*"
     };
   }
   rpc ListMyDevices(ListMyDevicesRequest) returns (ListMyDevicesResponse) {
-    option (google.api.http) = {get: "/v1/users/{user_id}/devices"};
+    option (google.api.http) = {get: "/v1/users/{user_public_id}/devices"};
   }
   // Delegates control of a device to a friend. Friends-only (V.2.2: "give the
   // music control to different friends").
   rpc GrantDeviceControl(GrantDeviceControlRequest) returns (GrantDeviceControlResponse) {
     option (google.api.http) = {
-      post: "/v1/devices/{device_id}/control-licenses"
+      post: "/v1/devices/{device_public_id}/control-licenses"
       body: "*"
     };
   }
   rpc RevokeDeviceControl(RevokeDeviceControlRequest) returns (RevokeDeviceControlResponse) {
-    option (google.api.http) = {delete: "/v1/devices/{device_id}/control-licenses/{license_id}"};
+    option (google.api.http) = {delete: "/v1/devices/{device_public_id}/control-licenses/{license_id}"};
   }
   // Who currently has control of this device.
   rpc ListDeviceControlLicenses(ListDeviceControlLicensesRequest) returns (ListDeviceControlLicensesResponse) {
-    option (google.api.http) = {get: "/v1/devices/{device_id}/control-licenses"};
+    option (google.api.http) = {get: "/v1/devices/{device_public_id}/control-licenses"};
   }
 }
 
@@ -42,6 +55,7 @@ message RegisterDeviceRequest {
   string device_identifier = 2; // stable id the client generates once at install time.
   string name = 3;
   string platform = 4; // ios | android | web | desktop
+  string user_public_id = 5; // the caller; must match the session.
 }
 message RegisterDeviceResponse {
   DeviceDTO device = 1;
@@ -49,6 +63,7 @@ message RegisterDeviceResponse {
 
 message ListMyDevicesRequest {
   int64 user_id = 1;
+  string user_public_id = 2; // the caller; must match the session.
 }
 message ListMyDevicesResponse {
   repeated DeviceDTO devices = 1;
@@ -59,6 +74,10 @@ message GrantDeviceControlRequest {
   int64 granter_user_id = 2; // must own the device.
   int64 grantee_user_id = 3; // must be a friend of granter_user_id.
   int64 event_id = 4; // 0 = standing grant; set = scoped to this event only.
+  string device_public_id = 5;
+  string granter_user_public_id = 6; // the caller; must match the session.
+  string grantee_user_public_id = 7;
+  string event_public_id = 8; // empty = standing grant.
 }
 message GrantDeviceControlResponse {
   DeviceControlLicenseDTO license = 1;
@@ -68,12 +87,16 @@ message RevokeDeviceControlRequest {
   int64 device_id = 1;
   int64 license_id = 2;
   int64 revoker_user_id = 3; // must own the device.
+  string device_public_id = 4;
+  string revoker_user_public_id = 5; // the caller; must match the session.
 }
 message RevokeDeviceControlResponse {}
 
 message ListDeviceControlLicensesRequest {
   int64 device_id = 1;
   int64 viewer_user_id = 2; // must own the device.
+  string device_public_id = 3;
+  string viewer_user_public_id = 4; // the caller; must match the session.
 }
 message ListDeviceControlLicensesResponse {
   repeated DeviceControlLicenseDTO licenses = 1;

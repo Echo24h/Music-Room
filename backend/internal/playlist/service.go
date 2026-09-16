@@ -2,7 +2,6 @@ package playlist
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 
@@ -25,13 +24,18 @@ const coverSize = 512
 type Service struct {
 	pb.UnimplementedPlaylistServiceServer
 	pool   *pgxpool.Pool
+	repo   *Repository
 	deezer *music_provider.DeezerClient
 	images *media.Client
 	covers *media.Store
 }
 
-func NewService(pool *pgxpool.Pool, deezer *music_provider.DeezerClient, images *media.Client, covers *media.Store) *Service {
-	return &Service{pool: pool, deezer: deezer, images: images, covers: covers}
+// NewService prend le pool ET un Repository : le pool pour les lectures et pour
+// les écritures que le graphe de permissions ignore (ajout/retrait de morceaux),
+// le repository pour celles qui doivent écrire des tuples. Voir repository.go
+// pour la raison de ce partage plutôt qu'un déplacement complet.
+func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, images *media.Client, covers *media.Store) *Service {
+	return &Service{pool: pool, repo: repo, deezer: deezer, images: images, covers: covers}
 }
 
 // beginTx démarre une transaction et retourne un Queries qui y est lié.
@@ -64,36 +68,20 @@ func (s *Service) CreatePlaylist(ctx context.Context, req *pb.CreatePlaylistRequ
 		return nil, err
 	}
 
-	tx, queries, err := s.beginTx(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-
-	ownerExists, err := queries.UserExists(ctx, req.GetOwnerId())
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	if !ownerExists {
-		return nil, status.Error(codes.NotFound, "owner not found")
-	}
-
-	created, err := queries.CreatePlaylist(ctx, db.CreatePlaylistParams{
-		OwnerID: req.GetOwnerId(), Name: req.GetName(),
-		Visibility: db.ResourceVisibility(visibility), EditLicense: db.EditLicense(editLicense),
+	// Pas de contrôle d'existence du propriétaire : owner_id est rempli à
+	// partir de la session, donc le compte existe et est actif -- c'est ce que
+	// l'authentification vient de vérifier.
+	queries := db.New(s.pool)
+	created, err := s.repo.Create(ctx, CreateParams{
+		OwnerID:     req.GetOwnerId(),
+		Name:        req.GetName(),
+		Visibility:  db.ResourceVisibility(visibility),
+		EditLicense: db.EditLicense(editLicense),
 	})
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	if err := queries.AddPlaylistOwner(ctx, db.AddPlaylistOwnerParams{
-		PlaylistID: created.ID, UserID: req.GetOwnerId(),
-	}); err != nil {
-		return nil, databaseError(err)
-	}
-	if err := commitTx(ctx, tx, "could not save playlist"); err != nil {
-		return nil, err
-	}
-	return &pb.CreatePlaylistResponse{Playlist: playlistDTO(ctx, db.New(s.pool), created)}, nil
+	return &pb.CreatePlaylistResponse{Playlist: playlistDTO(ctx, queries, created)}, nil
 }
 
 func (s *Service) SetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylistVisibilityRequest) (*pb.SetPlaylistVisibilityResponse, error) {
@@ -104,14 +92,11 @@ func (s *Service) SetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylist
 	if err != nil {
 		return nil, err
 	}
-	queries := db.New(s.pool)
-	updated, err := queries.SetPlaylistVisibility(ctx, db.SetPlaylistVisibilityParams{
-		ID: req.GetPlaylistId(), Visibility: db.ResourceVisibility(visibility),
-	})
+	updated, err := s.repo.SetVisibility(ctx, req.GetPlaylistId(), db.ResourceVisibility(visibility))
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	return &pb.SetPlaylistVisibilityResponse{Playlist: playlistDTO(ctx, queries, updated)}, nil
+	return &pb.SetPlaylistVisibilityResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
 // InviteToPlaylist ajoute invitee_user_id aux membres d'une playlist, pour
@@ -122,24 +107,12 @@ func (s *Service) InviteToPlaylist(ctx context.Context, req *pb.InviteToPlaylist
 	if req.GetPlaylistId() <= 0 || req.GetInviterUserId() <= 0 || req.GetInviteeUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id, inviter_user_id and invitee_user_id are required")
 	}
-	queries := db.New(s.pool)
-	playlist, err := queries.GetPlaylistByID(ctx, req.GetPlaylistId())
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	if playlist.OwnerID != req.GetInviterUserId() {
-		return nil, status.Error(codes.PermissionDenied, "only the owner can invite users to this playlist")
-	}
-	inviteeExists, err := queries.UserExists(ctx, req.GetInviteeUserId())
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	if !inviteeExists {
-		return nil, status.Error(codes.NotFound, "invitee not found")
-	}
-	if err := queries.AddPlaylistMember(ctx, db.AddPlaylistMemberParams{
-		PlaylistID: req.GetPlaylistId(), UserID: req.GetInviteeUserId(),
-	}); err != nil {
+	// Deux contrôles ont déjà eu lieu, sur deux objets : playlist#can_invite
+	// (le propriétaire, un admin OU un editor -- c'est voulu, §9.1) et
+	// user#can_receive_invitation sur l'invité, qui est l'endroit où un blocage
+	// entre les deux arrête l'invitation. L'existence de l'invité est garantie
+	// par la résolution de son UUID.
+	if err := s.repo.AddMember(ctx, req.GetPlaylistId(), req.GetInviteeUserId()); err != nil {
 		return nil, databaseError(err)
 	}
 	return &pb.InviteToPlaylistResponse{}, nil
@@ -165,9 +138,9 @@ func (s *Service) SetPlaylistCover(ctx context.Context, req *pb.SetPlaylistCover
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	if current.OwnerID != req.GetUserId() {
-		return nil, status.Error(codes.PermissionDenied, "only the owner can set this playlist's cover")
-	}
+	// playlist#can_set_cover est déjà vérifié (propriétaire ou admin). La ligne
+	// est relue ici pour la cover courante et pour le propriétaire, à qui
+	// appartiennent les lignes `images` -- pas pour décider du droit.
 
 	thumb, err := s.images.Resize(ctx, req.GetImageData(), coverSize, coverSize)
 	if err != nil {
@@ -192,42 +165,23 @@ func (s *Service) SetPlaylistCover(ctx context.Context, req *pb.SetPlaylistCover
 		return nil, status.Error(codes.Internal, "could not save image")
 	}
 
-	tx, txQueries, err := s.beginTx(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-
-	original, err := txQueries.CreateImage(ctx, db.CreateImageParams{
-		OwnerUserID: current.OwnerID, StorageKey: originalKey, ContentType: req.GetContentType(),
-		ByteSize: pgtype.Int4{Int32: int32(len(req.GetImageData())), Valid: true}, Variant: "original",
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, "could not save image")
-	}
-	thumbImage, err := txQueries.CreateImage(ctx, db.CreateImageParams{
-		OwnerUserID: current.OwnerID, StorageKey: thumbKey, ContentType: "image/png",
-		Width: pgtype.Int4{Int32: coverSize, Valid: true}, Height: pgtype.Int4{Int32: coverSize, Valid: true},
-		ByteSize: pgtype.Int4{Int32: int32(len(thumb)), Valid: true}, Variant: "thumb",
-		SourceImageID: pgtype.Int8{Int64: original.ID, Valid: true},
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, "could not save image")
-	}
-
-	updated, err := txQueries.SetPlaylistCover(ctx, db.SetPlaylistCoverParams{
-		PlaylistID: req.GetPlaylistId(), CoverImageID: pgtype.Int8{Int64: thumbImage.ID, Valid: true},
+	updated, staleFiles, err := s.repo.SetCover(ctx, CoverUpload{
+		PlaylistID:           req.GetPlaylistId(),
+		OwnerID:              current.OwnerID,
+		ContentType:          req.GetContentType(),
+		OriginalKey:          originalKey,
+		OriginalSize:         len(req.GetImageData()),
+		ThumbKey:             thumbKey,
+		ThumbSize:            len(thumb),
+		ThumbPixels:          coverSize,
+		PreviousCoverImageID: current.CoverImageID,
 	})
 	if err != nil {
 		return nil, databaseError(err)
 	}
-
-	oldFiles := deletePreviousCoverImages(ctx, txQueries, current.CoverImageID)
-
-	if err := commitTx(ctx, tx, "could not save playlist cover"); err != nil {
-		return nil, err
-	}
-	for _, key := range oldFiles {
+	// Après le commit seulement : un rollback ne doit pas laisser la playlist
+	// pointer sur un fichier déjà supprimé.
+	for _, key := range staleFiles {
 		s.covers.Delete(key)
 	}
 
@@ -245,27 +199,11 @@ func (s *Service) DeletePlaylistCover(ctx context.Context, req *pb.DeletePlaylis
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	if current.OwnerID != req.GetUserId() {
-		return nil, status.Error(codes.PermissionDenied, "only the owner can remove this playlist's cover")
-	}
-
-	tx, txQueries, err := s.beginTx(ctx)
+	staleFiles, err := s.repo.ClearCover(ctx, req.GetPlaylistId(), current.OwnerID, current.CoverImageID)
 	if err != nil {
-		return nil, err
+		return nil, databaseError(err)
 	}
-	defer tx.Rollback(ctx)
-
-	if current.CoverImageID.Valid {
-		if err := txQueries.ClearPlaylistCover(ctx, req.GetPlaylistId()); err != nil {
-			return nil, databaseError(err)
-		}
-	}
-	oldFiles := deletePreviousCoverImages(ctx, txQueries, current.CoverImageID)
-
-	if err := commitTx(ctx, tx, "could not remove playlist cover"); err != nil {
-		return nil, err
-	}
-	for _, key := range oldFiles {
+	for _, key := range staleFiles {
 		s.covers.Delete(key)
 	}
 
@@ -274,28 +212,6 @@ func (s *Service) DeletePlaylistCover(ctx context.Context, req *pb.DeletePlaylis
 		return nil, databaseError(err)
 	}
 	return &pb.DeletePlaylistCoverResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
-}
-
-// deletePreviousCoverImages supprime les lignes `images` de l'ancienne
-// cover (le thumbnail puis, via source_image_id, l'original qu'il pointait)
-// et renvoie leurs storage_key -- à l'appelant de supprimer les fichiers
-// eux-mêmes, et seulement après le commit (voir SetPlaylistCover). Ne fait
-// rien si `coverImageID` n'était pas renseigné.
-func deletePreviousCoverImages(ctx context.Context, queries *db.Queries, coverImageID pgtype.Int8) []string {
-	if !coverImageID.Valid {
-		return nil
-	}
-	oldThumb, err := queries.DeleteImage(ctx, coverImageID.Int64)
-	if err != nil {
-		return nil
-	}
-	files := []string{oldThumb.StorageKey}
-	if oldThumb.SourceImageID.Valid {
-		if oldOriginal, err := queries.DeleteImage(ctx, oldThumb.SourceImageID.Int64); err == nil {
-			files = append(files, oldOriginal.StorageKey)
-		}
-	}
-	return files
 }
 
 func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlaylistRequest) (*pb.AddSongToPlaylistResponse, error) {
@@ -308,15 +224,11 @@ func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlayli
 	}
 	defer tx.Rollback(ctx)
 
-	playlistRow, err := queries.GetPlaylistForUser(ctx, db.GetPlaylistForUserParams{
-		PlaylistID: req.GetPlaylistId(), ViewerID: req.GetUserId(),
-	})
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	if !canEditPlaylist(playlistRow.Playlist, playlistRow.ViewerRole, req.GetUserId()) {
-		return nil, status.Error(codes.PermissionDenied, "not allowed to edit this playlist")
-	}
+	// playlist#can_edit_songs est déjà vérifié par l'intercepteur, licence
+	// d'édition comprise : `owner or admin or editor or (can_view and
+	// open_edit)`. Ce qui reste ici est la transaction en trois temps
+	// (BumpPlaylistRevision -> changement -> AppendPlaylistOp), qui n'est pas
+	// une question de droits mais de revisions sans trou.
 
 	// Vérifie si le song existe déjà dans la base de données. Si ce n'est pas le cas, on le récupère depuis Deezer et on l'ajoute à la base.
 	songService := songservice.NewService(s.deezer, tx)
@@ -393,16 +305,6 @@ func (s *Service) RemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSong
 	}
 	defer tx.Rollback(ctx)
 
-	playlistRow, err := queries.GetPlaylistForUser(ctx, db.GetPlaylistForUserParams{
-		PlaylistID: req.GetPlaylistId(), ViewerID: req.GetUserId(),
-	})
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	if !canEditPlaylist(playlistRow.Playlist, playlistRow.ViewerRole, req.GetUserId()) {
-		return nil, status.Error(codes.PermissionDenied, "not allowed to edit this playlist")
-	}
-
 	duration, err := queries.GetPlaylistSongDuration(ctx, db.GetPlaylistSongDurationParams{
 		ID: req.GetPlaylistSongId(), PlaylistID: req.GetPlaylistId(),
 	})
@@ -446,21 +348,19 @@ func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (
 	if req.GetPlaylistId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
 	}
+	// playlist#can_view a déjà répondu (publique, ou propriétaire/admin/editor/
+	// viewer), et une playlist supprimée n'a pas passé la résolution de son
+	// UUID -- deleted_at n'est pas un tuple et ne le sera pas.
 	queries := db.New(s.pool)
-	playlistRow, err := queries.GetPlaylistForUser(ctx, db.GetPlaylistForUserParams{
-		PlaylistID: req.GetPlaylistId(), ViewerID: req.GetViewerId(),
-	})
+	found, err := queries.GetPlaylistByID(ctx, req.GetPlaylistId())
 	if err != nil {
 		return nil, databaseError(err)
-	}
-	if !canViewPlaylist(playlistRow.Playlist, playlistRow.ViewerRole, req.GetViewerId()) {
-		return nil, status.Error(codes.NotFound, "playlist not found")
 	}
 	songs, err := queries.GetPlaylistSongsByPlaylistID(ctx, req.GetPlaylistId())
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	return &pb.GetPlaylistResponse{Playlist: playlistDTO(ctx, queries, playlistRow.Playlist), Songs: playlistSongsDTO(songs)}, nil
+	return &pb.GetPlaylistResponse{Playlist: playlistDTO(ctx, queries, found), Songs: playlistSongsDTO(songs)}, nil
 }
 
 // appendPlaylistOp journalise une mutation dans playlist_ops, à la revision
@@ -528,7 +428,7 @@ func playlistDTO(ctx context.Context, queries *db.Queries, p db.Playlist) *pb.Pl
 		}
 	}
 	return &pb.PlaylistDTO{
-		Id: p.ID, PublicId: hex.EncodeToString(p.PublicID.Bytes[:]), OwnerId: p.OwnerID,
+		Id: p.ID, PublicId: p.PublicID.String(), OwnerId: p.OwnerID,
 		Name: p.Name, Visibility: string(p.Visibility), EditLicense: string(p.EditLicense),
 		SongCount: p.SongCount, TotalDurationSeconds: p.TotalDurationSeconds, Revision: p.Revision,
 		CoverStorageKey: coverKey,

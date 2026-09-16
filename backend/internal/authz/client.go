@@ -24,11 +24,14 @@ type Config struct {
 	ModelID string
 }
 
-// Client applies tuple changes to OpenFGA.
+// Client talks to OpenFGA: Apply writes tuple changes (this file), Check asks
+// questions (check.go).
 //
-// It deliberately exposes no Check: this half of the permission system only
-// writes. The read path is a separate concern with a separate failure policy
-// (a failed write must be retried forever, a failed check must deny now).
+// The two halves share a connection and nothing else. They have opposite
+// failure policies -- a failed write must be retried until it lands, because a
+// missing tuple is invisible; a failed check must answer now, and the only safe
+// answer is a denial -- so neither retries on the other's behalf and the retry
+// machinery (internal/authz/outbox) wraps Apply alone.
 type Client struct {
 	fga *client.OpenFgaClient
 }

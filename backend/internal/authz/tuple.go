@@ -38,9 +38,9 @@ const Everyone = "user:*"
 // public-to-internal lookup in Postgres before every Check -- a database round
 // trip on the hot path of the service whose entire purpose is to avoid one.
 //
-// Consequence, and it is a real one: devices, images and event_queue_entries
-// have no public_id column today (docs/data-model.md 15). Each needs one before
-// its tuples can be written.
+// Consequence: a table whose rows become FGA objects needs a public_id column.
+// devices, images and event_queue_entries did not have one, which is what
+// 00017_public_ids.sql exists for -- without it, half the model was unwritable.
 func Object(t ObjectType, publicID string) string {
 	return string(t) + ":" + publicID
 }
@@ -155,8 +155,34 @@ func (c Change) IsEmpty() bool {
 }
 
 // Origins for the outbox row. Short, stable, greppable.
+//
+// One per mutation that owes tuples, not one per object type: when a row is stuck
+// this is the only column that says which handler put it there. Reusing a label
+// across two handlers costs exactly the thing it exists to provide.
 const (
-	OriginRegister = "register"
+	OriginRegister      = "register"
+	OriginProfileUpdate = "profile_update"
+	OriginFriendAccept  = "friend_accept"
+	OriginBlock         = "block"
+	OriginUnblock       = "unblock"
+	OriginAvatarUpload  = "avatar_upload"
+	OriginAvatarDelete  = "avatar_delete"
+
+	OriginPlaylistCreate     = "playlist_create"
+	OriginPlaylistVisibility = "playlist_visibility"
+	OriginPlaylistMember     = "playlist_member"
+	OriginPlaylistCover      = "playlist_cover"
+	OriginPlaylistCoverClear = "playlist_cover_clear"
+
+	OriginEventCreate  = "event_create"
+	OriginEventLicense = "event_license"
+	OriginEventMember  = "event_member"
+
+	OriginQueueSuggest = "queue_suggest"
+
+	OriginDeviceRegister = "device_register"
+	OriginGrantControl   = "grant_control"
+	OriginRevokeControl  = "revoke_control"
 )
 
 // Scope mirrors the visibility_scope Postgres enum. Duplicated rather than

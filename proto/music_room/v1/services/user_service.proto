@@ -6,23 +6,36 @@ import "music_room/v1/dto/user.proto";
 
 option go_package = "music_room/v1;pbv1";
 
+// Public UUIDs on the wire, internal ids inside the server.
+//
+// Every request that names an object carries its `*_public_id` -- the UUID the
+// API hands back in a DTO. The matching int64 field is filled in by the
+// authorization interceptor once it has resolved that UUID and run the
+// permission check, so a client never sends one. That is what makes the object
+// that was CHECKED and the row the handler TOUCHES provably the same object.
+//
+// The caller's own id comes from the session token, never from the request: a
+// `*_public_id` naming the caller is verified against the session and rejected
+// when it disagrees. See backend/internal/interceptor/policy.go and
+// docs/permissions.md.
+
 service UserService {
   rpc GetUser(GetUserRequest) returns (GetUserResponse) {
-    option (google.api.http) = {get: "/v1/users/{id}"};
+    option (google.api.http) = {get: "/v1/users/{public_id}"};
   }
   // Partial update: an empty string on any field means "leave unchanged",
   // same tradeoff as db/query/profiles.sql's UpsertUserProfile -- there is
   // no way to clear a field back to empty in the same call.
   rpc UpdateUserProfile(UpdateUserProfileRequest) returns (UpdateUserProfileResponse) {
     option (google.api.http) = {
-      patch: "/v1/users/{user_id}/profile"
+      patch: "/v1/users/{user_public_id}/profile"
       body: "*"
     };
   }
   // Replaces the whole preference set (delete + reinsert), not a per-genre upsert.
   rpc SetMusicPreferences(SetMusicPreferencesRequest) returns (SetMusicPreferencesResponse) {
     option (google.api.http) = {
-      put: "/v1/users/{user_id}/music-preferences"
+      put: "/v1/users/{user_public_id}/music-preferences"
       body: "*"
     };
   }
@@ -33,16 +46,16 @@ service UserService {
   // removed). See internal/user/service.go.
   rpc UploadAvatar(UploadAvatarRequest) returns (UploadAvatarResponse) {
     option (google.api.http) = {
-      post: "/v1/users/{user_id}/avatar"
+      post: "/v1/users/{user_public_id}/avatar"
       body: "*"
     };
   }
   rpc DeleteAvatar(DeleteAvatarRequest) returns (DeleteAvatarResponse) {
-    option (google.api.http) = {delete: "/v1/users/{user_id}/avatar"};
+    option (google.api.http) = {delete: "/v1/users/{user_public_id}/avatar"};
   }
 
   rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse) {
-    option (google.api.http) = {get: "/v1/users/{user_id}/friends"};
+    option (google.api.http) = {get: "/v1/users/{user_public_id}/friends"};
   }
   rpc GetFriend(GetFriendRequest) returns (GetFriendResponse) {
     option (google.api.http) = {get: "/v1/friends/{id}"};
@@ -50,12 +63,12 @@ service UserService {
 
   rpc SendFriendRequest(SendFriendRequestRequest) returns (SendFriendRequestResponse) {
     option (google.api.http) = {
-      post: "/v1/users/{requester_id}/friend-requests"
+      post: "/v1/users/{requester_public_id}/friend-requests"
       body: "*"
     };
   }
   rpc ListFriendRequests(ListFriendRequestsRequest) returns (ListFriendRequestsResponse) {
-    option (google.api.http) = {get: "/v1/users/{user_id}/friend-requests"};
+    option (google.api.http) = {get: "/v1/users/{user_public_id}/friend-requests"};
   }
   rpc AcceptFriendRequest(AcceptFriendRequestRequest) returns (AcceptFriendRequestResponse) {
     option (google.api.http) = {
@@ -74,15 +87,15 @@ service UserService {
   // friend request between the two users (see internal/user/service.go).
   rpc BlockUser(BlockUserRequest) returns (BlockUserResponse) {
     option (google.api.http) = {
-      post: "/v1/users/{blocker_id}/blocks"
+      post: "/v1/users/{blocker_public_id}/blocks"
       body: "*"
     };
   }
   rpc UnblockUser(UnblockUserRequest) returns (UnblockUserResponse) {
-    option (google.api.http) = {delete: "/v1/users/{blocker_id}/blocks/{blocked_id}"};
+    option (google.api.http) = {delete: "/v1/users/{blocker_public_id}/blocks/{blocked_public_id}"};
   }
   rpc ListBlockedUsers(ListBlockedUsersRequest) returns (ListBlockedUsersResponse) {
-    option (google.api.http) = {get: "/v1/users/{blocker_id}/blocks"};
+    option (google.api.http) = {get: "/v1/users/{blocker_public_id}/blocks"};
   }
 }
 
@@ -91,6 +104,8 @@ service UserService {
 message GetUserRequest {
   int64 id = 1;
   int64 viewer_id = 2; // 0 = anonymous: only publicly visible fields come back.
+  string public_id = 3;
+  string viewer_public_id = 4; // the caller; must match the session.
 }
 
 message GetUserResponse {
@@ -113,6 +128,7 @@ message UpdateUserProfileRequest {
   string location_visibility = 13;
   string phone_visibility = 14;
   string preferences_visibility = 15;
+  string user_public_id = 16; // the caller; must match the session.
 }
 
 message UpdateUserProfileResponse {
@@ -123,6 +139,7 @@ message UploadAvatarRequest {
   int64 user_id = 1;
   bytes image_data = 2;
   string content_type = 3; // image/png | image/jpeg | image/webp
+  string user_public_id = 4; // the caller; must match the session.
 }
 
 message UploadAvatarResponse {
@@ -131,6 +148,7 @@ message UploadAvatarResponse {
 
 message DeleteAvatarRequest {
   int64 user_id = 1;
+  string user_public_id = 2; // the caller; must match the session.
 }
 
 message DeleteAvatarResponse {
@@ -140,6 +158,7 @@ message DeleteAvatarResponse {
 message SetMusicPreferencesRequest {
   int64 user_id = 1;
   repeated MusicPreferenceDTO preferences = 2;
+  string user_public_id = 3; // the caller; must match the session.
 }
 
 message SetMusicPreferencesResponse {
@@ -150,6 +169,7 @@ message SetMusicPreferencesResponse {
 
 message GetFriendsRequest {
   int64 user_id = 1;
+  string user_public_id = 2; // the caller; must match the session.
 }
 
 message GetFriendsResponse {
@@ -161,6 +181,7 @@ message GetFriendsResponse {
 message GetFriendRequest {
   int64 id = 1;
   int64 viewer_id = 2;
+  string viewer_public_id = 3; // the caller; must match the session.
 }
 
 message GetFriendResponse {
@@ -171,6 +192,8 @@ message SendFriendRequestRequest {
   int64 requester_id = 1;
   int64 addressee_id = 2;
   string message = 3;
+  string requester_public_id = 4; // the caller; must match the session.
+  string addressee_public_id = 5;
 }
 
 message SendFriendRequestResponse {
@@ -180,6 +203,7 @@ message SendFriendRequestResponse {
 message ListFriendRequestsRequest {
   int64 user_id = 1;
   string direction = 2; // incoming | outgoing
+  string user_public_id = 3; // the caller; must match the session.
 }
 
 message ListFriendRequestsResponse {
@@ -189,6 +213,7 @@ message ListFriendRequestsResponse {
 message AcceptFriendRequestRequest {
   int64 request_id = 1;
   int64 addressee_id = 2; // must be the request's addressee
+  string addressee_public_id = 3; // the caller; must match the session.
 }
 
 message AcceptFriendRequestResponse {
@@ -198,6 +223,7 @@ message AcceptFriendRequestResponse {
 message DeclineFriendRequestRequest {
   int64 request_id = 1;
   int64 addressee_id = 2;
+  string addressee_public_id = 3; // the caller; must match the session.
 }
 
 message DeclineFriendRequestResponse {}
@@ -205,6 +231,8 @@ message DeclineFriendRequestResponse {}
 message BlockUserRequest {
   int64 blocker_id = 1;
   int64 blocked_id = 2;
+  string blocker_public_id = 3; // the caller; must match the session.
+  string blocked_public_id = 4;
 }
 
 message BlockUserResponse {}
@@ -212,12 +240,15 @@ message BlockUserResponse {}
 message UnblockUserRequest {
   int64 blocker_id = 1;
   int64 blocked_id = 2;
+  string blocker_public_id = 3; // the caller; must match the session.
+  string blocked_public_id = 4;
 }
 
 message UnblockUserResponse {}
 
 message ListBlockedUsersRequest {
   int64 blocker_id = 1;
+  string blocker_public_id = 2; // the caller; must match the session.
 }
 
 message ListBlockedUsersResponse {

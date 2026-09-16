@@ -5,22 +5,34 @@ visibilité et la validation d'upload). Distinct de
 `internal/user/repository.go`, qui sert les besoins internes de
 `Register`/`OAuthLogin` (`AuthService`) et n'est exposé par aucune RPC.
 
+> **Authentification et identifiants (changé).** Chaque RPC de ce service exige
+> `authorization: Bearer <session_token>` ; sans token c'est `Unauthenticated`
+> (401 en REST), et l'autorisation est décidée avant le handler par
+> `internal/interceptor` ([`docs/authz-enforcement.md`](../authz-enforcement.md)).
+>
+> Les objets se nomment désormais par **UUID public** (`*_public_id`) et non par
+> id interne : les chemins REST ci-dessous le reflètent. Les champs `int64` des
+> requêtes sont **remplis par le serveur** — l'appelant, lui, vient de la
+> session, et un `*_public_id` qui désigne quelqu'un d'autre est refusé. Les
+> tableaux de champs par RPC, plus bas, n'ont pas encore été réécrits dans ce
+> sens ([`docs/todo.md`](../todo.md) §2.2) ; le `.proto` est la référence exacte.
+
 | RPC | REST | Sujet |
 | --- | --- | --- |
-| [`GetUser`](#getuser) | `GET /v1/users/{id}` | Profil, filtré par visibilité |
-| [`UpdateUserProfile`](#updateuserprofile) | `PATCH /v1/users/{user_id}/profile` | Écrit le profil et sa visibilité par champ |
-| [`SetMusicPreferences`](#setmusicpreferences) | `PUT /v1/users/{user_id}/music-preferences` | Remplace les préférences musicales |
-| [`UploadAvatar`](#uploadavatar) | `POST /v1/users/{user_id}/avatar` | Pose/remplace l'avatar |
-| [`DeleteAvatar`](#deleteavatar) | `DELETE /v1/users/{user_id}/avatar` | Retire l'avatar |
-| [`GetFriends`](#getfriends) | `GET /v1/users/{user_id}/friends` | Liste d'amis |
+| [`GetUser`](#getuser) | `GET /v1/users/{public_id}` | Profil, filtré par visibilité |
+| [`UpdateUserProfile`](#updateuserprofile) | `PATCH /v1/users/{user_public_id}/profile` | Écrit le profil et sa visibilité par champ |
+| [`SetMusicPreferences`](#setmusicpreferences) | `PUT /v1/users/{user_public_id}/music-preferences` | Remplace les préférences musicales |
+| [`UploadAvatar`](#uploadavatar) | `POST /v1/users/{user_public_id}/avatar` | Pose/remplace l'avatar |
+| [`DeleteAvatar`](#deleteavatar) | `DELETE /v1/users/{user_public_id}/avatar` | Retire l'avatar |
+| [`GetFriends`](#getfriends) | `GET /v1/users/{user_public_id}/friends` | Liste d'amis |
 | [`GetFriend`](#getfriend) | `GET /v1/friends/{id}` | Détail d'un ami |
-| [`SendFriendRequest`](#sendfriendrequest) | `POST /v1/users/{requester_id}/friend-requests` | Envoie une demande d'ami |
-| [`ListFriendRequests`](#listfriendrequests) | `GET /v1/users/{user_id}/friend-requests` | Demandes en attente |
+| [`SendFriendRequest`](#sendfriendrequest) | `POST /v1/users/{requester_public_id}/friend-requests` | Envoie une demande d'ami |
+| [`ListFriendRequests`](#listfriendrequests) | `GET /v1/users/{user_public_id}/friend-requests` | Demandes en attente |
 | [`AcceptFriendRequest`](#acceptfriendrequest) | `POST /v1/friend-requests/{request_id}/accept` | Accepte une demande |
 | [`DeclineFriendRequest`](#declinefriendrequest) | `POST /v1/friend-requests/{request_id}/decline` | Refuse une demande |
-| [`BlockUser`](#blockuser) | `POST /v1/users/{blocker_id}/blocks` | Bloque un utilisateur |
-| [`UnblockUser`](#unblockuser) | `DELETE /v1/users/{blocker_id}/blocks/{blocked_id}` | Débloque |
-| [`ListBlockedUsers`](#listblockedusers) | `GET /v1/users/{blocker_id}/blocks` | Liste des comptes bloqués |
+| [`BlockUser`](#blockuser) | `POST /v1/users/{blocker_public_id}/blocks` | Bloque un utilisateur |
+| [`UnblockUser`](#unblockuser) | `DELETE /v1/users/{blocker_public_id}/blocks/{blocked_public_id}` | Débloque |
+| [`ListBlockedUsers`](#listblockedusers) | `GET /v1/users/{blocker_public_id}/blocks` | Liste des comptes bloqués |
 
 ## Types
 

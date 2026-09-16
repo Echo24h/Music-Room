@@ -23,8 +23,8 @@ deleted on success, so an empty table means the graph is in sync.
 ## Decisions worth knowing
 
 - **Public UUIDs as object ids**, never the `BIGSERIAL` keys — a check must be answerable
-  from the request alone. `devices`, `images` and `event_queue_entries` have no
-  `public_id` yet and need one before their tuples can be written.
+  from the request alone. `devices`, `images` and `event_queue_entries` got theirs in
+  `00017_public_ids.sql`; without it, half the model was unwritable.
 - **Writes and deletes travel together.** Profile visibility is two wildcard flags where
   neither present means private and *both* present reads as public. Applying a delete and
   its write separately passes through a wrong state, and one order is wrong in the
@@ -38,14 +38,40 @@ deleted on success, so an empty table means the graph is in sync.
 
 ## Status
 
-Live for `Register`: a new account gets 7 tuples (`account_owner`, `anyone`, and the five
-visibility flags its `user_profiles` defaults imply). Verified end to end, including
-registering with OpenFGA stopped — registration succeeds, and the worker recovers the
-tuples when it comes back.
+Live for every mutation that grants or removes a permission:
 
-**Not built:** tuple sync for any other mutation (playlists, events, friendships, blocks,
-delegation), and the periodic full reconciliation sweep. Delivery is *eventual* — a
-`Check` can lag a mutation by the retry backoff.
+| Slice | Mutations synced |
+| --- | --- |
+| Accounts | `Register`, `UpdateUserProfile` |
+| Social | `AcceptFriendRequest`, `BlockUser`, `UnblockUser` |
+| Playlists | `CreatePlaylist`, `SetPlaylistVisibility`, `InviteToPlaylist`, `SetPlaylistCover`, `DeletePlaylistCover` |
+| Events | `CreateEvent`, `SetEventVoteLicense`, `InviteToEvent`, `SuggestSong` |
+| Delegation | `RegisterDevice`, `GrantDeviceControl`, `RevokeDeviceControl` |
+| Avatars | `UploadAvatar`, `DeleteAvatar` |
+
+Mutations that owe **nothing**, and should not be "fixed" to write a tuple:
+`AddSongToPlaylist` / `RemoveSongFromPlaylist` (governed by `playlist#can_edit_songs`, which
+resolves from the playlist's own tuples — the song catalogue is world-readable and
+`playlist_songs` rows are not permission objects), `CastVote`, `SendFriendRequest`,
+`DeclineFriendRequest`, `SetMusicPreferences`, and all playback state.
+
+One behaviour changed rather than just being synced: **`BlockUser` now revokes the device
+control grants between the two users**, in Postgres and in the graph. It did not before.
+Delegation is friends-only as a write-time precondition and the model has no friendship
+relation to re-evaluate, so a block left the ex-friend driving the speaker.
+
+**The graph is now read.** `backend/internal/interceptor` authenticates and authorizes every
+RPC before its handler, from a policy table that denies any method it does not list
+([`authz-enforcement.md`](./authz-enforcement.md)). `canViewPlaylist`, `canEditPlaylist`,
+`canViewEvent` and `canVoteInEvent` are deleted; what stays in Go is the residual list in
+that document.
+
+**Still not built:** the periodic full reconciliation sweep, and tuple sync for soft deletes
+(no `DeletePlaylist` / `DeleteEvent` / unfriend RPC exists to hook). On the read side,
+[`todo.md`](./todo.md) §2.1 has the list — the per-field profile `BatchCheck`, the delegated
+playback `Check` pair, `ListObjects` for listings, and `/ws`, which no interceptor sees.
+
+Delivery is *eventual* — a `Check` can lag a mutation by the retry backoff.
 
 ## Where the code is
 
@@ -55,4 +81,8 @@ delegation), and the periodic full reconciliation sweep. Delivery is *eventual* 
 | `backend/db/schema/00015_openfga_outbox.sql` | the outbox table |
 | `backend/internal/authz/` | tuple constructors + the OpenFGA write client |
 | `backend/internal/authz/outbox/` | enqueue, inline delivery, worker |
-| `backend/internal/user/repository.go` | the one wired call site, as a worked example |
+| `backend/internal/authz/outbox/tx.go` | `InTx` — the pattern, so a call site cannot get it wrong |
+| `backend/internal/{user,playlist,event,delegation}/repository.go` | the call sites |
+| `backend/internal/media/tuples.go` | the image pair (avatar / cover) tuple bookkeeping |
+| `backend/internal/authz/check.go` | the read client + the `Permission` constants |
+| `backend/internal/interceptor/` | the read half: policy table, authn, authz, id resolution |

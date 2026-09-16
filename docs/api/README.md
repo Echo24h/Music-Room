@@ -52,10 +52,42 @@ chemin REST (annotation `google.api.http` du `.proto`). **`AuthService` n'a
 aucun mapping REST** — toutes ses RPC ne sont accessibles qu'en gRPC natif
 (voir [`auth-service.md`](auth-service.md)).
 
-Un champ du message lié à un paramètre de chemin (`{playlist_id}` par
+Un champ du message lié à un paramètre de chemin (`{playlist_public_id}` par
 exemple) n'apparaît pas dans le corps JSON : grpc-gateway le lit dans l'URL.
 Sur un `GET`/`DELETE` sans `body`, les champs restants passent en paramètres
 de requête (`?viewer_id=42`) plutôt que dans un corps.
+
+## Authentification
+
+Toutes les RPC sauf celles d'`AuthService` exigent un token de session :
+
+```
+authorization: Bearer <session_token>      # métadonnée gRPC, ou en-tête HTTP en REST
+```
+
+Le token est celui que renvoie `Login`/`OAuthLogin`. Il est opaque et révocable
+côté serveur (`user_sessions`, pas de JWT). Sans lui : `Unauthenticated` (16),
+que grpc-gateway rend en **401**. L'autorisation, elle, est décidée avant le
+handler par `internal/interceptor`, à partir du graphe OpenFGA — les règles sont
+dans [`permissions.md`](../permissions.md), le mécanisme dans
+[`authz-enforcement.md`](../authz-enforcement.md).
+
+Deux conséquences visibles sur la forme des requêtes :
+
+- **Les objets se nomment par UUID public.** `playlist_public_id`,
+  `event_public_id`, `device_public_id`… — c'est le seul id qu'un client reçoit,
+  et c'est celui que les chemins REST portent. Le champ `int64` correspondant
+  (`playlist_id`) est rempli par le serveur après vérification ; un client ne
+  l'envoie pas.
+- **L'appelant vient de la session, jamais du corps.** Un champ qui désigne
+  l'appelant (`viewer_public_id`, `user_public_id`, `owner_public_id`…) peut être
+  omis : il est rempli depuis le token. Envoyer celui de quelqu'un d'autre est
+  refusé en `PermissionDenied`, plutôt que corrigé en silence.
+
+`AuthService` n'a **aucun mapping REST** et n'est pas non plus enregistré sur la
+passerelle : ses RPC ne sont joignables qu'en gRPC natif. Un client REST ne peut
+donc pas encore obtenir de token — c'est ce qui bloque la suite de tests Python
+([`todo.md`](../todo.md) §2.2).
 
 ## Conventions JSON
 
@@ -105,7 +137,7 @@ suivent le mapping par défaut documenté de la librairie) :
 | 7 | `PermissionDenied` | 403 | ✓ | l'appelant n'a pas le droit de faire cette action |
 | 9 | `FailedPrecondition` | 400 | ✓ | l'état actuel ne permet pas l'opération (ex. file de lecture vide) |
 | 13 | `Internal` | 500 | — | panne interne (base de données, `image-service` injoignable...) |
-| 16 | `Unauthenticated` | — (gRPC only) | — | identifiants invalides, token de session manquant (`AuthService` uniquement, pas de mapping REST) |
+| 16 | `Unauthenticated` | 401 | ✓ | token de session manquant, invalide, révoqué ou expiré — sur **toute** RPC, pas seulement `AuthService` |
 | 12 | `Unimplemented` | — (gRPC only) | — | RPC pas encore implémentée côté serveur (`AuthService.RequestEmailVerification`) |
 
 ## Authentification — écart important

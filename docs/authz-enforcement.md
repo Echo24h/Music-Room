@@ -1,0 +1,185 @@
+# Enforcement — how a request gets authorized
+
+The read half of the permission system. Companion to
+[`permissions.md`](./permissions.md) (the rules), [`authz-sync-guide.md`](./authz-sync-guide.md)
+(the write half) and `authz/model.fga` (the model).
+
+Code: `backend/internal/interceptor`.
+
+---
+
+## The one rule
+
+> **An RPC with no entry in the policy table is denied.**
+
+Not "allowed because nobody thought about it". Adding an RPC and forgetting to
+protect it is the single most likely way to open a hole in this backend, and
+this is the only arrangement where that mistake fails closed. `TestEveryRPCHasAPolicy`
+walks the proto registry, so it fails the *build* rather than a request; the
+runtime denial is the backstop.
+
+---
+
+## What happens, in order
+
+```
+metadata: authorization: Bearer <token>
+        |
+        v
+  authn.Authenticate      token -> Identity{UserID, UserPublicID}   (one indexed SELECT)
+        |                 Unauthenticated on failure, one message for all four reasons
+        v
+  stampCaller             the request's caller field <- the session
+        |                 PermissionDenied if the request named someone else
+        v
+  for each Requirement:
+     Check                Check(user:<uuid>, <permission>, <type>:<uuid>)   no database
+        |                 NotFound on a read, PermissionDenied on a write
+        v
+     Resolve              public UUID -> internal id, stamped into the request
+        |                 NotFound when no usable row carries it
+        v
+  handler                 receives the identity in its context and an id it did not choose
+```
+
+Both transports go through it: the REST gateway dials the same gRPC port over
+loopback and grpc-gateway forwards an HTTP `Authorization` header into the
+metadata unprefixed. `/ws` does **not** — it is a bespoke handler on the HTTP
+mux and no interceptor sees it (`todo.md` §2.1a).
+
+---
+
+## Why the request gets rewritten
+
+The API speaks internal `int64` ids in its request bodies and the graph speaks
+public UUIDs. Something has to translate, and the direction was the whole
+decision:
+
+- Requests name objects by **public UUID** (`playlist_public_id`), which is the
+  only id a client is ever handed.
+- The interceptor checks THAT id, then resolves it and writes the internal id
+  into the request.
+- The handler has no other id to act on.
+
+So the object that was authorized and the row the handler touches cannot be
+different objects. The alternative — trusting a client to send a consistent
+`(playlist_id, playlist_public_id)` pair — is a permission check on one object
+and a write to another, which is worse than no check at all because it looks
+like one.
+
+The caller costs no lookup: `GetSessionByHash` joins `users`, so authentication
+already returns both ids.
+
+---
+
+## Adding an RPC
+
+1. Add the `*_public_id` fields to the request in `proto/`. The convention is
+   exact — the int64 counterpart is the same name with `_id` where the public one
+   has `_public_id` — because `Requirement.StampField()` derives one from the
+   other. `TestPolicyFieldsExistOnEveryRequest` checks the derived name against
+   the real descriptors.
+2. Bind the REST path parameter to the public field, not the int64 one. A client
+   only knows the UUID; a path it cannot build is a route it cannot call.
+3. Add the policy entry. The shapes:
+
+```go
+// public: no session needed at all. Six RPCs, all of AuthService.
+"/music_room.v1.AuthService/Login": {Public: true},
+
+// authenticated, nothing else. The song catalogue.
+"/music_room.v1.MusicProviderService/GetSong": {},
+
+// row-owned: stamping the caller IS the check. You cannot list someone
+// else's friends when the id being listed is always your own.
+"/music_room.v1.UserService/GetFriends": {CallerPublicIDField: "user_public_id"},
+
+// the normal case
+"/music_room.v1.PlaylistService/SetPlaylistCover": {
+    CallerPublicIDField: "user_public_id",
+    Require: []Requirement{{
+        Type: authz.TypePlaylist, IDField: "playlist_public_id",
+        Permission: authz.PermPlaylistSetCover, Resolve: true,
+    }},
+},
+```
+
+4. If the permission is new, add the `Perm*` constant in `internal/authz/check.go`.
+   `TestPermissionConstantsExistInModel` parses `model.fga`, so a name that is not
+   a real relation fails the build — which matters, because OpenFGA answers a
+   check on an unknown relation with a flat `false`, not an error.
+5. Write down what the interceptor is *not* deciding, in `Residual`. It is a
+   one-line statement that this method knowingly owes its handler something.
+
+---
+
+## The four rules that are not obvious
+
+**1. A denied read is NotFound, a denied write is PermissionDenied.**
+
+Set `NotFound: true` on read requirements. It is not politeness: `permissions.md`
+§10 makes discovery and read the same permission, so an event you may not view
+must be indistinguishable from one that does not exist. `PermissionDenied` on a
+read confirms the object exists, which is the disclosure the private setting was
+supposed to prevent. `TestReadPermissionsDenyAsNotFound` pins it.
+
+**2. A check that cannot be answered is a denial.**
+
+`Check` returns `(bool, error)` and never conflates them; the interceptor maps
+any error to `PermissionDenied` and logs it. The write path retries forever
+because a missing tuple is invisible. A check has the opposite shape: it must
+answer now, and letting requests through while the authorization server is
+unreachable turns one outage into an open door.
+
+**3. Every check carries `current_time`.**
+
+`within_vote_window` needs it from the request side. Unused context keys are
+tolerated (verified against server v1.18.3), so it is supplied unconditionally
+rather than per-relation. `request_event_id` is not supplied here — it belongs to
+the delegated playback checks, which are still handler-side.
+
+**4. A `Check` passing is necessary, never sufficient.**
+
+The third column of every table in `permissions.md` is what must *also* be true.
+What is left in Go today, and where:
+
+| Residual | Where |
+| --- | --- |
+| Venue radius under a `location_time` licence | `event/access.go:requireVoteResiduals` |
+| Per-field profile redaction | `user/service.go` (PLACEHOLDER), `user/access.go` |
+| Playback: event OR device, relation depends on the action | `event/access.go:canControlPlayback` (still SQL) |
+| `events.status`, entry status | nowhere yet — PLACEHOLDER in `requireVoteResiduals` |
+| Friends-only delegation | `delegation/service.go` — a write-time precondition, not a check-time question |
+| Row ownership (friend requests, friendships, licences) | the queries themselves, scoped by the caller |
+| Member rank ("an admin may not demote the owner") | nowhere yet — no role-change RPC exists |
+| The three-step revision transaction | `playlist/service.go` |
+
+`grep -rn PLACEHOLDER backend/internal` finds the ones that are not written yet;
+`todo.md` §2.1 has the code for each.
+
+---
+
+## Testing
+
+```bash
+make docker-backend-test   # includes the policy-table tests
+make docker-backend-lint
+```
+
+The interceptor's own tests replace OpenFGA and Postgres with two functions,
+because no decision in that file depends on more than yes/no and an id. What
+they cover, and why each one is worth a test rather than a reading of the code:
+
+- an unlisted method is denied
+- a request claiming another user's public id is denied, an empty one is filled in
+- the undashed UUID form is accepted (the DTOs used to emit it)
+- the resolved id reaches the request
+- a denied read is NotFound, a denied write is PermissionDenied
+- a failed check denies
+- an invite checks both objects, in order
+- streams are denied except reflection
+
+End to end, against a live stack, the shape that matters most is the pair: the
+same RPC allowed for one caller and denied for another, differing only in the
+graph. A test that only ever asserts "allowed" passes just as well with the
+interceptor removed.

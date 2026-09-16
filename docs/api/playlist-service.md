@@ -3,16 +3,28 @@
 Implémenté dans `internal/playlist/service.go` (+ `access.go` pour la
 visibilité/licence/upload de cover).
 
+> **Authentification et identifiants (changé).** Chaque RPC de ce service exige
+> `authorization: Bearer <session_token>` ; sans token c'est `Unauthenticated`
+> (401 en REST), et l'autorisation est décidée avant le handler par
+> `internal/interceptor` ([`docs/authz-enforcement.md`](../authz-enforcement.md)).
+>
+> Les objets se nomment désormais par **UUID public** (`*_public_id`) et non par
+> id interne : les chemins REST ci-dessous le reflètent. Les champs `int64` des
+> requêtes sont **remplis par le serveur** — l'appelant, lui, vient de la
+> session, et un `*_public_id` qui désigne quelqu'un d'autre est refusé. Les
+> tableaux de champs par RPC, plus bas, n'ont pas encore été réécrits dans ce
+> sens ([`docs/todo.md`](../todo.md) §2.2) ; le `.proto` est la référence exacte.
+
 | RPC | REST | Sujet |
 | --- | --- | --- |
 | [`CreatePlaylist`](#createplaylist) | `POST /v1/playlists` | Crée une playlist |
-| [`SetPlaylistVisibility`](#setplaylistvisibility) | `PATCH /v1/playlists/{playlist_id}/visibility` | Change public/privé |
-| [`AddSongToPlaylist`](#addsongtoplaylist) | `POST /v1/playlists/{playlist_id}/songs` | Ajoute un morceau |
-| [`RemoveSongFromPlaylist`](#removesongfromplaylist) | `DELETE /v1/playlists/{playlist_id}/songs/{playlist_song_id}` | Retire un morceau |
-| [`GetPlaylist`](#getplaylist) | `GET /v1/playlists/{playlist_id}` | Playlist + morceaux |
-| [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_id}/members` | Invite à une playlist privée/`invited_only` |
-| [`SetPlaylistCover`](#setplaylistcover) | `POST /v1/playlists/{playlist_id}/cover` | Pose/remplace la cover |
-| [`DeletePlaylistCover`](#deleteplaylistcover) | `DELETE /v1/playlists/{playlist_id}/cover` | Retire la cover |
+| [`SetPlaylistVisibility`](#setplaylistvisibility) | `PATCH /v1/playlists/{playlist_public_id}/visibility` | Change public/privé |
+| [`AddSongToPlaylist`](#addsongtoplaylist) | `POST /v1/playlists/{playlist_public_id}/songs` | Ajoute un morceau |
+| [`RemoveSongFromPlaylist`](#removesongfromplaylist) | `DELETE /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Retire un morceau |
+| [`GetPlaylist`](#getplaylist) | `GET /v1/playlists/{playlist_public_id}` | Playlist + morceaux |
+| [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_public_id}/members` | Invite à une playlist privée/`invited_only` |
+| [`SetPlaylistCover`](#setplaylistcover) | `POST /v1/playlists/{playlist_public_id}/cover` | Pose/remplace la cover |
+| [`DeletePlaylistCover`](#deleteplaylistcover) | `DELETE /v1/playlists/{playlist_public_id}/cover` | Retire la cover |
 
 ## Types
 

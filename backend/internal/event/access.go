@@ -13,46 +13,79 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// canViewEvent implémente la règle de visibilité du sujet (V.2.1) : un
-// événement public se trouve et se vote par tout le monde ; un événement
-// privé seulement par son hôte ou un membre invité (event_members).
-func (s *Service) canViewEvent(ctx context.Context, queries *db.Queries, event db.Event, userID int64) (bool, error) {
-	if event.Visibility == db.ResourceVisibilityPublic || event.HostID == userID {
-		return true, nil
-	}
-	member, err := queries.EventMemberExists(ctx, db.EventMemberExistsParams{EventID: event.ID, UserID: userID})
-	if err != nil {
-		return false, databaseError(err)
-	}
-	return member, nil
-}
+// canViewEvent et canVoteInEvent vivaient ici.
+//
+// Elles répondaient en Go, depuis events.visibility / events.vote_license /
+// event_members, à ce que le graphe répond maintenant : event#can_view et
+// event#can_vote (ou can_suggest_song), posés par l'intercepteur avant le
+// handler (internal/interceptor/policy.go). Elles sont supprimées plutôt que
+// gardées en second avis : deux systèmes de permissions qui répondent à la
+// même question finissent par diverger, et c'est alors le plus permissif qui
+// gagne.
+//
+// Ce qui reste dans ce fichier est exactement ce que le graphe ne peut pas
+// savoir, et la liste est courte : la distance au lieu (CEL n'a pas de
+// fonctions géospatiales), la validation d'entrée de la licence
+// location_time, et la délégation de lecture -- voir canControlPlayback.
 
-// canVoteInEvent implémente la licence de vote du sujet (V.2.1) : par
-// défaut tout le monde peut voter ; avec "invited_only" seuls les invités
-// (event_members) le peuvent ; avec "location_time" il faut être dans le
-// rayon du lieu ET dans le créneau horaire du jour.
-func (s *Service) canVoteInEvent(ctx context.Context, queries *db.Queries, event db.Event, userID int64, lat, lon float64) (bool, error) {
-	switch event.VoteLicense {
-	case db.VoteLicenseInvitedOnly:
-		if event.HostID == userID {
-			return true, nil
-		}
-		member, err := queries.EventMemberExists(ctx, db.EventMemberExistsParams{EventID: event.ID, UserID: userID})
-		if err != nil {
-			return false, databaseError(err)
-		}
-		return member, nil
-	case db.VoteLicenseLocationTime:
-		return withinVoteWindow(event) && withinVenueRadius(event, lat, lon), nil
-	default: // "everyone": déjà filtré par canViewEvent, qui a dû passer avant.
-		return true, nil
+// requireVoteResiduals vérifie ce qu'il reste à vérifier après event#can_vote,
+// sous une licence location_time.
+//
+// Le créneau horaire est une condition CEL portée par le tuple window_vote et
+// a donc déjà été évalué ; il est revérifié ici pour une raison précise : la
+// condition compare l'heure au créneau, et la vérification Go compare la même
+// chose à la même horloge, donc elles ne peuvent pas diverger -- mais le
+// rayon, lui, n'existe que de ce côté. Un Check qui passe veut dire "dans le
+// créneau", jamais "sur place" (docs/permissions.md §11).
+//
+// Coordonnées absentes (0,0) : refusé. Sous cette licence, ne pas dire où on
+// est n'est pas la même chose qu'être au bon endroit.
+func requireVoteResiduals(event db.Event, lat, lon float64) error {
+	// PLACEHOLDER -- events.status n'est vérifié nulle part, ni ici ni
+	// ailleurs. docs/permissions.md §11 le demande : on ne suggère et on ne
+	// vote que dans un événement `scheduled` ou `live`. Ce n'est pas un tuple
+	// et ça ne le sera pas (le statut change à chaque pause, ce serait une
+	// écriture de tuple par action de lecture), donc c'est ici que ça va :
+	//
+	//	if event.Status != db.EventStatusScheduled && event.Status != db.EventStatusLive {
+	//		return status.Error(codes.FailedPrecondition, "this event is not open for votes")
+	//	}
+	//
+	// Laissé en attente et non écrit : il faut d'abord décider ce que
+	// `paused` autorise, et le scheduler (scheduler.go) n'est pas branché sur
+	// les transitions de statut.
+	if event.VoteLicense != db.VoteLicenseLocationTime {
+		return nil
 	}
+	if !withinVoteWindow(event) {
+		return status.Error(codes.PermissionDenied, "outside this event's vote window")
+	}
+	if !withinVenueRadius(event, lat, lon) {
+		return status.Error(codes.PermissionDenied, "outside this event's venue radius")
+	}
+	return nil
 }
 
 // canControlPlayback implémente V.2.2 Music Control Delegation pour la
 // radio d'un événement : l'hôte peut toujours piloter la lecture ; sinon il
 // faut un appareil (deviceID) porteur d'une délégation active — permanente
 // ou limitée à cet événement.
+//
+// PLACEHOLDER -- celle-ci RESTE en SQL, et c'est le seul contrôle d'accès
+// encore décidé ici.
+// La règle est un OU entre deux objets (docs/permissions.md §12) :
+// Check(event#can_control_playback) OU Check(device#can_skip) -- et laquelle
+// des cinq relations de l'appareil dépend du bouton pressé. La table de
+// politique ne sait pas exprimer ça, et la réduire à un seul des deux termes
+// enfermerait dehors soit les délégués, soit la licence. À porter vers deux
+// Check dans ce handler, avec request_event_id dans le contexte de condition :
+// c'est la dernière lecture de permission qui n'interroge pas le graphe
+// (docs/todo.md).
+//
+// Ce que l'appel SQL fait déjà correctement et que le graphe ferait autrement :
+// revoked_at et expires_at sont dans la requête (voir
+// ResolveDeviceControlLicense), là où le graphe les traite par suppression de
+// tuple et par la condition license_active.
 func (s *Service) canControlPlayback(ctx context.Context, queries *db.Queries, event db.Event, userID, deviceID int64) (bool, error) {
 	if event.HostID == userID {
 		return true, nil

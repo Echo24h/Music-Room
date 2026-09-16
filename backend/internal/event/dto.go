@@ -1,7 +1,6 @@
 package event
 
 import (
-	"encoding/hex"
 	"errors"
 	"strconv"
 	"time"
@@ -26,7 +25,7 @@ func songDTO(song db.Song) *pb.SongDTO {
 
 func eventDTO(e db.Event) *pb.MusicEventDTO {
 	return &pb.MusicEventDTO{
-		Id: e.ID, PublicId: hex.EncodeToString(e.PublicID.Bytes[:]), HostId: e.HostID,
+		Id: e.ID, PublicId: e.PublicID.String(), HostId: e.HostID,
 		SourcePlaylistId: e.SourcePlaylistID.Int64, Name: e.Name, Description: e.Description.String,
 		Visibility: string(e.Visibility), VoteLicense: string(e.VoteLicense), Status: string(e.Status),
 		Revision: e.Revision, CreatedAt: e.CreatedAt.Time.Unix(), UpdatedAt: e.UpdatedAt.Time.Unix(),

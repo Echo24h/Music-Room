@@ -20,10 +20,13 @@ import (
 type Service struct {
 	pb.UnimplementedDelegationServiceServer
 	pool *pgxpool.Pool
+	repo *Repository
 }
 
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+// NewService : le pool pour les lectures, le repository pour les écritures qui
+// doivent des tuples au graphe de permissions (voir repository.go).
+func NewService(pool *pgxpool.Pool, repo *Repository) *Service {
+	return &Service{pool: pool, repo: repo}
 }
 
 // RegisterDevice attache un appareil au compte de l'utilisateur (ré-appeler
@@ -36,7 +39,7 @@ func (s *Service) RegisterDevice(ctx context.Context, req *pb.RegisterDeviceRequ
 	if err != nil {
 		return nil, err
 	}
-	device, err := db.New(s.pool).UpsertDevice(ctx, db.UpsertDeviceParams{
+	device, err := s.repo.RegisterDevice(ctx, db.UpsertDeviceParams{
 		UserID: req.GetUserId(), DeviceIdentifier: req.GetDeviceIdentifier(),
 		Name: req.GetName(), Platform: platform,
 	})
@@ -72,14 +75,12 @@ func (s *Service) GrantDeviceControl(ctx context.Context, req *pb.GrantDeviceCon
 	if req.GetGranterUserId() == req.GetGranteeUserId() {
 		return nil, status.Error(codes.InvalidArgument, "cannot delegate control to yourself")
 	}
+	// device#can_grant_control (le propriétaire) est déjà vérifié. L'amitié ne
+	// l'est pas et ne peut pas l'être : c'est une précondition d'ÉCRITURE, il
+	// n'y a rien à réévaluer au moment du Check -- ce qui est exactement
+	// pourquoi bloquer ou retirer un ami doit activement révoquer les
+	// délégations (docs/permissions.md §14).
 	queries := db.New(s.pool)
-	device, err := queries.GetDeviceByID(ctx, req.GetDeviceId())
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	if device.UserID != req.GetGranterUserId() {
-		return nil, status.Error(codes.PermissionDenied, "only the device's owner can delegate its control")
-	}
 	areFriends, err := queries.AreFriends(ctx, db.AreFriendsParams{
 		UserID: req.GetGranterUserId(), OtherUserID: req.GetGranteeUserId(),
 	})
@@ -90,7 +91,7 @@ func (s *Service) GrantDeviceControl(ctx context.Context, req *pb.GrantDeviceCon
 		return nil, status.Error(codes.PermissionDenied, "device control can only be delegated to a friend")
 	}
 
-	license, err := queries.GrantDeviceControl(ctx, db.GrantDeviceControlParams{
+	license, err := s.repo.Grant(ctx, db.GrantDeviceControlParams{
 		DeviceID: req.GetDeviceId(), GranteeUserID: req.GetGranteeUserId(),
 		GrantedByID: req.GetGranterUserId(), EventID: req.GetEventId(),
 	})
@@ -110,7 +111,7 @@ func (s *Service) RevokeDeviceControl(ctx context.Context, req *pb.RevokeDeviceC
 	if req.GetDeviceId() <= 0 || req.GetLicenseId() <= 0 || req.GetRevokerUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "device_id, license_id and revoker_user_id are required")
 	}
-	_, err := db.New(s.pool).RevokeDeviceControl(ctx, db.RevokeDeviceControlParams{
+	_, err := s.repo.Revoke(ctx, db.RevokeDeviceControlParams{
 		ID: req.GetLicenseId(), DeviceID: req.GetDeviceId(), RevokerUserID: req.GetRevokerUserId(),
 	})
 	if err != nil {
@@ -128,14 +129,8 @@ func (s *Service) ListDeviceControlLicenses(ctx context.Context, req *pb.ListDev
 	if req.GetDeviceId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "device_id is required")
 	}
+	// device#can_view : le propriétaire, et personne d'autre.
 	queries := db.New(s.pool)
-	device, err := queries.GetDeviceByID(ctx, req.GetDeviceId())
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	if device.UserID != req.GetViewerUserId() {
-		return nil, status.Error(codes.PermissionDenied, "only the device's owner can list its delegations")
-	}
 	licenses, err := queries.ListDeviceControlLicensesByDevice(ctx, req.GetDeviceId())
 	if err != nil {
 		return nil, databaseError(err)
@@ -149,7 +144,7 @@ func (s *Service) ListDeviceControlLicenses(ctx context.Context, req *pb.ListDev
 
 func deviceDTO(d db.Device) *pb.DeviceDTO {
 	return &pb.DeviceDTO{
-		Id: d.ID, UserId: d.UserID, DeviceIdentifier: d.DeviceIdentifier,
+		Id: d.ID, PublicId: d.PublicID.String(), UserId: d.UserID, DeviceIdentifier: d.DeviceIdentifier,
 		Name: d.Name, Platform: string(d.Platform), IsActive: d.IsActive,
 	}
 }

@@ -5,13 +5,25 @@ déléguer le contrôle de la lecture sur l'un d'eux à un ami, en licence
 permanente ou limitée à un événement. Implémenté dans
 `internal/delegation/service.go`.
 
+> **Authentification et identifiants (changé).** Chaque RPC de ce service exige
+> `authorization: Bearer <session_token>` ; sans token c'est `Unauthenticated`
+> (401 en REST), et l'autorisation est décidée avant le handler par
+> `internal/interceptor` ([`docs/authz-enforcement.md`](../authz-enforcement.md)).
+>
+> Les objets se nomment désormais par **UUID public** (`*_public_id`) et non par
+> id interne : les chemins REST ci-dessous le reflètent. Les champs `int64` des
+> requêtes sont **remplis par le serveur** — l'appelant, lui, vient de la
+> session, et un `*_public_id` qui désigne quelqu'un d'autre est refusé. Les
+> tableaux de champs par RPC, plus bas, n'ont pas encore été réécrits dans ce
+> sens ([`docs/todo.md`](../todo.md) §2.2) ; le `.proto` est la référence exacte.
+
 | RPC | REST | Sujet |
 | --- | --- | --- |
-| [`RegisterDevice`](#registerdevice) | `POST /v1/users/{user_id}/devices` | Rattache un appareil au compte |
-| [`ListMyDevices`](#listmydevices) | `GET /v1/users/{user_id}/devices` | Liste ses propres appareils |
-| [`GrantDeviceControl`](#grantdevicecontrol) | `POST /v1/devices/{device_id}/control-licenses` | Délègue le contrôle à un ami |
-| [`RevokeDeviceControl`](#revokedevicecontrol) | `DELETE /v1/devices/{device_id}/control-licenses/{license_id}` | Retire une délégation |
-| [`ListDeviceControlLicenses`](#listdevicecontrollicenses) | `GET /v1/devices/{device_id}/control-licenses` | Qui contrôle actuellement l'appareil |
+| [`RegisterDevice`](#registerdevice) | `POST /v1/users/{user_public_id}/devices` | Rattache un appareil au compte |
+| [`ListMyDevices`](#listmydevices) | `GET /v1/users/{user_public_id}/devices` | Liste ses propres appareils |
+| [`GrantDeviceControl`](#grantdevicecontrol) | `POST /v1/devices/{device_public_id}/control-licenses` | Délègue le contrôle à un ami |
+| [`RevokeDeviceControl`](#revokedevicecontrol) | `DELETE /v1/devices/{device_public_id}/control-licenses/{license_id}` | Retire une délégation |
+| [`ListDeviceControlLicenses`](#listdevicecontrollicenses) | `GET /v1/devices/{device_public_id}/control-licenses` | Qui contrôle actuellement l'appareil |
 
 `PlayNextInEventQueue`/`SetEventPlayback` (`EventService`) sont les
 consommateurs de ces délégations, voir

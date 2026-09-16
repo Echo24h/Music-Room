@@ -18,7 +18,14 @@ RETURNING *;
 -- original and delete both rows (and both files) in one replacement --
 -- see internal/user/service.go:UploadAvatar, which does this twice (the old
 -- thumb, then the old original it points to).
+--
+-- public_id and owner_user_id are returned for the tuple deletion. An OpenFGA
+-- tuple is removed by naming its three parts in full and the graph is not
+-- queryable from the write path, so the only moment these values are available
+-- is the statement that destroys the row -- read them here or lose them, and a
+-- surviving playlist_cover_of tuple keeps granting can_view on an image whose
+-- file is already gone.
 -- name: DeleteImage :one
 DELETE FROM images
 WHERE id = $1
-RETURNING storage_key, source_image_id;
+RETURNING public_id, owner_user_id, storage_key, source_image_id;

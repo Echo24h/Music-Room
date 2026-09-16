@@ -1,33 +1,24 @@
 package playlist
 
 import (
-	db "example.com/music-app/db/sqlc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
-// canViewPlaylist implémente la visibilité (V.2.3) : une playlist publique
-// se trouve et se lit par tout le monde ; une privée seulement par son
-// propriétaire ou un membre invité (playlist_members).
-func canViewPlaylist(playlist db.Playlist, viewerRole db.NullMemberRole, viewerID int64) bool {
-	if playlist.Visibility == db.ResourceVisibilityPublic || playlist.OwnerID == viewerID {
-		return true
-	}
-	return viewerRole.Valid
-}
-
-// canEditPlaylist implémente la licence d'édition (V.2.3) : par défaut tout
-// le monde peut éditer (dès lors qu'il peut voir la playlist) ;
-// "invited_only" restreint l'édition aux membres invités.
-func canEditPlaylist(playlist db.Playlist, viewerRole db.NullMemberRole, viewerID int64) bool {
-	if playlist.OwnerID == viewerID {
-		return true
-	}
-	if playlist.EditLicense == db.EditLicenseInvitedOnly {
-		return viewerRole.Valid
-	}
-	return canViewPlaylist(playlist, viewerRole, viewerID)
-}
+// Ce fichier ne contient plus que de la validation d'entrée.
+//
+// canViewPlaylist et canEditPlaylist vivaient ici. Elles répondaient, en Go et
+// à partir de playlists.visibility / playlist_members.role, aux questions que
+// le graphe répond maintenant : playlist#can_view et playlist#can_edit_songs,
+// posées par l'intercepteur avant que le handler ne démarre
+// (internal/interceptor/policy.go).
+//
+// Elles sont supprimées plutôt que gardées en second avis, et c'est un choix :
+// deux systèmes de permissions en vol en même temps finissent par diverger,
+// et le jour où ils divergent le plus permissif gagne. Les rôles admin et
+// editor en sont la démonstration -- le code Go ne connaissait que
+// "propriétaire ou membre", donc un admin ne pouvait pas changer la cover de
+// sa propre playlist alors que le modèle le prévoit depuis le début.
 
 func validEditLicense(value string) (string, error) {
 	if value == "" {

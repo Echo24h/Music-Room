@@ -20,6 +20,13 @@ type Session struct {
 // Details : tout ce que la base sait d'une session.
 // aucun jugement ici : le service decide si elle est valable.
 type Details struct {
+	// UserID est l'id interne, UserPublicID l'UUID public. Les deux, parce que
+	// l'authentification est le seul endroit du systeme ou les deux sont
+	// disponibles sans requete supplementaire (GetSessionByHash joint deja
+	// users) : le graphe de permissions ne parle que d'UUID publics, les
+	// handlers et le SQL ne parlent que d'ids internes. Les resoudre ici evite
+	// un aller-retour par requete authentifiee.
+	UserID       int64
 	UserPublicID string
 	ExpiresAt    time.Time
 	RevokedAt    time.Time
@@ -80,6 +87,7 @@ func (r *Repository) FindByHash(ctx context.Context, tokenHash []byte) (Details,
 	}
 
 	return Details{
+		UserID:       row.UserSession.UserID,
 		UserPublicID: row.UserPublicID.String(),
 		ExpiresAt:    row.UserSession.ExpiresAt.Time,
 		RevokedAt:    row.UserSession.RevokedAt.Time,

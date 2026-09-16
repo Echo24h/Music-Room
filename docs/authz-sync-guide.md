@@ -4,6 +4,9 @@ How to keep the OpenFGA permission graph in step with Postgres when you add or c
 mutation. Background and rationale: [`authz-sync-summary.md`](./authz-sync-summary.md),
 [`data-model.md` §14](./data-model.md), [`permissions.md`](./permissions.md).
 
+This is the **write** half. Reading the graph -- the interceptor, the policy table, and what
+is still checked in Go -- is [`authz-enforcement.md`](./authz-enforcement.md).
+
 ---
 
 ## The one rule
@@ -19,56 +22,64 @@ guarantee — the outbox row would commit separately from the data it describes.
 
 ## The pattern
 
-Any repository method that mutates a table listed in `data-model.md` §14 looks like this.
-`internal/user/repository.go` is the working example.
+Any repository method that mutates a table listed in `data-model.md` §14 goes through
+`outbox.InTx`. It exists so the rule above cannot be broken by a call site: `fn` only ever
+receives the transaction, never the pool.
 
 ```go
 func (r *Repository) DoSomething(ctx context.Context, ...) (Thing, error) {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return Thing{}, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }() // no-op after a successful Commit
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (Thing, []authz.Change, error) {
+			queries := sqlc.New(tx)
 
-	queries := sqlc.New(tx)
+			// 1. the domain change
+			row, err := queries.InsertTheThing(ctx, ...)
+			if err != nil {
+				return Thing{}, nil, err
+			}
 
-	// 1. the domain change
-	row, err := queries.InsertTheThing(ctx, ...)
-	if err != nil {
-		return Thing{}, err
-	}
-
-	// 2. the tuple intent, on the SAME tx
-	change := authz.Change{
-		ObjectKey: authz.Object(authz.TypePlaylist, row.PublicID.String()),
-		Origin:    authz.OriginPlaylistCreate, // add this constant to tuple.go
-		Writes:    []authz.Tuple{ /* ... */ },
-	}
-	pending, err := r.outbox.Enqueue(ctx, tx, change)
-	if err != nil {
-		return Thing{}, err
-	}
-
-	// 3. commit, THEN deliver (on the pool -- the tx is finished)
-	if err := tx.Commit(ctx); err != nil {
-		return Thing{}, err
-	}
-	r.outbox.Deliver(ctx, r.db, pending)
-
-	return Thing{...}, nil
+			// 2. describe what changed. InTx enqueues these on the same tx,
+			//    commits, then delivers them.
+			change := authz.Change{
+				ObjectKey: authz.Object(authz.TypePlaylist, row.PublicID.String()),
+				Origin:    authz.OriginPlaylistCreate, // add the constant to tuple.go
+				Writes:    []authz.Tuple{ /* ... */ },
+			}
+			return Thing{...}, []authz.Change{change}, nil
+		})
 }
 ```
 
-`Deliver` returns nothing on purpose. Once the commit lands, both the data and the intent
-are durable; a delivery failure is a delay, not a lost write, and failing the user's
-request because a secondary system is slow trades a self-healing problem for a
-user-visible one.
+Returning **several** changes is normal, not an escape hatch. One `Change` is one *object's*
+worth of work, because outbox ordering is per-object. Blocking a user touches the pair and
+every device grant between them; one `Change` spanning all of those would order correctly
+against none of them.
 
-Your repository needs `internal/user.DB` (or an equivalent): `sqlc.DBTX` plus
-`Begin(ctx)`. `*pgxpool.Pool` satisfies it. Take `*outbox.Outbox` in the constructor and
-wire it from `cmd/main.go`.
+`InTx` swallows delivery failures on purpose. Once the commit lands, both the data and the
+intent are durable; a delivery failure is a delay, not a lost write, and failing the user's
+request because a secondary system is slow trades a self-healing problem for a user-visible
+one.
 
----
+Your repository needs `outbox.DB` (`sqlc.DBTX` plus `Begin`). `*pgxpool.Pool` satisfies it.
+Take `*outbox.Outbox` in the constructor and wire it from `cmd/main.go`.
+
+### What goes in the repository, and what does not
+
+The repositories hold the mutations that **owe tuples** — not every mutation, and not every
+piece of SQL. The services keep their reads, their DTO mapping, and the writes the graph does
+not care about. `AddSongToPlaylist` is the clearest case: it is governed by
+`playlist#can_edit_songs`, which resolves entirely from the *playlist's* tuples, so adding a
+song owes no tuple at all. What it owes is a `Check`.
+
+Two things belong outside the transaction and were deliberately moved out of it:
+
+- **Network calls.** `SuggestSong` used to fetch from Deezer inside the transaction, holding a
+  row lock across an HTTP request. The song catalogue is global and need not be atomic with
+  the queue entry; a rollback leaves one extra `songs` row, which is a warm cache, not an
+  inconsistency.
+- **Image work.** Resizing and writing files happen before the transaction opens. The files
+  must exist before a row points at them, and the *old* files are deleted only after the
+  commit — a rollback must not leave a valid row pointing at a deleted file.
 
 ## Building a `Change`
 
@@ -84,8 +95,9 @@ type Change struct {
 - **`ObjectKey`** is the FGA object the change is *about* — `authz.Object(type, publicID)`.
   The worker uses it to keep changes to the same object in order. `Enqueue` errors without it.
 - **`Origin`** is a short label for whoever debugs a stuck row. Add a constant to the
-  `Origin*` block in `tuple.go` rather than inlining a string — today it holds only
-  `OriginRegister`, so the ones in the examples here are yours to add.
+  `Origin*` block in `tuple.go` rather than inlining a string. One per *mutation*, not per
+  object type: it is the only column that says which handler put the row there, so two
+  handlers sharing a label costs exactly what it exists to provide.
 - **Object ids are always public UUIDs**, never the `BIGSERIAL` primary key.
 
 Tuples:
@@ -184,8 +196,8 @@ becomes two tuples.
 4. Add the constant to `tuple.go`. `TestRelationConstantsExistInModel` parses the model
    file and will fail if the name does not match.
 
-If the type's table has no `public_id` column (`devices`, `images`,
-`event_queue_entries`), add one first.
+If the type's table has no `public_id` column, add one first — see
+`00017_public_ids.sql`, which did this for `devices`, `images` and `event_queue_entries`.
 
 ---
 

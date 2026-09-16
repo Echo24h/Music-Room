@@ -35,6 +35,8 @@ message EventMemberDTO {
 // One song in the live vote queue of an event.
 message EventQueueEntryDTO {
   int64 id = 1;
+  // The id a client names this entry by when voting for it.
+  string public_id = 8;
   int64 event_id = 2;
   int64 vote_count = 3;
   int64 score_reached_at = 4;

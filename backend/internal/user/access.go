@@ -8,6 +8,14 @@ import (
 
 // relation entre le viewer et le profil consulté : détermine quels champs
 // visibility_scope laissent passer quoi (V.1 profil).
+//
+// SUPERSEDED, pas encore supprimé : les sept relations can_view_<champ> du
+// modèle répondent exactement à la même question, depuis des tuples écrits
+// depuis ces mêmes colonnes. Ce qui manque pour retirer ce code est un
+// BatchCheck -- voir le PLACEHOLDER dans GetUser (service.go). Contrairement
+// aux contrôles de playlist et d'événement, celui-ci n'est pas un contrôle
+// d'accès mais une rédaction : il ne décide pas si la réponse part, il décide
+// ce qu'elle contient, et c'est pour ça qu'il survit à ce changement.
 type relation int
 
 const (

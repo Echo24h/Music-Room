@@ -79,7 +79,10 @@ services:
       OPENFGA_DATASTORE_URI: postgres://postgres:secret@openfga-postgres:5432/openfga?sslmode=disable
       OPENFGA_LOG_FORMAT: json
     ports:
-      - "8081:8081"   # gRPC
+      # Host 8081 belongs to the backend's REST gateway (and tests/conftest.py
+      # defaults to it), so OpenFGA's gRPC port goes elsewhere. Nothing in this
+      # repo dials it: the Go SDK talks to the HTTP API below.
+      - "8083:8081"   # gRPC
       - "8082:8080"   # HTTP  (host 8080 belongs to image-service)
     depends_on:
       openfga-migrate:
@@ -134,6 +137,13 @@ services:
       APP_REDIS_DB: "0"
       APP_IMAGE_SERVICE_URL: http://image-service:8080
       APP_IMAGE_STORAGE_DIR: /data/images
+      # Sans ces deux-la, le backend tombe sur les valeurs par defaut
+      # (localhost:8082), qui ne designent rien depuis un conteneur, et refuse de
+      # demarrer -- volontairement : une ecriture de tuple qui part dans le vide
+      # est invisible, et le premier symptome serait une permission refusee sans
+      # raison, bien plus tard.
+      APP_OPENFGA_API_URL: http://openfga:8080
+      APP_OPENFGA_STORE_ID: "01MRAVTHZ00000000000000000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -141,6 +151,12 @@ services:
         condition: service_healthy
       image-service:
         condition: service_started
+      # Pas openfga mais openfga-init : le serveur peut etre sain avec un store
+      # vide, et un store sans modele d'autorisation repond a chaque Check par
+      # une erreur confuse plutot que par un refus. Ping() le verifie au boot,
+      # donc attendre l'import evite un echec de demarrage en course.
+      openfga-init:
+        condition: service_completed_successfully
     ports:
       - "50051:50051"
       - "8081:8081"
@@ -160,3 +176,8 @@ volumes:
   postgres_data:
   redis_data:
   image_data:
+  # OpenFGA keeps its store and tuples in its own Postgres, deliberately separate
+  # from the app's: they have different backup and retention needs, and the
+  # permission graph is derived data that must never be restored out of step with
+  # the rows it describes.
+  openfga_postgres_data:

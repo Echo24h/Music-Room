@@ -150,6 +150,7 @@ RETURNING e.vote_count, e.score_reached_at;
 -- duplicate rows.
 -- name: ListEventQueue :many
 SELECT e.id,
+       e.public_id,
        e.vote_count,
        e.score_reached_at,
        e.suggested_by_id,
@@ -251,3 +252,22 @@ SET current_entry_id = NULL,
     position_ms       = 0
 WHERE event_id = sqlc.arg('event_id')
 RETURNING *;
+
+-- Resolution for the authorization interceptor. See GetPlaylistIDByPublicID for
+-- why deleted_at is filtered here.
+-- name: GetEventIDByPublicID :one
+SELECT id
+FROM events
+WHERE public_id = $1
+  AND deleted_at IS NULL;
+
+-- Resolution for the authorization interceptor.
+--
+-- No status filter: `queued` / `playing` / `played` is a residual Go check (the
+-- entry must still be queued to be voted on or removed), and folding it in here
+-- would turn "you cannot vote for a song that already played" into a bare
+-- NotFound.
+-- name: GetQueueEntryIDByPublicID :one
+SELECT id
+FROM event_queue_entries
+WHERE public_id = $1;

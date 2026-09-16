@@ -4,6 +4,11 @@ Companion to `authz/model.fga`. That file is the machine-readable model; this on
 rules in plain language, grouped by use case, with the part of each rule that OpenFGA
 **cannot** answer stated next to it.
 
+Who enforces these: `backend/internal/interceptor`, before the handler runs, one entry per
+RPC. How that works and how to add an RPC to it: [`authz-enforcement.md`](./authz-enforcement.md).
+Which rules below are still decided in Go rather than by the graph: the table at the end of
+that file, and `grep -rn PLACEHOLDER backend/internal`.
+
 Every rule below reads:
 
 > A user **{user}** can **{action}** on **{object}** **IF** {conditions}.
@@ -32,14 +37,17 @@ forgotten.
 These are true of every rule below and are not repeated.
 
 - **Authentication first.** Every `Check()` presumes a resolved `user:<id>` from a valid
-  `user_sessions` row whose owner is `status = 'active'` (§5). An expired, revoked or
-  idle-timed-out session is a 401 before authorization is consulted at all.
+  `user_sessions` row whose owner is `status = 'active'` (§5). An expired or revoked session
+  is a 401 before authorization is consulted at all. **Enforced** since the interceptor
+  landed — with one gap: the *idle* timeout is not applied, because `authn` does not compare
+  `last_used_at` (`todo.md` §2.1g). `/ws` bypasses all of it (§2.1a).
 - **Soft-deleted resources are invisible.** `playlists.deleted_at` / `events.deleted_at`
   being non-NULL is a 404, checked in the same query that loads the row. It is not a tuple —
   see `authz/model.fga`, "What is deliberately NOT here".
 - **Every action is logged.** V.6 requires an `activity_logs` row for any action, including
   the denied ones. A denial is `result_code = 7` (PERMISSION_DENIED), and denials are the
-  rows worth having.
+  rows worth having. **Not built**: nothing writes that table. It is one more interceptor,
+  chained after the permission one, which is where the denials are visible.
 - **Blocks cut both ways.** One `user_blocks` row produces two tuples. See §5.
 
 ---
@@ -430,6 +438,20 @@ Collected so nobody has to reconstruct the reasoning from an absence.
 ---
 
 ## 17. Open questions
+
+0. ~~**Who reads the graph?**~~ **Answered.** `backend/internal/interceptor`, per RPC,
+   before the handler, from a policy table that denies anything it does not list.
+   `playlist/access.go` and `event/access.go` no longer decide visibility or vote
+   licences -- those functions are gone rather than kept as a second opinion, because two
+   permission systems answering the same question eventually disagree and the permissive
+   one wins. What is left in Go is listed in [`authz-enforcement.md`](./authz-enforcement.md);
+   the code for each missing piece is in [`todo.md`](./todo.md) §2.1.
+
+   One thing the split turned up that is worth stating here: the Go checks were *narrower*
+   than the model. They knew "owner or member", so a playlist admin could not set a cover
+   and an event admin could not change a vote licence, though the model has said they can
+   since the first draft. Deleting them widened those two permissions to what this document
+   already specified.
 
 1. ~~**Who writes the tuples, and when does the gap close?**~~ **Answered.** The `*_ops`
    journals were never a real retry source — they only cover playlists and events, leaving

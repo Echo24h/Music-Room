@@ -40,6 +40,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	// 3. Import your register package for the AuthServer
+	"example.com/music-app/internal/auth/authn"
 	"example.com/music-app/internal/auth/emailverif"
 	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/logout"
@@ -47,6 +48,7 @@ import (
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/authz/outbox"
+	"example.com/music-app/internal/interceptor"
 	"example.com/music-app/internal/security"
 	"example.com/music-app/internal/user"
 )
@@ -202,7 +204,22 @@ func main() {
 		log.Fatalf("failed to listen: %v", err)
 	}
 
-	grpcServer := grpc.NewServer()
+	// L'intercepteur de permissions : authentification puis autorisation, pour
+	// chaque RPC, avant le handler. La table de politique
+	// (internal/interceptor/policy.go) refuse par defaut -- une RPC absente est
+	// refusee, avec un log qui la nomme.
+	//
+	// Il est monte ici, sur le serveur gRPC, et couvre donc aussi la passerelle
+	// REST : grpc-gateway rappelle ce meme port en loopback et reexpedie le
+	// header Authorization. Ce qu'il ne couvre pas, c'est /ws, qui est un
+	// handler maison et ne voit aucun intercepteur.
+	authenticator := authn.NewAuthenticator(sessionRepo, tokenGen)
+	permissions := interceptor.New(authenticator, fgaClient, interceptor.NewResolver(pool))
+
+	grpcServer := grpc.NewServer(
+		grpc.UnaryInterceptor(permissions.Unary()),
+		grpc.StreamInterceptor(permissions.Stream()),
+	)
 	// Register reflection service on gRPC server.
 	// This allows debugging tools like grpcurl.
 	reflection.Register(grpcServer)
@@ -219,21 +236,31 @@ func main() {
 	}
 	mediaClient := media.NewClient(config.Getenv("APP_IMAGE_SERVICE_URL", "http://localhost:8080"))
 
+	// Un repository par service qui écrit des permissions : c'est lui qui ouvre
+	// la transaction, donc c'est lui qui porte l'outbox. Voir
+	// docs/authz-sync-guide.md -- passer le pool à Enqueue au lieu de la
+	// transaction compile et vide le pattern de sa garantie.
+	playlistRepo := playlist.NewRepository(pool, tupleOutbox)
+	eventRepo := event.NewRepository(pool, tupleOutbox)
+	delegationRepo := delegation.NewRepository(pool, tupleOutbox)
+
 	// Create a PlaylistService instance
-	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, deezerClient, mediaClient, mediaStore))
+	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore))
 
 	// Create an EventService instance (Music Track Vote / live playlist)
-	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, deezerClient))
+	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, eventRepo, deezerClient))
 
 	// Create a DelegationService instance (Music Control Delegation)
-	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool))
+	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool, delegationRepo))
 
 	// Create an AuthServer instance
 	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc, oauthSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
 
 	// Create a UserService instance (profile, music preferences, friends, avatar)
-	pb.RegisterUserServiceServer(grpcServer, user.NewService(pool, mediaClient, mediaStore))
+	// Même userRepo que l'inscription : le profil, l'avatar et le graphe social
+	// écrivent tous des tuples sur l'objet `user`.
+	pb.RegisterUserServiceServer(grpcServer, user.NewService(pool, userRepo, mediaClient, mediaStore))
 
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)

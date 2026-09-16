@@ -22,12 +22,16 @@ import (
 type Service struct {
 	pb.UnimplementedEventServiceServer
 	pool   *pgxpool.Pool
+	repo   *Repository
 	deezer *music_provider.DeezerClient
 	sched  *scheduler
 }
 
-func NewService(pool *pgxpool.Pool, deezer *music_provider.DeezerClient) *Service {
-	return &Service{pool: pool, deezer: deezer, sched: newScheduler()}
+// NewService : le pool pour les lectures et la lecture en cours, le repository
+// pour les écritures qui doivent des tuples au graphe de permissions (voir
+// repository.go).
+func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient) *Service {
+	return &Service{pool: pool, repo: repo, deezer: deezer, sched: newScheduler()}
 }
 
 // beginTx démarre une transaction et retourne un Queries qui y est lié.

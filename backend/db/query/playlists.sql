@@ -199,3 +199,15 @@ UPDATE playlists
 SET cover_image_id = NULL
 WHERE id = $1
   AND deleted_at IS NULL;
+-- Resolution for the authorization interceptor. See GetUserIDByPublicID.
+--
+-- Filters deleted_at here rather than leaving it to the handler: a soft-deleted
+-- playlist must read as gone, and a Check would happily answer `can_view: true`
+-- for one -- `deleted_at` is not a tuple and never will be (authz/model.fga,
+-- "What is deliberately NOT here"). No row means NotFound before any permission
+-- question is asked, which is also the right answer for a made-up UUID.
+-- name: GetPlaylistIDByPublicID :one
+SELECT id
+FROM playlists
+WHERE public_id = $1
+  AND deleted_at IS NULL;

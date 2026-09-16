@@ -7,33 +7,46 @@ import "music_room/v1/dto/event.proto";
 
 option go_package = "music_room/v1;pbv1";
 
+// Public UUIDs on the wire, internal ids inside the server.
+//
+// Every request that names an object carries its `*_public_id` -- the UUID the
+// API hands back in a DTO. The matching int64 field is filled in by the
+// authorization interceptor once it has resolved that UUID and run the
+// permission check, so a client never sends one. That is what makes the object
+// that was CHECKED and the row the handler TOUCHES provably the same object.
+//
+// The caller's own id comes from the session token, never from the request: a
+// `*_public_id` naming the caller is verified against the session and rejected
+// when it disagrees. See backend/internal/interceptor/policy.go and
+// docs/permissions.md.
+
 // Music Track Vote: turns a playlist into a live, collaborative listening
 // session where members suggest songs and vote for what plays next.
 service EventService {
   rpc GetMusicEvents(GetMusicEventsRequest) returns (GetMusicEventsResponse) {
-    option (google.api.http) = {get: "/v1/users/{user_id}/events"};
+    option (google.api.http) = {get: "/v1/users/{user_public_id}/events"};
   }
   rpc GetMusicEvent(GetMusicEventRequest) returns (GetMusicEventResponse) {
-    option (google.api.http) = {get: "/v1/events/{id}"};
+    option (google.api.http) = {get: "/v1/events/{public_id}"};
   }
   // Invites a user to a private event so they can find it, suggest songs and
   // vote (V.2.1 visibility management). Host-only.
   rpc InviteToEvent(InviteToEventRequest) returns (InviteToEventResponse) {
     option (google.api.http) = {
-      post: "/v1/events/{event_id}/members"
+      post: "/v1/events/{event_public_id}/members"
       body: "*"
     };
   }
   // Lists an event's members (the host plus anyone invited) so a caller can
   // see who is invited to a private event.
   rpc ListEventMembers(ListEventMembersRequest) returns (ListEventMembersResponse) {
-    option (google.api.http) = {get: "/v1/events/{event_id}/members"};
+    option (google.api.http) = {get: "/v1/events/{event_public_id}/members"};
   }
   // Changes an event's vote license (and its venue/vote-window for
   // location_time) after creation. Host-only.
   rpc SetEventVoteLicense(SetEventVoteLicenseRequest) returns (SetEventVoteLicenseResponse) {
     option (google.api.http) = {
-      patch: "/v1/events/{event_id}/vote-license"
+      patch: "/v1/events/{event_public_id}/vote-license"
       body: "*"
     };
   }
@@ -48,7 +61,7 @@ service EventService {
   // Adds a song to the live vote queue.
   rpc SuggestSong(SuggestSongRequest) returns (SuggestSongResponse) {
     option (google.api.http) = {
-      post: "/v1/events/{event_id}/queue"
+      post: "/v1/events/{event_public_id}/queue"
       body: "*"
     };
   }
@@ -56,32 +69,32 @@ service EventService {
   // twice for the same entry is a no-op.
   rpc CastVote(CastVoteRequest) returns (CastVoteResponse) {
     option (google.api.http) = {
-      post: "/v1/events/{event_id}/queue/{queue_entry_id}/vote"
+      post: "/v1/events/{event_public_id}/queue/{queue_entry_public_id}/vote"
       body: "*"
     };
   }
   // Lists the live vote queue ordered by vote_count desc, then by the time
   // the entry reached that vote count (ties broken in suggestion order).
   rpc ListEventQueue(ListEventQueueRequest) returns (ListEventQueueResponse) {
-    option (google.api.http) = {get: "/v1/events/{event_id}/queue"};
+    option (google.api.http) = {get: "/v1/events/{event_public_id}/queue"};
   }
 
   // The radio station: what is currently playing for this event.
   rpc GetEventPlayback(GetEventPlaybackRequest) returns (GetEventPlaybackResponse) {
-    option (google.api.http) = {get: "/v1/events/{event_id}/playback"};
+    option (google.api.http) = {get: "/v1/events/{event_public_id}/playback"};
   }
   // Ends the current song (if any) and starts playing the top-voted queued
   // song, making the live playlist actually play music.
   rpc PlayNextInEventQueue(PlayNextInEventQueueRequest) returns (PlayNextInEventQueueResponse) {
     option (google.api.http) = {
-      post: "/v1/events/{event_id}/playback/next"
+      post: "/v1/events/{event_public_id}/playback/next"
       body: "*"
     };
   }
   // Pauses, resumes or seeks the song currently playing.
   rpc SetEventPlayback(SetEventPlaybackRequest) returns (SetEventPlaybackResponse) {
     option (google.api.http) = {
-      patch: "/v1/events/{event_id}/playback"
+      patch: "/v1/events/{event_public_id}/playback"
       body: "*"
     };
   }
@@ -90,6 +103,8 @@ service EventService {
 message GetMusicEventRequest {
   int64 id = 1;
   int64 viewer_id = 2; // must be the host or an invited member for a private event.
+  string public_id = 3;
+  string viewer_public_id = 4; // the caller; must match the session.
 }
 
 message GetMusicEventResponse {
@@ -100,12 +115,17 @@ message InviteToEventRequest {
   int64 event_id = 1;
   int64 inviter_user_id = 2; // must be the event's host.
   int64 invitee_user_id = 3;
+  string event_public_id = 4;
+  string inviter_user_public_id = 5; // the caller; must match the session.
+  string invitee_user_public_id = 6;
 }
 message InviteToEventResponse {}
 
 message ListEventMembersRequest {
   int64 event_id = 1;
   int64 viewer_id = 2; // must be able to view the event.
+  string event_public_id = 3;
+  string viewer_public_id = 4; // the caller; must match the session.
 }
 message ListEventMembersResponse {
   repeated EventMemberDTO members = 1;
@@ -123,6 +143,8 @@ message SetEventVoteLicenseRequest {
   string vote_window_start = 7; // "HH:MM", venue-local time.
   string vote_window_end = 8; // "HH:MM", venue-local time.
   string vote_window_timezone = 9; // IANA zone, e.g. "Europe/Paris".
+  string event_public_id = 10;
+  string user_public_id = 11; // the caller; must match the session.
 }
 message SetEventVoteLicenseResponse {
   MusicEventDTO event = 1;
@@ -132,6 +154,7 @@ message SetEventVoteLicenseResponse {
 
 message GetMusicEventsRequest {
   int64 user_id = 1;
+  string user_public_id = 2; // the caller; must match the session.
 }
 
 message GetMusicEventsResponse {
@@ -153,6 +176,8 @@ message CreateEventRequest {
   string vote_window_start = 10; // "HH:MM", venue-local time.
   string vote_window_end = 11; // "HH:MM", venue-local time.
   string vote_window_timezone = 12; // IANA zone, e.g. "Europe/Paris".
+  string host_public_id = 13; // the caller; must match the session.
+  string source_playlist_public_id = 14; // empty = start with an empty queue.
 }
 message CreateEventResponse {
   MusicEventDTO event = 1;
@@ -166,6 +191,15 @@ message SuggestSongRequest {
   int64 event_id = 1;
   int64 deezer_song_id = 2; // The ID of the song from the music provider service, not the internal song ID.
   int64 user_id = 3;
+  string event_public_id = 4;
+  string user_public_id = 5; // the caller; must match the session.
+  // Where the suggester is. Optional, and only read under a location_time
+  // vote licence -- suggesting is gated by the same licence as voting
+  // (docs/permissions.md 11), and the venue radius half of that licence
+  // cannot be answered without them: CEL has no geospatial functions, so the
+  // graph checks the time window and Go checks the distance.
+  double suggester_latitude = 6;
+  double suggester_longitude = 7;
 }
 message SuggestSongResponse {
   MusicEventDTO event = 1;
@@ -181,6 +215,9 @@ message CastVoteRequest {
   int64 user_id = 3;
   double voter_latitude = 4; // optional, audit trail for location_time events.
   double voter_longitude = 5; // optional, audit trail for location_time events.
+  string event_public_id = 6;
+  string queue_entry_public_id = 7;
+  string user_public_id = 8; // the caller; must match the session.
 }
 message CastVoteResponse {
   bool accepted = 1; // false when the user had already voted or the song is no longer queued.
@@ -190,6 +227,8 @@ message CastVoteResponse {
 message ListEventQueueRequest {
   int64 event_id = 1;
   int64 viewer_id = 2; // used to fill EventQueueEntryDTO.viewer_has_voted.
+  string event_public_id = 3;
+  string viewer_public_id = 4; // the caller; must match the session.
 }
 message ListEventQueueResponse {
   repeated EventQueueEntryDTO queue = 1;
@@ -198,6 +237,8 @@ message ListEventQueueResponse {
 message GetEventPlaybackRequest {
   int64 event_id = 1;
   int64 viewer_id = 2; // must be able to view the event.
+  string event_public_id = 3;
+  string viewer_public_id = 4; // the caller; must match the session.
 }
 message GetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
@@ -207,6 +248,9 @@ message PlayNextInEventQueueRequest {
   int64 event_id = 1;
   int64 user_id = 2; // becomes the new controller_user_id.
   int64 device_id = 3; // required if user_id is not the host: a delegated device (V.2.2).
+  string event_public_id = 4;
+  string user_public_id = 5; // the caller; must match the session.
+  string device_public_id = 6; // required unless the caller is the host.
 }
 message PlayNextInEventQueueResponse {
   EventPlaybackDTO playback = 1;
@@ -219,6 +263,9 @@ message SetEventPlaybackRequest {
   bool is_paused = 3;
   int32 position_ms = 4;
   int64 device_id = 5; // required if user_id is not the host: a delegated device (V.2.2).
+  string event_public_id = 6;
+  string user_public_id = 7; // the caller; must match the session.
+  string device_public_id = 8; // required unless the caller is the host.
 }
 message SetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;

@@ -9,6 +9,7 @@ import (
 	sqlc "example.com/music-app/db/sqlc"
 	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/authz/outbox"
+	"example.com/music-app/internal/media"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -22,19 +23,19 @@ type User struct {
 	Email       string
 }
 
-// DB est ce dont ce repository a besoin : de quoi lire, écrire, et surtout
-// ouvrir une transaction. *pgxpool.Pool le satisfait.
-type DB interface {
-	sqlc.DBTX
-	Begin(ctx context.Context) (pgx.Tx, error)
-}
+// DB : de quoi lire, écrire, et surtout ouvrir une transaction. Défini une seule
+// fois dans le package outbox, parce que les quatre repositories qui appliquent
+// le pattern en ont besoin à l'identique. *pgxpool.Pool le satisfait.
+type DB = outbox.DB
 
-// Repository écrit et lit la table users.
+// Repository écrit et lit la table users, son profil, et les relations sociales
+// qui portent des permissions.
 //
 // Deux handles sur la même base, pour deux besoins distincts : q pour les
 // requêtes isolées (comme les autres repositories du projet), db pour celles
-// qui doivent ouvrir une transaction — Create en a besoin, parce que la ligne
-// et son intention de synchronisation doivent être atomiques (voir outbox).
+// qui doivent ouvrir une transaction — toute mutation qui doit des tuples en a
+// besoin, parce que la ligne et son intention de synchronisation doivent être
+// atomiques (voir outbox).
 type Repository struct {
 	db     DB
 	q      *sqlc.Queries
@@ -95,53 +96,33 @@ func NewRepository(db DB, ob *outbox.Outbox) *Repository {
 //     relations directes dans le modèle : sans elles, l'utilisateur ne peut pas
 //     modifier son propre profil et reste invisible pour tous les autres.
 func (r *Repository) Create(ctx context.Context, displayName, email, passwordHash string) (User, error) {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return User{}, fmt.Errorf("ouverture de transaction : %w", err)
-	}
-	// Sans effet après un Commit réussi ; couvre tous les retours en erreur
-	// au-dessus sans un defer par branche.
-	defer func() { _ = tx.Rollback(ctx) }()
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (User, []authz.Change, error) {
+			queries := sqlc.New(tx)
 
-	queries := sqlc.New(tx)
+			row, err := queries.CreateUser(ctx, sqlc.CreateUserParams{
+				DisplayName:  displayName,
+				Email:        email,
+				PasswordHash: pgtype.Text{String: passwordHash, Valid: true},
+			})
+			if err != nil {
+				return User{}, nil, translateError(err)
+			}
 
-	row, err := queries.CreateUser(ctx, sqlc.CreateUserParams{
-		DisplayName:  displayName,
-		Email:        email,
-		PasswordHash: pgtype.Text{String: passwordHash, Valid: true},
-	})
-	if err != nil {
-		return User{}, translateError(err)
-	}
+			profile, err := queries.CreateUserProfile(ctx, row.ID)
+			if err != nil {
+				return User{}, nil, fmt.Errorf("création du profil : %w", err)
+			}
 
-	profile, err := queries.CreateUserProfile(ctx, row.ID)
-	if err != nil {
-		return User{}, fmt.Errorf("création du profil : %w", err)
-	}
+			publicID := row.PublicID.String()
+			change := authz.NewUser(publicID, visibilityOf(profile))
 
-	publicID := row.PublicID.String()
-	change := authz.NewUser(publicID, visibilityOf(profile))
-
-	pending, err := r.outbox.Enqueue(ctx, tx, change)
-	if err != nil {
-		return User{}, err
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return User{}, fmt.Errorf("commit : %w", err)
-	}
-
-	// Après le commit, donc sur le pool et plus sur la transaction. Synchrone :
-	// le graphe de permissions doit être à jour quand la réponse part, sinon la
-	// première requête authentifiée du nouveau compte peut être refusée. Ne
-	// renvoie pas d'erreur — l'intention est déjà durable, le worker reprendra.
-	r.outbox.Deliver(ctx, r.db, pending)
-
-	return User{
-		PublicID:    publicID,
-		DisplayName: row.DisplayName,
-		Email:       row.Email,
-	}, nil
+			return User{
+				PublicID:    publicID,
+				DisplayName: row.DisplayName,
+				Email:       row.Email,
+			}, []authz.Change{change}, nil
+		})
 }
 
 // visibilityOf lit les scopes sur la ligne plutôt que de redire les valeurs par
@@ -258,5 +239,284 @@ func (r *Repository) LinkOAuthIdentity(ctx context.Context, userID int64, provid
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return ErrIdentityAlreadyLinked
 	}
+	return err
+}
+
+// --- profile -----------------------------------------------------------------
+
+// UpdateProfile applies a partial profile update and re-syncs every visibility
+// flag.
+//
+// All seven fields, not just the ones the request touched. The writes are
+// idempotent and deleting an absent tuple is free, so the cost is nothing -- and
+// the payoff is that this is the one code path able to bring a drifted profile
+// back into line. A partial update can only preserve drift, and drift here means
+// a field whose two flags both survived an earlier half-applied change, which the
+// model reads as PUBLIC.
+func (r *Repository) UpdateProfile(ctx context.Context, params sqlc.UpsertUserProfileParams) (sqlc.UserProfile, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (sqlc.UserProfile, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			userPublicID, err := queries.GetUserPublicID(ctx, params.UserID)
+			if err != nil {
+				return sqlc.UserProfile{}, nil, err
+			}
+			profile, err := queries.UpsertUserProfile(ctx, params)
+			if err != nil {
+				return sqlc.UserProfile{}, nil, err
+			}
+
+			change := authz.ProfileVisibilityChange(userPublicID.String(), visibilityOf(profile))
+			return profile, []authz.Change{change}, nil
+		})
+}
+
+// --- avatar ------------------------------------------------------------------
+
+// AvatarUpload is everything SetAvatar needs. The resize and the two file writes
+// have already happened by then -- they talk to another process and to the disk,
+// and neither belongs inside a transaction.
+type AvatarUpload struct {
+	UserID      int64
+	ContentType string
+
+	OriginalKey  string
+	OriginalSize int
+	ThumbKey     string
+	ThumbSize    int
+	ThumbPixels  int
+
+	// PreviousAvatarImageID is the avatar being replaced. Invalid when there was
+	// none.
+	PreviousAvatarImageID pgtype.Int8
+}
+
+// SetAvatar writes the two image rows, points the profile at the thumbnail, and
+// removes whatever avatar was there before.
+//
+// Returns the replaced files' storage keys for the caller to delete AFTER this
+// returns: the transaction has committed by then, so no rollback can leave the
+// profile pointing at a file that is already gone.
+//
+// An avatar is world-viewable by design -- there is no avatar_visibility column
+// in the data model and none is wanted. So the original carries `public`, and the
+// thumbnail inherits it through `original` rather than carrying its own.
+func (r *Repository) SetAvatar(ctx context.Context, upload AvatarUpload) ([]string, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) ([]string, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			userPublicID, err := queries.GetUserPublicID(ctx, upload.UserID)
+			if err != nil {
+				return nil, nil, err
+			}
+			owner := userPublicID.String()
+
+			original, err := queries.CreateImage(ctx, sqlc.CreateImageParams{
+				OwnerUserID: upload.UserID,
+				StorageKey:  upload.OriginalKey,
+				ContentType: upload.ContentType,
+				ByteSize:    pgtype.Int4{Int32: int32(upload.OriginalSize), Valid: true},
+				Variant:     "original",
+			})
+			if err != nil {
+				return nil, nil, err
+			}
+			thumb, err := queries.CreateImage(ctx, sqlc.CreateImageParams{
+				OwnerUserID:   upload.UserID,
+				StorageKey:    upload.ThumbKey,
+				ContentType:   "image/png",
+				Width:         pgtype.Int4{Int32: int32(upload.ThumbPixels), Valid: true},
+				Height:        pgtype.Int4{Int32: int32(upload.ThumbPixels), Valid: true},
+				ByteSize:      pgtype.Int4{Int32: int32(upload.ThumbSize), Valid: true},
+				Variant:       "thumb",
+				SourceImageID: pgtype.Int8{Int64: original.ID, Valid: true},
+			})
+			if err != nil {
+				return nil, nil, err
+			}
+
+			if _, err := queries.UpsertUserProfile(ctx, sqlc.UpsertUserProfileParams{
+				UserID:        upload.UserID,
+				AvatarImageID: pgtype.Int8{Int64: thumb.ID, Valid: true},
+			}); err != nil {
+				return nil, nil, err
+			}
+
+			changes := media.NewImagePair(
+				original, thumb, owner, authz.AvatarAttachment(), authz.OriginAvatarUpload,
+			)
+			staleFiles, staleChanges, err := media.DeleteImagePair(
+				ctx, queries, upload.PreviousAvatarImageID, owner,
+				authz.AvatarAttachment(), authz.OriginAvatarUpload,
+			)
+			if err != nil {
+				return nil, nil, err
+			}
+			return staleFiles, append(changes, staleChanges...), nil
+		})
+}
+
+// ClearAvatar removes the profile's avatar, if it had one.
+func (r *Repository) ClearAvatar(ctx context.Context, userID int64, avatarImageID pgtype.Int8) ([]string, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) ([]string, []authz.Change, error) {
+			if !avatarImageID.Valid {
+				return nil, nil, nil
+			}
+			queries := sqlc.New(tx)
+
+			userPublicID, err := queries.GetUserPublicID(ctx, userID)
+			if err != nil {
+				return nil, nil, err
+			}
+			if err := queries.ClearUserAvatar(ctx, userID); err != nil {
+				return nil, nil, err
+			}
+
+			return media.DeleteImagePair(
+				ctx, queries, avatarImageID, userPublicID.String(),
+				authz.AvatarAttachment(), authz.OriginAvatarDelete,
+			)
+		})
+}
+
+// --- social ------------------------------------------------------------------
+
+// AcceptFriendRequest answers the request, creates the friendship row, and
+// writes the friend tuple in both directions.
+//
+// Both directions because friendships stores one canonical row per pair while
+// `friend` is a directed relation. One direction only would let A read B's
+// friends-only fields while B could not read A's -- a failure that looks like a
+// visibility bug anywhere except here.
+//
+// Written on ACCEPT, not on send: `friend` gates the friends-only visibility
+// scope, and a pending request grants nothing.
+func (r *Repository) AcceptFriendRequest(ctx context.Context, requestID, addresseeID int64) (sqlc.AcceptFriendRequestRow, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (sqlc.AcceptFriendRequestRow, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			accepted, err := queries.AcceptFriendRequest(ctx, sqlc.AcceptFriendRequestParams{
+				ID: requestID, AddresseeID: addresseeID,
+			})
+			if err != nil {
+				return sqlc.AcceptFriendRequestRow{}, nil, err
+			}
+			if _, err := queries.CreateFriendship(ctx, sqlc.CreateFriendshipParams{
+				UserID:    accepted.RequesterID,
+				FriendID:  accepted.AddresseeID,
+				RequestID: pgtype.Int8{Int64: accepted.ID, Valid: true},
+			}); err != nil {
+				return sqlc.AcceptFriendRequestRow{}, nil, err
+			}
+
+			requester, err := queries.GetUserPublicID(ctx, accepted.RequesterID)
+			if err != nil {
+				return sqlc.AcceptFriendRequestRow{}, nil, err
+			}
+			addressee, err := queries.GetUserPublicID(ctx, accepted.AddresseeID)
+			if err != nil {
+				return sqlc.AcceptFriendRequestRow{}, nil, err
+			}
+
+			change := authz.Friendship(requester.String(), addressee.String())
+			return accepted, []authz.Change{change}, nil
+		})
+}
+
+// Block breaks the friendship, cancels pending requests, blocks the user, and
+// revokes every device grant between the two.
+//
+// That last step is the one worth reading twice. Control delegation is
+// friends-only as a WRITE-time precondition and the authorization model has no
+// friendship relation to re-evaluate, so the grant does not lapse when the
+// friendship does -- it has to be taken back explicitly, in Postgres AND in the
+// graph. Without it, blocking someone leaves them driving your speaker.
+//
+// One Change per device plus one for the pair: each is its own object, and outbox
+// ordering is per-object. A single Change covering all of them would order
+// correctly against none of them.
+func (r *Repository) Block(ctx context.Context, blockerID, blockedID int64) error {
+	_, err := outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (struct{}, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			blocker, err := queries.GetUserPublicID(ctx, blockerID)
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+			blocked, err := queries.GetUserPublicID(ctx, blockedID)
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+
+			if err := queries.DeleteFriendship(ctx, sqlc.DeleteFriendshipParams{
+				UserID: blockerID, OtherUserID: blockedID,
+			}); err != nil {
+				return struct{}{}, nil, err
+			}
+			if err := queries.CancelPendingFriendRequestsBetween(ctx, sqlc.CancelPendingFriendRequestsBetweenParams{
+				UserID: blockerID, OtherUserID: blockedID,
+			}); err != nil {
+				return struct{}{}, nil, err
+			}
+			if err := queries.BlockUser(ctx, sqlc.BlockUserParams{
+				BlockerID: blockerID, BlockedID: blockedID,
+			}); err != nil {
+				return struct{}{}, nil, err
+			}
+
+			revoked, err := queries.RevokeDeviceGrantsBetween(ctx, sqlc.RevokeDeviceGrantsBetweenParams{
+				UserID: blockerID, OtherUserID: blockedID,
+			})
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+
+			changes := []authz.Change{authz.Block(blocker.String(), blocked.String())}
+			for _, grant := range revoked {
+				changes = append(changes, authz.RevokeDeviceControl(
+					grant.DevicePublicID.String(),
+					grant.GranteePublicID.String(),
+					authz.OriginBlock,
+				))
+			}
+			return struct{}{}, changes, nil
+		})
+	return err
+}
+
+// Unblock lifts the block.
+//
+// It does not restore the friendship: blocking deleted that row, so there is
+// nothing to transcribe back. The two have to befriend again, which is the
+// product behaviour and not an omission -- and it is why no grant is restored
+// either.
+func (r *Repository) Unblock(ctx context.Context, blockerID, blockedID int64) error {
+	_, err := outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (struct{}, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			blocker, err := queries.GetUserPublicID(ctx, blockerID)
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+			blocked, err := queries.GetUserPublicID(ctx, blockedID)
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+
+			if err := queries.UnblockUser(ctx, sqlc.UnblockUserParams{
+				BlockerID: blockerID, BlockedID: blockedID,
+			}); err != nil {
+				return struct{}{}, nil, err
+			}
+
+			change := authz.Unblock(blocker.String(), blocked.String())
+			return struct{}{}, []authz.Change{change}, nil
+		})
 	return err
 }

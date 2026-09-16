@@ -4,20 +4,32 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 + `scheduler.go` "radio", `access.go` visibilité/licence/délégation,
 `dto.go` conversions et validation).
 
+> **Authentification et identifiants (changé).** Chaque RPC de ce service exige
+> `authorization: Bearer <session_token>` ; sans token c'est `Unauthenticated`
+> (401 en REST), et l'autorisation est décidée avant le handler par
+> `internal/interceptor` ([`docs/authz-enforcement.md`](../authz-enforcement.md)).
+>
+> Les objets se nomment désormais par **UUID public** (`*_public_id`) et non par
+> id interne : les chemins REST ci-dessous le reflètent. Les champs `int64` des
+> requêtes sont **remplis par le serveur** — l'appelant, lui, vient de la
+> session, et un `*_public_id` qui désigne quelqu'un d'autre est refusé. Les
+> tableaux de champs par RPC, plus bas, n'ont pas encore été réécrits dans ce
+> sens ([`docs/todo.md`](../todo.md) §2.2) ; le `.proto` est la référence exacte.
+
 | RPC | REST | Sujet |
 | --- | --- | --- |
 | [`CreateEvent`](#createevent) | `POST /v1/events` | Démarre une playlist en direct |
-| [`GetMusicEvent`](#getmusicevent) | `GET /v1/events/{id}` | Lecture d'un événement |
-| [`GetMusicEvents`](#getmusicevents) | `GET /v1/users/{user_id}/events` | Événements hébergés par un utilisateur |
-| [`InviteToEvent`](#invitetoevent) | `POST /v1/events/{event_id}/members` | Invite à un événement privé |
-| [`ListEventMembers`](#listeventmembers) | `GET /v1/events/{event_id}/members` | Qui est invité |
-| [`SetEventVoteLicense`](#seteventvotelicense) | `PATCH /v1/events/{event_id}/vote-license` | Change la licence de vote |
-| [`SuggestSong`](#suggestsong) | `POST /v1/events/{event_id}/queue` | Ajoute un morceau à la file |
-| [`CastVote`](#castvote) | `POST /v1/events/{event_id}/queue/{queue_entry_id}/vote` | Vote pour un morceau |
-| [`ListEventQueue`](#listeventqueue) | `GET /v1/events/{event_id}/queue` | File de vote triée |
-| [`GetEventPlayback`](#geteventplayback) | `GET /v1/events/{event_id}/playback` | Radio : ce qui joue |
-| [`PlayNextInEventQueue`](#playnextineventqueue) | `POST /v1/events/{event_id}/playback/next` | Avance à la file |
-| [`SetEventPlayback`](#seteventplayback) | `PATCH /v1/events/{event_id}/playback` | Pause/reprise/seek |
+| [`GetMusicEvent`](#getmusicevent) | `GET /v1/events/{public_id}` | Lecture d'un événement |
+| [`GetMusicEvents`](#getmusicevents) | `GET /v1/users/{user_public_id}/events` | Événements hébergés par un utilisateur |
+| [`InviteToEvent`](#invitetoevent) | `POST /v1/events/{event_public_id}/members` | Invite à un événement privé |
+| [`ListEventMembers`](#listeventmembers) | `GET /v1/events/{event_public_id}/members` | Qui est invité |
+| [`SetEventVoteLicense`](#seteventvotelicense) | `PATCH /v1/events/{event_public_id}/vote-license` | Change la licence de vote |
+| [`SuggestSong`](#suggestsong) | `POST /v1/events/{event_public_id}/queue` | Ajoute un morceau à la file |
+| [`CastVote`](#castvote) | `POST /v1/events/{event_public_id}/queue/{queue_entry_public_id}/vote` | Vote pour un morceau |
+| [`ListEventQueue`](#listeventqueue) | `GET /v1/events/{event_public_id}/queue` | File de vote triée |
+| [`GetEventPlayback`](#geteventplayback) | `GET /v1/events/{event_public_id}/playback` | Radio : ce qui joue |
+| [`PlayNextInEventQueue`](#playnextineventqueue) | `POST /v1/events/{event_public_id}/playback/next` | Avance à la file |
+| [`SetEventPlayback`](#seteventplayback) | `PATCH /v1/events/{event_public_id}/playback` | Pause/reprise/seek |
 
 ## Types
 

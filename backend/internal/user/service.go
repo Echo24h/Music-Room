@@ -2,7 +2,6 @@ package user
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"time"
 
@@ -28,12 +27,17 @@ const avatarSize = 512
 type Service struct {
 	pb.UnimplementedUserServiceServer
 	pool    *pgxpool.Pool
+	repo    *Repository
 	images  *media.Client
 	avatars *media.Store
 }
 
-func NewService(pool *pgxpool.Pool, images *media.Client, avatars *media.Store) *Service {
-	return &Service{pool: pool, images: images, avatars: avatars}
+// NewService partage le Repository avec l'inscription et la connexion. Ce n'est
+// pas un accident de câblage : le profil, l'avatar et le graphe social écrivent
+// tous des tuples sur l'objet `user`, et les mettre ailleurs voudrait dire deux
+// endroits qui savent quels tuples un compte possède.
+func NewService(pool *pgxpool.Pool, repo *Repository, images *media.Client, avatars *media.Store) *Service {
+	return &Service{pool: pool, repo: repo, images: images, avatars: avatars}
 }
 
 func (s *Service) beginTx(ctx context.Context) (pgx.Tx, *db.Queries, error) {
@@ -66,6 +70,25 @@ func (s *Service) GetUser(ctx context.Context, req *pb.GetUserRequest) (*pb.GetU
 		return nil, databaseError(err, "user not found")
 	}
 
+	// PLACEHOLDER -- la redaction champ par champ n'interroge pas encore le
+	// graphe. user#can_view_profile a été vérifié en amont (la carte de base :
+	// display_name et avatar, refusée si l'un a bloqué l'autre), mais les sept
+	// champs à visibilité propre sont encore décidés ici, en Go, depuis
+	// user_profiles.*_visibility et un AreFriends.
+	//
+	// Ce que ça devrait devenir : UN BatchCheck des sept relations
+	// can_view_first_name / _last_name / _bio / _birth_date / _location /
+	// _phone / _preferences sur user:<uuid> de la cible, et un champ vidé pour
+	// chaque `false`. Sept Check séparés seraient sept allers-retours sur un
+	// chemin de lecture ; c'est le seul endroit de l'API qui a besoin d'un
+	// BatchCheck, et c'est pourquoi internal/authz n'en expose pas encore un
+	// (docs/permissions.md §2, docs/todo.md).
+	//
+	// Les deux répondent la même chose aujourd'hui : les tuples *_public /
+	// *_friends sont écrits depuis ces mêmes colonnes à chaque changement de
+	// profil (internal/user/repository.go). C'est une duplication, pas une
+	// divergence -- mais c'en est une, et elle ne se règle qu'en supprimant ce
+	// côté-ci.
 	rel, err := s.relationFor(ctx, queries, req.GetViewerId(), req.GetId())
 	if err != nil {
 		return nil, err
@@ -111,7 +134,7 @@ func (s *Service) buildUserDTO(ctx context.Context, queries *db.Queries, target 
 	}
 
 	dto := &pb.UserDTO{
-		Id: target.ID, PublicId: publicIDHex(target.PublicID), DisplayName: target.DisplayName,
+		Id: target.ID, PublicId: publicIDText(target.PublicID), DisplayName: target.DisplayName,
 		AvatarStorageKey:      avatarKey,
 		FirstNameVisibility:   string(profile.FirstNameVisibility),
 		LastNameVisibility:    string(profile.LastNameVisibility),
@@ -199,7 +222,7 @@ func (s *Service) UpdateUserProfile(ctx context.Context, req *pb.UpdateUserProfi
 		return nil, err
 	}
 
-	if _, err := queries.UpsertUserProfile(ctx, db.UpsertUserProfileParams{
+	if _, err := s.repo.UpdateProfile(ctx, db.UpsertUserProfileParams{
 		UserID: req.GetUserId(), FirstName: optionalText(req.GetFirstName()), LastName: optionalText(req.GetLastName()),
 		Bio: optionalText(req.GetBio()), BirthDate: birthDate, City: optionalText(req.GetCity()),
 		CountryCode: optionalText(req.GetCountryCode()), PhoneNumber: optionalText(req.GetPhoneNumber()),
@@ -262,61 +285,33 @@ func (s *Service) UploadAvatar(ctx context.Context, req *pb.UploadAvatarRequest)
 		return nil, status.Error(codes.Internal, "could not save image")
 	}
 
-	tx, txQueries, err := s.beginTx(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-
-	previousProfile, err := txQueries.GetUserProfile(ctx, req.GetUserId())
-	hadAvatar := err == nil && previousProfile.AvatarImageID.Valid
+	// L'avatar précédent est lu hors transaction : c'est un pointeur que seul son
+	// propriétaire modifie, et la transaction n'a pas à couvrir la lecture.
+	previousProfile, err := queries.GetUserProfile(ctx, req.GetUserId())
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, status.Error(codes.Internal, "could not load profile")
 	}
-
-	original, err := txQueries.CreateImage(ctx, db.CreateImageParams{
-		OwnerUserID: req.GetUserId(), StorageKey: originalKey, ContentType: req.GetContentType(),
-		ByteSize: pgtype.Int4{Int32: int32(len(req.GetImageData())), Valid: true}, Variant: "original",
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, "could not save image")
-	}
-	thumbImage, err := txQueries.CreateImage(ctx, db.CreateImageParams{
-		OwnerUserID: req.GetUserId(), StorageKey: thumbKey, ContentType: "image/png",
-		Width: pgtype.Int4{Int32: avatarSize, Valid: true}, Height: pgtype.Int4{Int32: avatarSize, Valid: true},
-		ByteSize: pgtype.Int4{Int32: int32(len(thumb)), Valid: true}, Variant: "thumb",
-		SourceImageID: pgtype.Int8{Int64: original.ID, Valid: true},
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, "could not save image")
+	var previousAvatar pgtype.Int8
+	if err == nil {
+		previousAvatar = previousProfile.AvatarImageID
 	}
 
-	if _, err := txQueries.UpsertUserProfile(ctx, db.UpsertUserProfileParams{
-		UserID: req.GetUserId(), AvatarImageID: pgtype.Int8{Int64: thumbImage.ID, Valid: true},
-	}); err != nil {
+	staleFiles, err := s.repo.SetAvatar(ctx, AvatarUpload{
+		UserID:                req.GetUserId(),
+		ContentType:           req.GetContentType(),
+		OriginalKey:           originalKey,
+		OriginalSize:          len(req.GetImageData()),
+		ThumbKey:              thumbKey,
+		ThumbSize:             len(thumb),
+		ThumbPixels:           avatarSize,
+		PreviousAvatarImageID: previousAvatar,
+	})
+	if err != nil {
 		return nil, translateProfileError(err)
 	}
-
-	var oldFiles []string
-	if hadAvatar {
-		oldThumb, err := txQueries.DeleteImage(ctx, previousProfile.AvatarImageID.Int64)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return nil, status.Error(codes.Internal, "could not remove previous avatar")
-		}
-		if err == nil {
-			oldFiles = append(oldFiles, oldThumb.StorageKey)
-			if oldThumb.SourceImageID.Valid {
-				if oldOriginal, err := txQueries.DeleteImage(ctx, oldThumb.SourceImageID.Int64); err == nil {
-					oldFiles = append(oldFiles, oldOriginal.StorageKey)
-				}
-			}
-		}
-	}
-
-	if err := commitTx(ctx, tx, "could not save avatar"); err != nil {
-		return nil, err
-	}
-	for _, key := range oldFiles {
+	// Seulement après le commit : un rollback ne doit pas laisser le profil sans
+	// avatar valide.
+	for _, key := range staleFiles {
 		s.avatars.Delete(key)
 	}
 
@@ -340,40 +335,20 @@ func (s *Service) DeleteAvatar(ctx context.Context, req *pb.DeleteAvatarRequest)
 		return nil, databaseError(err, "user not found")
 	}
 
-	tx, txQueries, err := s.beginTx(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-
-	profile, err := txQueries.GetUserProfile(ctx, req.GetUserId())
+	profile, err := queries.GetUserProfile(ctx, req.GetUserId())
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, status.Error(codes.Internal, "could not load profile")
 	}
-
-	var oldFiles []string
-	if err == nil && profile.AvatarImageID.Valid {
-		if err := txQueries.ClearUserAvatar(ctx, req.GetUserId()); err != nil {
-			return nil, status.Error(codes.Internal, "could not remove avatar")
-		}
-		oldThumb, err := txQueries.DeleteImage(ctx, profile.AvatarImageID.Int64)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return nil, status.Error(codes.Internal, "could not remove avatar")
-		}
-		if err == nil {
-			oldFiles = append(oldFiles, oldThumb.StorageKey)
-			if oldThumb.SourceImageID.Valid {
-				if oldOriginal, err := txQueries.DeleteImage(ctx, oldThumb.SourceImageID.Int64); err == nil {
-					oldFiles = append(oldFiles, oldOriginal.StorageKey)
-				}
-			}
-		}
+	var currentAvatar pgtype.Int8
+	if err == nil {
+		currentAvatar = profile.AvatarImageID
 	}
 
-	if err := commitTx(ctx, tx, "could not remove avatar"); err != nil {
-		return nil, err
+	staleFiles, err := s.repo.ClearAvatar(ctx, req.GetUserId(), currentAvatar)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not remove avatar")
 	}
-	for _, key := range oldFiles {
+	for _, key := range staleFiles {
 		s.avatars.Delete(key)
 	}
 
@@ -446,7 +421,7 @@ func (s *Service) GetFriends(ctx context.Context, req *pb.GetFriendsRequest) (*p
 	friends := make([]*pb.FriendDTO, len(rows))
 	for i, r := range rows {
 		friends[i] = &pb.FriendDTO{
-			Id: r.ID, PublicId: publicIDHex(r.PublicID), DisplayName: r.DisplayName,
+			Id: r.ID, PublicId: publicIDText(r.PublicID), DisplayName: r.DisplayName,
 			AvatarStorageKey: textOrEmpty(r.AvatarStorageKey), FriendsSinceUnix: r.FriendsSince.Time.Unix(),
 		}
 	}
@@ -465,15 +440,15 @@ func (s *Service) GetFriend(ctx context.Context, req *pb.GetFriendRequest) (*pb.
 		return nil, databaseError(err, "friend not found")
 	}
 	return &pb.GetFriendResponse{Friend: &pb.FriendDTO{
-		Id: row.ID, PublicId: publicIDHex(row.PublicID), DisplayName: row.DisplayName,
+		Id: row.ID, PublicId: publicIDText(row.PublicID), DisplayName: row.DisplayName,
 		AvatarStorageKey: textOrEmpty(row.AvatarStorageKey), FriendsSinceUnix: row.FriendsSince.Time.Unix(),
 	}}, nil
 }
 
-// SendFriendRequest vérifie, dans l'ordre : pas déjà amis, pas de blocage
-// dans un sens ou l'autre (voir le commentaire au-dessus de la requête SQL
-// CreateFriendRequest), puis laisse l'index unique partiel
-// friend_requests_one_open_per_pair rejeter une demande croisée.
+// SendFriendRequest : le blocage (dans les deux sens) est vérifié en amont par
+// user#can_send_friend_request ; ici on vérifie qu'ils ne sont pas déjà amis,
+// puis on laisse l'index unique partiel friend_requests_one_open_per_pair
+// rejeter une demande croisée.
 func (s *Service) SendFriendRequest(ctx context.Context, req *pb.SendFriendRequestRequest) (*pb.SendFriendRequestResponse, error) {
 	if req.GetRequesterId() <= 0 || req.GetAddresseeId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "requester_id and addressee_id are required")
@@ -483,28 +458,18 @@ func (s *Service) SendFriendRequest(ctx context.Context, req *pb.SendFriendReque
 	}
 	queries := db.New(s.pool)
 
-	addresseeExists, err := queries.UserExists(ctx, req.GetAddresseeId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, "could not check addressee")
-	}
-	if !addresseeExists {
-		return nil, status.Error(codes.NotFound, "addressee not found")
-	}
-
+	// user#can_send_friend_request (`anyone but not blocked`) a déjà répondu,
+	// dans les deux sens : un blocage dans un sens ou dans l'autre arrête la
+	// demande. L'existence du destinataire est garantie par la résolution de
+	// son UUID. Reste ce qui n'est pas une question de graphe : être déjà
+	// amis, et une demande déjà en attente (l'index unique partiel de §7 la
+	// refuse, translateFriendRequestError la rapporte).
 	alreadyFriends, err := queries.AreFriends(ctx, db.AreFriendsParams{UserID: req.GetRequesterId(), OtherUserID: req.GetAddresseeId()})
 	if err != nil {
 		return nil, status.Error(codes.Internal, "could not check friendship")
 	}
 	if alreadyFriends {
 		return nil, status.Error(codes.AlreadyExists, "already friends")
-	}
-
-	blocked, err := queries.IsBlocked(ctx, db.IsBlockedParams{UserID: req.GetRequesterId(), OtherUserID: req.GetAddresseeId()})
-	if err != nil {
-		return nil, status.Error(codes.Internal, "could not check blocks")
-	}
-	if blocked {
-		return nil, status.Error(codes.PermissionDenied, "cannot send a friend request to this user")
 	}
 
 	created, err := queries.CreateFriendRequest(ctx, db.CreateFriendRequestParams{
@@ -561,23 +526,12 @@ func (s *Service) AcceptFriendRequest(ctx context.Context, req *pb.AcceptFriendR
 	if req.GetRequestId() <= 0 || req.GetAddresseeId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "request_id and addressee_id are required")
 	}
-	tx, queries, err := s.beginTx(ctx)
+	accepted, err := s.repo.AcceptFriendRequest(ctx, req.GetRequestId(), req.GetAddresseeId())
 	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-
-	accepted, err := queries.AcceptFriendRequest(ctx, db.AcceptFriendRequestParams{ID: req.GetRequestId(), AddresseeID: req.GetAddresseeId()})
-	if err != nil {
-		return nil, databaseError(err, "request not found, not yours, or already answered")
-	}
-	if _, err := queries.CreateFriendship(ctx, db.CreateFriendshipParams{
-		UserID: accepted.RequesterID, FriendID: accepted.AddresseeID, RequestID: pgtype.Int8{Int64: accepted.ID, Valid: true},
-	}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, databaseError(err, "request not found, not yours, or already answered")
+		}
 		return nil, translateFriendRequestError(err)
-	}
-	if err := commitTx(ctx, tx, "could not accept friend request"); err != nil {
-		return nil, err
 	}
 
 	friend, err := db.New(s.pool).GetFriend(ctx, db.GetFriendParams{ViewerID: accepted.AddresseeID, FriendID: accepted.RequesterID})
@@ -585,7 +539,7 @@ func (s *Service) AcceptFriendRequest(ctx context.Context, req *pb.AcceptFriendR
 		return nil, status.Error(codes.Internal, "friendship created but could not reload it")
 	}
 	return &pb.AcceptFriendRequestResponse{Friend: &pb.FriendDTO{
-		Id: friend.ID, PublicId: publicIDHex(friend.PublicID), DisplayName: friend.DisplayName,
+		Id: friend.ID, PublicId: publicIDText(friend.PublicID), DisplayName: friend.DisplayName,
 		AvatarStorageKey: textOrEmpty(friend.AvatarStorageKey), FriendsSinceUnix: friend.FriendsSince.Time.Unix(),
 	}}, nil
 }
@@ -614,37 +568,13 @@ func (s *Service) BlockUser(ctx context.Context, req *pb.BlockUserRequest) (*pb.
 		return nil, status.Error(codes.InvalidArgument, "cannot block yourself")
 	}
 
-	tx, queries, err := s.beginTx(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-
-	blockedExists, err := queries.UserExists(ctx, req.GetBlockedId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, "could not check user")
-	}
-	if !blockedExists {
-		return nil, status.Error(codes.NotFound, "user not found")
-	}
-
-	if err := queries.DeleteFriendship(ctx, db.DeleteFriendshipParams{
-		UserID: req.GetBlockerId(), OtherUserID: req.GetBlockedId(),
-	}); err != nil {
-		return nil, status.Error(codes.Internal, "could not update friendship")
-	}
-	if err := queries.CancelPendingFriendRequestsBetween(ctx, db.CancelPendingFriendRequestsBetweenParams{
-		UserID: req.GetBlockerId(), OtherUserID: req.GetBlockedId(),
-	}); err != nil {
-		return nil, status.Error(codes.Internal, "could not cancel pending friend requests")
-	}
-	if err := queries.BlockUser(ctx, db.BlockUserParams{
-		BlockerID: req.GetBlockerId(), BlockedID: req.GetBlockedId(),
-	}); err != nil {
+	// Bloquer est inconditionnel (docs/permissions.md §5) : il n'y a pas de
+	// permission à vérifier, et l'existence du compte visé est garantie par la
+	// résolution de son UUID. Tout le travail est dans la cascade, côté
+	// repository -- amitié supprimée, demandes annulées, délégations révoquées
+	// en base ET dans le graphe.
+	if err := s.repo.Block(ctx, req.GetBlockerId(), req.GetBlockedId()); err != nil {
 		return nil, status.Error(codes.Internal, "could not block user")
-	}
-	if err := commitTx(ctx, tx, "could not block user"); err != nil {
-		return nil, err
 	}
 	return &pb.BlockUserResponse{}, nil
 }
@@ -653,9 +583,7 @@ func (s *Service) UnblockUser(ctx context.Context, req *pb.UnblockUserRequest) (
 	if req.GetBlockerId() <= 0 || req.GetBlockedId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "blocker_id and blocked_id are required")
 	}
-	if err := db.New(s.pool).UnblockUser(ctx, db.UnblockUserParams{
-		BlockerID: req.GetBlockerId(), BlockedID: req.GetBlockedId(),
-	}); err != nil {
+	if err := s.repo.Unblock(ctx, req.GetBlockerId(), req.GetBlockedId()); err != nil {
 		return nil, status.Error(codes.Internal, "could not unblock user")
 	}
 	return &pb.UnblockUserResponse{}, nil
@@ -672,7 +600,7 @@ func (s *Service) ListBlockedUsers(ctx context.Context, req *pb.ListBlockedUsers
 	blocked := make([]*pb.BlockedUserDTO, len(rows))
 	for i, r := range rows {
 		blocked[i] = &pb.BlockedUserDTO{
-			Id: r.ID, PublicId: publicIDHex(r.PublicID), DisplayName: r.DisplayName, BlockedAtUnix: r.BlockedAt.Time.Unix(),
+			Id: r.ID, PublicId: publicIDText(r.PublicID), DisplayName: r.DisplayName, BlockedAtUnix: r.BlockedAt.Time.Unix(),
 		}
 	}
 	return &pb.ListBlockedUsersResponse{BlockedUsers: blocked}, nil
@@ -693,8 +621,16 @@ func musicPreferencesDTO(rows []db.ListUserMusicPreferencesRow) []*pb.MusicPrefe
 	return dtos
 }
 
-func publicIDHex(id pgtype.UUID) string {
-	return hex.EncodeToString(id.Bytes[:])
+// publicIDText rend l'UUID public sous sa forme canonique (avec tirets), la
+// même que celle des tuples et celle que renvoie AuthService.
+//
+// C'était hex.EncodeToString, ce qui produisait le même UUID sans tirets : un
+// client qui renvoyait l'id reçu ici ne parlait pas de la même chaîne que
+// celui qui renvoyait l'id reçu de Login. L'intercepteur accepte les deux
+// formes (authz.NormalizePublicID), mais l'API n'a plus de raison d'en émettre
+// deux.
+func publicIDText(id pgtype.UUID) string {
+	return id.String()
 }
 
 func textOrEmpty(t pgtype.Text) string {

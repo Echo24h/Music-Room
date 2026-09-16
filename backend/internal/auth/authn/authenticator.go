@@ -30,8 +30,15 @@ type TokenHasher interface {
 	HashSessionToken(token string) []byte
 }
 
-// Identity : qui appelle. c'est ce que les permissions attendent.
+// Identity : qui appelle.
+//
+// Les deux ids, et c'est voulu. UserPublicID est le sujet des tuples
+// (`user:<uuid>`), UserID est ce que le SQL et les handlers manipulent. Les
+// porter ensemble est ce qui permet a l'intercepteur de remplir les champs
+// int64 des requetes sans une resolution supplementaire, et donc de garantir
+// que l'objet verifie et la ligne touchee sont le meme objet.
 type Identity struct {
+	UserID       int64
 	UserPublicID string
 }
 
@@ -76,5 +83,25 @@ func (a *Authenticator) Authenticate(ctx context.Context, token string) (Identit
 		return Identity{}, ErrAccountInactive
 	}
 
-	return Identity{UserPublicID: details.UserPublicID}, nil
+	return Identity{UserID: details.UserID, UserPublicID: details.UserPublicID}, nil
+}
+
+// identityKey : cle privee du contexte. Type dedie, pas une string, pour qu'un
+// autre package ne puisse pas ecrire dessus par accident.
+type identityKey struct{}
+
+// NewContext attache l'identite resolue au contexte de la requete.
+func NewContext(ctx context.Context, identity Identity) context.Context {
+	return context.WithValue(ctx, identityKey{}, identity)
+}
+
+// FromContext lit l'identite attachee par l'intercepteur.
+//
+// Le booleen n'est pas decoratif : un handler joignable sans authentification
+// (AuthService, le catalogue) n'en a pas, et confondre "anonyme" avec
+// "utilisateur 0" est exactement le genre de confusion qui fait passer une
+// requete anonyme pour une requete legitime.
+func FromContext(ctx context.Context) (Identity, bool) {
+	identity, ok := ctx.Value(identityKey{}).(Identity)
+	return identity, ok
 }
