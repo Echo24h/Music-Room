@@ -1,7 +1,9 @@
 // import 'package:app/pages/testPages/test_connection_page.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/pages/login_page.dart';
+import 'package:app/pages/verify_email_page.dart';
 import 'package:app/pages/home_page.dart';
 import 'package:app/pages/settings_page.dart';
 import 'package:app/pages/playlist_page.dart';
@@ -21,18 +23,52 @@ import 'package:app/pages/permissions_page.dart';
 // the user opens the playlist, they will see the old state! If you 
 // initialize it at the page level, it gets properly garbage-collected when the user navigates away.
 
+const loginRoute = '/login';
+const verifyEmailRoute = '/verify-email';
+const homeRoute = '/home-page';
+
+/// Where the session says the user must be, or null to stay on [location].
+///
+/// - signed out: only the login page;
+/// - signed in, email not verified: only the verification page (subject V.1,
+///   "the application must demand a mail validation"). The server does not
+///   enforce this; the app does;
+/// - signed in and verified: anywhere but those two.
+///
+/// A plain function of the state so it can be tested without a widget tree.
+String? authRedirect(SessionState session, String location) {
+  return switch (session) {
+    SignedOut() => location == loginRoute ? null : loginRoute,
+    SignedIn(:final user) when !user.emailVerified =>
+      location == verifyEmailRoute ? null : verifyEmailRoute,
+    SignedIn() => location == loginRoute || location == verifyEmailRoute ? homeRoute : null,
+  };
+}
+
 /// Central application navigation router powered by [GoRouter].
 ///
 /// Handles route matching, initial location setup, and navigation payload parsing.
-final GoRouter appRouter = GoRouter(
-  initialLocation: '/login',
+/// Re-runs [authRedirect] whenever the session changes, so logging in, out,
+/// or losing the session to the server moves the user without any page
+/// having to navigate itself.
+///
+/// Build it once (main.dart), after [SessionStore.start]: rebuilding a
+/// GoRouter resets the navigation stack.
+GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
+  initialLocation: homeRoute,
+  refreshListenable: sessionStore.state,
+  redirect: (context, state) => authRedirect(sessionStore.state.value, state.matchedLocation),
   routes: [
     GoRoute(
-      path: '/login',
+      path: loginRoute,
       builder: (context, state) => const LoginPage(),
     ),
     GoRoute(
-      path: '/home-page',
+      path: verifyEmailRoute,
+      builder: (context, state) => const VerifyEmailPage(),
+    ),
+    GoRoute(
+      path: homeRoute,
       builder: (context, state) => const HomePage(),
     ),
     GoRoute(

@@ -88,3 +88,15 @@ func (r *Repository) MarkEmailVerified(ctx context.Context, userID int64) error 
 	_, err := r.q.MarkEmailVerified(ctx, userID)
 	return err
 }
+
+// FindEmail lit l'adresse du compte et si elle est deja verifiee.
+func (r *Repository) FindEmail(ctx context.Context, userID int64) (email string, verified bool, err error) {
+	row, err := r.q.GetUserEmailVerification(ctx, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", false, ErrNotFound
+		}
+		return "", false, err
+	}
+	return row.Email, row.EmailVerifiedAt.Valid, nil
+}

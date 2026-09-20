@@ -37,16 +37,25 @@ message LoginResponse {
   string user_public_id = 3;
   string display_name = 4;
   string email = 5;
+
+  // False until VerifyEmail succeeds. The client uses it to require
+  // verification before the rest of the app; the server does not block
+  // unverified accounts.
+  bool email_verified = 6;
 }
 
 message LogoutRequest {}
 
 message LogoutResponse {}
 
+// Resends a verification code for the session's account. Register already
+// sends the first one. Requires authentication: the address comes from the
+// account, never from the request.
 message RequestEmailVerificationRequest {}
 
 message RequestEmailVerificationResponse {}
 
+// Requires authentication: a code only verifies the account it was sent to.
 message VerifyEmailRequest {
   string code = 1;
 }

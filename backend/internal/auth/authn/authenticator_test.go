@@ -23,6 +23,14 @@ type fakeFinder struct {
 	err     error
 	gotHash []byte
 	called  bool
+
+	touchErr error
+	touched  []int64
+}
+
+func (f *fakeFinder) Touch(ctx context.Context, sessionID int64) error {
+	f.touched = append(f.touched, sessionID)
+	return f.touchErr
 }
 
 func (f *fakeFinder) FindByHash(ctx context.Context, tokenHash []byte) (session.Details, error) {
@@ -37,8 +45,11 @@ func (f *fakeFinder) FindByHash(ctx context.Context, tokenHash []byte) (session.
 // instant fixe : les tests ne dependent pas de l'heure reelle
 var fixedNow = time.Date(2026, 8, 22, 12, 0, 0, 0, time.UTC)
 
-func newTestAuth(finder SessionFinder) *Authenticator {
-	a := NewAuthenticator(finder, fakeHasher{})
+// fenetre courte et explicite : les tests ne dependent pas du defaut
+const testIdle = 24 * time.Hour
+
+func newTestAuth(finder SessionStore) *Authenticator {
+	a := NewAuthenticator(finder, fakeHasher{}, testIdle)
 	a.now = func() time.Time { return fixedNow }
 	return a
 }
@@ -46,8 +57,10 @@ func newTestAuth(finder SessionFinder) *Authenticator {
 // session valide de reference
 func validSession() session.Details {
 	return session.Details{
+		ID:           42,
 		UserPublicID: "uuid-user",
-		ExpiresAt:    fixedNow.Add(24 * time.Hour),
+		ExpiresAt:    fixedNow.Add(30 * 24 * time.Hour),
+		LastUsedAt:   fixedNow.Add(-time.Second),
 		UserStatus:   "active",
 	}
 }
@@ -81,6 +94,9 @@ func TestAuthenticateRejects(t *testing.T) {
 	suspended := validSession()
 	suspended.UserStatus = "suspended"
 
+	idle := validSession()
+	idle.LastUsedAt = fixedNow.Add(-testIdle - time.Second)
+
 	cases := []struct {
 		name   string
 		finder *fakeFinder
@@ -90,6 +106,7 @@ func TestAuthenticateRejects(t *testing.T) {
 		{"session revoquee", &fakeFinder{details: revoked}, ErrRevoked},
 		{"session expiree", &fakeFinder{details: expired}, ErrExpired},
 		{"compte suspendu", &fakeFinder{details: suspended}, ErrAccountInactive},
+		{"session inactive", &fakeFinder{details: idle}, ErrIdle},
 	}
 
 	for _, tc := range cases {
@@ -131,5 +148,69 @@ func TestAuthenticatePropagatesRepositoryError(t *testing.T) {
 	_, err := newTestAuth(&fakeFinder{err: boom}).Authenticate(context.Background(), "token-clair")
 	if !errors.Is(err, boom) {
 		t.Fatalf("attendu l'erreur du repository, got %v", err)
+	}
+}
+
+func TestIdleIsExclusive(t *testing.T) {
+	// inactive depuis exactement la fenetre : refusee, comme l'expiration
+	atLimit := validSession()
+	atLimit.LastUsedAt = fixedNow.Add(-testIdle)
+
+	_, err := newTestAuth(&fakeFinder{details: atLimit}).Authenticate(context.Background(), "token-clair")
+	if !errors.Is(err, ErrIdle) {
+		t.Fatalf("une session inactive pile depuis la fenetre doit etre refusee, got %v", err)
+	}
+}
+
+func TestTouchOnlyPastInterval(t *testing.T) {
+	cases := []struct {
+		name      string
+		lastUsed  time.Duration
+		wantTouch bool
+	}{
+		{"utilisee il y a une seconde", time.Second, false},
+		{"utilisee il y a pile une minute", time.Minute, true},
+		{"utilisee il y a une heure", time.Hour, true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			details := validSession()
+			details.LastUsedAt = fixedNow.Add(-tc.lastUsed)
+			finder := &fakeFinder{details: details}
+
+			if _, err := newTestAuth(finder).Authenticate(context.Background(), "token-clair"); err != nil {
+				t.Fatalf("Authenticate: %v", err)
+			}
+			if got := len(finder.touched) == 1; got != tc.wantTouch {
+				t.Fatalf("touched = %v, attendu touch = %v", finder.touched, tc.wantTouch)
+			}
+			if tc.wantTouch && finder.touched[0] != details.ID {
+				t.Errorf("touch sur la session %d, attendu %d", finder.touched[0], details.ID)
+			}
+		})
+	}
+}
+
+func TestRejectedSessionIsNotTouched(t *testing.T) {
+	// une session refusee ne doit pas voir sa fenetre prolongee : sinon une
+	// requete sur une session inactive la ressusciterait pour la suivante
+	idle := validSession()
+	idle.LastUsedAt = fixedNow.Add(-testIdle - time.Hour)
+	finder := &fakeFinder{details: idle}
+
+	_, _ = newTestAuth(finder).Authenticate(context.Background(), "token-clair")
+	if len(finder.touched) != 0 {
+		t.Fatalf("session refusee touchee : %v", finder.touched)
+	}
+}
+
+func TestTouchFailureDoesNotReject(t *testing.T) {
+	details := validSession()
+	details.LastUsedAt = fixedNow.Add(-time.Hour)
+	finder := &fakeFinder{details: details, touchErr: errors.New("db down")}
+
+	if _, err := newTestAuth(finder).Authenticate(context.Background(), "token-clair"); err != nil {
+		t.Fatalf("un echec de touch ne doit pas refuser la requete, got %v", err)
 	}
 }

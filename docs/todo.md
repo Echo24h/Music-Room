@@ -118,14 +118,10 @@ func (c *Client) ListObjects(ctx context.Context, subject string,
 Filtrer un `SELECT` complet en Go est explicitement la manière dont un
 événement privé fuite dans une recherche (`docs/permissions.md` §10).
 
-**(g) La fenêtre d'inactivité des sessions n'est pas appliquée.**
-`authn.Authenticate` vérifie l'existence, la révocation, l'expiration absolue
-et le statut du compte — pas `last_used_at`. `docs/data-model.md` §5 décrit
-deux durées de vie, la seconde n'existe donc qu'en base. Il faut comparer
-`last_used_at` à un seuil et **appeler `TouchSession` conditionnellement** :
-glisser la fenêtre à chaque requête transforme chaque authentification en
-écriture, ce qui est le plus fort argument pour déplacer les sessions dans
-Redis. `Details` ne transporte pas encore `LastUsedAt` ni l'id de session.
+**(g) ~~La fenêtre d'inactivité des sessions n'est pas appliquée.~~** Fait :
+`authn.Authenticate` refuse une session inutilisée depuis
+`APP_SESSION_IDLE_DAYS` (défaut 7 jours) et n'appelle `TouchSession` que si
+`last_used_at` a plus d'une minute.
 
 **(h) Aucun log d'activité.** Inchangé : `activity_logs` existe (table
 partitionnée, 25 partitions mensuelles), rien ne l'écrit. C'est maintenant un
@@ -139,7 +135,7 @@ sont les lignes qui valent la peine** — `result_code = 7`. Les colonnes
 
 ### 2.2 Dette laissée par ce changement
 
-- **La suite de tests Python est rouge : 100 échecs sur 118, tous en 401.**
+- **La suite de tests Python est rouge : 100 échecs sur 128, tous en 401.**
   C'est la conséquence assumée d'activer le refus par défaut : les tests
   insèrent leurs utilisateurs directement en base et appellent le REST sans
   token. Ils ne *peuvent* pas se connecter non plus, parce que **`AuthService`
@@ -147,8 +143,11 @@ sont les lignes qui valent la peine** — `result_code = 7`. Les colonnes
   (`RegisterAuthServiceHandlerFromEndpoint` manque dans `cmd/main.go`). Pour
   les remettre au vert : enregistrer AuthService sur la passerelle, puis une
   fixture `authed_api` dans `tests/conftest.py` qui s'inscrit, se connecte et
-  pose `Authorization: Bearer`. Les 18 tests `tests/auth` passent toujours (ils
-  parlent gRPC).
+  pose `Authorization: Bearer`. Les 28 tests `tests/auth` sont épargnés : ils
+  parlent gRPC via `grpcurl` et portent maintenant un vrai token.
+  La même absence de mapping REST bloque le client web : l'app Flutter n'a
+  pas de moitié web pour `AuthService`, donc un build web ne peut pas se
+  connecter du tout ([`auth-client.md`](auth-client.md)).
 - **Un aller-retour SQL par objet nommé dans une requête.**
   `internal/interceptor/resolver.go` traduit l'UUID public en id interne parce
   que les handlers et le SQL parlent en ids internes. L'état final sans
@@ -160,6 +159,12 @@ sont les lignes qui valent la peine** — `result_code = 7`. Les colonnes
   envoie.** Les chemins REST sont à jour, les tableaux de champs de chaque RPC
   ne le sont pas : ils devraient nommer les `*_public_id` et marquer les int64
   comme remplis par le serveur.
+- **`OAuthLoginResponse` n'a pas de champ `email_verified`.** `LoginResponse`
+  en a un (le client s'en sert pour imposer l'écran de vérification) ; la
+  réponse OAuth ne l'a pas, alors que le cas existe — un provider qui ne
+  certifie pas l'adresse laisse `email_verified_at` nul. Un client connecté
+  par OAuth ne sait donc pas s'il doit réclamer un code. Un champ à ajouter
+  dans le proto et à remplir dans `internal/auth/oauth`.
 - **Il n'existe aucune RPC pour retirer une entrée de la file de vote**, alors
   que `queue_entry#can_remove` est dans le modèle depuis le début (le
   suggéreur, ou l'hôte). Ni pour changer le rôle d'un membre, ni pour

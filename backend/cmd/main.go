@@ -213,7 +213,9 @@ func main() {
 	// REST : grpc-gateway rappelle ce meme port en loopback et reexpedie le
 	// header Authorization. Ce qu'il ne couvre pas, c'est /ws, qui est un
 	// handler maison et ne voit aucun intercepteur.
-	authenticator := authn.NewAuthenticator(sessionRepo, tokenGen)
+	sessionIdleDays := config.Getenv("APP_SESSION_IDLE_DAYS", 7)
+	authenticator := authn.NewAuthenticator(sessionRepo, tokenGen,
+		time.Duration(sessionIdleDays)*24*time.Hour)
 	permissions := interceptor.New(authenticator, fgaClient, interceptor.NewResolver(pool))
 
 	grpcServer := grpc.NewServer(

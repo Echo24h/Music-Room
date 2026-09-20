@@ -59,11 +59,17 @@ de requête (`?viewer_id=42`) plutôt que dans un corps.
 
 ## Authentification
 
-Toutes les RPC sauf celles d'`AuthService` exigent un token de session :
+Presque toutes les RPC exigent un token de session :
 
 ```
 authorization: Bearer <session_token>      # métadonnée gRPC, ou en-tête HTTP en REST
 ```
+
+Les seules exceptions sont les trois portes d'entrée — `Register`, `Login`,
+`OAuthLogin` — plus `Logout`, publique pour que se déconnecter avec une
+session déjà morte réussisse quand même. Les deux RPC de vérification email
+d'`AuthService` (`RequestEmailVerification`, `VerifyEmail`) exigent bien un
+token : elles agissent sur le compte de la session.
 
 Le token est celui que renvoie `Login`/`OAuthLogin`. Il est opaque et révocable
 côté serveur (`user_sessions`, pas de JWT). Sans lui : `Unauthenticated` (16),
@@ -138,14 +144,12 @@ suivent le mapping par défaut documenté de la librairie) :
 | 9 | `FailedPrecondition` | 400 | ✓ | l'état actuel ne permet pas l'opération (ex. file de lecture vide) |
 | 13 | `Internal` | 500 | — | panne interne (base de données, `image-service` injoignable...) |
 | 16 | `Unauthenticated` | 401 | ✓ | token de session manquant, invalide, révoqué ou expiré — sur **toute** RPC, pas seulement `AuthService` |
-| 12 | `Unimplemented` | — (gRPC only) | — | RPC pas encore implémentée côté serveur (`AuthService.RequestEmailVerification`) |
+| 12 | `Unimplemented` | — (gRPC only) | — | RPC pas encore implémentée côté serveur (aucune aujourd'hui) |
 
-## Authentification — écart important
+## Côté client
 
-`AuthService.Login`/`OAuthLogin` renvoient un `session_token` opaque, mais
-**aucun intercepteur ne le vérifie** sur les appels suivants : chaque
-service fait confiance à l'`user_id` (ou équivalent — `owner_id`,
-`viewer_id`, `blocker_id`...) que le client met dans le corps de la requête.
-Tant que ce n'est pas câblé, n'importe quel appelant peut se faire passer
-pour n'importe quel utilisateur en changeant simplement cet id. Détail et
-plan dans [`docs/todo.md`](../todo.md) §2.
+Comment l'app Flutter obtient le token, le range, l'attache à chaque appel et
+réagit quand le serveur le refuse : [`docs/auth-client.md`](../auth-client.md).
+Un point y est une décision du client et non de l'API — l'app interdit tout
+sauf l'écran de vérification tant que `email_verified` est faux, alors que le
+serveur, lui, laisse un compte non vérifié appeler n'importe quelle RPC.

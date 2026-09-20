@@ -18,6 +18,9 @@ import (
 // User est la représentation métier d'un compte : des types Go simples,
 // sans rien qui vienne de pgx ou de sqlc.
 type User struct {
+	// ID est l'id interne : jamais renvoye au client, mais le service
+	// d'inscription en a besoin pour emettre le code de verification.
+	ID          int64
 	PublicID    string
 	DisplayName string
 	Email       string
@@ -53,6 +56,9 @@ type Credentials struct {
 	PasswordHash string
 	HasPassword  bool
 	Status       string
+	// EmailVerified n'est rempli que par FindCredentialsByEmail : le login le
+	// renvoie au client pour qu'il affiche l'ecran de verification.
+	EmailVerified bool
 }
 
 var (
@@ -118,6 +124,7 @@ func (r *Repository) Create(ctx context.Context, displayName, email, passwordHas
 			change := authz.NewUser(publicID, visibilityOf(profile))
 
 			return User{
+				ID:          row.ID,
 				PublicID:    publicID,
 				DisplayName: row.DisplayName,
 				Email:       row.Email,
@@ -166,13 +173,14 @@ func (r *Repository) FindCredentialsByEmail(ctx context.Context, email string) (
 	}
 
 	return Credentials{
-		ID:           row.ID,
-		PublicID:     row.PublicID.String(),
-		DisplayName:  row.DisplayName,
-		Email:        row.Email,
-		PasswordHash: row.PasswordHash.String,
-		HasPassword:  row.PasswordHash.Valid,
-		Status:       string(row.Status),
+		ID:            row.ID,
+		PublicID:      row.PublicID.String(),
+		DisplayName:   row.DisplayName,
+		Email:         row.Email,
+		PasswordHash:  row.PasswordHash.String,
+		HasPassword:   row.PasswordHash.Valid,
+		Status:        string(row.Status),
+		EmailVerified: row.EmailVerifiedAt.Valid,
 	}, nil
 }
 

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/models/models.dart';
+import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 
 class SettingsPage extends StatefulWidget {
@@ -88,9 +90,8 @@ class _SettingsPageState extends State<SettingsPage> {
           IconButton(
             icon: const Icon(Icons.logout_rounded),
             tooltip: 'Log Out',
-            onPressed: () {
-              context.go('/login');
-            },
+            // The router sends the user to /login once the session is gone.
+            onPressed: () => context.read<SessionStore>().logout(),
           ),
         ],
       ),

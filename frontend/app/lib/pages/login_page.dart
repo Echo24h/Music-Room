@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import 'package:go_router/go_router.dart';
+import 'package:app/core/errors/app_error.dart';
+import 'package:app/features/auth/presentation/auth_error_messages.dart';
+import 'package:app/features/auth/presentation/stores/session_store.dart';
 
 
 class LoginPage extends StatefulWidget {
@@ -43,52 +46,48 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void _submitForm() {
-    if (_formKey.currentState?.validate() ?? false) {
-      setState(() {
-        _isLoading = true;
-      });
-      Future.delayed(const Duration(seconds: 1), () {
-        if (!mounted) {
-          return;
-        }
-        setState(() {
-          _isLoading = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _isSignUp
-                  ? 'Account created successfully!'
-                  : 'Logged in successfully!',
-            ),
-            backgroundColor: Theme.of(context).colorScheme.primary,
-          ),
-        );
-        context.go('/home-page');
-      });
+  Future<void> _submitForm() async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
     }
-  }
-
-  void _handleGoogleSignIn() {
     setState(() {
       _isLoading = true;
     });
-    Future.delayed(const Duration(seconds: 1), () {
+
+    final store = context.read<SessionStore>();
+    try {
+      if (_isSignUp) {
+        await store.register(
+          email: _emailController.text,
+          password: _passwordController.text,
+          displayName: _nameController.text,
+        );
+      } else {
+        await store.login(
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
+      }
+      // No navigation here: the router redirects on the new session state
+      // (to /verify-email or /home-page).
+    } on AppError catch (error) {
       if (!mounted) {
         return;
       }
-      setState(() {
-        _isLoading = false;
-      });
+      final action = _isSignUp ? AuthAction.register : AuthAction.login;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Signed in with Google!'),
-          backgroundColor: Theme.of(context).colorScheme.primary,
+          content: Text(authErrorMessage(error, action)),
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
-      context.go('/home-page');
-    });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -151,6 +150,15 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       textAlign: TextAlign.center,
                     ),
+                    if (context.read<SessionStore>().state.value
+                        case SignedOut(expired: true)) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        'Your session has ended. Please sign in again.',
+                        style: textTheme.bodyMedium?.copyWith(color: colorScheme.error),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                     const SizedBox(height: 32),
                     if (_isSignUp) ...[
                       TextFormField(
@@ -158,8 +166,8 @@ class _LoginPageState extends State<LoginPage> {
                         keyboardType: TextInputType.name,
                         textInputAction: TextInputAction.next,
                         decoration: InputDecoration(
-                          labelText: 'Full Name',
-                          hintText: 'John Doe',
+                          labelText: 'Display Name',
+                          hintText: 'johndoe',
                           prefixIcon: const Icon(Icons.person_outline_rounded),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -181,7 +189,7 @@ class _LoginPageState extends State<LoginPage> {
                         validator: (value) {
                           if (_isSignUp &&
                               (value == null || value.trim().isEmpty)) {
-                            return 'Please enter your name';
+                            return 'Please enter a display name';
                           }
                           return null;
                         },
@@ -273,8 +281,9 @@ class _LoginPageState extends State<LoginPage> {
                         if (value == null || value.isEmpty) {
                           return 'Please enter your password';
                         }
-                        if (_isSignUp && value.length < 6) {
-                          return 'Password must be at least 6 characters';
+                        // Mirrors the server's floor (register.DefaultMinPasswordLen).
+                        if (_isSignUp && value.length < 8) {
+                          return 'Password must be at least 8 characters';
                         }
                         return null;
                       },
@@ -340,7 +349,7 @@ class _LoginPageState extends State<LoginPage> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
                                 content: Text(
-                                  'Password reset link sent to email!',
+                                  'Password reset is coming soon.',
                                 ),
                               ),
                             );
@@ -408,7 +417,9 @@ class _LoginPageState extends State<LoginPage> {
                     SizedBox(
                       height: 52,
                       child: OutlinedButton(
-                        onPressed: _isLoading ? null : _handleGoogleSignIn,
+                        // Disabled until the client-side OAuth flow exists; the
+                        // server side (AuthService.OAuthLogin) is ready.
+                        onPressed: null,
                         style: OutlinedButton.styleFrom(
                           side: BorderSide(color: colorScheme.outlineVariant),
                           shape: RoundedRectangleBorder(
@@ -436,11 +447,14 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ),
                             const SizedBox(width: 12),
-                            Text(
-                              'Sign in with Google',
-                              style: textTheme.titleMedium?.copyWith(
-                                color: colorScheme.onSurface,
-                                fontWeight: FontWeight.w600,
+                            Flexible(
+                              child: Text(
+                                'Sign in with Google (coming soon)',
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: colorScheme.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ],
@@ -448,8 +462,9 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                     const SizedBox(height: 28),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           _isSignUp

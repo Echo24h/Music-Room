@@ -20,6 +20,8 @@ type Session struct {
 // Details : tout ce que la base sait d'une session.
 // aucun jugement ici : le service decide si elle est valable.
 type Details struct {
+	// ID est l'id interne de la session : ce que TouchSession prend.
+	ID int64
 	// UserID est l'id interne, UserPublicID l'UUID public. Les deux, parce que
 	// l'authentification est le seul endroit du systeme ou les deux sont
 	// disponibles sans requete supplementaire (GetSessionByHash joint deja
@@ -29,6 +31,7 @@ type Details struct {
 	UserID       int64
 	UserPublicID string
 	ExpiresAt    time.Time
+	LastUsedAt   time.Time
 	RevokedAt    time.Time
 	IsRevoked    bool
 	UserStatus   string
@@ -87,11 +90,19 @@ func (r *Repository) FindByHash(ctx context.Context, tokenHash []byte) (Details,
 	}
 
 	return Details{
+		ID:           row.UserSession.ID,
 		UserID:       row.UserSession.UserID,
 		UserPublicID: row.UserPublicID.String(),
 		ExpiresAt:    row.UserSession.ExpiresAt.Time,
+		LastUsedAt:   row.UserSession.LastUsedAt.Time,
 		RevokedAt:    row.UserSession.RevokedAt.Time,
 		IsRevoked:    row.UserSession.RevokedAt.Valid,
 		UserStatus:   string(row.UserStatus),
 	}, nil
+}
+
+// Touch glisse la fenetre d'inactivite. l'appelant decide quand : l'appeler a
+// chaque requete ferait une ecriture par requete authentifiee (auth.sql).
+func (r *Repository) Touch(ctx context.Context, sessionID int64) error {
+	return r.q.TouchSession(ctx, sessionID)
 }

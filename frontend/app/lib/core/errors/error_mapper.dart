@@ -5,6 +5,16 @@ import 'server_web_errors.dart';
 
 class ErrorMapper {
   static AppError from(Object error, [StackTrace? stackTrace]) {
+    // Already mapped by an inner layer (RpcCallCommand maps GrpcError, and
+    // CommandExecutor maps again on the way out). Re-mapping would turn every
+    // typed error into UnknownError.
+    if (error is AppError) {
+      return error;
+    }
+    if (error is GrpcError) {
+      return fromGrpc(error, stackTrace);
+    }
+
     // Example using standard Dart exceptions.
     // Replace these checks with gRPC (GrpcError) or Dio (DioException) checks if applicable.
 
@@ -45,7 +55,7 @@ class ErrorMapper {
 
       case StatusCode.invalidArgument:
       case StatusCode.outOfRange:
-        return NetworkError(
+        return InvalidInputError(
           buildMessage('Invalid argument provided'),
           originalError: error,
           stackTrace: stackTrace,
@@ -102,11 +112,23 @@ class ErrorMapper {
           stackTrace: stackTrace,
         );
 
+      case StatusCode.alreadyExists:
+        return ConflictError(
+          buildMessage('Already exists'),
+          originalError: error,
+          stackTrace: stackTrace,
+        );
+
+      case StatusCode.failedPrecondition:
+        return PreconditionFailedError(
+          buildMessage('Operation not allowed in the current state'),
+          originalError: error,
+          stackTrace: stackTrace,
+        );
+
       case StatusCode.ok:
       case StatusCode.unknown:
-      case StatusCode.alreadyExists:
       case StatusCode.resourceExhausted:
-      case StatusCode.failedPrecondition:
       case StatusCode.aborted:
       default:
         return UnknownError(

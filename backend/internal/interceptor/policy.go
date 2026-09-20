@@ -74,8 +74,8 @@ func stampFieldFor(publicIDField string) string {
 
 // Policy is what the interceptor enforces for one RPC.
 type Policy struct {
-	// Public skips authentication entirely. Six RPCs: the ones you call to GET
-	// a session, plus Logout, which reads its own token.
+	// Public skips authentication entirely. Four RPCs: the ones you call to
+	// GET a session, plus Logout, which reads its own token.
 	Public bool
 
 	// CallerPublicIDField names the request field that claims to be the caller.
@@ -107,12 +107,18 @@ type Policy struct {
 // runtime denial is a backstop, not the mechanism.
 var policies = map[string]Policy{
 	// --- AuthService: the way in. Nothing to authenticate against yet. -------
-	"/music_room.v1.AuthService/Register":                 {Public: true},
-	"/music_room.v1.AuthService/Login":                    {Public: true},
-	"/music_room.v1.AuthService/Logout":                   {Public: true},
-	"/music_room.v1.AuthService/RequestEmailVerification": {Public: true},
-	"/music_room.v1.AuthService/VerifyEmail":              {Public: true},
-	"/music_room.v1.AuthService/OAuthLogin":               {Public: true},
+	"/music_room.v1.AuthService/Register":   {Public: true},
+	"/music_room.v1.AuthService/Login":      {Public: true},
+	"/music_room.v1.AuthService/OAuthLogin": {Public: true},
+	// Public so that logging out with an already-dead session still succeeds
+	// instead of failing Unauthenticated: the handler reads the token itself.
+	"/music_room.v1.AuthService/Logout": {Public: true},
+	// Authenticated, no object check. Both act on the session's own account:
+	// the address a code goes to, and the account a code may verify, come
+	// from the identity, never from the request. A public VerifyEmail let
+	// anyone guess 6 digits until some account got verified.
+	"/music_room.v1.AuthService/RequestEmailVerification": {},
+	"/music_room.v1.AuthService/VerifyEmail":              {},
 
 	// --- MusicProviderService: the catalogue is world-readable ---------------
 	// docs/permissions.md §6: no `song` type exists in the model, deliberately.

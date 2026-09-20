@@ -43,6 +43,9 @@ type Result struct {
 	UserPublicID string
 	DisplayName  string
 	Email        string
+	// EmailVerified : le client s'en sert pour exiger la verification avant
+	// le reste de l'app. le serveur ne bloque pas un compte non verifie.
+	EmailVerified bool
 }
 
 type Service struct {
@@ -102,10 +105,11 @@ func (s *Service) Login(ctx context.Context, email, password string) (Result, er
 	}
 
 	return Result{
-		SessionToken: token,
-		ExpiresAt:    sess.ExpiresAt,
-		UserPublicID: creds.PublicID,
-		DisplayName:  creds.DisplayName,
-		Email:        creds.Email,
+		SessionToken:  token,
+		ExpiresAt:     sess.ExpiresAt,
+		UserPublicID:  creds.PublicID,
+		DisplayName:   creds.DisplayName,
+		Email:         creds.Email,
+		EmailVerified: creds.EmailVerified,
 	}, nil
 }

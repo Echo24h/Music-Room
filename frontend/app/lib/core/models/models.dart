@@ -1,5 +1,6 @@
 import 'package:app/core/date/date.dart';
 import 'package:flutter/foundation.dart';
+export './auth/auth_user.dart';
 export './song/song.dart';
 export './song/song_event.dart';
 export './song/song_detail.dart';

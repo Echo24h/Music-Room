@@ -27,7 +27,9 @@ metadata: authorization: Bearer <token>
         |
         v
   authn.Authenticate      token -> Identity{UserID, UserPublicID}   (one indexed SELECT)
-        |                 Unauthenticated on failure, one message for all four reasons
+        |                 Unauthenticated on failure, one message for all five reasons
+        |                 (unknown, revoked, expired, idle, account not active),
+        |                 then slides the idle window if last_used_at is over a minute old
         v
   stampCaller             the request's caller field <- the session
         |                 PermissionDenied if the request named someone else
@@ -84,11 +86,17 @@ already returns both ids.
 3. Add the policy entry. The shapes:
 
 ```go
-// public: no session needed at all. Six RPCs, all of AuthService.
+// public: no session needed at all. Four RPCs, all of AuthService — the
+// three that hand out a session, plus Logout, which reads its own token
+// (and must still succeed when that token is already dead).
 "/music_room.v1.AuthService/Login": {Public: true},
 
-// authenticated, nothing else. The song catalogue.
+// authenticated, nothing else. The song catalogue — and the two email
+// verification RPCs, which act on the session's own account: the address a
+// code goes to, and the account a code may verify, come from the identity
+// and never from the request.
 "/music_room.v1.MusicProviderService/GetSong": {},
+"/music_room.v1.AuthService/VerifyEmail":      {},
 
 // row-owned: stamping the caller IS the check. You cannot list someone
 // else's friends when the id being listed is always your own.

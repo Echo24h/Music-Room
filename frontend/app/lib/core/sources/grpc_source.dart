@@ -9,19 +9,18 @@ abstract class GrpcSource<T, ClientType> extends DataSource<T>
     with CommandExecutor<List<T>, ClientType> {
   final ClientChannel channel;
 
-  GrpcSource(this.channel);
+  /// Pass these to the generated client's constructor: they attach the
+  /// session token (core/network/auth/auth_interceptor.dart).
+  final List<ClientInterceptor> interceptors;
 
-  /// Generates gRPC call options with a Bearer authentication token.
-  CallOptions optionsWithAuth(String token) {
-    return CallOptions(metadata: {'Authorization': 'Bearer $token'});
-  }
+  GrpcSource(this.channel, this.interceptors);
 
   // ---------------------------- Factory ---------------------------------------------------
 
   /// Instantiates a [GrpcSource] subtype from [AppNetwork].
   static S create<S extends GrpcSource>(
     AppNetwork appNetwork,
-    S Function(ClientChannel channel) sourceFactory,
+    S Function(ClientChannel channel, List<ClientInterceptor> interceptors) sourceFactory,
   ) =>
-      sourceFactory(appNetwork.grpcService.channel);
+      sourceFactory(appNetwork.grpcService.channel, appNetwork.grpcService.interceptors);
 }

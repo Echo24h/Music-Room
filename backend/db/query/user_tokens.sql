@@ -44,3 +44,13 @@ UPDATE users
 SET email_verified_at = NOW()
 WHERE id = $1
   AND email_verified_at IS NULL;
+
+-- L'adresse a laquelle envoyer un code, et si elle est deja verifiee. Lue par
+-- RequestEmailVerification, qui ne recoit que l'identite de la session : le
+-- client ne choisit pas l'adresse, sinon n'importe qui pourrait faire envoyer
+-- des mails a n'importe qui depuis notre domaine.
+-- name: GetUserEmailVerification :one
+SELECT email, email_verified_at
+FROM users
+WHERE id = $1
+  AND status <> 'deleted';

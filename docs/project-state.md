@@ -7,6 +7,7 @@ Detail lives in the linked documents; this file is the map, not the territory.
 - [`docs/data-model.md`](data-model.md) — the database schema and why it looks like that
 - [`docs/permissions.md`](permissions.md) — the permission rules in plain language
 - [`docs/authz-sync-summary.md`](authz-sync-summary.md) — how Postgres and OpenFGA stay in step
+- [`docs/auth-client.md`](auth-client.md) — how the Flutter app holds a session
 - [`docs/todo.md`](todo.md) — the gap list against the subject
 
 ---
@@ -22,7 +23,7 @@ Detail lives in the linked documents; this file is the map, not the territory.
 | `frontend/packages/protoc-gen-commands/` | Dart | Custom code generator for frontend boilerplate — WIP |
 | `image-service/` | Rust (axum) | Image resizing, one endpoint (`POST /resize`) |
 | `authz/` | OpenFGA DSL | The permission model |
-| `tests/` | Python + pytest | Black-box API test suite (118 tests) |
+| `tests/` | Python + pytest | Black-box API test suite (128 tests) |
 | `docs/` | — | The written record: data model, API, permissions |
 
 `docker compose up` brings up seven containers: Postgres, Redis, the Go backend, the Rust
@@ -33,8 +34,9 @@ Ports: gRPC `50051`, REST `8081` (`8080` when the backend runs on the host), ima
 `8080`, OpenFGA `8083` (gRPC) / `8082` (HTTP), Postgres `5432`, OpenFGA's Postgres `5433`,
 Redis `6379`.
 
-**Branch note.** Everything current is on `permissions`. `main` is far behind — roughly 500
-files and 47,000 lines. Treat `permissions` as the real trunk until it is merged.
+**Branch note.** Everything current is on `auth-client`, which carries the client-side
+session work on top of `permissions`/`dev`. `main` is far behind — roughly 500 files and
+47,000 lines. Treat the topic branch as the real trunk until it is merged.
 
 **Build state.** The branch compiles, vets and passes its unit tests. Two things are worth
 knowing before you try to run it:
@@ -164,6 +166,12 @@ mapped into the app's own error type at the boundary. And the transport itself i
 time by conditional import — gRPC on native, REST plus WebSocket on web — so both halves must
 export the same class names.
 
+The session is the one slice wired end to end, and it sits slightly outside the pipeline
+because it has nothing to watch: a `SessionRepository` keeps the token in step across the
+server, secure storage and memory, a gRPC client interceptor attaches it to every call, and
+the router redirects off the resulting state so no page navigates itself.
+[`auth-client.md`](auth-client.md) is the guide.
+
 ### Realtime — unresolved
 
 The backend has a stream abstraction meant to let one handler serve either a gRPC stream or a
@@ -187,8 +195,12 @@ Six gRPC services, all also reachable as REST/JSON, all documented in `docs/api/
 by the Python test suite.
 
 **Accounts** (`AuthService`) — register with email/password (Argon2 hashing), log in, log out,
-verify email by code, and log in through Google, Facebook or 42 intra. Login returns an opaque
-session token stored server-side.
+verify email by code, and log in through Google, Facebook or 42 intra. Registering emails the
+first verification code; `RequestEmailVerification` sends another, and both it and `VerifyEmail`
+now require a session, so a code only ever verifies the account it was sent to. Login returns an
+opaque session token stored server-side, plus `email_verified` so the client knows whether to ask
+for a code. A session dies on its absolute expiry, on revocation, or after
+`APP_SESSION_IDLE_DAYS` (7) without a request.
 
 **Profiles and social** (`UserService`) — read and edit a profile, with per-field visibility
 (public / friends / private) applied on read; music preferences; avatar upload and delete
@@ -215,10 +227,13 @@ single event or as a standing grant, revoke a grant, and list who holds what.
 
 ### Testing
 
-- **118 black-box API tests** (`tests/`, Python) hitting the REST surface of a running stack:
-  auth 18, user 44, track vote 25, playlist editor 21, control delegation 10. They cover the
-  interesting cases — visibility, licences, concurrency, not-found. `make api-test` runs them.
-  **100 of them are currently red** (401): they predate authentication being enforced — see §4.
+- **128 black-box API tests** (`tests/`, Python) hitting the REST surface of a running stack:
+  auth 28, user 44, track vote 25, playlist editor 21, control delegation 10. They
+  cover the interesting cases — visibility, licences, concurrency, not-found. `make api-test`
+  runs them. **100 of them are currently red** (401): they predate authentication being
+  enforced — see §4. The auth folder is the exception: it speaks gRPC through `grpcurl` and
+  carries real tokens, including a file that drives the session idle window straight through
+  Postgres (`tests/auth/test_session_idle.py`).
 - **Go unit tests**: the auth services, password and token handling, the permission tuple
   constructors (25 tests, including two that parse `model.fga` so a constant that is not a real
   relation fails the build), and the interceptor's policy table (26, including one that walks
@@ -226,8 +241,11 @@ single event or as a standing grant, revoke a grant, and list who holds what.
   them without a Go toolchain on the host.
 - **13 Go unit test files** over the auth services, password and token handling, permission
   tuple construction, and the OpenFGA sync machinery.
-- **Flutter tests** are minimal: the secure token store is tested twice (mocked, and on a real
-  device for the keychain), and nothing else.
+- **Flutter tests**: 31 cases, none needing a backend — the auth interceptor and source against
+  a real gRPC server on a loopback port, the session store against a fake API and a fake secure
+  storage, the router's redirect table as a plain function, and two widget tests that boot the
+  app. The secure token store is still tested twice (mocked, and on a real device for the
+  keychain). Everything outside auth and storage remains untested.
 
 ---
 
@@ -252,18 +270,20 @@ the event OR one on the device, with the relation depending on the button presse
 `events.status`, which nothing checks at all. Each one has its code sketched in `docs/todo.md`
 §2.1, and `grep -rn PLACEHOLDER backend/internal` finds the spots.
 
-Two gaps worth knowing before trusting any of it: **`/ws` sees no interceptor** (it is a
-bespoke handler on the HTTP mux), and **the session idle timeout is not applied** — `authn`
-checks revocation, absolute expiry and account status, not `last_used_at`.
+One gap worth knowing before trusting any of it: **`/ws` sees no interceptor** — it is a
+bespoke handler on the HTTP mux. (The session idle timeout, listed here until recently, is
+now applied: `authn` rejects a session quiet for longer than `APP_SESSION_IDLE_DAYS` and
+slides `last_used_at` only when it is over a minute stale, so an auth check stays a read.)
 
-**Authentication on requests.** Done, and it changed the shape of the API. Every RPC except
-`AuthService`'s requires `authorization: Bearer <session_token>`; requests name objects by
+**Authentication on requests.** Done, and it changed the shape of the API. Every RPC requires
+`authorization: Bearer <session_token>` except the four ways in — `Register`, `Login`,
+`OAuthLogin` and `Logout`, which reads its own token; requests name objects by
 public UUID (`playlist_public_id`), and the `int64` fields the handlers use are filled in by
 the interceptor after the check, so the object that was authorized and the row that gets
 touched are provably the same one. A `*_public_id` naming the caller is verified against the
 session rather than trusted.
 
-The cost, accepted deliberately: **the Python suite is red — 100 of 118 tests fail with 401.**
+The cost, accepted deliberately: **the Python suite is red — 100 of 128 tests fail with 401.**
 They insert users straight into the database and call REST with no token, and they cannot log
 in either, because `AuthService` is not registered on the gateway. `docs/todo.md` §2.2 has the
 fix.
@@ -276,13 +296,19 @@ are pull-only.
 **The Flutter app.** The architecture is finished and the app is not. The layered pipeline
 (command → source → repository → store → widget), error mapping, loading/error state containers,
 and the conditional-import trick that swaps gRPC for REST on web are all in place and coherent.
-What is connected to the backend: song search, and nothing else. Specifically:
+What is connected to the backend: the session, and song search.
 
-- The login page is UI only — it does not call `Login`.
+The session slice is done on native ([`auth-client.md`](auth-client.md)): sign up, sign in,
+sign out, email verification and resend all call the real RPCs; the token is persisted in the
+keychain and restored before the first frame; every call carries it; an `UNAUTHENTICATED`
+answer signs the user out with an explanation rather than failing silently. What is left:
+
+- **No web half for auth.** `AuthService` is not on the REST gateway, so a web build cannot
+  sign in at all — nothing to fix on the client until the server registers it.
+- **OAuth is not wired.** The buttons exist, the backend RPC works, the browser flow does not.
 - Playlists come from a repository that returns hardcoded mock data.
 - The permissions page (1,000 lines of toggles for visibility, vote licences, geofence radius,
   time windows) is a design mockup holding local state.
-- Secure token storage is built and tested, but nothing ever writes a token to it.
 - `frontend/packages/chihuahua/` duplicates the app's WebSocket code; the extraction is unfinished,
   so check which copy is actually imported before editing either.
 - `frontend/flutter_app/` is a dead stub from the first prototype. Ignore it.
@@ -317,7 +343,8 @@ What is connected to the backend: song search, and nothing else. Specifically:
    docs" requirement is met without giving up gRPC's streaming and codegen. `AuthService` is
    gRPC-only on purpose.
 3. **Client metadata travels in headers, never in the message body** — the session token belongs
-   in gRPC metadata. (Agreed as a team convention; not yet enforced, see §4.)
+   in gRPC metadata. Enforced on both sides now: the server reads it from metadata only, and on
+   the client a single interceptor attaches it, so no call site can forget or fake it.
 
 ### Identity
 
@@ -326,69 +353,77 @@ What is connected to the backend: song search, and nothing else. Specifically:
    the whole reason there is no access/refresh split and no rotation chain — those exist only to
    work around the fact that a signed token cannot be revoked. Two expiry clocks: absolute and
    idle, both enforced in Go.
-5. **OAuth providers are optional at boot.** Only the ones with credentials configured get
+5. **The client treats `UNAUTHENTICATED` as the session's end, and does not predict it.** It
+   knows the absolute expiry and checks it when restoring, but the idle window slides
+   server-side and is unknowable from outside, so a rejected call is the signal — which also
+   covers revocation from another device, and would keep working if the lifetimes changed.
+6. **Mail validation is enforced by the client, not the server.** The subject demands it; the
+   server lets an unverified account call every RPC and only reports the flag. The app holds
+   such a user on the verification screen. The rule is one redirect function, so moving it
+   server-side later is a policy-table change, not a rewrite.
+7. **OAuth providers are optional at boot.** Only the ones with credentials configured get
    registered; the app starts fine with none.
-6. **Email sending is pluggable** — writes to the log by default so the project runs with zero
+8. **Email sending is pluggable** — writes to the log by default so the project runs with zero
    configuration, SMTP when asked. If SMTP is requested but misconfigured, the app refuses to
    start rather than silently falling back.
 
 ### Permissions
 
-7. **Postgres is the source of truth; OpenFGA holds a derived copy.** Tuples are a mechanical
+9. **Postgres is the source of truth; OpenFGA holds a derived copy.** Tuples are a mechanical
    projection of rows, never authored by hand. The one deliberate exception: a one-way block row
    becomes two tuples, because a block should cut both ways.
-8. **The two systems are kept in step with an outbox.** A tuple change is written to a table
+10. **The two systems are kept in step with an outbox.** A tuple change is written to a table
    *inside the same Postgres transaction as the domain change*, which makes "a committed change
    always has a durable intent" a property of the database rather than of the code path.
    Delivery is then best-effort: try immediately, retry in the background every 15s. The
    consequence, accepted: a permission check can lag a change by one retry cycle.
-9. **Permission objects are identified by public UUIDs, not database keys** — so a check can be
+11. **Permission objects are identified by public UUIDs, not database keys** — so a check can be
    answered from the request alone, with no database round trip on the hot path of the service
    whose job is to avoid one.
-10. **The model answers relationship questions only.** Anything it cannot express — distance to a
+12. **The model answers relationship questions only.** Anything it cannot express — distance to a
     venue, resource state — stays a Go check *after* the model says yes. `docs/permissions.md`
     records which checks those are. Reading the model alone makes authorization look finished
     when it is not.
-11. **OpenFGA gets its own database.** Sharing one with the app would invite a join that hides
+13. **OpenFGA gets its own database.** Sharing one with the app would invite a join that hides
     the fact that the graph is derived.
 
 ### Data
 
-12. **Migrations are flat files applied on every boot.** Flat is load-bearing: both the file
+14. **Migrations are flat files applied on every boot.** Flat is load-bearing: both the file
     embedding and the migration runner are non-recursive, so a file in a subdirectory is
     silently ignored and the app boots with no tables. *(Two files are currently both numbered
     `00015` — worth fixing.)*
-13. **SQL is hand-written, Go accessors are generated** (sqlc), with deliberate type overrides
+15. **SQL is hand-written, Go accessors are generated** (sqlc), with deliberate type overrides
     where the defaults are wrong. One migration hides its 25 partition statements inside a
     `DO` block specifically so the generator does not emit 25 phantom models.
-14. **Playlist writes are a fixed three-step transaction** — take the row lock and bump the
+16. **Playlist writes are a fixed three-step transaction** — take the row lock and bump the
     revision, make the change, append to the operation log, in that order. The lock is what
     makes revision numbers gapless, which is what lets a reconnecting client ask "what changed
     since N?" instead of refetching everything.
-15. **Redis is connected but holds nothing yet.** What would move there, and why the decision can
+17. **Redis is connected but holds nothing yet.** What would move there, and why the decision can
     wait, is recorded in the data model doc.
 
 ### Services and tooling
 
-16. **Image resizing is its own Rust service.** Two callers (avatars, playlist covers) share one
+18. **Image resizing is its own Rust service.** Two callers (avatars, playlist covers) share one
     client; files land on disk and are served statically, metadata goes in Postgres.
-17. **Deezer is the catalogue, and its shapes never escape their package** — raw Deezer structs are
+19. **Deezer is the catalogue, and its shapes never escape their package** — raw Deezer structs are
     mapped to our own types at the boundary. Deezer answers `200 OK` on business errors, so that
     is checked by hand.
-18. **The boot sequence fails fast** on an unreachable database, Redis, or permission store — and
+20. **The boot sequence fails fast** on an unreachable database, Redis, or permission store — and
     on a permission store that exists but is empty, because a tuple written into the void produces
     a denied permission much later with no visible cause.
-19. **API tests are black-box, in Python, against a running stack.** They test what a client
+21. **API tests are black-box, in Python, against a running stack.** They test what a client
     actually sees, including the gateway's JSON quirks, rather than what the Go code believes.
-20. **The Flutter app swaps transports at compile time** — gRPC on native, REST + WebSocket on web,
+22. **The Flutter app swaps transports at compile time** — gRPC on native, REST + WebSocket on web,
     via conditional imports. Both halves must export the same class names.
-21. **Everything goes through the root `Makefile`.** Code generation, teardown levels, test stack
+23. **Everything goes through the root `Makefile`.** Code generation, teardown levels, test stack
     lifecycle. Config is environment variables with a `.env`; the Flutter app reads its config at
     compile time, so `.env` must be passed explicitly on `flutter run`.
 
 ### How the project writes things down
 
-22. **Comments and docs record why, at length, including decisions already argued out.** The
+24. **Comments and docs record why, at length, including decisions already argued out.** The
     database queries, the permission model and the router all carry prose explaining tradeoffs.
     The convention is: when you make a non-obvious choice, write down why — and check whether the
     existing prose already answers your question before re-deciding it. Some of it is in French,
@@ -401,7 +436,7 @@ What is connected to the backend: song search, and nothing else. Specifically:
 In rough order of importance:
 
 1. **Put the Python suite back in the green.** It is the only end-to-end coverage this project
-   has, and 100 of its 118 tests are failing on 401 because authentication is now enforced and
+   has, and 100 of its 128 tests are failing on 401 because authentication is now enforced and
    they were written before it was. Register `AuthService` on the gateway, then give
    `tests/conftest.py` a fixture that logs in and attaches the token. Everything below is
    harder to trust until this is done. (`todo.md` §2.2.)
@@ -413,6 +448,8 @@ In rough order of importance:
    the per-field profile `BatchCheck`, the delegated-playback Check pair, `events.status`, and
    `ListObjects` for anything that returns a list.
 4. **Password reset and activity logging** — both explicitly required, both small.
-5. **Connect the Flutter app to the API.** The backend is well ahead of it; login is the
-   natural first slice.
+5. **Connect the rest of the Flutter app to the API.** Login is done and is the template for
+   the others: a source implementing a hand-written interface, a repository, a store, and no
+   navigation inside the widgets. Playlists are the natural next slice; OAuth in the app and
+   a web half for auth both wait on the gateway registration in item 1.
 6. **Load testing**, which needs the rest to be stable first.

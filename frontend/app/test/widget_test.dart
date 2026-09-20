@@ -1,38 +1,65 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:app/main.dart';
 import 'package:app/core/network/app_network.dart';
+import 'package:app/features/auth/auth_repository.dart';
+import 'package:app/features/auth/data/session_repository.dart';
+import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/globals/app_router.dart';
+import 'package:app/main.dart';
+import 'package:app/pages/login_page.dart';
+import 'package:app/pages/verify_email_page.dart';
 
+import 'auth/fake_auth_api.dart';
+import 'mocks/mock_flutter_secure_storage.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // 1. Required when calling async code before runApp
-    WidgetsFlutterBinding.ensureInitialized();
+  late FakeAuthApi api;
+  late AppNetwork appNetwork;
+  late SessionStore store;
 
-    // 2. Await network initialization
-    final appNetwork = await AppNetwork.connect();
+  setUp(() async {
+    FlutterSecureStoragePlatform.instance = FakeFlutterSecureStoragePlatform();
+    api = FakeAuthApi();
+    appNetwork = await AppNetwork.connect();
+    store = SessionStore(
+      SessionRepository(
+        api: api,
+        storage: TokenStorageService(),
+        credentials: appNetwork.credentials,
+        devSessionToken: '',
+      ),
+      appNetwork.credentials,
+    );
+    await store.start();
+  });
 
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(MyApp(appNetwork: appNetwork));
+  Future<void> pumpApp(WidgetTester tester) async {
+    await tester.pumpWidget(
+      MyApp(appNetwork: appNetwork, sessionStore: store, router: createAppRouter(store)),
+    );
+    await tester.pumpAndSettle();
+  }
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('a signed-out launch lands on the login page', (tester) async {
+    await pumpApp(tester);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.byType(LoginPage), findsOneWidget);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  // Where a verified login lands is covered by test/auth/auth_redirect_test.dart:
+  // the home page loads network images, which widget tests cannot fetch.
+  testWidgets('logging in with an unverified email opens the verification page',
+      (tester) async {
+    await pumpApp(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(0), 'neo@example.test');
+    await tester.enterText(find.byType(TextFormField).at(1), 'password1234');
+    await tester.tap(find.text('Sign In'));
+    await tester.pumpAndSettle();
+
+    expect(api.calls, ['login']);
+    expect(find.byType(VerifyEmailPage), findsOneWidget);
   });
 }

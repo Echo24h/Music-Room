@@ -113,10 +113,36 @@ def logout(grpc):
 
 @pytest.fixture
 def verify_email(grpc):
-    def _verify(code: str):
-        return grpc.call("VerifyEmail", {"code": code})
+    """VerifyEmail est authentifié : un code ne vérifie que le compte de la
+    session qui le présente."""
+
+    def _verify(code: str, session_token: str | None):
+        return grpc.call("VerifyEmail", {"code": code}, token=session_token)
 
     return _verify
+
+
+@pytest.fixture
+def request_email_verification(grpc):
+    def _request(session_token: str | None):
+        return grpc.call("RequestEmailVerification", {}, token=session_token)
+
+    return _request
+
+
+@pytest.fixture
+def registered_session(register, login, unique_account):
+    """Un compte neuf et sa session : (account, session_token)."""
+
+    def _make():
+        account = unique_account()
+        status, _ = register(account["email"], account["password"], account["display_name"])
+        assert status == "OK"
+        status, body = login(account["email"], account["password"])
+        assert status == "OK"
+        return account, body["sessionToken"]
+
+    return _make
 
 
 @pytest.fixture
@@ -133,18 +159,25 @@ def user_id_by_email(db_conn):
 
 @pytest.fixture
 def issue_email_verification_code(db_conn):
-    """Insère directement un user_tokens (purpose='email_verification') :
-    RequestEmailVerification n'a pas encore d'implémentation
-    (internal/services/auth_service.go renvoie Unimplemented, "needs the
-    auth interceptor"), donc il n'existe aujourd'hui aucun moyen d'obtenir un
-    code par l'API elle-même. token_hash est un simple SHA-256 du code
-    (security.HashSessionToken, db/query/user_tokens.sql), reproductible ici
-    sans dépendre du générateur Go."""
+    """Insère directement un user_tokens (purpose='email_verification') : le
+    code envoyé par Register ou RequestEmailVerification ne part que par
+    mail, donc le test en pose un qu'il connaît. Invalide d'abord les codes
+    en attente, comme token.Repository.Issue. token_hash est un simple
+    SHA-256 du code (security.HashSessionToken, db/query/user_tokens.sql),
+    reproductible ici sans dépendre du générateur Go."""
 
     def _issue(user_id: int, expires_in_minutes: int = 15) -> str:
         code = f"{secrets.randbelow(10**6):06d}"
         token_hash = hashlib.sha256(code.encode()).digest()
         with db_conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE user_tokens SET consumed_at = NOW()
+                WHERE user_id = %s AND purpose = 'email_verification'
+                  AND consumed_at IS NULL
+                """,
+                (user_id,),
+            )
             cur.execute(
                 """
                 INSERT INTO user_tokens (user_id, purpose, token_hash, expires_at)

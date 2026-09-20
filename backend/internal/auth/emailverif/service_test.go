@@ -35,6 +35,14 @@ type fakeStore struct {
 	consumeCalled bool
 	markedUserID  int64
 	markCalled    bool
+
+	email       string
+	verified    bool
+	findMailErr error
+}
+
+func (f *fakeStore) FindEmail(ctx context.Context, userID int64) (string, bool, error) {
+	return f.email, f.verified, f.findMailErr
 }
 
 func (f *fakeStore) Issue(ctx context.Context, userID int64, tokenHash []byte, expiresAt time.Time) error {
@@ -120,7 +128,7 @@ func TestVerifyMarksEmailVerified(t *testing.T) {
 		consumeOK: true,
 	}
 
-	if err := newTestService(store, &fakeMailer{}).Verify(context.Background(), "123456"); err != nil {
+	if err := newTestService(store, &fakeMailer{}).Verify(context.Background(), 42, "123456"); err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
 
@@ -143,6 +151,10 @@ func TestVerifyRejectsIndistinguishably(t *testing.T) {
 		{"code inconnu", &fakeStore{findErr: token.ErrNotFound}},
 		{"deja consomme", &fakeStore{details: consumed}},
 		{"expire", &fakeStore{details: expired}},
+		{"code d'un autre compte", &fakeStore{
+			details:   token.Details{ID: 7, UserID: 99, ExpiresAt: fixedNow.Add(time.Hour)},
+			consumeOK: true,
+		}},
 		{"course perdue sur consume", &fakeStore{
 			details:   token.Details{ID: 7, UserID: 42, ExpiresAt: fixedNow.Add(time.Hour)},
 			consumeOK: false,
@@ -151,7 +163,7 @@ func TestVerifyRejectsIndistinguishably(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := newTestService(tc.store, &fakeMailer{}).Verify(context.Background(), "123456")
+			err := newTestService(tc.store, &fakeMailer{}).Verify(context.Background(), 42, "123456")
 			if !errors.Is(err, ErrInvalidCode) {
 				t.Fatalf("attendu ErrInvalidCode, got %v", err)
 			}
@@ -167,7 +179,7 @@ func TestVerifyRejectsAlreadyVerified(t *testing.T) {
 		details: token.Details{ID: 7, UserID: 42, ExpiresAt: fixedNow.Add(time.Hour), IsEmailVerified: true},
 	}
 
-	err := newTestService(store, &fakeMailer{}).Verify(context.Background(), "123456")
+	err := newTestService(store, &fakeMailer{}).Verify(context.Background(), 42, "123456")
 	if !errors.Is(err, ErrAlreadyVerified) {
 		t.Fatalf("attendu ErrAlreadyVerified, got %v", err)
 	}
@@ -186,5 +198,42 @@ func TestZeroTTLFallsBackToDefault(t *testing.T) {
 	}
 	if !store.issuedExpiry.Equal(fixedNow.Add(DefaultCodeTTL)) {
 		t.Errorf("un ttl a zero doit retomber sur 15 min, got %v", store.issuedExpiry)
+	}
+}
+
+func TestResendSendsToStoredAddress(t *testing.T) {
+	store := &fakeStore{email: "neo@matrix.io"}
+	mail := &fakeMailer{}
+
+	if err := newTestService(store, mail).Resend(context.Background(), 42); err != nil {
+		t.Fatalf("Resend: %v", err)
+	}
+	if !store.issueCalled {
+		t.Fatal("aucun token emis")
+	}
+	if mail.sent.To != "neo@matrix.io" {
+		t.Errorf("destinataire = %q, attendu l'adresse en base", mail.sent.To)
+	}
+}
+
+func TestResendRefusesVerifiedAccount(t *testing.T) {
+	store := &fakeStore{email: "neo@matrix.io", verified: true}
+	mail := &fakeMailer{}
+
+	err := newTestService(store, mail).Resend(context.Background(), 42)
+	if !errors.Is(err, ErrAlreadyVerified) {
+		t.Fatalf("attendu ErrAlreadyVerified, got %v", err)
+	}
+	if store.issueCalled || mail.called {
+		t.Error("code emis pour un compte deja verifie")
+	}
+}
+
+func TestResendPropagatesLookupError(t *testing.T) {
+	store := &fakeStore{findMailErr: token.ErrNotFound}
+
+	err := newTestService(store, &fakeMailer{}).Resend(context.Background(), 42)
+	if !errors.Is(err, token.ErrNotFound) {
+		t.Fatalf("attendu token.ErrNotFound, got %v", err)
 	}
 }

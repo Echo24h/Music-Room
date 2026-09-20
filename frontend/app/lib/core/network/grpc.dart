@@ -1,4 +1,6 @@
 import 'package:grpc/grpc.dart';
+import 'package:app/core/network/auth/auth_interceptor.dart';
+import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/globals/app_constants.dart';
 import 'package:flutter/foundation.dart';
 
@@ -42,8 +44,16 @@ class GrpcService implements RemoteService {
   /// The underlying gRPC channel used to convey network calls.
   final ClientChannel channel;
 
+  /// Interceptors every generated client must be built with.
+  ///
+  /// In grpc-dart interceptors belong to the client (`XxxServiceClient(channel,
+  /// interceptors: ...)`), not to the channel, so a source that builds its
+  /// client without these sends no session token. [GrpcSource.create] passes
+  /// them for you.
+  final List<ClientInterceptor> interceptors;
+
   /// Private constructor to enforce initialization via [GrpcServiceFactory].
-  GrpcService._(this.channel);
+  GrpcService._(this.channel, this.interceptors);
 
   /// Verifies connectivity to the remote endpoint.
   @override
@@ -54,9 +64,11 @@ class GrpcService implements RemoteService {
 class GrpcServiceFactory implements RemoteServiceFactory<GrpcService> {
 
   /// Asynchronously creates a [ClientChannel], instantiates [GrpcService], and verifies connectivity.
-  static Future<GrpcService> create() async {
+  ///
+  /// Every call made through it carries the token held in [credentials].
+  static Future<GrpcService> create(SessionCredentials credentials) async {
     final channel = _createChannel();
-    final service = GrpcService._(channel);
+    final service = GrpcService._(channel, [AuthInterceptor(credentials)]);
     await service.canConnect();
     return service;
   }

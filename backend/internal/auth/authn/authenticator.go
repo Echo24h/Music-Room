@@ -6,24 +6,40 @@ package authn
 import (
 	"context"
 	"errors"
+	"log"
 	"time"
 
 	"example.com/music-app/internal/session"
 )
 
-// quatre refus distincts. le client les verra tous en Unauthenticated,
+// cinq refus distincts. le client les verra tous en Unauthenticated,
 // mais les logs doivent savoir lequel (data-model 5).
 var (
 	ErrUnknownToken    = errors.New("unknown token")
 	ErrRevoked         = errors.New("session revoked")
 	ErrExpired         = errors.New("session expired")
+	ErrIdle            = errors.New("session idle too long")
 	ErrAccountInactive = errors.New("account not active")
 )
 
-// SessionFinder : la part du repository utilisee ici.
-type SessionFinder interface {
+// SessionStore : la part du repository utilisee ici.
+type SessionStore interface {
 	FindByHash(ctx context.Context, tokenHash []byte) (session.Details, error)
+	Touch(ctx context.Context, sessionID int64) error
 }
+
+// DefaultIdleTimeout : duree sans requete au bout de laquelle une session est
+// refusee, meme avant son expiration absolue. Une app mobile grand public
+// (Spotify, Deezer) garde l'utilisateur connecte des semaines ; sept jours
+// ferment une session abandonnee sur un telephone perdu sans faire se
+// reconnecter quelqu'un qui ouvre l'app chaque week-end.
+const DefaultIdleTimeout = 7 * 24 * time.Hour
+
+// touchInterval : last_used_at n'est reecrit que s'il date de plus d'une
+// minute. Sans ce seuil, chaque requete authentifiee devient une ecriture
+// (auth.sql, TouchSession). Le prix : la fenetre d'inactivite est precise a
+// une minute pres, ce qui est negligeable devant sept jours.
+const touchInterval = time.Minute
 
 // TokenHasher : recalcule l'empreinte du token presente.
 type TokenHasher interface {
@@ -43,21 +59,27 @@ type Identity struct {
 }
 
 type Authenticator struct {
-	sessions SessionFinder
-	hasher   TokenHasher
-	now      func() time.Time
+	sessions    SessionStore
+	hasher      TokenHasher
+	idleTimeout time.Duration
+	now         func() time.Time
 }
 
-func NewAuthenticator(sessions SessionFinder, hasher TokenHasher) *Authenticator {
+func NewAuthenticator(sessions SessionStore, hasher TokenHasher, idleTimeout time.Duration) *Authenticator {
+	if idleTimeout <= 0 {
+		idleTimeout = DefaultIdleTimeout
+	}
 	return &Authenticator{
-		sessions: sessions,
-		hasher:   hasher,
-		now:      time.Now,
+		sessions:    sessions,
+		hasher:      hasher,
+		idleTimeout: idleTimeout,
+		now:         time.Now,
 	}
 }
 
 // Authenticate resout le token en identite.
-// verifie dans cet ordre : existe, pas revoque, pas expire, compte actif.
+// verifie dans cet ordre : existe, pas revoque, pas expire, pas inactif trop
+// longtemps, compte actif. puis glisse la fenetre d'inactivite si besoin.
 func (a *Authenticator) Authenticate(ctx context.Context, token string) (Identity, error) {
 	if token == "" {
 		return Identity{}, ErrUnknownToken
@@ -75,12 +97,27 @@ func (a *Authenticator) Authenticate(ctx context.Context, token string) (Identit
 		return Identity{}, ErrRevoked
 	}
 
-	if !details.ExpiresAt.After(a.now()) {
+	now := a.now()
+	if !details.ExpiresAt.After(now) {
 		return Identity{}, ErrExpired
+	}
+
+	idle := now.Sub(details.LastUsedAt)
+	if idle >= a.idleTimeout {
+		return Identity{}, ErrIdle
 	}
 
 	if details.UserStatus != "active" {
 		return Identity{}, ErrAccountInactive
+	}
+
+	if idle >= touchInterval {
+		// un echec ici ne refuse pas la requete : la session est valable, seul
+		// le glissement de la fenetre est perdu, et la requete suivante
+		// reessaiera. Refuser ferait d'une panne d'ecriture une panne de lecture.
+		if err := a.sessions.Touch(ctx, details.ID); err != nil {
+			log.Printf("authn: touch session %d: %v", details.ID, err)
+		}
 	}
 
 	return Identity{UserID: details.UserID, UserPublicID: details.UserPublicID}, nil

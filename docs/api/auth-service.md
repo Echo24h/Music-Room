@@ -5,14 +5,20 @@
 `emailverif`, `oauth`) et assemblé dans `internal/services/auth_service.go`,
 qui traduit les erreurs de domaine en codes gRPC (`toGRPCError`).
 
-| RPC | Sujet |
-| --- | --- |
-| [`Register`](#register) | V.1 : création de compte email/mot de passe |
-| [`Login`](#login) | V.1 : connexion par email/mot de passe |
-| [`Logout`](#logout) | V.1 : révoque la session courante |
-| [`RequestEmailVerification`](#requestemailverification) | V.1 : *"the application must demand a mail validation"* |
-| [`VerifyEmail`](#verifyemail) | V.1 : consomme le code de vérification |
-| [`OAuthLogin`](#oauthlogin) | V.1 + V.5 : connexion/inscription sociale |
+| RPC | Session requise | Sujet |
+| --- | --- | --- |
+| [`Register`](#register) | — | V.1 : création de compte email/mot de passe |
+| [`Login`](#login) | — | V.1 : connexion par email/mot de passe |
+| [`Logout`](#logout) | le token, lu par le handler | V.1 : révoque la session courante |
+| [`RequestEmailVerification`](#requestemailverification) | **oui** | V.1 : *"the application must demand a mail validation"* |
+| [`VerifyEmail`](#verifyemail) | **oui** | V.1 : consomme le code de vérification |
+| [`OAuthLogin`](#oauthlogin) | — | V.1 + V.5 : connexion/inscription sociale |
+
+Les deux RPC de vérification sont les seules d'`AuthService` à passer par
+l'intercepteur d'authentification : elles agissent sur le compte de la
+session, jamais sur un compte nommé dans la requête
+([`authz-enforcement.md`](../authz-enforcement.md)). `Logout` reste publique
+pour que se déconnecter avec une session déjà morte réussisse quand même.
 
 **Manque pour V.1 (voir [`docs/todo.md`](../todo.md) §1) :** réinitialisation
 de mot de passe oublié — aucune RPC.
@@ -22,7 +28,9 @@ de mot de passe oublié — aucune RPC.
 ## `Register`
 
 Crée un compte email/mot de passe. `display_name` est unique en base
-(`users.display_name`) au même titre que `email`.
+(`users.display_name`) au même titre que `email`. Envoie aussitôt le premier
+code de vérification ; un échec d'envoi est loggé mais ne défait pas le
+compte (voir [`RequestEmailVerification`](#requestemailverification)).
 
 **Request** (`RegisterRequest`)
 
@@ -45,7 +53,7 @@ Crée un compte email/mot de passe. `display_name` est unique en base
 | Code | Quand |
 | --- | --- |
 | `AlreadyExists` | `email` ou `display_name` déjà pris. |
-| `Internal` | **Écart connu** : `email` invalide, `password` trop court, ou `display_name` vide devraient renvoyer `InvalidArgument` (`register.ErrEmailInvalid`/`ErrPasswordTooShort`/`ErrDisplayNameInvalid` existent bien côté domaine), mais `toGRPCError` n'a pas de cas pour ces trois erreurs : elles tombent dans le `default` et ressortent en `Internal`. `tests/auth/test_register.py` documente ce comportement tel quel plutôt que de le corriger silencieusement. |
+| `InvalidArgument` | `email` invalide, `password` trop court, ou `display_name` vide (`register.ErrEmailInvalid`/`ErrPasswordTooShort`/`ErrDisplayNameInvalid`). |
 
 ---
 
@@ -63,10 +71,11 @@ Crée un compte email/mot de passe. `display_name` est unique en base
 | Champ | Type | Description |
 | --- | --- | --- |
 | `session_token` | `string` | Token de session opaque en clair, **une seule fois** — le serveur ne stocke que son empreinte SHA-256 (`user_sessions.token_hash`). À présenter ensuite en métadonnée gRPC `authorization: Bearer <token>` (voir [`Logout`](#logout)). |
-| `expires_at_unix` | `string` *(int64)* | Expiration absolue de la session, timestamp Unix. Durée de vie : `APP_SESSION_TTL_DAYS` (défaut 30 jours). |
+| `expires_at_unix` | `string` *(int64)* | Expiration absolue de la session, timestamp Unix. Durée de vie : `APP_SESSION_TTL_DAYS` (défaut 30 jours). La session est aussi refusée après `APP_SESSION_IDLE_DAYS` (défaut 7 jours) sans requête — cette seconde échéance glisse et n'est donc pas renvoyée. |
 | `user_public_id` | `string` (UUID) | |
 | `display_name` | `string` | |
 | `email` | `string` | |
+| `email_verified` | `bool` | `false` tant que [`VerifyEmail`](#verifyemail) n'a pas réussi. Le client s'en sert pour exiger la vérification ; le serveur ne bloque pas un compte non vérifié. |
 
 **Erreurs**
 
@@ -100,10 +109,10 @@ l'appelant quels tokens existent encore.
 
 ## `RequestEmailVerification`
 
-**Stub, non implémenté.** Renvoie toujours `Unimplemented` ("needs the auth
-interceptor") : émettre le code suppose de savoir *qui* le demande, ce que
-seul l'intercepteur d'authentification (absent, voir
-[`docs/todo.md`](../todo.md) §2) pourrait fournir en toute sécurité.
+**Authentifiée.** Renvoie un code au compte de la session (le premier part
+avec [`Register`](#register)). L'adresse vient de la base, jamais de la
+requête : un client ne peut pas faire envoyer un mail à un tiers. Invalide
+le code précédent — un seul code utilisable à la fois.
 
 **Request** (`RequestEmailVerificationRequest`) — vide.
 
@@ -113,15 +122,18 @@ seul l'intercepteur d'authentification (absent, voir
 
 | Code | Quand |
 | --- | --- |
-| `Unimplemented` | Toujours — quel que soit l'appelant. |
+| `Unauthenticated` | Pas de session valide. |
+| `FailedPrecondition` | Le compte est déjà vérifié (`emailverif.ErrAlreadyVerified`). |
 
 ---
 
 ## `VerifyEmail`
 
-Consomme un code de vérification à usage unique
+**Authentifiée.** Consomme un code de vérification à usage unique
 (`user_tokens`, `purpose='email_verification'`) et marque l'email vérifié
-(`users.email_verified_at`).
+(`users.email_verified_at`). Le code doit appartenir au compte de la session :
+sans ce lien, deviner 6 chiffres sans être connecté validait le compte de
+n'importe qui.
 
 **Request** (`VerifyEmailRequest`)
 
@@ -135,12 +147,18 @@ Consomme un code de vérification à usage unique
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | Code inconnu, déjà consommé, **ou** expiré (TTL `APP_EMAIL_CODE_TTL_MINUTES`, défaut 15 min) — une seule erreur pour les trois cas (`emailverif.ErrInvalidCode`), même raisonnement que `Login`. |
+| `Unauthenticated` | Pas de session valide. |
+| `InvalidArgument` | Code inconnu, déjà consommé, émis pour un autre compte, **ou** expiré (TTL `APP_EMAIL_CODE_TTL_MINUTES`, défaut 15 min) — une seule erreur pour les trois cas (`emailverif.ErrInvalidCode`), même raisonnement que `Login`. |
 | `FailedPrecondition` | Le compte est déjà vérifié (`emailverif.ErrAlreadyVerified`) — cas distinct des précédents : le code lui-même était valide. |
 
-Puisque [`RequestEmailVerification`](#requestemailverification) n'émet
-jamais de code, `tests/auth/test_verify_email.py` insère le token
-directement en base pour exercer cette RPC.
+Le code ne quitte le serveur que par mail : `tests/auth/test_verify_email.py`
+pose donc en base un token qu'il connaît (`issue_email_verification_code`)
+plutôt que de lire la boîte de réception.
+
+Le client Flutter fait de cet écran un passage obligé tant que
+`email_verified` est faux — une règle **du client**, pas du serveur, qui lui
+laisse toutes les autres RPC ouvertes à un compte non vérifié
+([`auth-client.md`](../auth-client.md)).
 
 ---
 
@@ -161,9 +179,13 @@ enregistré plutôt que d'échouer à l'usage.
 | `code` | `string` | Code d'autorisation OAuth reçu par le client après le flux navigateur. |
 | `redirect_uri` | `string` | Doit correspondre exactement à l'URI enregistrée chez le provider — utilisée pour l'échange code → token, jamais suivie côté serveur. |
 
-**Response** (`OAuthLoginResponse`) — identique à `LoginResponse` : le
-client ne voit pas la différence entre une connexion par mot de passe et
-une connexion sociale.
+**Response** (`OAuthLoginResponse`) — comme `LoginResponse`, à un champ
+près : le client ne voit pas la différence entre une connexion par mot de
+passe et une connexion sociale. **Écart connu** : `email_verified` a été
+ajouté à `LoginResponse` et pas ici, donc un client connecté par OAuth ne
+sait pas s'il doit réclamer une vérification — alors que le cas existe
+(un provider qui ne certifie pas l'adresse laisse `email_verified_at` nul).
+Voir [`todo.md`](../todo.md) §2.2.
 
 | Champ | Type | Description |
 | --- | --- | --- |

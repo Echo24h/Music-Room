@@ -64,6 +64,21 @@ class UnauthorizedError extends AppError {
       {super.originalError, super.stackTrace});
 }
 
+/// The server rejected the request's content (gRPC `INVALID_ARGUMENT`).
+class InvalidInputError extends AppError {
+  const InvalidInputError(super.message, {super.originalError, super.stackTrace});
+}
+
+/// The thing being created already exists (gRPC `ALREADY_EXISTS`).
+class ConflictError extends AppError {
+  const ConflictError(super.message, {super.originalError, super.stackTrace});
+}
+
+/// The request is valid but the current state forbids it (gRPC `FAILED_PRECONDITION`).
+class PreconditionFailedError extends AppError {
+  const PreconditionFailedError(super.message, {super.originalError, super.stackTrace});
+}
+
 abstract class DomainError extends AppError {
   const DomainError(super.message, {super.originalError, super.stackTrace});
 }

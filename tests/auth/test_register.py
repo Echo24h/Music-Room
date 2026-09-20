@@ -32,22 +32,14 @@ def test_register_rejects_a_duplicate_display_name(register, unique_account):
 
 def test_register_rejects_a_password_below_the_minimum_length(register, unique_account):
     """APP_MIN_PASSWORD_LENGTH plancher à 8 (register.DefaultMinPasswordLen).
-
-    Note (écart connu) : register.Service renvoie bien une erreur de domaine
-    dédiée (ErrPasswordTooShort), mais internal/services/auth_service.go
-    :toGRPCError n'a pas de cas pour les erreurs de validation de Register
-    (ErrEmailInvalid/ErrPasswordTooShort/ErrDisplayNameInvalid) -- elles
-    tombent dans le `default` et ressortent en Internal plutôt qu'en
-    InvalidArgument. Ce test documente le comportement réel, pas celui
-    souhaitable."""
+    Les erreurs de validation de Register ressortent en InvalidArgument
+    (toGRPCError), pour que le client puisse les afficher."""
     account = unique_account(password="short")
     status, _ = register(account["email"], account["password"], account["display_name"])
-    assert status == "Internal"
+    assert status == "InvalidArgument"
 
 
 def test_register_rejects_an_invalid_email(register, unique_account):
-    """Même écart que ci-dessus : ErrEmailInvalid ressort en Internal, pas
-    en InvalidArgument."""
     account = unique_account()
     status, _ = register("not-an-email", account["password"], account["display_name"])
-    assert status == "Internal"
+    assert status == "InvalidArgument"

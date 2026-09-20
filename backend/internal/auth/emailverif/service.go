@@ -31,6 +31,7 @@ type TokenStore interface {
 	FindByHash(ctx context.Context, tokenHash []byte) (token.Details, error)
 	Consume(ctx context.Context, tokenID int64) (bool, error)
 	MarkEmailVerified(ctx context.Context, userID int64) error
+	FindEmail(ctx context.Context, userID int64) (email string, verified bool, err error)
 }
 
 type Service struct {
@@ -76,16 +77,39 @@ func (s *Service) RequestCode(ctx context.Context, userID int64, email string) e
 	})
 }
 
-// Verify consomme le code et marque l'email verifie.
-// code inconnu, deja consomme et expire renvoient la meme erreur : sinon
-// l'api dit quels codes existent.
-func (s *Service) Verify(ctx context.Context, code string) error {
+// Resend emet un nouveau code pour l'utilisateur de la session. l'adresse vient
+// de la base, jamais de la requete : le client ne peut pas faire ecrire a un
+// tiers. un compte deja verifie est refuse plutot que de recevoir un code
+// inutilisable.
+func (s *Service) Resend(ctx context.Context, userID int64) error {
+	email, verified, err := s.tokens.FindEmail(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if verified {
+		return ErrAlreadyVerified
+	}
+	return s.RequestCode(ctx, userID, email)
+}
+
+// Verify consomme le code de l'utilisateur de la session et marque son email
+// verifie.
+// code inconnu, deja consomme, expire et emis pour un autre compte renvoient
+// la meme erreur : sinon l'api dit quels codes existent.
+//
+// Le code est lie a la session : sans ca, 6 chiffres essayes sans etre
+// connecte finissent par valider le compte de quelqu'un, n'importe qui.
+func (s *Service) Verify(ctx context.Context, userID int64, code string) error {
 	details, err := s.tokens.FindByHash(ctx, s.codes.HashSessionToken(code))
 	if err != nil {
 		if errors.Is(err, token.ErrNotFound) {
 			return ErrInvalidCode
 		}
 		return err
+	}
+
+	if details.UserID != userID {
+		return ErrInvalidCode
 	}
 
 	if details.IsConsumed {

@@ -3,8 +3,10 @@ package services
 import (
 	"context"
 	"errors"
+	"log"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/auth/authn"
 	"example.com/music-app/internal/auth/emailverif"
 	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/logout"
@@ -42,6 +44,13 @@ func (s *AuthServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb
 		return nil, toGRPCError(err)
 	}
 
+	// Le premier code part a l'inscription (sujet V.1 : "the application must
+	// demand a mail validation"). Un echec d'envoi ne defait pas le compte :
+	// il existe, et RequestEmailVerification renvoie un code une fois connecte.
+	if err := s.emailVerif.RequestCode(ctx, created.ID, created.Email); err != nil {
+		log.Printf("auth: register: verification code for user %d: %v", created.ID, err)
+	}
+
 	return &pb.RegisterResponse{
 		UserPublicId: created.PublicID,
 		DisplayName:  created.DisplayName,
@@ -56,6 +65,10 @@ func toGRPCError(err error) error {
 	case errors.Is(err, user.ErrEmailTaken),
 		errors.Is(err, user.ErrDisplayNameTaken):
 		return status.Error(codes.AlreadyExists, err.Error())
+	case errors.Is(err, register.ErrEmailInvalid),
+		errors.Is(err, register.ErrPasswordTooShort),
+		errors.Is(err, register.ErrDisplayNameInvalid):
+		return status.Error(codes.InvalidArgument, err.Error())
 	case errors.Is(err, login.ErrInvalidCredentials):
 		return status.Error(codes.Unauthenticated, err.Error())
 	case errors.Is(err, logout.ErrMissingToken):
@@ -88,6 +101,7 @@ func (s *AuthServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.Login
 		UserPublicId:  res.UserPublicID,
 		DisplayName:   res.DisplayName,
 		Email:         res.Email,
+		EmailVerified: res.EmailVerified,
 	}, nil
 }
 
@@ -105,11 +119,22 @@ func (s *AuthServer) Logout(ctx context.Context, req *pb.LogoutRequest) (*pb.Log
 }
 
 func (s *AuthServer) RequestEmailVerification(ctx context.Context, req *pb.RequestEmailVerificationRequest) (*pb.RequestEmailVerificationResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "needs the auth interceptor")
+	identity, ok := authn.FromContext(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "missing session token")
+	}
+	if err := s.emailVerif.Resend(ctx, identity.UserID); err != nil {
+		return nil, toGRPCError(err)
+	}
+	return &pb.RequestEmailVerificationResponse{}, nil
 }
 
 func (s *AuthServer) VerifyEmail(ctx context.Context, req *pb.VerifyEmailRequest) (*pb.VerifyEmailResponse, error) {
-	if err := s.emailVerif.Verify(ctx, req.GetCode()); err != nil {
+	identity, ok := authn.FromContext(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "missing session token")
+	}
+	if err := s.emailVerif.Verify(ctx, identity.UserID, req.GetCode()); err != nil {
 		return nil, toGRPCError(err)
 	}
 	return &pb.VerifyEmailResponse{}, nil
