@@ -290,6 +290,9 @@ func main() {
 	if err := pb.RegisterUserServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
 		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
 	}
+	if err := pb.RegisterAuthServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
+		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
+	}
 
 	// 3. Create top-level HTTP router to combine WebSocket and Gateway
 	topMux := http.NewServeMux()
