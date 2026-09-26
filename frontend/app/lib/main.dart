@@ -1,13 +1,18 @@
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
+import 'package:app/features/auth/network/auth_grpc_source.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/gen/music_room/v1/services/auth_service.pbgrpc.dart';
+import 'package:app/globals/app_constants.dart';
 import 'package:go_router/go_router.dart';
 import 'package:app/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:app/globals/app_state.dart';
 import 'package:app/globals/app_router.dart';
-import 'package:app/core/models/auth/auth_user.dart';
+
+import 'package:app/features/auth/network/auth_interceptor.dart';
+import 'package:grpc/grpc.dart';
 
 Future<void> main() async {
   // 1. Required when calling async code before runApp
@@ -24,10 +29,27 @@ Future<void> main() async {
   // 3. Restore the session before the router exists, so its first redirect
   //    already knows whether someone is signed in (no flash of the login page).
   final credentials = SessionCredentials();
+
+  const host = AppConstants.backendHost;
+  const port = AppConstants.backendPort;
+  const secureCredentials = AppConstants.backendSecureCredentials;
+
+  debugPrint('Try to connect to $host:$port');
+
+  const options = ChannelOptions(
+    credentials: secureCredentials ? ChannelCredentials.secure() : ChannelCredentials.insecure(),
+  );
+
+  final channel = ClientChannel(host, port: port, options: options);
+
+  final authService = AuthServiceClient(
+    channel,
+    interceptors: [AuthInterceptor(credentials)],
+  );
   final sessionStore = SessionStore(
     SessionRepository(
-      // TODO: Replace with a ChihuahuaClient-backed AuthApi implementation
-      api: _StubAuthApi(),
+      // TODO: Replace with a ChihuahuaClient-backed AuthApi & AuthProvider implementation
+      api: AuthGrpcSource(authService),
       storage: TokenStorageService(),
       credentials: credentials,
     ),
@@ -72,23 +94,4 @@ class MyApp extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Temporary stub until the real AuthApi is re-implemented via Chihuahua.
-class _StubAuthApi implements AuthApi {
-  @override
-  Future<void> register(
-          {required String email, required String password, required String displayName}) =>
-      throw UnimplementedError('AuthApi not yet wired to Chihuahua');
-  @override
-  Future<AuthSession> login({required String email, required String password}) =>
-      throw UnimplementedError('AuthApi not yet wired to Chihuahua');
-  @override
-  Future<void> logout() => throw UnimplementedError('AuthApi not yet wired to Chihuahua');
-  @override
-  Future<void> requestEmailVerification() =>
-      throw UnimplementedError('AuthApi not yet wired to Chihuahua');
-  @override
-  Future<void> verifyEmail(String code) =>
-      throw UnimplementedError('AuthApi not yet wired to Chihuahua');
 }
