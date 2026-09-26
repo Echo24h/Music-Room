@@ -1,7 +1,7 @@
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/errors/not_implemented_errors.dart';
-import 'package:grpc/grpc.dart';
 import 'server_web_errors.dart';
+import 'package:grpc/grpc.dart';
 
 class ErrorMapper {
   static AppError from(Object error, [StackTrace? stackTrace]) {
@@ -11,6 +11,10 @@ class ErrorMapper {
     if (error is AppError) {
       return error;
     }
+
+    // TODO: When Chihuahua is used the grpc errors should not be thrown but ChihuahuaErrors would be thrown instead
+    // This is to be done after chihuahua implementation.
+    //Should be handled by Chihuahua
     if (error is GrpcError) {
       return fromGrpc(error, stackTrace);
     }
@@ -36,6 +40,7 @@ class ErrorMapper {
         originalError: error, stackTrace: stackTrace);
   }
 
+  // To remove once chihuahua is implemented.
   static AppError fromGrpc(GrpcError error, [StackTrace? stackTrace]) {
     // Utility helper to build the final display message
     String buildMessage(String fallback) {
@@ -90,11 +95,8 @@ class ErrorMapper {
         );
 
       case StatusCode.unimplemented:
-        return NotImplementedError(
-          buildMessage('Endpoint not implemented on server'),
-          originalError: error,
-          stackTrace: stackTrace
-        );
+        return NotImplementedError(buildMessage('Endpoint not implemented on server'),
+            originalError: error, stackTrace: stackTrace);
 
       case StatusCode.internal:
       case StatusCode.dataLoss:

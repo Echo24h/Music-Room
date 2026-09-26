@@ -1,12 +1,12 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:fixnum/fixnum.dart';
-import 'package:grpc/grpc.dart';
-
 import 'package:app/core/errors/app_error.dart';
-import 'package:app/core/network/auth/auth_interceptor.dart';
-import 'package:app/core/network/auth/session_credentials.dart';
-import 'package:app/features/auth/data/auth_source.dart';
+import 'package:app/features/auth/auth_repository.dart';
+import 'package:app/features/auth/data/session_repository.dart';
+import 'package:app/features/auth/network/auth_interceptor.dart';
+import 'package:app/core/models/auth/auth_user.dart';
 import 'package:app/gen/music_room/v1/services/auth_service.pbgrpc.dart';
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:grpc/grpc.dart';
 
 /// A real gRPC server on a loopback port, so the interceptor and the source
 /// are tested over the wire, metadata and status codes included.
@@ -79,11 +79,89 @@ class FakeAuthService extends AuthServiceBase {
   }
 }
 
+/// Native gRPC implementation of [AuthApi].
+class AuthGrpcSource implements AuthApi {
+  @override
+  final AuthServiceClient client;
+
+  AuthGrpcSource(this.client);
+
+  Future<T> _guard<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on GrpcError catch (e) {
+      switch (e.code) {
+        case StatusCode.alreadyExists:
+          throw ConflictError(e.message ?? 'Conflict');
+        case StatusCode.invalidArgument:
+          throw InvalidInputError(e.message ?? 'Invalid argument');
+        case StatusCode.unauthenticated:
+          throw UnauthorizedError(e.message ?? 'Unauthorized');
+        default:
+          throw UnknownError(e.message ?? 'Unknown error');
+      }
+    }
+  }
+
+  @override
+  Future<void> register({
+    required String email,
+    required String password,
+    required String displayName,
+  }) async {
+    await _guard(
+      () => client.register(
+        RegisterRequest(
+          email: email,
+          password: password,
+          displayName: displayName,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<AuthSession> login({
+    required String email,
+    required String password,
+  }) async {
+    final response = await _guard(
+      () => client.login(
+        LoginRequest(
+          email: email,
+          password: password,
+        ),
+      ),
+    );
+    return response.toDomain();
+  }
+
+  @override
+  Future<void> logout() async {
+    await _guard(() => client.logout(LogoutRequest()));
+  }
+
+  @override
+  Future<void> requestEmailVerification() async {
+    await _guard(
+      () => client.requestEmailVerification(RequestEmailVerificationRequest()),
+    );
+  }
+
+  @override
+  Future<void> verifyEmail(String code) async {
+    await _guard(
+      () => client.verifyEmail(VerifyEmailRequest(code: code)),
+    );
+  }
+}
+
 void main() {
   late Server server;
   late FakeAuthService service;
   late ClientChannel channel;
   late SessionCredentials credentials;
+  late AuthServiceClient client;
   late AuthGrpcSource source;
 
   setUp(() async {
@@ -96,7 +174,11 @@ void main() {
       options: const ChannelOptions(credentials: ChannelCredentials.insecure()),
     );
     credentials = SessionCredentials();
-    source = AuthGrpcSource(channel, [AuthInterceptor(credentials)]);
+    client = AuthServiceClient(
+      channel,
+      interceptors: [AuthInterceptor(credentials)],
+    );
+    source = AuthGrpcSource(client);
   });
 
   tearDown(() async {
@@ -108,22 +190,23 @@ void main() {
     test('attaches the bearer token to authenticated calls', () async {
       credentials.set('abc');
 
-      await source.requestEmailVerification();
+      await client.requestEmailVerification(RequestEmailVerificationRequest());
 
       expect(service.headers['requestEmailVerification'], 'Bearer abc');
     });
 
     test('sends no header when signed out', () async {
-      await source.requestEmailVerification();
+      await client.requestEmailVerification(RequestEmailVerificationRequest());
 
       expect(service.headers['requestEmailVerification'], isNull);
     });
 
     test('never sends the token on the calls that create a session', () async {
       credentials.set('abc');
-
-      await source.login(email: 'neo@example.test', password: 'password1234');
-      await source.register(email: 'neo@example.test', password: 'password1234', displayName: 'neo');
+      await client.login(LoginRequest(email: 'neo@example.test', password: 'password1234'));
+      await client.register(
+        RegisterRequest(email: 'neo@example.test', password: 'password1234', displayName: 'neo'),
+      );
 
       expect(service.headers['login'], isNull);
       expect(service.headers['register'], isNull);
@@ -135,7 +218,10 @@ void main() {
       credentials.onRejected = (token) => rejected = token;
       service.rejecting.add('logout');
 
-      await expectLater(source.logout(), throwsA(isA<UnauthorizedError>()));
+      await expectLater(
+        source.logout(),
+        throwsA(isA<UnauthorizedError>()),
+      );
       await pumpEventQueue();
 
       expect(rejected, 'abc');
@@ -172,7 +258,10 @@ void main() {
 
   group('AuthGrpcSource', () {
     test('login maps the response to a session', () async {
-      final session = await source.login(email: 'neo@example.test', password: 'password1234');
+      final session = await source.login(
+        email: 'neo@example.test',
+        password: 'password1234',
+      );
 
       expect(session.token, 'fresh-token');
       expect(session.expiresAt, DateTime.fromMillisecondsSinceEpoch(2000000000 * 1000));
@@ -182,10 +271,17 @@ void main() {
 
     test('maps server errors to typed AppErrors', () async {
       await expectLater(
-        source.register(email: 'taken@example.test', password: 'password1234', displayName: 'x'),
+        source.register(
+          email: 'taken@example.test',
+          password: 'password1234',
+          displayName: 'x',
+        ),
         throwsA(isA<ConflictError>()),
       );
-      await expectLater(source.verifyEmail('000000'), throwsA(isA<InvalidInputError>()));
+      await expectLater(
+        source.verifyEmail('000000'),
+        throwsA(isA<InvalidInputError>()),
+      );
     });
   });
 }

@@ -1,6 +1,6 @@
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/auth/auth_user.dart';
-import 'package:app/features/auth/data/auth_source.dart';
+import 'package:app/features/auth/auth_repository.dart';
 
 /// In-memory [AuthApi]: records calls, and throws whatever a test queues.
 class FakeAuthApi implements AuthApi {

@@ -2,12 +2,10 @@ import 'package:app/core/controllers/search_controller.dart';
 import 'package:app/features/music/playlist/presentation/stores/playlist_page_store.dart';
 import 'package:app/features/music/song/data/song_repository.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:flutter/widget_previews.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:app/core/models/models.dart';
-import 'package:app/core/network/app_network.dart';
 import 'package:app/core/search/search.dart';
 import 'package:app/core/theme/app_dimens.dart';
 
@@ -67,9 +65,9 @@ class _PlaylistPageState2 extends State<PlaylistPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
 
-    // 1. Grab the network and create the store ONCE when dependencies resolve
-    final appNetwork = context.read<AppNetwork>();
-    final songRepo = SongRepository.create(appNetwork);
+    // 1. Create the store ONCE when dependencies resolve
+    // TODO: Wire through ChihuahuaClient when command handlers are registered
+    final songRepo = SongRepository.create();
     store = PlaylistPageStore(songRepo: songRepo);
 
     // 2. Trigger loading songs safely here

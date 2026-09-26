@@ -1,6 +1,6 @@
 import 'package:grpc/grpc.dart';
 
-import 'session_credentials.dart';
+import '../../auth/data/session_repository.dart';
 
 /// Attaches `authorization: Bearer <token>` to every unary call, and reports
 /// an `UNAUTHENTICATED` answer to [SessionCredentials] so the app can sign out.

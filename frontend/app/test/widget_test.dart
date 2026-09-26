@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:app/core/network/app_network.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -16,28 +15,28 @@ import 'mocks/mock_flutter_secure_storage.dart';
 
 void main() {
   late FakeAuthApi api;
-  late AppNetwork appNetwork;
   late SessionStore store;
 
   setUp(() async {
     FlutterSecureStoragePlatform.instance = FakeFlutterSecureStoragePlatform();
     api = FakeAuthApi();
-    appNetwork = await AppNetwork.connect();
+
+    final credentials = SessionCredentials();
     store = SessionStore(
       SessionRepository(
         api: api,
         storage: TokenStorageService(),
-        credentials: appNetwork.credentials,
+        credentials: credentials,
         devSessionToken: '',
       ),
-      appNetwork.credentials,
+      credentials,
     );
     await store.start();
   });
 
   Future<void> pumpApp(WidgetTester tester) async {
     await tester.pumpWidget(
-      MyApp(appNetwork: appNetwork, sessionStore: store, router: createAppRouter(store)),
+      MyApp(sessionStore: store, router: createAppRouter(store)),
     );
     await tester.pumpAndSettle();
   }
@@ -50,8 +49,7 @@ void main() {
 
   // Where a verified login lands is covered by test/auth/auth_redirect_test.dart:
   // the home page loads network images, which widget tests cannot fetch.
-  testWidgets('logging in with an unverified email opens the verification page',
-      (tester) async {
+  testWidgets('logging in with an unverified email opens the verification page', (tester) async {
     await pumpApp(tester);
 
     await tester.enterText(find.byType(TextFormField).at(0), 'neo@example.test');

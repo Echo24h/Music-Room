@@ -1,63 +1,53 @@
-import 'package:app/core/network/app_network.dart';
 import 'package:app/features/auth/auth_repository.dart';
-import 'package:app/features/auth/data/auth_source.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:go_router/go_router.dart';
 import 'package:app/core/theme/app_theme.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:app/globals/app_state.dart';
 import 'package:app/globals/app_router.dart';
-
-
-late final SharedPreferences sharedPrefs;
-
-
-// Future<void> main() async {
-//   WidgetsFlutterBinding.ensureInitialized();
-//   sharedPrefs = await SharedPreferences.getInstance();
-
-//   runApp(const MyApp());
-// }
+import 'package:app/core/models/auth/auth_user.dart';
 
 Future<void> main() async {
   // 1. Required when calling async code before runApp
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 2. Await network initialization
-  final appNetwork = await AppNetwork.connect();
+  // 2. TODO: Create and connect a ChihuahuaClient here
+  //    final client = Client(
+  //      config: AppChihuahuaConfig(),
+  //      internetProvider: AppInternetProvider(),
+  //      authProvider: AppAuthProvider(),
+  //    );
+  //    await client.connect();
 
   // 3. Restore the session before the router exists, so its first redirect
   //    already knows whether someone is signed in (no flash of the login page).
+  final credentials = SessionCredentials();
   final sessionStore = SessionStore(
     SessionRepository(
-      api: AuthGrpcSource.from(appNetwork),
+      // TODO: Replace with a ChihuahuaClient-backed AuthApi implementation
+      api: _StubAuthApi(),
       storage: TokenStorageService(),
-      credentials: appNetwork.credentials,
+      credentials: credentials,
     ),
-    appNetwork.credentials,
+    credentials,
   );
   await sessionStore.start();
 
   // 4. Pass instances into MyApp
   runApp(MyApp(
-    appNetwork: appNetwork,
     sessionStore: sessionStore,
     router: createAppRouter(sessionStore),
   ));
 }
 
 class MyApp extends StatelessWidget {
-
-  final AppNetwork appNetwork;
   final SessionStore sessionStore;
   final GoRouter router;
 
   const MyApp({
     super.key,
-    required this.appNetwork,
     required this.sessionStore,
     required this.router,
   });
@@ -66,8 +56,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        // Provide AppNetwork to the rest of the widget tree
-        Provider<AppNetwork>.value(value: appNetwork),
+        // TODO: Provide ChihuahuaClient to the widget tree
         Provider<SessionStore>.value(value: sessionStore),
 
         // Later we will have to pass the State Class that can fetch friends for example.
@@ -83,4 +72,23 @@ class MyApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Temporary stub until the real AuthApi is re-implemented via Chihuahua.
+class _StubAuthApi implements AuthApi {
+  @override
+  Future<void> register(
+          {required String email, required String password, required String displayName}) =>
+      throw UnimplementedError('AuthApi not yet wired to Chihuahua');
+  @override
+  Future<AuthSession> login({required String email, required String password}) =>
+      throw UnimplementedError('AuthApi not yet wired to Chihuahua');
+  @override
+  Future<void> logout() => throw UnimplementedError('AuthApi not yet wired to Chihuahua');
+  @override
+  Future<void> requestEmailVerification() =>
+      throw UnimplementedError('AuthApi not yet wired to Chihuahua');
+  @override
+  Future<void> verifyEmail(String code) =>
+      throw UnimplementedError('AuthApi not yet wired to Chihuahua');
 }
