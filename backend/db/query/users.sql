@@ -72,3 +72,10 @@ SELECT id
 FROM users
 WHERE public_id = $1
   AND status <> 'deleted';
+
+-- name: UpdateUserPassword :execrows
+UPDATE users
+SET password_hash = $2
+WHERE id = $1
+  AND status <> 'deleted';
+  
