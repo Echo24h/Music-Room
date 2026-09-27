@@ -74,7 +74,10 @@ type OAuthIdentity struct {
 	EmailVerified  bool
 }
 
-var ErrIdentityAlreadyLinked = errors.New("identity already linked to another account")
+var (
+	ErrIdentityAlreadyLinked = errors.New("identity already linked to another account")
+	ErrProviderAlreadyLinked = errors.New("account already linked to this provider")
+)
 
 func NewRepository(db DB, ob *outbox.Outbox) *Repository {
 	return &Repository{db: db, q: sqlc.New(db), outbox: ob}
@@ -245,6 +248,9 @@ func (r *Repository) LinkOAuthIdentity(ctx context.Context, userID int64, provid
 
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		if pgErr.ConstraintName == "user_oauth_accounts_user_provider_key" {
+			return ErrProviderAlreadyLinked
+		}
 		return ErrIdentityAlreadyLinked
 	}
 	return err

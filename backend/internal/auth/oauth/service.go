@@ -155,3 +155,28 @@ func uniqueDisplayName(p Profile) string {
 	local, _, _ := strings.Cut(p.Email, "@")
 	return local
 }
+
+func (s *Service) Link(ctx context.Context, userID int64, providerName, code, redirectURI string) error {
+	provider, err := s.providers.Get(providerName)
+	if err != nil {
+		return err
+	}
+
+	profile, err := provider.Exchange(ctx, code, redirectURI)
+	if err != nil {
+		return err
+	}
+
+	existing, err := s.users.FindByProviderIdentity(ctx, provider.Name(), profile.ProviderUserID)
+	if err == nil {
+		if existing.ID == userID {
+			return nil
+		}
+		return user.ErrIdentityAlreadyLinked
+	}
+	if !errors.Is(err, user.ErrNotFound) {
+		return err
+	}
+
+	return s.users.LinkOAuthIdentity(ctx, userID, provider.Name(), profile.ProviderUserID, profile.Email)
+}

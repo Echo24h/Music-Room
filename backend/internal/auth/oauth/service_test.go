@@ -256,3 +256,49 @@ func TestLoginReturnsEmailVerified(t *testing.T) {
 		t.Error("email_verified perdu entre le repository et la reponse")
 	}
 }
+
+func TestLinkNewIdentity(t *testing.T) {
+	users := &fakeUsers{byIdentityErr: user.ErrNotFound}
+
+	if err := newTestService(users, &fakeSessions{}, &fakeProvider{name: "google", profile: googleProfile()}).
+		Link(context.Background(), 42, "google", "code", "http://cb"); err != nil {
+		t.Fatalf("Link: %v", err)
+	}
+
+	if !users.linkCalled || users.linkedUserID != 42 || users.linkedProvider != "google" {
+		t.Errorf("liaison incorrecte (called=%v id=%d provider=%q)", users.linkCalled, users.linkedUserID, users.linkedProvider)
+	}
+}
+
+func TestLinkIsIdempotentForSameUser(t *testing.T) {
+	users := &fakeUsers{byIdentity: user.Credentials{ID: 42}}
+
+	if err := newTestService(users, &fakeSessions{}, &fakeProvider{name: "google", profile: googleProfile()}).
+		Link(context.Background(), 42, "google", "code", "http://cb"); err != nil {
+		t.Fatalf("Link: %v", err)
+	}
+	if users.linkCalled {
+		t.Error("liaison refaite alors qu'elle existait deja")
+	}
+}
+
+func TestLinkRejectsIdentityOfAnotherUser(t *testing.T) {
+	users := &fakeUsers{byIdentity: user.Credentials{ID: 7}}
+
+	err := newTestService(users, &fakeSessions{}, &fakeProvider{name: "google", profile: googleProfile()}).
+		Link(context.Background(), 42, "google", "code", "http://cb")
+	if !errors.Is(err, user.ErrIdentityAlreadyLinked) {
+		t.Fatalf("attendu ErrIdentityAlreadyLinked, got %v", err)
+	}
+	if users.linkCalled {
+		t.Error("identite liee a un second compte")
+	}
+}
+
+func TestLinkRejectsUnknownProvider(t *testing.T) {
+	err := newTestService(&fakeUsers{}, &fakeSessions{}, &fakeProvider{name: "google"}).
+		Link(context.Background(), 42, "twitter", "code", "http://cb")
+	if !errors.Is(err, ErrUnknownProvider) {
+		t.Fatalf("attendu ErrUnknownProvider, got %v", err)
+	}
+}
