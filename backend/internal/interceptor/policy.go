@@ -121,6 +121,7 @@ var policies = map[string]Policy{
 	// anyone guess 6 digits until some account got verified.
 	"/music_room.v1.AuthService/RequestEmailVerification": {},
 	"/music_room.v1.AuthService/VerifyEmail":              {},
+	"/music_room.v1.AuthService/LinkOAuthAccount":         {},
 
 	// --- MusicProviderService: the catalogue is world-readable ---------------
 	// docs/permissions.md §6: no `song` type exists in the model, deliberately.

@@ -85,7 +85,8 @@ func toGRPCError(err error) error {
 	case errors.Is(err, oauth.ErrNoEmail):
 		return status.Error(codes.FailedPrecondition, "provider did not return an email")
 	case errors.Is(err, oauth.ErrExchangeFailed),
-		errors.Is(err, user.ErrIdentityAlreadyLinked):
+		errors.Is(err, user.ErrIdentityAlreadyLinked),
+		errors.Is(err, user.ErrProviderAlreadyLinked):
 		return status.Error(codes.Unauthenticated, "oauth login failed")
 	default:
 		return status.Error(codes.Internal, "internal error")
@@ -171,4 +172,24 @@ func (s *AuthServer) ResetPassword(ctx context.Context, req *pb.ResetPasswordReq
 		return nil, toGRPCError(err)
 	}
 	return &pb.ResetPasswordResponse{}, nil
+}
+
+func (s *AuthServer) LinkOAuthAccount(ctx context.Context, req *pb.LinkOAuthAccountRequest) (*pb.LinkOAuthAccountResponse, error) {
+	identity, ok := authn.FromContext(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "missing session token")
+	}
+
+	err := s.oauth.Link(ctx, identity.UserID, req.GetProvider(), req.GetCode(), req.GetRedirectUri())
+	switch {
+	case err == nil:
+		return &pb.LinkOAuthAccountResponse{}, nil
+	case errors.Is(err, user.ErrIdentityAlreadyLinked),
+		errors.Is(err, user.ErrProviderAlreadyLinked):
+		return nil, status.Error(codes.AlreadyExists, err.Error())
+	case errors.Is(err, oauth.ErrExchangeFailed):
+		return nil, status.Error(codes.InvalidArgument, "oauth exchange failed")
+	default:
+		return nil, toGRPCError(err)
+	}
 }

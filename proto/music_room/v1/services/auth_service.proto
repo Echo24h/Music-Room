@@ -55,6 +55,12 @@ service AuthService {
       body: "*"
     };
   }
+  rpc LinkOAuthAccount(LinkOAuthAccountRequest) returns (LinkOAuthAccountResponse) {
+    option (google.api.http) = {
+      post: "/v1/auth/oauth/link"
+      body: "*"
+    };
+  }
 }
 
 message RegisterRequest {
@@ -135,3 +141,11 @@ message ResetPasswordRequest {
 }
 
 message ResetPasswordResponse {}
+
+message LinkOAuthAccountRequest {
+  string provider = 1;
+  string code = 2;
+  string redirect_uri = 3;
+}
+
+message LinkOAuthAccountResponse {}
