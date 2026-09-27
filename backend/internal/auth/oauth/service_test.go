@@ -42,6 +42,10 @@ type fakeUsers struct {
 	linkedUserID   int64
 	linkedProvider string
 	linkCalled     bool
+
+	unlinkErr        error
+	unlinkCalled     bool
+	unlinkedProvider string
 }
 
 func (f *fakeUsers) FindByProviderIdentity(ctx context.Context, provider, providerUserID string) (user.Credentials, error) {
@@ -71,6 +75,12 @@ func (f *fakeUsers) LinkOAuthIdentity(ctx context.Context, userID int64, provide
 	f.linkedUserID = userID
 	f.linkedProvider = provider
 	return nil
+}
+
+func (f *fakeUsers) UnlinkOAuthIdentity(ctx context.Context, userID int64, provider string) error {
+	f.unlinkCalled = true
+	f.unlinkedProvider = provider
+	return f.unlinkErr
 }
 
 type fakeSessions struct {
@@ -300,5 +310,40 @@ func TestLinkRejectsUnknownProvider(t *testing.T) {
 		Link(context.Background(), 42, "twitter", "code", "http://cb")
 	if !errors.Is(err, ErrUnknownProvider) {
 		t.Fatalf("attendu ErrUnknownProvider, got %v", err)
+	}
+}
+
+func TestUnlinkCallsStore(t *testing.T) {
+	users := &fakeUsers{}
+
+	if err := newTestService(users, &fakeSessions{}, &fakeProvider{name: "google"}).
+		Unlink(context.Background(), 42, "google"); err != nil {
+		t.Fatalf("Unlink: %v", err)
+	}
+	if !users.unlinkCalled || users.unlinkedProvider != "google" {
+		t.Errorf("unlink incorrect (called=%v provider=%q)", users.unlinkCalled, users.unlinkedProvider)
+	}
+}
+
+func TestUnlinkRejectsUnknownProvider(t *testing.T) {
+	users := &fakeUsers{}
+
+	err := newTestService(users, &fakeSessions{}, &fakeProvider{name: "google"}).
+		Unlink(context.Background(), 42, "twitter")
+	if !errors.Is(err, ErrUnknownProvider) {
+		t.Fatalf("attendu ErrUnknownProvider, got %v", err)
+	}
+	if users.unlinkCalled {
+		t.Error("provider inconnu transmis a la base")
+	}
+}
+
+func TestUnlinkPropagatesLastLoginMethod(t *testing.T) {
+	users := &fakeUsers{unlinkErr: user.ErrLastLoginMethod}
+
+	err := newTestService(users, &fakeSessions{}, &fakeProvider{name: "google"}).
+		Unlink(context.Background(), 42, "google")
+	if !errors.Is(err, user.ErrLastLoginMethod) {
+		t.Fatalf("attendu ErrLastLoginMethod, got %v", err)
 	}
 }

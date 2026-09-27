@@ -17,6 +17,7 @@ type UserStore interface {
 	FindCredentialsByEmail(ctx context.Context, email string) (user.Credentials, error)
 	CreateFromOAuth(ctx context.Context, displayName, email string, emailVerified bool) (user.Credentials, error)
 	LinkOAuthIdentity(ctx context.Context, userID int64, provider, providerUserID, providerEmail string) error
+	UnlinkOAuthIdentity(ctx context.Context, userID int64, provider string) error
 }
 
 type SessionCreator interface {
@@ -179,4 +180,11 @@ func (s *Service) Link(ctx context.Context, userID int64, providerName, code, re
 	}
 
 	return s.users.LinkOAuthIdentity(ctx, userID, provider.Name(), profile.ProviderUserID, profile.Email)
+}
+
+func (s *Service) Unlink(ctx context.Context, userID int64, providerName string) error {
+	if _, err := s.providers.Get(providerName); err != nil {
+		return err
+	}
+	return s.users.UnlinkOAuthIdentity(ctx, userID, providerName)
 }
