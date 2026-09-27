@@ -32,3 +32,20 @@ INSERT INTO users (display_name, email, email_verified_at)
 VALUES ($1, $2, $3)
 RETURNING id, public_id, display_name, email, status,
           email_verified_at, created_at;
+
+-- name: LockUserForCredentialChange :one
+SELECT (password_hash IS NOT NULL)::boolean AS has_password
+FROM users
+WHERE id = $1
+  AND status <> 'deleted'
+FOR UPDATE;
+
+-- name: CountOAuthAccounts :one
+SELECT COUNT(*)
+FROM user_oauth_accounts
+WHERE user_id = $1;
+
+-- name: DeleteOAuthAccount :execrows
+DELETE FROM user_oauth_accounts
+WHERE user_id = $1
+  AND provider = $2;

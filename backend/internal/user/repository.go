@@ -77,6 +77,8 @@ type OAuthIdentity struct {
 var (
 	ErrIdentityAlreadyLinked = errors.New("identity already linked to another account")
 	ErrProviderAlreadyLinked = errors.New("account already linked to this provider")
+	ErrProviderNotLinked     = errors.New("provider not linked to this account")
+	ErrLastLoginMethod       = errors.New("cannot remove the last login method")
 )
 
 func NewRepository(db DB, ob *outbox.Outbox) *Repository {
@@ -560,6 +562,44 @@ func (r *Repository) ResetPassword(ctx context.Context, userID int64, passwordHa
 				ExceptSessionID: 0,
 			}); err != nil {
 				return struct{}{}, nil, err
+			}
+
+			return struct{}{}, nil, nil
+		})
+	return err
+}
+
+func (r *Repository) UnlinkOAuthIdentity(ctx context.Context, userID int64, provider string) error {
+	_, err := outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (struct{}, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			hasPassword, err := queries.LockUserForCredentialChange(ctx, userID)
+			if err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return struct{}{}, nil, ErrNotFound
+				}
+				return struct{}{}, nil, err
+			}
+
+			linked, err := queries.CountOAuthAccounts(ctx, userID)
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+
+			rows, err := queries.DeleteOAuthAccount(ctx, sqlc.DeleteOAuthAccountParams{
+				UserID:   userID,
+				Provider: sqlc.OauthProvider(provider),
+			})
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+			if rows == 0 {
+				return struct{}{}, nil, ErrProviderNotLinked
+			}
+
+			if !hasPassword && linked <= 1 {
+				return struct{}{}, nil, ErrLastLoginMethod
 			}
 
 			return struct{}{}, nil, nil
