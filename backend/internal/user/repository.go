@@ -49,15 +49,13 @@ type Repository struct {
 // parce qu'il porte le hash du mot de passe : rien de tout ça ne doit finir
 // dans une réponse API.
 type Credentials struct {
-	ID           int64
-	PublicID     string
-	DisplayName  string
-	Email        string
-	PasswordHash string
-	HasPassword  bool
-	Status       string
-	// EmailVerified n'est rempli que par FindCredentialsByEmail : le login le
-	// renvoie au client pour qu'il affiche l'ecran de verification.
+	ID            int64
+	PublicID      string
+	DisplayName   string
+	Email         string
+	PasswordHash  string
+	HasPassword   bool
+	Status        string
 	EmailVerified bool
 }
 
@@ -198,11 +196,12 @@ func (r *Repository) FindByProviderIdentity(ctx context.Context, provider, provi
 	}
 
 	return Credentials{
-		ID:          row.ID,
-		PublicID:    row.PublicID.String(),
-		DisplayName: row.DisplayName,
-		Email:       row.Email,
-		Status:      string(row.Status),
+		ID:            row.ID,
+		PublicID:      row.PublicID.String(),
+		DisplayName:   row.DisplayName,
+		Email:         row.Email,
+		Status:        string(row.Status),
+		EmailVerified: row.EmailVerifiedAt.Valid,
 	}, nil
 }
 
@@ -225,11 +224,12 @@ func (r *Repository) CreateFromOAuth(ctx context.Context, displayName, email str
 	}
 
 	return Credentials{
-		ID:          row.ID,
-		PublicID:    row.PublicID.String(),
-		DisplayName: row.DisplayName,
-		Email:       row.Email,
-		Status:      string(row.Status),
+		ID:            row.ID,
+		PublicID:      row.PublicID.String(),
+		DisplayName:   row.DisplayName,
+		Email:         row.Email,
+		Status:        string(row.Status),
+		EmailVerified: row.EmailVerifiedAt.Valid,
 	}, nil
 }
 

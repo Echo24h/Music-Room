@@ -119,6 +119,7 @@ message OAuthLoginResponse {
   string user_public_id = 3;
   string display_name = 4;
   string email = 5;
+  bool email_verified = 6;
 }
 
 message RequestPasswordResetRequest {

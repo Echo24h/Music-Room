@@ -241,3 +241,18 @@ func TestDisplayNameFallsBackToEmailLocalPart(t *testing.T) {
 		t.Errorf("display name = %q, attendu la partie locale de l'email", users.createdName)
 	}
 }
+
+func TestLoginReturnsEmailVerified(t *testing.T) {
+	users := &fakeUsers{
+		byIdentity: user.Credentials{ID: 42, PublicID: "uuid", Status: "active", EmailVerified: true},
+	}
+
+	res, err := newTestService(users, &fakeSessions{}, &fakeProvider{name: "google", profile: googleProfile()}).
+		Login(context.Background(), "google", "code", "http://cb")
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if !res.EmailVerified {
+		t.Error("email_verified perdu entre le repository et la reponse")
+	}
+}

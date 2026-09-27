@@ -155,6 +155,7 @@ func (s *AuthServer) OAuthLogin(ctx context.Context, req *pb.OAuthLoginRequest) 
 		UserPublicId:  res.UserPublicID,
 		DisplayName:   res.DisplayName,
 		Email:         res.Email,
+		EmailVerified: res.EmailVerified,
 	}, nil
 }
 
