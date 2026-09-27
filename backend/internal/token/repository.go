@@ -141,3 +141,16 @@ func (r *Repository) UseCodeAttempt(ctx context.Context, userID int64, purpose P
 	}
 	return row.ID, row.TokenHash, nil
 }
+
+func (r *Repository) CountRecentCodes(ctx context.Context, userID int64, purpose Purpose, shortSince, longSince time.Time) (int64, int64, error) {
+	row, err := r.q.CountRecentTokens(ctx, sqlc.CountRecentTokensParams{
+		ShortSince: pgtype.Timestamptz{Time: shortSince, Valid: true},
+		UserID:     userID,
+		Purpose:    sqlc.TokenPurpose(purpose),
+		LongSince:  pgtype.Timestamptz{Time: longSince, Valid: true},
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+	return row.ShortWindow, row.LongWindow, nil
+}
