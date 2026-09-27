@@ -10,19 +10,22 @@ import (
 	"example.com/music-app/internal/user"
 )
 
-// une seule erreur exposee.
-// email inconnu, mauvais mot de passe et compte sans mot de passe
-// renvoient la meme chose : sinon l'api dit qui a un compte.
-var ErrInvalidCredentials = errors.New("invalid credentials")
+var (
+	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrTooManyAttempts    = errors.New("too many login attempts")
+)
 
-const DefaultSessionTTL = 30 * 24 * time.Hour
+const (
+	DefaultSessionTTL = 30 * 24 * time.Hour
 
-// Verifier : part de security utilisee ici.
+	MaxFailures   = 5
+	FailureWindow = 15 * time.Minute
+)
+
 type Verifier interface {
 	Verify(password, encodedHash string) error
 }
 
-// TokenGenerator : renvoie le token clair et son empreinte.
 type TokenGenerator interface {
 	NewSessionToken() (token string, hash []byte, err error)
 }
@@ -35,16 +38,17 @@ type SessionCreator interface {
 	Create(ctx context.Context, userID int64, tokenHash []byte, expiresAt time.Time) (session.Session, error)
 }
 
-// Result : ce que le handler renvoie au client.
-// SessionToken est en clair, une seule fois.
+type AttemptStore interface {
+	Record(ctx context.Context, email string, succeeded bool, reason string) error
+	CountRecentFailures(ctx context.Context, email string, since time.Time) (int64, error)
+}
+
 type Result struct {
-	SessionToken string
-	ExpiresAt    time.Time
-	UserPublicID string
-	DisplayName  string
-	Email        string
-	// EmailVerified : le client s'en sert pour exiger la verification avant
-	// le reste de l'app. le serveur ne bloque pas un compte non verifie.
+	SessionToken  string
+	ExpiresAt     time.Time
+	UserPublicID  string
+	DisplayName   string
+	Email         string
 	EmailVerified bool
 }
 
@@ -53,10 +57,12 @@ type Service struct {
 	sessions SessionCreator
 	verifier Verifier
 	tokens   TokenGenerator
+	attempts AttemptStore
 	ttl      time.Duration
+	now      func() time.Time
 }
 
-func NewService(users CredentialsFinder, sessions SessionCreator, verifier Verifier, tokens TokenGenerator, ttl time.Duration) *Service {
+func NewService(users CredentialsFinder, sessions SessionCreator, verifier Verifier, tokens TokenGenerator, attempts AttemptStore, ttl time.Duration) *Service {
 	if ttl <= 0 {
 		ttl = DefaultSessionTTL
 	}
@@ -65,33 +71,44 @@ func NewService(users CredentialsFinder, sessions SessionCreator, verifier Verif
 		sessions: sessions,
 		verifier: verifier,
 		tokens:   tokens,
+		attempts: attempts,
 		ttl:      ttl,
+		now:      time.Now,
 	}
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (Result, error) {
 	email = strings.TrimSpace(email)
+	now := s.now()
+
+	failures, err := s.attempts.CountRecentFailures(ctx, email, now.Add(-FailureWindow))
+	if err != nil {
+		return Result{}, err
+	}
+	if failures >= MaxFailures {
+		return Result{}, ErrTooManyAttempts
+	}
 
 	creds, err := s.users.FindCredentialsByEmail(ctx, email)
+	if errors.Is(err, user.ErrNotFound) {
+		return Result{}, s.fail(ctx, email, "unknown_email")
+	}
 	if err != nil {
-		if errors.Is(err, user.ErrNotFound) {
-			return Result{}, ErrInvalidCredentials
-		}
 		return Result{}, err
 	}
 
-	// compte cree via google : pas de mot de passe a verifier.
 	if !creds.HasPassword {
-		return Result{}, ErrInvalidCredentials
+		return Result{}, s.fail(ctx, email, "no_password")
 	}
-
-	// compte suspendu : refus, meme avec le bon mot de passe.
 	if creds.Status != "active" {
-		return Result{}, ErrInvalidCredentials
+		return Result{}, s.fail(ctx, email, "inactive")
+	}
+	if err := s.verifier.Verify(password, creds.PasswordHash); err != nil {
+		return Result{}, s.fail(ctx, email, "bad_password")
 	}
 
-	if err := s.verifier.Verify(password, creds.PasswordHash); err != nil {
-		return Result{}, ErrInvalidCredentials
+	if err := s.attempts.Record(ctx, email, true, ""); err != nil {
+		return Result{}, err
 	}
 
 	token, hash, err := s.tokens.NewSessionToken()
@@ -99,7 +116,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (Result, er
 		return Result{}, err
 	}
 
-	sess, err := s.sessions.Create(ctx, creds.ID, hash, time.Now().Add(s.ttl))
+	sess, err := s.sessions.Create(ctx, creds.ID, hash, now.Add(s.ttl))
 	if err != nil {
 		return Result{}, err
 	}
@@ -112,4 +129,11 @@ func (s *Service) Login(ctx context.Context, email, password string) (Result, er
 		Email:         creds.Email,
 		EmailVerified: creds.EmailVerified,
 	}, nil
+}
+
+func (s *Service) fail(ctx context.Context, email, reason string) error {
+	if err := s.attempts.Record(ctx, email, false, reason); err != nil {
+		return err
+	}
+	return ErrInvalidCredentials
 }
