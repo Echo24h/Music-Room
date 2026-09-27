@@ -61,6 +61,12 @@ service AuthService {
       body: "*"
     };
   }
+  rpc UnlinkOAuthAccount(UnlinkOAuthAccountRequest) returns (UnlinkOAuthAccountResponse) {
+    option (google.api.http) = {
+      post: "/v1/auth/oauth/unlink"
+      body: "*"
+    };
+  }
 }
 
 message RegisterRequest {
@@ -149,3 +155,9 @@ message LinkOAuthAccountRequest {
 }
 
 message LinkOAuthAccountResponse {}
+
+message UnlinkOAuthAccountRequest {
+  string provider = 1;
+}
+
+message UnlinkOAuthAccountResponse {}

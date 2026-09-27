@@ -193,3 +193,22 @@ func (s *AuthServer) LinkOAuthAccount(ctx context.Context, req *pb.LinkOAuthAcco
 		return nil, toGRPCError(err)
 	}
 }
+
+func (s *AuthServer) UnlinkOAuthAccount(ctx context.Context, req *pb.UnlinkOAuthAccountRequest) (*pb.UnlinkOAuthAccountResponse, error) {
+	identity, ok := authn.FromContext(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "missing session token")
+	}
+
+	err := s.oauth.Unlink(ctx, identity.UserID, req.GetProvider())
+	switch {
+	case err == nil:
+		return &pb.UnlinkOAuthAccountResponse{}, nil
+	case errors.Is(err, user.ErrLastLoginMethod):
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, user.ErrProviderNotLinked):
+		return nil, status.Error(codes.NotFound, err.Error())
+	default:
+		return nil, toGRPCError(err)
+	}
+}

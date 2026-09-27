@@ -122,6 +122,7 @@ var policies = map[string]Policy{
 	"/music_room.v1.AuthService/RequestEmailVerification": {},
 	"/music_room.v1.AuthService/VerifyEmail":              {},
 	"/music_room.v1.AuthService/LinkOAuthAccount":         {},
+	"/music_room.v1.AuthService/UnlinkOAuthAccount":       {},
 
 	// --- MusicProviderService: the catalogue is world-readable ---------------
 	// docs/permissions.md §6: no `song` type exists in the model, deliberately.
