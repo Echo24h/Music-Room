@@ -107,9 +107,11 @@ type Policy struct {
 // runtime denial is a backstop, not the mechanism.
 var policies = map[string]Policy{
 	// --- AuthService: the way in. Nothing to authenticate against yet. -------
-	"/music_room.v1.AuthService/Register":   {Public: true},
-	"/music_room.v1.AuthService/Login":      {Public: true},
-	"/music_room.v1.AuthService/OAuthLogin": {Public: true},
+	"/music_room.v1.AuthService/Register":             {Public: true},
+	"/music_room.v1.AuthService/Login":                {Public: true},
+	"/music_room.v1.AuthService/OAuthLogin":           {Public: true},
+	"/music_room.v1.AuthService/RequestPasswordReset": {Public: true},
+	"/music_room.v1.AuthService/ResetPassword":        {Public: true},
 	// Public so that logging out with an already-dead session still succeeds
 	// instead of failing Unauthenticated: the handler reads the token itself.
 	"/music_room.v1.AuthService/Logout": {Public: true},

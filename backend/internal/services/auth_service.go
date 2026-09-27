@@ -11,6 +11,7 @@ import (
 	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/logout"
 	"example.com/music-app/internal/auth/oauth"
+	"example.com/music-app/internal/auth/passwordreset"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/user"
 	"google.golang.org/grpc/codes"
@@ -21,20 +22,22 @@ import (
 // erreurs métier en codes gRPC. Aucune règle métier, aucun SQL.
 type AuthServer struct {
 	pb.UnimplementedAuthServiceServer
-	register   *register.Service
-	login      *login.Service
-	logout     *logout.Service
-	emailVerif *emailverif.Service
-	oauth      *oauth.Service
+	register      *register.Service
+	login         *login.Service
+	logout        *logout.Service
+	emailVerif    *emailverif.Service
+	oauth         *oauth.Service
+	passwordReset *passwordreset.Service
 }
 
-func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service, logoutSvc *logout.Service, emailVerifSvc *emailverif.Service, oauthSvc *oauth.Service) *AuthServer {
+func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service, logoutSvc *logout.Service, emailVerifSvc *emailverif.Service, oauthSvc *oauth.Service, passwordResetSvc *passwordreset.Service) *AuthServer {
 	return &AuthServer{
-		register:   registerSvc,
-		login:      loginSvc,
-		logout:     logoutSvc,
-		emailVerif: emailVerifSvc,
-		oauth:      oauthSvc,
+		register:      registerSvc,
+		login:         loginSvc,
+		logout:        logoutSvc,
+		emailVerif:    emailVerifSvc,
+		oauth:         oauthSvc,
+		passwordReset: passwordResetSvc,
 	}
 }
 
@@ -153,4 +156,18 @@ func (s *AuthServer) OAuthLogin(ctx context.Context, req *pb.OAuthLoginRequest) 
 		DisplayName:   res.DisplayName,
 		Email:         res.Email,
 	}, nil
+}
+
+func (s *AuthServer) RequestPasswordReset(ctx context.Context, req *pb.RequestPasswordResetRequest) (*pb.RequestPasswordResetResponse, error) {
+	if err := s.passwordReset.RequestReset(ctx, req.GetEmail()); err != nil {
+		log.Printf("auth: password reset request: %v", err)
+	}
+	return &pb.RequestPasswordResetResponse{}, nil
+}
+
+func (s *AuthServer) ResetPassword(ctx context.Context, req *pb.ResetPasswordRequest) (*pb.ResetPasswordResponse, error) {
+	if err := s.passwordReset.Reset(ctx, req.GetEmail(), req.GetCode(), req.GetNewPassword()); err != nil {
+		return nil, toGRPCError(err)
+	}
+	return &pb.ResetPasswordResponse{}, nil
 }
