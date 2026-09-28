@@ -77,11 +77,11 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 		authorized, err := i.authorize(ctx, info.FullMethod, req)
 		identity, ok := authn.FromContext(authorized)
 		if err != nil {
-			i.logActivity(authorized, info.FullMethod, identity, ok, err)
+			i.logActivity(authorized, info.FullMethod, req, identity, ok, err)
 			return nil, err
 		}
 		resp, err := handler(authorized, req)
-		i.logActivity(authorized, info.FullMethod, identity, ok, err)
+		i.logActivity(authorized, info.FullMethod, req, identity, ok, err)
 		return resp, err
 	}
 }

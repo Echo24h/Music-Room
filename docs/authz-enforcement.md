@@ -217,9 +217,19 @@ to the interceptor at all, even though a raw gRPC call already would.
 returns to its caller). A write that fails only logs to stderr — an audit log must never make
 the request it is describing slower or less reliable than it would otherwise be.
 
-Not built: `resource_type`/`resource_id`/`ip_address`/`user_agent` are always left unset.
-Populating them needs a per-RPC mapping from request fields to a resource, which is real
-work beyond "log every call" — `todo.md` §6 if that is ever wanted.
+**`resource_type`/`resource_id`** name the object the call was about — `primaryResource`
+(`activitylog.go`) walks the method's own `policy.Require` in order and reads back the first
+`StampField` that actually resolved to an id (`int64Field`, `fields.go`), the same field
+`enforce` already stamped into the request. Deliberately **not** the request body: this is a
+security audit log kept for up to two years (`00014_activity_logs.sql`), and a raw body would
+carry a password on `Register`/`Login`, a reset token, or worse — reading back only what the
+interceptor itself resolved, never a field the client sent, is what keeps a secret from ever
+reaching it. A denied `Requirement` reports no resource: `enforce` checks permission before
+resolving, so nothing was resolved to read back — which is also the right amount of
+disclosure for an object the caller was refused.
+
+Not built: `ip_address`/`user_agent` are always left unset. Neither needs a design decision
+like the two above, just plumbing — `todo.md` §6 if that is ever wanted.
 
 ---
 

@@ -214,10 +214,16 @@ fga-model: openfga
 
 ## Tail the most recent activity_logs rows (V.6, docs/authz-enforcement.md
 ## §Activity logging). N overrides the row count: make activity-logs N=50
+##
+## resource_type/resource_id are the object a Requirement resolved (never
+## the raw request body -- see the doc for why). platform_snapshot/
+## app_version_snapshot, not selected here, stay NULL: they are derived
+## from device_id, which the interceptor never resolves; metadata carries
+## the raw x-platform/x-device-model/x-app-version headers instead.
 N ?= 20
 activity-logs:
 	docker compose exec postgres psql -U postgres -d music_room -c \
-		"SELECT created_at, action, user_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(N);"
+		"SELECT created_at, action, user_id, resource_type, resource_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(N);"
 
 # ==============================================================================
 # Python API integration tests (tests/) -- black-box, over the REST gateway

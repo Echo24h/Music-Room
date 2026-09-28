@@ -60,6 +60,20 @@ func setStringField(message protoreflect.Message, name, value string) error {
 	return nil
 }
 
+// int64Field reads back a field this package itself stamped (StampField) --
+// used by activity logging to recover which object a Requirement resolved,
+// after the fact, without threading extra return values through enforce.
+func int64Field(message protoreflect.Message, name string) (int64, error) {
+	descriptor, err := field(message, name)
+	if err != nil {
+		return 0, err
+	}
+	if descriptor.Kind() != protoreflect.Int64Kind {
+		return 0, fmt.Errorf("%s.%s is %s, want int64", message.Descriptor().FullName(), name, descriptor.Kind())
+	}
+	return message.Get(descriptor).Int(), nil
+}
+
 func setInt64Field(message protoreflect.Message, name string, value int64) error {
 	descriptor, err := field(message, name)
 	if err != nil {

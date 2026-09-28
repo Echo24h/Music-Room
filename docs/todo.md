@@ -168,8 +168,15 @@ encore mergée) n'est pas réglé.*
     de `authorize`, donc un appelant authentifié mais refusé par une `Requirement` se
     loguait avec `user_id = NULL`, indistinguable d'un appel jamais authentifié.
     `authn.NewContext` est désormais posé dès que l'identité est connue, refus compris.
+  - `resource_type`/`resource_id` (schéma déjà en place, jamais remplis) : ajoutés après coup,
+    demandés en plus de ce que ce point couvrait à l'origine. `primaryResource`
+    (`internal/interceptor/activitylog.go`) relit le premier `StampField` qu'une `Requirement`
+    a effectivement résolu -- jamais le body brut de la requête, pour ne jamais risquer un mot
+    de passe dans un log de sécurité gardé deux ans. Rien pour un appel refusé avant résolution
+    (`enforce` vérifie la permission avant de résoudre).
   - Documenté : `docs/authz-enforcement.md` §Activity logging, `docs/permissions.md`.
-    Testé : `tests/test_activity_log.py`.
+    Testé : `tests/test_activity_log.py`. Script manuel pour vérifier à l'œil (13 scénarios,
+    Playlist/Event/User/Delegation) : `tests/generate_activity_logs.py`.
 - [ ] **Implement Brute-Force & Rate-Limiting Protections**
   - Add per-account and per-IP backoff using `login_attempts` for `Login`, `VerifyEmail`, and password resets.
   - Add global rate limiter on HTTP gateway.
