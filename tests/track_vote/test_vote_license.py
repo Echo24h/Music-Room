@@ -31,6 +31,39 @@ def _window_excluding_now(tz_name: str) -> tuple[str, str]:
     return start.strftime("%H:%M"), end.strftime("%H:%M")
 
 
+def _window_crossing_midnight(tz_name: str) -> tuple[str, str]:
+    """Fenêtre "HH:MM"-"HH:MM" qui CONTIENT "maintenant", construite pour que
+    window_start > window_end -- la branche "traverse minuit" de
+    within_vote_window (authz/model.fga), distincte de _window_excluding_now
+    ci-dessus qui ne teste que des fenêtres "normales" (start <= end).
+    N'importe quelle paire avec start > end déclenche cette branche côté
+    serveur, pas seulement une fenêtre proche de minuit réel : end = +1h,
+    start = +2h par rapport à "maintenant" suffit, "maintenant" tombant
+    avant `end`.
+
+    Robuste quelle que soit l'heure actuelle, y compris quand +1h ou +2h
+    dépasse minuit : dans cette zone étroite (~1h/jour, juste avant minuit),
+    le serveur reclasse la paire en fenêtre "normale" plutôt que "wrap" --
+    le résultat (accepté) reste correct, seule la branche exercée change.
+    Pas la peine d'éviter cette zone comme _window_excluding_now le fait
+    pour la sienne : ici les DEUX issues (branche normale ou wrap) sont
+    correctes, alors que là-bas une seule direction l'était."""
+    now = datetime.now(ZoneInfo(tz_name))
+    end = now + timedelta(hours=1)
+    start = now + timedelta(hours=2)
+    return start.strftime("%H:%M"), end.strftime("%H:%M")
+
+
+def _window_crossing_midnight_excluding_now(tz_name: str) -> tuple[str, str]:
+    """Variante de _window_crossing_midnight qui EXCLUT "maintenant" au lieu
+    de l'inclure : end = -1h, start = +1h, donc "maintenant" tombe dans la
+    bande refusée [end, start) -- même robustesse près de minuit réel."""
+    now = datetime.now(ZoneInfo(tz_name))
+    end = now - timedelta(hours=1)
+    start = now + timedelta(hours=1)
+    return start.strftime("%H:%M"), end.strftime("%H:%M")
+
+
 def test_invited_only_restricts_voting_not_visibility(
     make_user, make_song, create_event, suggest, vote, get_event, invite_to_event, eventually
 ):
@@ -146,6 +179,78 @@ def test_location_time_enforces_daily_window(
     assert status == 200
 
     # Right at the venue, but outside today's vote window: still denied.
+    status, _ = vote(event_id, entry_id, voter, *PARIS)
+    assert status == 403
+
+
+def test_location_time_wrap_window_accepts_a_vote_inside_it(
+    make_user, make_song, create_event, suggest, vote, set_vote_license
+):
+    """within_vote_window (authz/model.fga) a une branche dédiée à une
+    fenêtre qui traverse minuit (window_start > window_end, ex.
+    22:00-02:00), distincte des deux tests location_time ci-dessus qui ne
+    couvrent que des fenêtres "normales" (start <= end) -- c'est
+    explicitement le cas que le commentaire du modèle appelle "le plus
+    subtil" et met en garde de ne pas simplifier. Même flux que les tests
+    location_time précédents : on crée en "everyone" (le créneau ne compte
+    pas encore pour suggérer), on suggère, PUIS on bascule sur
+    location_time avec une fenêtre qui traverse minuit et contient
+    "maintenant"."""
+    host = make_user()
+    voter = make_user()
+    _, body = create_event(host)
+    event_id = int(body["event"]["id"])
+    suggest(event_id, host, make_song())
+    _, body = suggest(event_id, host, make_song())
+    entry_id = int(body["queue"][0]["id"])
+
+    start, end = _window_crossing_midnight(VENUE_TZ)
+    status, _ = set_vote_license(
+        event_id,
+        host,
+        vote_license="location_time",
+        venue_latitude=PARIS[0],
+        venue_longitude=PARIS[1],
+        venue_radius_meters=200,
+        vote_window_start=start,
+        vote_window_end=end,
+        vote_window_timezone=VENUE_TZ,
+    )
+    assert status == 200
+
+    status, body = vote(event_id, entry_id, voter, *PARIS)
+    assert status == 200 and body["accepted"] is True
+
+
+def test_location_time_wrap_window_rejects_a_vote_outside_it(
+    make_user, make_song, create_event, suggest, vote, set_vote_license
+):
+    """Complément du test précédent : une fenêtre qui traverse minuit doit
+    aussi bien refuser un vote hors créneau qu'en accepter un dedans --
+    sinon la branche "wrap" pourrait dégénérer en "toujours accepter" sans
+    qu'aucun test ne le remarque."""
+    host = make_user()
+    voter = make_user()
+    _, body = create_event(host)
+    event_id = int(body["event"]["id"])
+    suggest(event_id, host, make_song())
+    _, body = suggest(event_id, host, make_song())
+    entry_id = int(body["queue"][0]["id"])
+
+    start, end = _window_crossing_midnight_excluding_now(VENUE_TZ)
+    status, _ = set_vote_license(
+        event_id,
+        host,
+        vote_license="location_time",
+        venue_latitude=PARIS[0],
+        venue_longitude=PARIS[1],
+        venue_radius_meters=200,
+        vote_window_start=start,
+        vote_window_end=end,
+        vote_window_timezone=VENUE_TZ,
+    )
+    assert status == 200
+
     status, _ = vote(event_id, entry_id, voter, *PARIS)
     assert status == 403
 
