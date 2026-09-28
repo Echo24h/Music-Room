@@ -344,6 +344,25 @@ func (s *Service) RemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSong
 	}, nil
 }
 
+// ListPlaylistOpsSince expose le journal playlist_ops pour qu'un client
+// reconnecté rejoue les mutations manquées plutôt que de tout recharger --
+// voir le commentaire en tête de db/query/playlists.sql. Même garde que
+// GetPlaylist (playlist#can_view, déjà vérifié par l'intercepteur) : le
+// journal n'est pas plus exposé que la playlist elle-même.
+func (s *Service) ListPlaylistOpsSince(ctx context.Context, req *pb.ListPlaylistOpsSinceRequest) (*pb.ListPlaylistOpsSinceResponse, error) {
+	if req.GetPlaylistId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
+	}
+	ops, err := db.New(s.pool).ListPlaylistOpsSince(ctx, db.ListPlaylistOpsSinceParams{
+		PlaylistID:    req.GetPlaylistId(),
+		SinceRevision: req.GetSinceRevision(),
+	})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.ListPlaylistOpsSinceResponse{Ops: playlistOpsDTO(ops)}, nil
+}
+
 func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (*pb.GetPlaylistResponse, error) {
 	if req.GetPlaylistId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
@@ -401,6 +420,18 @@ func playlistSongsDTO(songs []db.GetPlaylistSongsByPlaylistIDRow) []*pb.Playlist
 			Id: song.ID, PlaylistId: song.PlaylistID, AddedById: song.AddedByID.Int64,
 			SongId: song.SongID, Position: int32(song.Position), CreatedAt: song.CreatedAt.Time.Unix(),
 			Song: songDTO(song.Song),
+		}
+	}
+	return dtos
+}
+
+func playlistOpsDTO(ops []db.PlaylistOp) []*pb.PlaylistOpDTO {
+	dtos := make([]*pb.PlaylistOpDTO, len(ops))
+	for i, op := range ops {
+		dtos[i] = &pb.PlaylistOpDTO{
+			Id: op.ID, PlaylistId: op.PlaylistID, Revision: op.Revision,
+			ActorId: op.ActorID.Int64, OpType: string(op.OpType),
+			Payload: string(op.Payload), CreatedAt: op.CreatedAt.Time.Unix(),
 		}
 	}
 	return dtos

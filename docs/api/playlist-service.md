@@ -28,6 +28,7 @@ visibilité/licence/upload de cover).
 | [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_public_id}/members` | Invite à une playlist privée/`invited_only` |
 | [`SetPlaylistCover`](#setplaylistcover) | `POST /v1/playlists/{playlist_public_id}/cover` | Pose/remplace la cover |
 | [`DeletePlaylistCover`](#deleteplaylistcover) | `DELETE /v1/playlists/{playlist_public_id}/cover` | Retire la cover |
+| [`ListPlaylistOpsSince`](#listplaylistopssince) | `GET /v1/playlists/{playlist_public_id}/ops` | Journal des mutations depuis une revision |
 
 ## Types
 
@@ -60,6 +61,21 @@ visibilité/licence/upload de cover).
 | `added_by_id` | `string` *(int64)* | `"0"` si non renseigné. |
 | `created_at` | `string` *(int64)* | |
 | `song` | [`SongDTO`](music-provider-service.md#songdto) | Détail complet du morceau. |
+
+### `PlaylistOpDTO`
+
+Une ligne `playlist_ops` : une mutation, à la revision qu'elle a produite.
+Renvoyé par [`ListPlaylistOpsSince`](#listplaylistopssince).
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `id` | `string` *(int64)* | |
+| `playlist_id` | `string` *(int64)* | |
+| `revision` | `string` *(int64)* | |
+| `actor_id` | `string` *(int64)* | `"0"` si non renseigné. |
+| `op_type` | `string` (`create`\|`rename`\|`add_song`\|`remove_song`\|`move_song`\|`visibility_change`\|`license_change`\|`member_change`) | |
+| `payload` | `string` (JSON) | Forme dépendante de `op_type` — voir `appendPlaylistOp` (`internal/playlist/service.go`) pour ce que chaque type écrit. |
+| `created_at` | `string` *(int64)* | |
 
 ---
 
@@ -298,6 +314,38 @@ seulement.
 | Code | Quand |
 | --- | --- |
 | `PermissionDenied` | L'appelant n'est pas le propriétaire, **ou la playlist n'existe pas** (même `Requirement` sans `NotFound:true` que [`SetPlaylistCover`](#setplaylistcover)). |
+
+---
+
+## `ListPlaylistOpsSince`
+
+Rejoue le journal `playlist_ops` pour qu'un client reconnecté rattrape les
+mutations manquées sans tout recharger : `revision` est sans trou (voir
+[§Concurrence](#concurrence)), donc recevoir `since_revision+1..N` prouve que
+rien n'a été manqué entre-temps. Même garde que [`GetPlaylist`](#getplaylist)
+(`playlist#can_view`) : le journal n'est pas plus exposé que la playlist
+elle-même.
+
+**Request** (`ListPlaylistOpsSinceRequest`)
+
+| Champ | Type | Requis | Description |
+| --- | --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | oui | |
+| `since_revision` | `int64` (`?since_revision=`) | non | Exclusif : ne renvoie que les ops de revision strictement supérieure. `0` (défaut) = tout l'historique. |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Peut être omis (rempli depuis la session). |
+
+**Response** (`ListPlaylistOpsSinceResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `ops` | `PlaylistOpDTO[]` | Triées par `revision` croissante. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | Playlist inexistante, ou privée et non visible pour le viewer (même comportement que `GetPlaylist`, `NotFound:true`). |
 
 ---
 

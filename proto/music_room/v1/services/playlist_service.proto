@@ -67,6 +67,15 @@ service PlaylistService {
   rpc DeletePlaylistCover(DeletePlaylistCoverRequest) returns (DeletePlaylistCoverResponse) {
     option (google.api.http) = {delete: "/v1/playlists/{playlist_public_id}/cover"};
   }
+
+  // Reconnect replay (docs/todo.md §2): a client that was at since_revision
+  // asks for everything after it and applies it in order -- revisions are
+  // gapless, so receiving N+1..N+k proves nothing was missed. Same
+  // visibility gate as GetPlaylist: the op log is not more exposed than the
+  // playlist itself.
+  rpc ListPlaylistOpsSince(ListPlaylistOpsSinceRequest) returns (ListPlaylistOpsSinceResponse) {
+    option (google.api.http) = {get: "/v1/playlists/{playlist_public_id}/ops"};
+  }
 }
 
 message CreatePlaylistRequest {
@@ -154,4 +163,15 @@ message DeletePlaylistCoverRequest {
 }
 message DeletePlaylistCoverResponse {
   PlaylistDTO playlist = 1;
+}
+
+message ListPlaylistOpsSinceRequest {
+  int64 playlist_id = 1;
+  int64 since_revision = 2; // exclusive: returns ops with revision > this value.
+  int64 viewer_id = 3;
+  string playlist_public_id = 4;
+  string viewer_public_id = 5; // the caller; must match the session.
+}
+message ListPlaylistOpsSinceResponse {
+  repeated PlaylistOpDTO ops = 1;
 }

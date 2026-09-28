@@ -218,6 +218,13 @@ var policies = map[string]Policy{
 				Permission: authz.PermPlaylistView, Resolve: true, NotFound: true},
 		},
 	},
+	"/music_room.v1.PlaylistService/ListPlaylistOpsSince": {
+		CallerPublicIDField: "viewer_public_id",
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistView, Resolve: true, NotFound: true},
+		},
+	},
 	"/music_room.v1.PlaylistService/AddSongToPlaylist": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{

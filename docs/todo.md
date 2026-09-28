@@ -37,8 +37,8 @@
   - Restrict to owner-only. Rewrite `editor` tuples similarly to how `SetPlaylistVisibility` handles `viewer`.
 - [ ] **Implement `ListPlaylists` RPC**
   - Route through `ListObjects` in OpenFGA instead of Go `SELECT` filtering to prevent private playlist leaking.
-- [ ] **Implement `ListPlaylistOpsSince` RPC**
-  - Expose existing op-log query via RPC for reconnecting clients.
+- [x] **Implement `ListPlaylistOpsSince` RPC** — fait (branche `feat/playlist`) : la requête
+  SQL existait déjà, il manquait juste la RPC. Testé : `tests/playlist_editor/test_ops.py`.
 - [ ] **Implement missing playlist lifecycle/permission RPCs**
   - Implement `DeletePlaylist`, member role changes, and ownership transfers (hooking into `can_delete`, `can_manage_members`, and `can_transfer_ownership`).
 
