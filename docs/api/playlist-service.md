@@ -22,6 +22,7 @@ visibilité/licence/upload de cover).
 | --- | --- | --- |
 | [`CreatePlaylist`](#createplaylist) | `POST /v1/playlists` | Crée une playlist |
 | [`SetPlaylistVisibility`](#setplaylistvisibility) | `PATCH /v1/playlists/{playlist_public_id}/visibility` | Change public/privé |
+| [`SetPlaylistEditLicense`](#setplaylisteditlicense) | `PATCH /v1/playlists/{playlist_public_id}/edit-license` | Change everyone/invited_only |
 | [`AddSongToPlaylist`](#addsongtoplaylist) | `POST /v1/playlists/{playlist_public_id}/songs` | Ajoute un morceau |
 | [`RemoveSongFromPlaylist`](#removesongfromplaylist) | `DELETE /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Retire un morceau |
 | [`GetPlaylist`](#getplaylist) | `GET /v1/playlists/{playlist_public_id}` | Playlist + morceaux |
@@ -136,6 +137,38 @@ pouvait changer la visibilité) : un tiers reçoit désormais `PermissionDenied`
 | --- | --- |
 | `InvalidArgument` | `visibility` ni `public` ni `private`. |
 | `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist, **ou** la playlist n'existe pas — sa `Requirement` (`policy.go`) ne porte pas `NotFound:true`, contrairement à [`GetPlaylist`](#getplaylist) : une playlist inconnue se comporte comme un refus de permission, pas comme un 404. |
+
+---
+
+## `SetPlaylistEditLicense`
+
+Miroir exact de [`SetPlaylistVisibility`](#setplaylistvisibility) sur
+l'autre wildcard indépendant (`open_edit`, voir
+[§Visibilité et licence](#visibilité-et-licence-v23)) : même absence de
+champ "caller", même permission `can_change_license` (owner ou admin, pas
+propriétaire seul malgré ce que
+[`docs/todo.md`](../todo.md) disait avant implémentation), même comportement
+sur une playlist inconnue.
+
+**Request** (`SetPlaylistEditLicenseRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `edit_license` | `string` (`everyone`\|`invited_only`) | |
+
+**Response** (`SetPlaylistEditLicenseResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist` | `PlaylistDTO` | |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `edit_license` ni `everyone` ni `invited_only`. |
+| `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist, **ou** la playlist n'existe pas (même absence de `NotFound:true` que `SetPlaylistVisibility`). |
 
 ---
 

@@ -130,6 +130,13 @@ WHERE id = $1
   AND deleted_at IS NULL
 RETURNING *;
 
+-- name: SetPlaylistEditLicense :one
+UPDATE playlists
+SET edit_license = $2
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
 
 -- name: IncrementPlaylistStats :exec
 UPDATE playlists AS p

@@ -33,6 +33,12 @@ service PlaylistService {
       body: "*"
     };
   }
+  rpc SetPlaylistEditLicense(SetPlaylistEditLicenseRequest) returns (SetPlaylistEditLicenseResponse) {
+    option (google.api.http) = {
+      patch: "/v1/playlists/{playlist_public_id}/edit-license"
+      body: "*"
+    };
+  }
   rpc AddSongToPlaylist(AddSongToPlaylistRequest) returns (AddSongToPlaylistResponse) {
     option (google.api.http) = {
       post: "/v1/playlists/{playlist_public_id}/songs"
@@ -95,6 +101,15 @@ message SetPlaylistVisibilityRequest {
   string playlist_public_id = 3;
 }
 message SetPlaylistVisibilityResponse {
+  PlaylistDTO playlist = 1;
+}
+
+message SetPlaylistEditLicenseRequest {
+  int64 playlist_id = 1;
+  string edit_license = 2; // everyone | invited_only
+  string playlist_public_id = 3;
+}
+message SetPlaylistEditLicenseResponse {
   PlaylistDTO playlist = 1;
 }
 

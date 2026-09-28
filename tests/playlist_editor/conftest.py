@@ -120,6 +120,21 @@ def set_visibility(api, auth_headers, playlist_public_id_of):
 
 
 @pytest.fixture
+def set_edit_license(api, auth_headers, playlist_public_id_of):
+    """Pas de CallerPublicIDField sur SetPlaylistEditLicense (policy.go),
+    même raisonnement que set_visibility ci-dessus."""
+
+    def _set(playlist_id, edit_license, actor_id):
+        return api.patch(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}/edit-license",
+            json={"edit_license": edit_license},
+            headers=auth_headers(actor_id),
+        )
+
+    return _set
+
+
+@pytest.fixture
 def invite_to_playlist(api, public_id_of, auth_headers, playlist_public_id_of):
     def _invite(playlist_id, inviter_id, invitee_id):
         return api.post(

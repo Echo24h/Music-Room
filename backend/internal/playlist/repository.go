@@ -121,6 +121,31 @@ func (r *Repository) SetVisibility(ctx context.Context, playlistID int64, visibi
 		})
 }
 
+// SetEditLicense flips the playlist between everyone and invited_only.
+//
+// Mirrors SetVisibility exactly: same reasoning (the tuple wildcard must
+// agree with the column the moment the row commits), same Change-from-the-
+// returned-row rule.
+func (r *Repository) SetEditLicense(ctx context.Context, playlistID int64, license sqlc.EditLicense) (sqlc.Playlist, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (sqlc.Playlist, []authz.Change, error) {
+			queries := sqlc.New(tx)
+			updated, err := queries.SetPlaylistEditLicense(ctx, sqlc.SetPlaylistEditLicenseParams{
+				ID:          playlistID,
+				EditLicense: license,
+			})
+			if err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+
+			change := authz.PlaylistEditLicense(
+				updated.PublicID.String(),
+				authz.EditLicense(updated.EditLicense),
+			)
+			return updated, []authz.Change{change}, nil
+		})
+}
+
 // AddMember adds an invited user to the playlist as an editor.
 //
 // AddPlaylistMember is ON CONFLICT DO NOTHING, so re-inviting someone is a no-op

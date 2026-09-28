@@ -99,6 +99,26 @@ func (s *Service) SetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylist
 	return &pb.SetPlaylistVisibilityResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
+// SetPlaylistEditLicense change edit_license -- miroir exact de
+// SetPlaylistVisibility, sur l'autre wildcard indépendant (playlist#can_view
+// et playlist#can_edit_songs restent découplés, voir authz/playlist.go).
+// playlist#can_change_license est déjà vérifié par l'intercepteur
+// (owner ou admin).
+func (s *Service) SetPlaylistEditLicense(ctx context.Context, req *pb.SetPlaylistEditLicenseRequest) (*pb.SetPlaylistEditLicenseResponse, error) {
+	if req.GetPlaylistId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
+	}
+	editLicense, err := validEditLicense(req.GetEditLicense())
+	if err != nil {
+		return nil, err
+	}
+	updated, err := s.repo.SetEditLicense(ctx, req.GetPlaylistId(), db.EditLicense(editLicense))
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.SetPlaylistEditLicenseResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
+}
+
 // InviteToPlaylist ajoute invitee_user_id aux membres d'une playlist, pour
 // qu'il puisse la trouver si elle est privée et l'éditer si sa licence est
 // invited_only (V.2.3). Seul le propriétaire peut inviter ; pas de flux

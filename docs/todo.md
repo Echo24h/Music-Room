@@ -33,8 +33,10 @@
 - [ ] **Implement `MoveSongInPlaylist` RPC**
   - Enforce transaction order: `BumpPlaylistRevision` → execute move → `AppendPlaylistOp`.
   - Reject stale operations using `base_revision` with an `ABORTED` error code.
-- [ ] **Implement `SetPlaylistEditLicense` RPC**
-  - Restrict to owner-only. Rewrite `editor` tuples similarly to how `SetPlaylistVisibility` handles `viewer`.
+- [x] **Implement `SetPlaylistEditLicense` RPC** — fait (branche `feat/playlist`) : miroir de
+  `SetPlaylistVisibility` sur le wildcard `open_edit` (`can_change_license` = owner ou admin,
+  pas owner-only comme décrit ici avant implémentation — voir le modèle). Testé :
+  `tests/playlist_editor/test_edit_license.py`.
 - [ ] **Implement `ListPlaylists` RPC**
   - Route through `ListObjects` in OpenFGA instead of Go `SELECT` filtering to prevent private playlist leaking.
 - [x] **Implement `ListPlaylistOpsSince` RPC** — fait (branche `feat/playlist`) : la requête

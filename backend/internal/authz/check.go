@@ -40,6 +40,7 @@ const (
 	PermPlaylistEditSongs        Permission = "can_edit_songs"
 	PermPlaylistSetCover         Permission = "can_set_cover"
 	PermPlaylistChangeVisibility Permission = "can_change_visibility"
+	PermPlaylistChangeLicense    Permission = "can_change_license"
 	PermPlaylistInvite           Permission = "can_invite"
 
 	// --- event --------------------------------------------------------------

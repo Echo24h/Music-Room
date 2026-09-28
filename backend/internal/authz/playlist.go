@@ -80,6 +80,25 @@ func PlaylistVisibility(playlistPublicID string, visibility Visibility) Change {
 	return change
 }
 
+// PlaylistEditLicense makes the open_edit wildcard match the column.
+//
+// Mirrors PlaylistVisibility exactly, on the other independent wildcard: a
+// two-state column, write-or-delete rather than a swap, delete unconditional
+// on the invited_only branch for the same reason (the caller's belief about
+// the current tuple is not evidence).
+func PlaylistEditLicense(playlistPublicID string, license EditLicense) Change {
+	object := Object(TypePlaylist, playlistPublicID)
+	tuple := Tuple{User: Everyone, Relation: RelOpenEdit, Object: object}
+
+	change := Change{ObjectKey: object, Origin: OriginPlaylistLicense}
+	if license == EditLicenseEveryone {
+		change.Writes = []Tuple{tuple}
+	} else {
+		change.Deletes = []Tuple{tuple}
+	}
+	return change
+}
+
 // PlaylistMember transcribes one playlist_members row.
 //
 // Used for an insert and for a role change alike, because they produce the same

@@ -170,6 +170,7 @@ const (
 
 	OriginPlaylistCreate     = "playlist_create"
 	OriginPlaylistVisibility = "playlist_visibility"
+	OriginPlaylistLicense    = "playlist_license"
 	OriginPlaylistMember     = "playlist_member"
 	OriginPlaylistCover      = "playlist_cover"
 	OriginPlaylistCoverClear = "playlist_cover_clear"

@@ -247,6 +247,12 @@ var policies = map[string]Policy{
 				Permission: authz.PermPlaylistChangeVisibility, Resolve: true},
 		},
 	},
+	"/music_room.v1.PlaylistService/SetPlaylistEditLicense": {
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistChangeLicense, Resolve: true},
+		},
+	},
 	"/music_room.v1.PlaylistService/SetPlaylistCover": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
