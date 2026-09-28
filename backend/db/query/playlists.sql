@@ -268,10 +268,14 @@ WHERE id = $1
 -- the todo item warns against -- one relation added to model.fga and not
 -- mirrored here silently leaks or hides playlists.
 --
--- ORDER BY created_at DESC reuses playlists_public_idx; id as a tiebreaker
--- makes the order fully deterministic (two rows can share a created_at down
--- to the microsecond under concurrent inserts), which matters for a client
--- diffing two responses and for tests asserting on order.
+-- ORDER BY created_at DESC does NOT use playlists_public_idx -- that index is
+-- partial (WHERE visibility = 'public'), built for a "browse public
+-- playlists" scan this query never does (it always starts from a known set
+-- of ids, via playlists_public_id_key instead). The result set still needs
+-- an explicit sort; id as a tiebreaker makes it fully deterministic (two rows
+-- can share a created_at down to the microsecond under concurrent inserts),
+-- which matters for a client diffing two responses and for tests asserting
+-- on order.
 -- name: GetPlaylistsByPublicIDs :many
 SELECT * FROM playlists
 WHERE public_id = ANY(sqlc.arg('public_ids')::UUID[])
