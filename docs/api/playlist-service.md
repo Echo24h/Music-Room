@@ -27,6 +27,7 @@ visibilité/licence/upload de cover).
 | [`RemoveSongFromPlaylist`](#removesongfromplaylist) | `DELETE /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Retire un morceau |
 | [`GetPlaylist`](#getplaylist) | `GET /v1/playlists/{playlist_public_id}` | Playlist + morceaux |
 | [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_public_id}/members` | Invite à une playlist privée/`invited_only` |
+| [`SetPlaylistMemberRole`](#setplaylistmemberrole) | `PATCH /v1/playlists/{playlist_public_id}/members/{member_user_public_id}` | Change le rôle d'un membre |
 | [`SetPlaylistCover`](#setplaylistcover) | `POST /v1/playlists/{playlist_public_id}/cover` | Pose/remplace la cover |
 | [`DeletePlaylistCover`](#deleteplaylistcover) | `DELETE /v1/playlists/{playlist_public_id}/cover` | Retire la cover |
 | [`ListPlaylistOpsSince`](#listplaylistopssince) | `GET /v1/playlists/{playlist_public_id}/ops` | Journal des mutations depuis une revision |
@@ -62,6 +63,17 @@ visibilité/licence/upload de cover).
 | `added_by_id` | `string` *(int64)* | `"0"` si non renseigné. |
 | `created_at` | `string` *(int64)* | |
 | `song` | [`SongDTO`](music-provider-service.md#songdto) | Détail complet du morceau. |
+
+### `PlaylistMemberDTO`
+
+Renvoyé par [`SetPlaylistMemberRole`](#setplaylistmemberrole).
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `user_id` | `string` *(int64)* | |
+| `display_name` | `string` | |
+| `role` | `string` (`owner`\|`admin`\|`editor`\|`viewer`) | |
+| `joined_at` | `string` *(int64)* | |
 
 ### `PlaylistOpDTO`
 
@@ -280,6 +292,40 @@ Propriétaire seulement ; pas de flux d'acceptation séparé (comme
 | Code | Quand |
 | --- | --- |
 | `PermissionDenied` | L'appelant n'est pas le propriétaire (ou la playlist n'existe pas), **ou** `invitee_user_public_id` n'existe pas — les deux `Requirement` de cette RPC (`policy.go`) ne portent pas `NotFound:true` : une playlist ou un invité inconnu remonte comme un refus, pas comme un 404 (même raisonnement que `UserService.SendFriendRequest`). |
+
+---
+
+## `SetPlaylistMemberRole`
+
+Change le rôle d'un membre **existant** (`admin`\|`editor`\|`viewer` —
+jamais `owner`, voir Erreurs). Propriétaire ou admin
+(`can_manage_members`) ; la requête SQL exclut délibérément la ligne
+`owner` (`db/query/playlists.sql`), donc **personne** ne peut changer le
+rôle du propriétaire par cette route, pas même lui-même — réassigner la
+propriété est `can_transfer_ownership`, une opération séparée réservée au
+propriétaire (pas encore de RPC, [`docs/todo.md`](../todo.md)).
+
+**Request** (`SetPlaylistMemberRoleRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `member_user_public_id` | `string` (UUID, partie de l'URL) | Le membre dont on change le rôle. Doit exister. |
+| `role` | `string` (`admin`\|`editor`\|`viewer`) | |
+
+**Response** (`SetPlaylistMemberRoleResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `member` | `PlaylistMemberDTO` | |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `role` vaut `owner`, ou une autre valeur hors de la liste. |
+| `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist (ou la playlist n'existe pas). |
+| `NotFound` | `member_user_public_id` n'existe pas (cette `Requirement`-là porte `NotFound:true`, contrairement à celle sur la playlist), **ou** la cible n'est pas membre de cette playlist, **ou** la cible est le propriétaire — ces trois cas sont indistinguables : la requête SQL les traite tous comme "aucune ligne à mettre à jour". |
 
 ---
 

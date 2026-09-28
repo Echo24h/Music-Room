@@ -119,6 +119,30 @@ func (s *Service) SetPlaylistEditLicense(ctx context.Context, req *pb.SetPlaylis
 	return &pb.SetPlaylistEditLicenseResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
+// SetPlaylistMemberRole change le rôle d'un membre existant. playlist#can_
+// manage_members (owner ou admin) est déjà vérifié par l'intercepteur ; ce
+// qui reste ici est la règle que la permission ne couvre pas : "owner" n'est
+// jamais une valeur acceptée, même pour l'appelant lui-même -- réassigner la
+// propriété est can_transfer_ownership, une opération séparée réservée au
+// propriétaire (pas encore de RPC, docs/todo.md §2).
+func (s *Service) SetPlaylistMemberRole(ctx context.Context, req *pb.SetPlaylistMemberRoleRequest) (*pb.SetPlaylistMemberRoleResponse, error) {
+	if req.GetPlaylistId() <= 0 || req.GetMemberUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id and member_user_id are required")
+	}
+	role, err := validMemberRole(req.GetRole())
+	if err != nil {
+		return nil, err
+	}
+	updated, err := s.repo.SetMemberRole(ctx, req.GetPlaylistId(), req.GetMemberUserId(), db.MemberRole(role))
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.SetPlaylistMemberRoleResponse{Member: &pb.PlaylistMemberDTO{
+		UserId: updated.UserID, DisplayName: updated.DisplayName,
+		Role: string(updated.Role), JoinedAt: updated.JoinedAt.Time.Unix(),
+	}}, nil
+}
+
 // InviteToPlaylist ajoute invitee_user_id aux membres d'une playlist, pour
 // qu'il puisse la trouver si elle est privée et l'éditer si sa licence est
 // invited_only (V.2.3). Seul le propriétaire peut inviter ; pas de flux
@@ -483,6 +507,18 @@ func playlistDTO(ctx context.Context, queries *db.Queries, p db.Playlist) *pb.Pl
 		Name: p.Name, Visibility: string(p.Visibility), EditLicense: string(p.EditLicense),
 		SongCount: p.SongCount, TotalDurationSeconds: p.TotalDurationSeconds, Revision: p.Revision,
 		CoverStorageKey: coverKey,
+	}
+}
+
+// validMemberRole rejects "owner" on purpose: reassigning ownership is a
+// separate, owner-only operation (can_transfer_ownership) -- see
+// SetPlaylistMemberRole.
+func validMemberRole(value string) (string, error) {
+	switch value {
+	case "admin", "editor", "viewer":
+		return value, nil
+	default:
+		return "", status.Error(codes.InvalidArgument, "role must be admin, editor or viewer")
 	}
 }
 

@@ -39,6 +39,14 @@ service PlaylistService {
       body: "*"
     };
   }
+  // Changes an existing member's role (admin | editor | viewer -- never
+  // owner, see TransferPlaylistOwnership). Owner or admin only.
+  rpc SetPlaylistMemberRole(SetPlaylistMemberRoleRequest) returns (SetPlaylistMemberRoleResponse) {
+    option (google.api.http) = {
+      patch: "/v1/playlists/{playlist_public_id}/members/{member_user_public_id}"
+      body: "*"
+    };
+  }
   rpc AddSongToPlaylist(AddSongToPlaylistRequest) returns (AddSongToPlaylistResponse) {
     option (google.api.http) = {
       post: "/v1/playlists/{playlist_public_id}/songs"
@@ -111,6 +119,17 @@ message SetPlaylistEditLicenseRequest {
 }
 message SetPlaylistEditLicenseResponse {
   PlaylistDTO playlist = 1;
+}
+
+message SetPlaylistMemberRoleRequest {
+  int64 playlist_id = 1;
+  int64 member_user_id = 2;
+  string role = 3; // admin | editor | viewer
+  string playlist_public_id = 4;
+  string member_user_public_id = 5;
+}
+message SetPlaylistMemberRoleResponse {
+  PlaylistMemberDTO member = 1;
 }
 
 message AddSongToPlaylistRequest {

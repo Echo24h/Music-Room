@@ -108,6 +108,21 @@ INSERT INTO playlist_members (playlist_id, user_id, role)
 VALUES (sqlc.arg('playlist_id'), sqlc.arg('user_id'), 'editor')
 ON CONFLICT (playlist_id, user_id) DO NOTHING;
 
+-- Changes an existing member's role. Excludes the owner row on purpose:
+-- reassigning ownership is a separate, owner-only operation
+-- (can_transfer_ownership), not a role a manage_members admin can hand out
+-- or take away -- so "target is the owner" and "target isn't a member at
+-- all" both come back as zero rows here, same NotFound either way.
+-- name: SetPlaylistMemberRole :one
+UPDATE playlist_members m
+SET role = sqlc.arg('role')
+FROM users u
+WHERE m.playlist_id = sqlc.arg('playlist_id')
+  AND m.user_id = sqlc.arg('user_id')
+  AND m.role != 'owner'
+  AND u.id = m.user_id
+RETURNING m.user_id, u.display_name, m.role, m.joined_at;
+
 -- Appends a song at the end (current max position + 1) in the "proper"
 -- concurrency pattern (BumpPlaylistRevision -> this -> AppendPlaylistOp).
 -- position stays NUMERIC in storage (playlist_songs comment: gap-based, for a

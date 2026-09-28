@@ -147,6 +147,18 @@ def invite_to_playlist(api, public_id_of, auth_headers, playlist_public_id_of):
 
 
 @pytest.fixture
+def set_member_role(api, public_id_of, auth_headers, playlist_public_id_of):
+    def _set(playlist_id, member_id, role, actor_id):
+        return api.patch(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}/members/{public_id_of(member_id)}",
+            json={"role": role},
+            headers=auth_headers(actor_id),
+        )
+
+    return _set
+
+
+@pytest.fixture
 def set_playlist_cover(api, tiny_png_base64, auth_headers, playlist_public_id_of):
     def _set(playlist_id, user_id, image_base64=None, content_type="image/png"):
         return api.post(

@@ -188,6 +188,49 @@ func (r *Repository) AddMember(ctx context.Context, playlistID, userID int64) er
 	return err
 }
 
+// SetMemberRole changes an existing member's role.
+//
+// The query (db/query/playlists.sql) excludes the owner row on purpose --
+// reassigning ownership is can_transfer_ownership, a separate owner-only
+// operation, not something a manage_members admin can hand out or take
+// away -- so "target is the owner" and "target isn't a member at all" both
+// surface as pgx.ErrNoRows here, same as each other.
+//
+// PlaylistMember writes the new role and deletes the other three in one
+// Change (authz/playlist.go) -- the same tuple constructor AddMember uses,
+// which is exactly what makes a role change safe without reading the tuple
+// that is there today.
+func (r *Repository) SetMemberRole(ctx context.Context, playlistID, userID int64, role sqlc.MemberRole) (sqlc.SetPlaylistMemberRoleRow, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (sqlc.SetPlaylistMemberRoleRow, []authz.Change, error) {
+			queries := sqlc.New(tx)
+			playlist, err := queries.GetPlaylistByID(ctx, playlistID)
+			if err != nil {
+				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
+			}
+			memberPublicID, err := queries.GetUserPublicID(ctx, userID)
+			if err != nil {
+				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
+			}
+
+			updated, err := queries.SetPlaylistMemberRole(ctx, sqlc.SetPlaylistMemberRoleParams{
+				PlaylistID: playlistID,
+				UserID:     userID,
+				Role:       role,
+			})
+			if err != nil {
+				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
+			}
+
+			change := authz.PlaylistMember(
+				playlist.PublicID.String(),
+				memberPublicID.String(),
+				authz.MemberRole(role),
+			)
+			return updated, []authz.Change{change}, nil
+		})
+}
+
 // CoverUpload is everything SetCover needs that the service had to compute
 // first: the two files are already resized and written to disk by then.
 //
