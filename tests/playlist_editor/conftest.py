@@ -183,6 +183,16 @@ def set_playlist_cover(api, tiny_png_base64, auth_headers, playlist_public_id_of
 
 
 @pytest.fixture
+def delete_playlist(api, auth_headers, playlist_public_id_of):
+    def _delete(playlist_id, user_id):
+        return api.delete(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}", headers=auth_headers(user_id)
+        )
+
+    return _delete
+
+
+@pytest.fixture
 def delete_playlist_cover(api, auth_headers, playlist_public_id_of):
     def _delete(playlist_id, user_id):
         return api.delete(

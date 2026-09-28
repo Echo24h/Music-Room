@@ -164,6 +164,20 @@ WHERE id = $1
   AND deleted_at IS NULL
 RETURNING *;
 
+-- Soft delete. No cascade to playlist_ops/playlist_songs/playlist_members --
+-- deleted_at IS NULL already gates every read and every id resolution
+-- (GetPlaylistIDByPublicID, below), so the row becomes unreachable through
+-- every existing RPC the instant this commits, tuples included: the
+-- interceptor cannot resolve a deleted playlist's public_id at all, so it
+-- never gets far enough to ask the graph anything. Nothing left over to
+-- clean up there for that reason -- see internal/playlist/service.go:DeletePlaylist.
+-- name: DeletePlaylist :one
+UPDATE playlists
+SET deleted_at = NOW()
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
 
 -- name: IncrementPlaylistStats :exec
 UPDATE playlists AS p

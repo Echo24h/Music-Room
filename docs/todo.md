@@ -43,7 +43,12 @@
 - [x] **Implement `ListPlaylistOpsSince` RPC** — fait (branche `feat/playlist`) : la requête
   SQL existait déjà, il manquait juste la RPC. Testé : `tests/playlist_editor/test_ops.py`.
 - [ ] **Implement missing playlist lifecycle/permission RPCs**
-  - Implement `DeletePlaylist` and ownership transfers (hooking into `can_delete` and `can_transfer_ownership`).
+  - Implement ownership transfers (hooking into `can_transfer_ownership`).
+  - ~~`DeletePlaylist`~~ fait (branche `feat/playlist`) : soft-delete (`deleted_at`), owner-only
+    (`can_delete` n'inclut pas admin). Corrigé au passage : `playlistDTO` (internal/playlist/service.go)
+    ne posait jamais `deleted_at`/`created_at`/`updated_at` sur AUCUNE réponse de ce service, alors que
+    `docs/api/playlist-service.md` les documentait comme de vrais champs — invisible tant que rien ne
+    posait jamais `deleted_at`. Testé : `tests/playlist_editor/test_delete.py`.
   - ~~member role changes~~ fait (branche `feat/playlist`, `SetPlaylistMemberRole`) : `can_manage_members`
     (owner ou admin), jamais vers/depuis `owner` (réservé à `can_transfer_ownership`, toujours pas de RPC).
     Testé : `tests/playlist_editor/test_member_roles.py`.

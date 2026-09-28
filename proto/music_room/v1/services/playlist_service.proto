@@ -69,6 +69,14 @@ service PlaylistService {
   rpc GetPlaylist(GetPlaylistRequest) returns (GetPlaylistResponse) {
     option (google.api.http) = {get: "/v1/playlists/{playlist_public_id}"};
   }
+  // Soft-deletes the playlist (deleted_at). Owner-only -- can_delete does
+  // not extend to admins, unlike most other playlist permissions. No
+  // cascade: every read and every id resolution already filters on
+  // deleted_at IS NULL, so the playlist becomes unreachable through every
+  // other RPC the instant this commits.
+  rpc DeletePlaylist(DeletePlaylistRequest) returns (DeletePlaylistResponse) {
+    option (google.api.http) = {delete: "/v1/playlists/{playlist_public_id}"};
+  }
   // Invites a user to a private/invited_only playlist so they can find it
   // and, if the license requires it, edit it. Owner-only.
   rpc InviteToPlaylist(InviteToPlaylistRequest) returns (InviteToPlaylistResponse) {
@@ -189,6 +197,14 @@ message GetPlaylistRequest {
 message GetPlaylistResponse {
   PlaylistDTO playlist = 1;
   repeated PlaylistSongDTO songs = 2;
+}
+
+message DeletePlaylistRequest {
+  int64 playlist_id = 1;
+  string playlist_public_id = 2;
+}
+message DeletePlaylistResponse {
+  PlaylistDTO playlist = 1; // deleted_at now set.
 }
 
 message InviteToPlaylistRequest {

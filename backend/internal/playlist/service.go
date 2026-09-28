@@ -513,6 +513,28 @@ func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (
 	return &pb.GetPlaylistResponse{Playlist: playlistDTO(ctx, queries, found), Songs: playlistSongsDTO(songs)}, nil
 }
 
+// DeletePlaylist marque la playlist supprimée (deleted_at). playlist#can_delete
+// (propriétaire seulement -- n'inclut pas admin, contrairement à la plupart
+// des autres permissions de ce service) est déjà vérifié par l'intercepteur.
+//
+// Pas de transaction BumpPlaylistRevision -> AppendPlaylistOp ici : c'est une
+// opération terminale, pas une mutation à rejouer, et personne ne pourrait
+// de toute façon lire ce journal après coup -- ListPlaylistOpsSince résout
+// playlist_public_id via le même filtre deleted_at IS NULL, donc il devient
+// lui aussi inatteignable dès ce commit. Pas de nettoyage de tuples non plus
+// pour la même raison : voir le commentaire de la requête DeletePlaylist
+// (db/query/playlists.sql).
+func (s *Service) DeletePlaylist(ctx context.Context, req *pb.DeletePlaylistRequest) (*pb.DeletePlaylistResponse, error) {
+	if req.GetPlaylistId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
+	}
+	deleted, err := db.New(s.pool).DeletePlaylist(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.DeletePlaylistResponse{Playlist: playlistDTO(ctx, db.New(s.pool), deleted)}, nil
+}
+
 // appendPlaylistOp journalise une mutation dans playlist_ops, à la revision
 // que BumpPlaylistRevision vient de retourner (étape 3 du schéma décrit en
 // tête de db/query/playlists.sql).
@@ -594,7 +616,23 @@ func playlistDTO(ctx context.Context, queries *db.Queries, p db.Playlist) *pb.Pl
 		Name: p.Name, Visibility: string(p.Visibility), EditLicense: string(p.EditLicense),
 		SongCount: p.SongCount, TotalDurationSeconds: p.TotalDurationSeconds, Revision: p.Revision,
 		CoverStorageKey: coverKey,
+		// DeletedAt/CreatedAt/UpdatedAt manquaient ici avant DeletePlaylist --
+		// invisible tant que rien ne posait jamais deleted_at, mais
+		// CreatedAt/UpdatedAt étaient tout autant absents pour toute autre
+		// RPC malgré docs/api/playlist-service.md qui les documente comme de
+		// vrais champs. Corrigé au passage plutôt que de laisser
+		// DeletePlaylist être la seule RPC à s'en soucier.
+		DeletedAt: unixOrZero(p.DeletedAt), CreatedAt: unixOrZero(p.CreatedAt), UpdatedAt: unixOrZero(p.UpdatedAt),
 	}
+}
+
+// unixOrZero convertit un timestamp nullable en secondes Unix, 0 si absent
+// -- même geste que son homonyme non exporté dans internal/event/playback.go.
+func unixOrZero(t pgtype.Timestamptz) int64 {
+	if !t.Valid {
+		return 0
+	}
+	return t.Time.Unix()
 }
 
 // validMemberRole rejects "owner" on purpose: reassigning ownership is a

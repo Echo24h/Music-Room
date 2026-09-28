@@ -27,6 +27,7 @@ visibilité/licence/upload de cover).
 | [`RemoveSongFromPlaylist`](#removesongfromplaylist) | `DELETE /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Retire un morceau |
 | [`MoveSongInPlaylist`](#movesonginplaylist) | `PATCH /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Déplace un morceau |
 | [`GetPlaylist`](#getplaylist) | `GET /v1/playlists/{playlist_public_id}` | Playlist + morceaux |
+| [`DeletePlaylist`](#deleteplaylist) | `DELETE /v1/playlists/{playlist_public_id}` | Supprime (soft-delete) |
 | [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_public_id}/members` | Invite à une playlist privée/`invited_only` |
 | [`SetPlaylistMemberRole`](#setplaylistmemberrole) | `PATCH /v1/playlists/{playlist_public_id}/members/{member_user_public_id}` | Change le rôle d'un membre |
 | [`SetPlaylistCover`](#setplaylistcover) | `POST /v1/playlists/{playlist_public_id}/cover` | Pose/remplace la cover |
@@ -47,7 +48,7 @@ visibilité/licence/upload de cover).
 | `visibility` | `string` (`public`\|`private`) | |
 | `song_count` | `int32` | Compteur dénormalisé, tenu à jour par `AddSongToPlaylist`/`RemoveSongFromPlaylist`. |
 | `total_duration_seconds` | `int32` | Idem. |
-| `deleted_at` | `string` *(int64)* | `"0"` = pas supprimée (pas de soft-delete exposé par une RPC aujourd'hui). |
+| `deleted_at` | `string` *(int64)* | `"0"` = pas supprimée. Posé par [`DeletePlaylist`](#deleteplaylist) ; une fois non-`"0"`, la playlist est inatteignable par toute autre RPC (voir cette section). |
 | `created_at` | `string` *(int64)* | |
 | `updated_at` | `string` *(int64)* | |
 | `edit_license` | `string` (`everyone`\|`invited_only`) | |
@@ -319,6 +320,43 @@ seulement le déplacement. Vérifié sous vraie concurrence :
 | --- | --- |
 | `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
 | `NotFound` | Playlist inexistante, **ou** privée et le viewer n'y a pas accès — une seule erreur pour les deux cas (`NotFound:true` sur cette `Requirement`, contrairement aux RPC d'écriture plus haut : pas de `403` qui confirmerait l'existence à un outsider). |
+
+---
+
+## `DeletePlaylist`
+
+Soft-delete (`deleted_at`). **Propriétaire seulement** : `can_delete` n'inclut
+pas `admin`, contrairement à `can_manage_members`/`can_set_cover`/`can_change_visibility`
+— un admin gère la playlist au quotidien mais ne peut pas la faire
+disparaître.
+
+Pas de cascade : aucune ligne `playlist_songs`/`playlist_members`/`playlist_ops`
+n'est touchée, et aucune tuple OpenFGA n'est retirée. Les deux sont inutiles :
+`deleted_at IS NULL` filtre déjà toute lecture **et** toute résolution
+d'UUID public (`GetPlaylistIDByPublicID`), donc la playlist devient
+inatteignable par **toutes** les autres RPC dès ce commit — l'intercepteur
+ne peut même plus résoudre son `playlist_public_id` pour poser une question
+au graphe. Une deuxième suppression échoue donc en `PermissionDenied`
+(l'intercepteur ne peut pas résoudre l'id), pas en une erreur "déjà
+supprimée" distincte.
+
+**Request** (`DeletePlaylistRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+
+**Response** (`DeletePlaylistResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist` | `PlaylistDTO` | `deleted_at` désormais renseigné. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | L'appelant n'est pas le propriétaire, **ou** la playlist n'existe pas ou est déjà supprimée (pas de `NotFound:true` sur cette `Requirement`). |
 
 ---
 
