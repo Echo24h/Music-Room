@@ -127,6 +127,42 @@ func (s *Service) SetPlaylistEditLicense(ctx context.Context, req *pb.SetPlaylis
 	return &pb.SetPlaylistEditLicenseResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
+// RenamePlaylist change le nom. playlist#can_rename (owner ou admin) est
+// déjà vérifié par l'intercepteur.
+//
+// Pas de Repository ici, contrairement à SetPlaylistVisibility/
+// SetPlaylistEditLicense juste au-dessus : le nom n'entre dans aucune
+// relation du modèle (authz/model.fga), donc rien à écrire dans le graphe --
+// même raison que MoveSongInPlaylist pour utiliser une transaction brute
+// (beginTx/commitTx) plutôt que outbox.InTx. Une transaction quand même,
+// et pas juste RenamePlaylist seule : il faut que le bump de revision et
+// l'AppendPlaylistOp (rename) commitent ensemble.
+func (s *Service) RenamePlaylist(ctx context.Context, req *pb.RenamePlaylistRequest) (*pb.RenamePlaylistResponse, error) {
+	if req.GetPlaylistId() <= 0 || req.GetName() == "" {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id and name are required")
+	}
+	tx, queries, err := s.beginTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	updated, err := queries.RenamePlaylist(ctx, db.RenamePlaylistParams{ID: req.GetPlaylistId(), Name: req.GetName()})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	// No actor: RenamePlaylist has no CallerPublicIDField either, same
+	// reasoning as SetPlaylistVisibility/SetPlaylistEditLicense.
+	if err := appendPlaylistOp(ctx, queries, req.GetPlaylistId(), updated.Revision, 0,
+		db.PlaylistOpTypeRename, map[string]any{"name": updated.Name}); err != nil {
+		return nil, err
+	}
+	if err := commitTx(ctx, tx, "could not rename playlist"); err != nil {
+		return nil, err
+	}
+	return &pb.RenamePlaylistResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
+}
+
 // SetPlaylistMemberRole change le rôle d'un membre existant. playlist#can_
 // manage_members (owner ou admin) est déjà vérifié par l'intercepteur ; ce
 // qui reste ici est la règle que la permission ne couvre pas : "owner" n'est

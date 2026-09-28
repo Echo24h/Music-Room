@@ -173,6 +173,16 @@ WHERE id = $1
   AND deleted_at IS NULL
 RETURNING *;
 
+-- Same reasoning as SetPlaylistVisibility above -- revision folded into the
+-- same UPDATE, journalled by the caller as 'rename' right after.
+-- name: RenamePlaylist :one
+UPDATE playlists
+SET name = $2,
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
 -- Transfers ownership. Three statements, one transaction (see
 -- Repository.TransferOwnership): promote the new owner's existing
 -- membership row, demote the current owner's to admin (product decision:

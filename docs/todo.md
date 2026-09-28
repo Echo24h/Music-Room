@@ -55,6 +55,11 @@
   commentaire de `DeletePlaylist` (`internal/playlist/service.go`). Testé :
   `tests/playlist_editor/test_ops.py::test_journals_visibility_and_license_changes`,
   `::test_journals_member_role_change`, `::test_journals_ownership_transfer`.
+- [x] **Implement `RenamePlaylist` RPC** — fait (branche `feat/playlist`). Même trou que ci-dessus :
+  `playlist_op_type` avait `rename` depuis le début, mais aucune RPC ne permettait de changer le nom
+  d'une playlist après sa création. `can_rename` (owner ou admin, `authz/model.fga`) -- déjà documenté
+  dans `docs/permissions.md` sans jamais avoir été implémenté. Journalise `rename` dans `playlist_ops`.
+  Testé : `tests/playlist_editor/test_rename.py`.
 - [x] **Implement missing playlist lifecycle/permission RPCs** — fait (branche `feat/playlist`).
   - ~~Implement ownership transfers~~ fait (`TransferPlaylistOwnership`, `can_transfer_ownership`,
     owner-only) : l'ancien propriétaire devient `admin` (décision produit — garde la gestion au

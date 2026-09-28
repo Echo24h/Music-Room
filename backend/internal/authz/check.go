@@ -38,6 +38,7 @@ const (
 
 	// --- playlist -----------------------------------------------------------
 	PermPlaylistView              Permission = "can_view"
+	PermPlaylistRename            Permission = "can_rename"
 	PermPlaylistEditSongs         Permission = "can_edit_songs"
 	PermPlaylistSetCover          Permission = "can_set_cover"
 	PermPlaylistChangeVisibility  Permission = "can_change_visibility"

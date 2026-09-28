@@ -23,6 +23,7 @@ visibilité/licence/upload de cover).
 | [`CreatePlaylist`](#createplaylist) | `POST /v1/playlists` | Crée une playlist |
 | [`SetPlaylistVisibility`](#setplaylistvisibility) | `PATCH /v1/playlists/{playlist_public_id}/visibility` | Change public/privé |
 | [`SetPlaylistEditLicense`](#setplaylisteditlicense) | `PATCH /v1/playlists/{playlist_public_id}/edit-license` | Change everyone/invited_only |
+| [`RenamePlaylist`](#renameplaylist) | `PATCH /v1/playlists/{playlist_public_id}/name` | Change le nom |
 | [`AddSongToPlaylist`](#addsongtoplaylist) | `POST /v1/playlists/{playlist_public_id}/songs` | Ajoute un morceau |
 | [`RemoveSongFromPlaylist`](#removesongfromplaylist) | `DELETE /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Retire un morceau |
 | [`MoveSongInPlaylist`](#movesonginplaylist) | `PATCH /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Déplace un morceau |
@@ -90,8 +91,8 @@ Renvoyé par [`ListPlaylistOpsSince`](#listplaylistopssince).
 | `playlist_id` | `string` *(int64)* | |
 | `revision` | `string` *(int64)* | |
 | `actor_id` | `string` *(int64)* | `"0"` si non renseigné — `SetPlaylistVisibility`/`SetPlaylistEditLicense`/`SetPlaylistMemberRole` n'ont pas de `CallerPublicIDField` (`policy.go`), donc l'intercepteur ne sait pas qui a appelé. |
-| `op_type` | `string` (`add_song`\|`remove_song`\|`move_song`\|`visibility_change`\|`license_change`\|`member_change`\|`ownership_transfer`) | `create` et `rename` existent dans l'enum Postgres mais ne sont jamais écrits : `CreatePlaylist` ne journalise pas sa propre création (rien à rejouer avant qu'un client ait pu s'abonner), et il n'y a pas de RPC de renommage. Pas de valeur `delete` non plus, volontairement — voir `DeletePlaylist` plus bas. |
-| `payload` | `string` (JSON) | Forme dépendante de `op_type`, clés en `snake_case` (ce n'est **pas** du JSON protobuf) : `add_song`/`remove_song`/`move_song` → voir `appendPlaylistOp` (`internal/playlist/service.go`) ; `visibility_change` → `{"visibility"}` ; `license_change` → `{"edit_license"}` ; `member_change` → `{"member_user_id","role"}` ; `ownership_transfer` → `{"new_owner_user_id","previous_owner_user_id"}` — voir `appendOp` (`internal/playlist/repository.go`). |
+| `op_type` | `string` (`rename`\|`add_song`\|`remove_song`\|`move_song`\|`visibility_change`\|`license_change`\|`member_change`\|`ownership_transfer`) | `create` existe dans l'enum Postgres mais n'est jamais écrit : `CreatePlaylist` ne journalise pas sa propre création (rien à rejouer avant qu'un client ait pu s'abonner). Pas de valeur `delete` non plus, volontairement — voir `DeletePlaylist` plus bas. |
+| `payload` | `string` (JSON) | Forme dépendante de `op_type`, clés en `snake_case` (ce n'est **pas** du JSON protobuf) : `add_song`/`remove_song`/`move_song` → voir `appendPlaylistOp` (`internal/playlist/service.go`) ; `rename` → `{"name"}` (voir `RenamePlaylist`, même fichier) ; `visibility_change` → `{"visibility"}` ; `license_change` → `{"edit_license"}` ; `member_change` → `{"member_user_id","role"}` ; `ownership_transfer` → `{"new_owner_user_id","previous_owner_user_id"}` — ces quatre derniers via `appendOp` (`internal/playlist/repository.go`). |
 | `created_at` | `string` *(int64)* | |
 
 ---
@@ -185,6 +186,36 @@ sur une playlist inconnue.
 | --- | --- |
 | `InvalidArgument` | `edit_license` ni `everyone` ni `invited_only`. |
 | `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist, **ou** la playlist n'existe pas (même absence de `NotFound:true` que `SetPlaylistVisibility`). |
+
+---
+
+## `RenamePlaylist`
+
+Même permission que [`SetPlaylistEditLicense`](#setplaylisteditlicense)
+(`can_rename` : owner ou admin, pas propriétaire seul), même absence de
+champ "caller". Trouvé manquant en auditant `playlist_ops` : l'enum Postgres
+`playlist_op_type` avait `rename` depuis le tout début du schéma, jamais
+produit faute de RPC.
+
+**Request** (`RenamePlaylistRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `name` | `string` | Non vide. |
+
+**Response** (`RenamePlaylistResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist` | `PlaylistDTO` | |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `name` vide. |
+| `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist, **ou** la playlist n'existe pas. |
 
 ---
 
