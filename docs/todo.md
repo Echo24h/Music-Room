@@ -164,14 +164,10 @@ encore mergée) n'est pas réglé.*
 
 ## 7. API Documentation (V.4)
 
-- [ ] **Serve OpenAPI/Swagger UI from Backend**
-  - Host live Swagger UI directly from the backend server.
-- [ ] **Update `docs/api/*.md` Schemas**
-  - Update documentation field tables to specify `*_public_id` for client inputs and clarify that internal `int64` IDs are server-assigned.
-  - Confirmé encore faux le 27/09/2026 : `docs/api/delegation-service.md` (et les autres)
-    documentent encore `device_id`/`granter_user_id`/`grantee_user_id` en `int64` comme champs
-    envoyés par le client, sans mentionner les `*_public_id` réels (voir
-    `backend/internal/interceptor/policy.go`).
+*Fait (branche `update/api-docs`) : Swagger UI servi par le backend
+(`/docs/`, `backend/internal/apidocs`) et les 6 fichiers `docs/api/*.md`
+réécrits contre le vrai contrat (`*_public_id`, pas les `int64`), vérifiés
+contre `policy.go` et testés en direct.*
 
 ---
 
