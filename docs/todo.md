@@ -97,6 +97,14 @@
     `SetEventPlayback` reçoit sa propre garde `live`/`paused` (contrairement à
     `PlayNextInEventQueue`, elle ne démarre jamais rien elle-même).
   - Testé : `tests/track_vote/test_lifecycle.py`, `tests/track_vote/test_status_residuals.py`.
+  - Correctif après coup : `GetEventPlayback.is_paused` ne reflétait pas `PauseEvent`/`EndEvent`
+    (restait `false` alors que la session était en pause/terminée, laissant un client extrapoler
+    la position indéfiniment). Corrigé en DÉRIVANT `is_paused` à la lecture
+    (`playbackStateDTO`, `internal/event/playback.go` : `p.IsPaused OR events.status != 'live'`)
+    plutôt qu'en synchronisant `event_playback_states` à l'écriture depuis les 4 RPC ci-dessus --
+    plus simple, et structurellement impossible à désynchroniser puisqu'il n'y a rien à
+    synchroniser. Documenté en détail : `docs/api/event-service.md` §`is_paused`. Testé :
+    `tests/track_vote/test_playback_status_sync.py`.
 - [x] **Implement `RemoveQueueEntry` RPC** — fait (branche `feat/event`). `queue_entry#can_remove`
   (suggesteur OU host/admin, `authz/model.fga`) déjà défini, jamais branché. Vraie `DELETE` (pas de
   valeur `removed` dans `queue_entry_status`), scopée `status = 'queued'` dans la requête même

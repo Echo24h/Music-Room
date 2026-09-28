@@ -92,7 +92,7 @@ La "station de radio" : ce qui joue actuellement.
 | --- | --- | --- |
 | `event_id` | `string` *(int64)* | |
 | `current_queue_entry_id` | `string` *(int64)* | `"0"` = rien ne joue actuellement. |
-| `is_paused` | `bool` | |
+| `is_paused` | `bool` | **Dérivé**, pas un miroir brut de `event_playback_states.is_paused` : vrai aussi dès que l'événement n'est pas `live` (`scheduled`/`paused`/`ended`) — voir [§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée). |
 | `position_ms` | `int32` | Position de lecture **au moment de `updated_at`**, pas en temps réel — voir [§Radio](#radio-qui-joue-en-ce-moment). |
 | `controller_user_id` | `string` *(int64)* | `"0"` = personne n'a encore pris le contrôle. |
 | `started_at` | `string` *(int64)* | |
@@ -501,7 +501,10 @@ une suggestion sur un event silencieux (`autoStartIfIdle`) — promeut
 
 ## `SetEventPlayback`
 
-Pause, reprend ou déplace la lecture du morceau courant.
+Pause, reprend ou déplace la lecture du morceau courant. Pas de doublon
+avec [`PauseEvent`/`ResumeEvent`](#starteventpauseeventresumeeventendevent) :
+granularité différente (le morceau, pas la session) — voir
+[§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée).
 
 **Request** (`SetEventPlaybackRequest`)
 
@@ -539,10 +542,9 @@ statuts source légaux — c'est elle qui décide si CETTE transition précise
 est permise, pas une `Requirement`.
 
 Pas de transition `scheduled -> ended` : annuler un événement qui n'a
-jamais démarré, c'est `DeleteEvent` (pas encore implémenté,
-[`docs/todo.md`](../todo.md) §3), pas une transition de statut — `ended`
-signifie "une session live qui s'est terminée", pas "annulée avant même
-d'avoir commencé".
+jamais démarré, c'est [`DeleteEvent`](#deleteevent), pas une transition de
+statut — `ended` signifie "une session live qui s'est terminée", pas
+"annulée avant même d'avoir commencé".
 
 `EndEvent` est légal depuis `live` **ou** `paused` (pas besoin de repasser
 par `ResumeEvent` avant de terminer).
@@ -551,6 +553,12 @@ Démarrer effectivement un morceau (voir
 [`PlayNextInEventQueue`](#playnextineventqueue)) promeut aussi
 `scheduled`/`paused` vers `live` de son côté — c'est le versant automatique
 du même état, pas une RPC séparée.
+
+Ces quatre RPC ne touchent **jamais** `event_playback_states` — pas de
+doublon avec [`SetEventPlayback`](#seteventplayback), voir
+[§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée) pour
+l'explication complète de pourquoi les deux se combinent sans jamais avoir
+besoin d'être synchronisés.
 
 **Request** (`StartEventRequest`/`PauseEventRequest`/`ResumeEventRequest`/`EndEventRequest`, identiques)
 
@@ -648,3 +656,41 @@ de chaque morceau, et une nouvelle suggestion démarre la radio si elle
 un client calcule la position réelle comme `position_ms + (now -
 updated_at)` quand `!is_paused` (pas de tick poussé par le serveur — pas de
 websocket ni de polling serveur→client pour cette valeur).
+
+### `is_paused` : deux notions, une seule valeur affichée
+
+`SetEventPlayback` et `StartEvent`/`PauseEvent`/`ResumeEvent`/`EndEvent` ne
+font **pas doublon** — ce n'est pas évident à première lecture du tableau
+en tête de ce document, d'où cette section :
+
+| | Granularité | Ce qu'elle change |
+| --- | --- | --- |
+| `SetEventPlayback` | Le **morceau** courant | `event_playback_states.is_paused`/`position_ms` — pause/reprise/seek fins, comme le bouton pause d'un lecteur. |
+| `PauseEvent`/`ResumeEvent` | La **session** | `events.status` (`live` ↔ `paused`) — bloque aussi les suggestions/votes pendant la pause (`requireVoteResiduals`, §11), ce que `SetEventPlayback` ne fait jamais. |
+
+Deux colonnes distinctes, dans deux tables distinctes — et volontairement
+**non synchronisées à l'écriture**. `PauseEvent`/`ResumeEvent`/`EndEvent`
+(`internal/event/lifecycle.go`) ne touchent jamais
+`event_playback_states` : la première version le faisait à l'écriture
+(`PauseEvent` posait `is_paused = true`, etc.), et c'était plus fragile,
+pas plus clair — trois RPC de plus à faire penser à garder deux tables
+d'accord entre elles.
+
+Le champ `is_paused` que **la réponse** de `GetEventPlayback`/
+`SetEventPlayback`/`PlayNextInEventQueue` affiche est **dérivé à la
+lecture**, dans `playbackStateDTO` (`internal/event/playback.go`), jamais
+un miroir brut de la colonne :
+
+```
+is_paused affiché = event_playback_states.is_paused OR events.status != 'live'
+```
+
+Une seule source de vérité par préoccupation (la colonne = "ce morceau
+précis a été explicitement mis en pause" ; `events.status` = "la session
+est en pause/pas encore commencée/terminée"), combinées seulement au
+moment de construire la réponse. Conséquence directe : mettre l'événement
+en pause (`PauseEvent`) fait apparaître `isPaused: true` sur
+`GetEventPlayback` même si personne n'a appelé `SetEventPlayback` — et
+comme il n'y a rien à garder synchronisé, il est structurellement
+impossible que les deux se désaccordent. Vérifié :
+`tests/track_vote/test_playback_status_sync.py`.
