@@ -70,3 +70,12 @@ WHERE u.id = (
   AND u.attempts < sqlc.arg('max_attempts')
   AND u.expires_at > NOW()
 RETURNING u.id, u.token_hash;
+
+-- name: CountRecentTokens :one
+SELECT
+    COUNT(*) FILTER (WHERE created_at > sqlc.arg('short_since')::timestamptz) AS short_window,
+    COUNT(*) AS long_window
+FROM user_tokens
+WHERE user_id = sqlc.arg('user_id')
+  AND purpose = sqlc.arg('purpose')
+  AND created_at > sqlc.arg('long_since')::timestamptz;

@@ -23,6 +23,7 @@ import (
 
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
 	"example.com/music-app/internal/config"
+	"example.com/music-app/internal/loginattempt"
 	"example.com/music-app/internal/mailer"
 	"example.com/music-app/internal/media"
 	"example.com/music-app/internal/session"
@@ -168,7 +169,8 @@ func main() {
 	sessionRepo := session.NewRepository(pool)
 	tokenGen := security.NewSessionTokenGenerator()
 	sessionTTLDays := config.Getenv("APP_SESSION_TTL_DAYS", 30)
-	loginSvc := login.NewService(userRepo, sessionRepo, hasher, tokenGen,
+	loginAttemptRepo := loginattempt.NewRepository(pool)
+	loginSvc := login.NewService(userRepo, sessionRepo, hasher, tokenGen, loginAttemptRepo,
 		time.Duration(sessionTTLDays)*24*time.Hour)
 	logoutSvc := logout.NewService(sessionRepo, tokenGen)
 	tokenRepo := token.NewRepository(pool)
