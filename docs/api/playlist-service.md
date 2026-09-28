@@ -89,9 +89,9 @@ Renvoyé par [`ListPlaylistOpsSince`](#listplaylistopssince).
 | `id` | `string` *(int64)* | |
 | `playlist_id` | `string` *(int64)* | |
 | `revision` | `string` *(int64)* | |
-| `actor_id` | `string` *(int64)* | `"0"` si non renseigné. |
-| `op_type` | `string` (`create`\|`rename`\|`add_song`\|`remove_song`\|`move_song`\|`visibility_change`\|`license_change`\|`member_change`) | |
-| `payload` | `string` (JSON) | Forme dépendante de `op_type` — voir `appendPlaylistOp` (`internal/playlist/service.go`) pour ce que chaque type écrit. |
+| `actor_id` | `string` *(int64)* | `"0"` si non renseigné — `SetPlaylistVisibility`/`SetPlaylistEditLicense`/`SetPlaylistMemberRole` n'ont pas de `CallerPublicIDField` (`policy.go`), donc l'intercepteur ne sait pas qui a appelé. |
+| `op_type` | `string` (`add_song`\|`remove_song`\|`move_song`\|`visibility_change`\|`license_change`\|`member_change`\|`ownership_transfer`) | `create` et `rename` existent dans l'enum Postgres mais ne sont jamais écrits : `CreatePlaylist` ne journalise pas sa propre création (rien à rejouer avant qu'un client ait pu s'abonner), et il n'y a pas de RPC de renommage. Pas de valeur `delete` non plus, volontairement — voir `DeletePlaylist` plus bas. |
+| `payload` | `string` (JSON) | Forme dépendante de `op_type`, clés en `snake_case` (ce n'est **pas** du JSON protobuf) : `add_song`/`remove_song`/`move_song` → voir `appendPlaylistOp` (`internal/playlist/service.go`) ; `visibility_change` → `{"visibility"}` ; `license_change` → `{"edit_license"}` ; `member_change` → `{"member_user_id","role"}` ; `ownership_transfer` → `{"new_owner_user_id","previous_owner_user_id"}` — voir `appendOp` (`internal/playlist/repository.go`). |
 | `created_at` | `string` *(int64)* | |
 
 ---

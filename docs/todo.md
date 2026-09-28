@@ -43,6 +43,18 @@
   seulement -- pas de `WHERE` reconstruisant la règle. Testé : `tests/playlist_editor/test_list_playlists.py`.
 - [x] **Implement `ListPlaylistOpsSince` RPC** — fait (branche `feat/playlist`) : la requête
   SQL existait déjà, il manquait juste la RPC. Testé : `tests/playlist_editor/test_ops.py`.
+- [x] **Journaliser `visibility_change`/`license_change`/`member_change`/`ownership_transfer` dans
+  `playlist_ops`** — fait (branche `feat/playlist`). Trou découvert après coup : l'enum Postgres
+  `playlist_op_type` (00011_playlists) prévoyait déjà `visibility_change`/`license_change`/`member_change`
+  depuis le début, jamais branchés côté Go -- `SetPlaylistVisibility`/`SetPlaylistEditLicense`/
+  `SetPlaylistMemberRole` ne bumpaient même pas `revision`. Migration `00019_playlist_op_types.sql`
+  ajoute `ownership_transfer` (manquant, la RPC n'existait pas quand l'enum a été écrit). Pas de valeur
+  `delete` : `playlist_ops` est un flux de fan-out temps réel pour une playlist encore vivante
+  (`docs/data-model.md` 9.2), pas un journal d'audit, et un client qui se reconnecte après suppression
+  ne peut de toute façon plus résoudre `playlist_public_id` pour lire quoi que ce soit -- voir le
+  commentaire de `DeletePlaylist` (`internal/playlist/service.go`). Testé :
+  `tests/playlist_editor/test_ops.py::test_journals_visibility_and_license_changes`,
+  `::test_journals_member_role_change`, `::test_journals_ownership_transfer`.
 - [x] **Implement missing playlist lifecycle/permission RPCs** — fait (branche `feat/playlist`).
   - ~~Implement ownership transfers~~ fait (`TransferPlaylistOwnership`, `can_transfer_ownership`,
     owner-only) : l'ancien propriétaire devient `admin` (décision produit — garde la gestion au

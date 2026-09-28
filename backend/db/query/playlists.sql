@@ -150,16 +150,25 @@ SELECT sqlc.arg('playlist_id'),
        sqlc.arg('added_by_id')
 RETURNING id, playlist_id, song_id, position::bigint AS position, added_by_id, created_at;
 
+-- revision = revision + 1 in the same UPDATE as the column it journals,
+-- rather than a separate BumpPlaylistRevision call: this statement already
+-- takes the row lock the bump exists to take, so a second UPDATE would only
+-- lock the row twice for one mutation. Repository.SetVisibility appends the
+-- matching playlist_ops row (visibility_change) right after, at the revision
+-- this RETURNING hands back.
 -- name: SetPlaylistVisibility :one
 UPDATE playlists
-SET visibility = $2
+SET visibility = $2,
+    revision = revision + 1
 WHERE id = $1
   AND deleted_at IS NULL
 RETURNING *;
 
+-- Same reasoning as SetPlaylistVisibility just above.
 -- name: SetPlaylistEditLicense :one
 UPDATE playlists
-SET edit_license = $2
+SET edit_license = $2,
+    revision = revision + 1
 WHERE id = $1
   AND deleted_at IS NULL
 RETURNING *;
@@ -191,9 +200,14 @@ WHERE playlist_id = sqlc.arg('playlist_id')
 -- (owner) via the graph before this runs, but tying the column update to the
 -- id that Check was actually about costs nothing and closes the (largely
 -- theoretical) gap between "the graph said so" and "the row still agrees".
+-- revision = revision + 1 here too, same reasoning as SetPlaylistVisibility
+-- above: this UPDATE already locks the row, so the journalled revision
+-- (Repository.TransferOwnership appends ownership_transfer right after)
+-- rides along instead of costing a second lock.
 -- name: TransferPlaylistOwnership :one
 UPDATE playlists
-SET owner_id = sqlc.arg('new_owner_id')
+SET owner_id = sqlc.arg('new_owner_id'),
+    revision = revision + 1
 WHERE id = sqlc.arg('playlist_id')
   AND owner_id = sqlc.arg('current_owner_id')
   AND deleted_at IS NULL
