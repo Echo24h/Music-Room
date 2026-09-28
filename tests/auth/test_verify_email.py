@@ -65,18 +65,23 @@ def test_verify_email_with_an_unknown_code_is_invalid_argument(registered_sessio
     assert status == "InvalidArgument"
 
 
-def test_verify_email_with_an_already_consumed_code_is_invalid_argument(
+def test_verify_email_with_an_already_consumed_code_is_failed_precondition(
     registered_session, user_id_by_email, issue_email_verification_code, verify_email
 ):
-    """Même code, deuxième appel : consommé une première fois, il doit se
-    comporter comme un code inconnu -- pas d'erreur distincte qui dirait
-    "déjà utilisé" (même raisonnement que emailverif.Service.Verify)."""
+    """Même code, deuxième appel : ce n'est PAS traité comme un code inconnu
+    (InvalidArgument) mais comme un compte déjà vérifié (FailedPrecondition)
+    -- même résultat que test_verify_email_when_already_verified_is_failed_precondition,
+    et c'est normal : Service.Verify (emailverif/service.go) regarde
+    d'abord si le compte est déjà vérifié, avant même de regarder le code.
+    Une fois qu'un compte a été vérifié par CE code, il n'existe donc aucun
+    moyen d'atteindre "code consommé mais compte pas encore vérifié" en le
+    rejouant -- le court-circuit "déjà vérifié" prime toujours."""
     account, token = registered_session()
     code = issue_email_verification_code(user_id_by_email(account["email"]))
     assert verify_email(code, token)[0] == "OK"
 
     status, _ = verify_email(code, token)
-    assert status == "InvalidArgument"
+    assert status == "FailedPrecondition"
 
 
 def test_verify_email_with_an_expired_code_is_invalid_argument(
