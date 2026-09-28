@@ -57,7 +57,8 @@ const (
 	PermEventInvite         Permission = "can_invite"
 
 	// --- queue_entry --------------------------------------------------------
-	PermQueueEntryVote Permission = "can_vote"
+	PermQueueEntryVote   Permission = "can_vote"
+	PermQueueEntryRemove Permission = "can_remove"
 
 	// --- device -------------------------------------------------------------
 	PermDeviceView          Permission = "can_view"

@@ -194,6 +194,17 @@ def set_playback(api, auth_headers, event_public_id_of):
 
 
 @pytest.fixture
+def remove_queue_entry(api, auth_headers, create_event, event_public_id_of):
+    def _remove(event_id, entry_id, actor_id):
+        return api.delete(
+            f"/v1/events/{event_public_id_of(event_id)}/queue/{create_event.entry_public_ids[entry_id]}",
+            headers=auth_headers(actor_id),
+        )
+
+    return _remove
+
+
+@pytest.fixture
 def start_event(api, auth_headers, event_public_id_of):
     def _start(event_id, actor_id):
         return api.post(

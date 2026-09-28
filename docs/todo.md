@@ -97,8 +97,11 @@
     `SetEventPlayback` reçoit sa propre garde `live`/`paused` (contrairement à
     `PlayNextInEventQueue`, elle ne démarre jamais rien elle-même).
   - Testé : `tests/track_vote/test_lifecycle.py`, `tests/track_vote/test_status_residuals.py`.
-- [ ] **Implement `RemoveQueueEntry` RPC**
-  - Wire to `queue_entry#can_remove` check (allowing suggester or host to remove).
+- [x] **Implement `RemoveQueueEntry` RPC** — fait (branche `feat/event`). `queue_entry#can_remove`
+  (suggesteur OU host/admin, `authz/model.fga`) déjà défini, jamais branché. Vraie `DELETE` (pas de
+  valeur `removed` dans `queue_entry_status`), scopée `status = 'queued'` dans la requête même
+  (compare-and-swap : impossible de retirer un morceau déjà lancé). Testé :
+  `tests/track_vote/test_remove_queue_entry.py`.
 - [ ] **Implement `DeleteEvent` RPC**
   - Add caller/handler for `can_delete` and trigger end-of-event cleanup.
 

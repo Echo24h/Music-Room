@@ -203,6 +203,35 @@ func (s *Service) ListEventQueue(ctx context.Context, req *pb.ListEventQueueRequ
 	return &pb.ListEventQueueResponse{Queue: queueDto}, nil
 }
 
+// RemoveQueueEntry un-suggère un morceau encore en attente.
+// queue_entry#can_remove (le suggesteur OU l'hôte/admin de l'événement,
+// authz/model.fga) est déjà vérifié par l'intercepteur, directement sur
+// l'entrée -- pas besoin de revérifier ici qui a le droit, seulement si
+// c'est encore possible (status = 'queued').
+func (s *Service) RemoveQueueEntry(ctx context.Context, req *pb.RemoveQueueEntryRequest) (*pb.RemoveQueueEntryResponse, error) {
+	if req.GetEventId() <= 0 || req.GetQueueEntryId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "event_id and queue_entry_id are required")
+	}
+	queries := db.New(s.pool)
+	rows, err := queries.RemoveQueueEntry(ctx, req.GetQueueEntryId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if rows == 0 {
+		return nil, status.Error(codes.FailedPrecondition, "this song is no longer queued")
+	}
+
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	queueDto, err := s.listQueue(ctx, req.GetEventId(), req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	return &pb.RemoveQueueEntryResponse{Event: eventDTO(event), Queue: queueDto}, nil
+}
+
 func (s *Service) GetMusicEvent(ctx context.Context, req *pb.GetMusicEventRequest) (*pb.GetMusicEventResponse, error) {
 	if req.GetId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "id is required")

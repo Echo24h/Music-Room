@@ -377,6 +377,27 @@ var policies = map[string]Policy{
 				Permission: authz.PermEventView, Resolve: true, NotFound: true},
 		},
 	},
+	// No permission on event_public_id: it is only resolved for the
+	// handler's own use (fetching the event for the response, listing the
+	// queue) -- can_remove is asymmetric (the suggester OR the host/admin,
+	// see authz/model.fga's `suggester or can_manage_queue from parent`),
+	// so the ONE question worth asking is on the entry itself, which
+	// already resolves through its parent for the host/admin half.
+	"/music_room.v1.EventService/RemoveQueueEntry": {
+		CallerPublicIDField: "user_public_id",
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id", Resolve: true, NotFound: true},
+			// No NotFound:true here, unlike CastVote's queue_entry Requirement:
+			// can_remove is a write permission, not a read (docs/permissions.md
+			// §10's NotFound-for-reads rule), and a member who can already SEE
+			// this entry (ListEventQueue) getting a 404 when they lack
+			// can_remove would be a confusing, inconsistent answer about
+			// something they just listed.
+			{Type: authz.TypeQueueEntry, IDField: "queue_entry_public_id",
+				Permission: authz.PermQueueEntryRemove, Resolve: true},
+		},
+		Residual: "entry status must be queued -- scoped by the query",
+	},
 	"/music_room.v1.EventService/SetEventVoteLicense": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{

@@ -33,6 +33,7 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 | [`SuggestSong`](#suggestsong) | `POST /v1/events/{event_public_id}/queue` | Ajoute un morceau à la file |
 | [`CastVote`](#castvote) | `POST /v1/events/{event_public_id}/queue/{queue_entry_public_id}/vote` | Vote pour un morceau |
 | [`ListEventQueue`](#listeventqueue) | `GET /v1/events/{event_public_id}/queue` | File de vote triée |
+| [`RemoveQueueEntry`](#removequeueentry) | `DELETE /v1/events/{event_public_id}/queue/{queue_entry_public_id}` | Un-suggère un morceau en attente |
 | [`GetEventPlayback`](#geteventplayback) | `GET /v1/events/{event_public_id}/playback` | Radio : ce qui joue |
 | [`PlayNextInEventQueue`](#playnextineventqueue) | `POST /v1/events/{event_public_id}/playback/next` | Avance à la file |
 | [`SetEventPlayback`](#seteventplayback) | `PATCH /v1/events/{event_public_id}/playback` | Pause/reprise/seek |
@@ -386,6 +387,42 @@ d'arrivée au score — pas l'ordre de suggestion).
 | --- | --- |
 | `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
 | `NotFound` | Événement inexistant ou non visible pour le viewer. |
+
+---
+
+## `RemoveQueueEntry`
+
+Un-suggère un morceau encore en attente. `queue_entry#can_remove` (le
+suggesteur du morceau, **ou** l'hôte/admin de l'événement — `authz/model.fga` :
+`suggester or can_manage_queue from parent`) est déjà vérifié par
+l'intercepteur, directement sur l'entrée.
+
+Une vraie `DELETE`, pas un statut `removed` (l'enum `queue_entry_status`
+n'en a pas) : rien à auditer pour une file de vote en direct, et supprimer
+la ligne est ce qui permet à `event_queue_entries_one_active_per_song` de
+laisser re-suggérer le même morceau tout de suite.
+
+**Request** (`RemoveQueueEntryRequest`)
+
+| Champ | Type | Requis | Description |
+| --- | --- | --- | --- |
+| `event_public_id` | `string` (UUID, partie de l'URL) | oui | Résolu pour l'usage du handler (réponse, liste de la file) — aucune permission n'est vérifiée dessus : `can_remove` est asymétrique (suggesteur OU hôte/admin), donc la seule question qui compte porte sur l'entrée elle-même. |
+| `queue_entry_public_id` | `string` (UUID, partie de l'URL) | oui | |
+| `user_public_id` | `string` (UUID) | non | Peut être omis (rempli depuis la session) ; sert aussi à remplir `viewer_has_voted` sur la file retournée. |
+
+**Response** (`RemoveQueueEntryResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `event` | `MusicEventDTO` | |
+| `queue` | `EventQueueEntryDTO[]` | File à jour, sans l'entrée retirée. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | L'appelant n'est ni le suggesteur ni hôte/admin de cet événement — **pas** de `NotFound:true` sur cette `Requirement` (contrairement à celle de `CastVote`) : `can_remove` est une permission d'écriture, pas de lecture (docs/permissions.md §10), et renvoyer 404 à un membre qui voit déjà cette entrée via `ListEventQueue` serait incohérent. |
+| `FailedPrecondition` | L'entrée n'est plus `queued` (déjà `playing` ou `played`) — on ne peut pas retirer un morceau déjà lancé. |
 
 ---
 

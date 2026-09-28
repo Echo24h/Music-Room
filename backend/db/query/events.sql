@@ -297,6 +297,25 @@ UPDATE event_queue_entries SET status = 'playing' WHERE id = sqlc.arg('id');
 -- name: MarkQueueEntryPlayed :exec
 UPDATE event_queue_entries SET status = 'played', played_at = NOW() WHERE id = sqlc.arg('id');
 
+-- RemoveQueueEntry (docs/todo.md §3, docs/permissions.md §12):
+-- queue_entry#can_remove (suggester OR can_manage_queue from parent) is
+-- already checked by the interceptor against the entry itself -- no
+-- event_id needed here, same reasoning as CastVote's CastQueueVote just
+-- above it not taking one either. A genuine DELETE, not a status flag: no
+-- audit trail is needed for a live vote queue (event_ops -- unused for any
+-- mutation today, see docs/todo.md -- would be the place for one), and
+-- deleting is what makes event_queue_entries_one_active_per_song allow the
+-- same song to be re-suggested right away.
+--
+-- status = 'queued' in the WHERE is the compare-and-swap: "already playing
+-- or played" -- docs/permissions.md's "you cannot un-suggest a song that is
+-- already playing" -- surfaces as zero rows affected, not a race the
+-- caller can win against a concurrent PlayNextInEventQueue.
+-- name: RemoveQueueEntry :execrows
+DELETE FROM event_queue_entries
+WHERE id = $1
+  AND status = 'queued';
+
 -- Advances the radio station to a new song: reset the playhead, unpause, and
 -- record who (if anyone) triggered it.
 -- name: StartEventPlayback :one
