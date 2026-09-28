@@ -30,3 +30,24 @@ def test_invited_only_restricts_editing(
     )
     assert status == 200
     assert body["playlist"]["songCount"] == 1
+
+
+def test_open_edit_license_does_not_override_private_visibility(
+    make_user, make_song, create_playlist, add_song
+):
+    """Nuance explicitement soulignée par le commentaire de
+    playlist_service.proto/authz/model.fga : can_edit_songs est
+    `can_view AND open_edit`, jamais `open_edit` seul -- une licence
+    "everyone" n'ouvre donc l'édition qu'à qui peut DÉJÀ voir la playlist.
+    Sur une playlist privée, un outsider qui ne la voit même pas reste
+    bloqué malgré edit_license="everyone" (le défaut), ce qui serait facile
+    à rater en ne testant que le cas "invited_only" (voir le test
+    précédent)."""
+    owner = make_user()
+    outsider = make_user()
+    _, body = create_playlist(owner, visibility="private")
+    playlist_id = int(body["playlist"]["id"])
+    assert body["playlist"]["editLicense"] == "everyone"  # default, confirmed here on purpose.
+
+    status, _ = add_song(playlist_id, make_song(), outsider)
+    assert status == 403

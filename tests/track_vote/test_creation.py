@@ -82,3 +82,31 @@ def test_seeds_the_queue_from_a_source_playlist_and_starts_playing(
     # toute seule), le second attend son tour dans la file.
     assert body["playback"] is not None
     assert len(body["queue"]) == 1
+
+
+def test_seeding_from_a_playlist_you_cannot_view_is_denied(
+    api, make_user, auth_headers, create_event, eventually
+):
+    """Souligné par le commentaire de policy.go sur CreateEvent : sans cette
+    vérification, n'importe qui pourrait copier le contenu d'une playlist
+    privée d'autrui dans un event public en s'en servant comme source --
+    une fuite qui ne ressemble pas à une lecture. source_playlist_public_id
+    porte NotFound:true (c'est une permission de lecture, PermPlaylistView),
+    donc le refus est un 404, pas un 403 -- comme GetPlaylist sur la même
+    playlist depuis le même point de vue."""
+    stranger = make_user()
+    host = make_user()
+    status, playlist_body = api.post(
+        "/v1/playlists",
+        json={"name": "Stranger's Private Mix", "visibility": "private"},
+        headers=auth_headers(stranger),
+    )
+    assert status == 200
+    playlist_public_id = playlist_body["playlist"]["publicId"]
+    eventually(
+        lambda: api.get(f"/v1/playlists/{playlist_public_id}", headers=auth_headers(stranger)),
+        lambda status, _: status == 200,
+    )
+
+    status, _ = create_event(host, source_playlist_public_id=playlist_public_id)
+    assert status == 404
