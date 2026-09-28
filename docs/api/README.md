@@ -7,13 +7,18 @@ type, leur caractère optionnel et ce qu'ils déclenchent côté serveur.
 
 La référence *technique* (méthodes, types, codes HTTP) reste aussi
 auto-générée depuis les `.proto` (exigence V.4 : *"self-generated with
-Swagger"*), en OpenAPI v2 :
+Swagger"*), en OpenAPI v2, dans deux copies identiques (une par
+consommateur, voir `buf.gen.yaml`) :
 
 ```
-frontend/app/lib/gen/api_spec.swagger.json   # régénéré par buf
+frontend/app/lib/gen/api_spec.swagger.json   # consommé par le client Flutter
+backend/internal/apidocs/api_spec.swagger.json   # servi par le backend lui-même
 ```
 
-Régénérer après tout changement de `.proto` :
+La deuxième copie est servie en direct, avec une page Swagger UI qui la lit :
+sur un backend qui tourne, **http://localhost:8081/docs/**.
+
+Régénérer les deux après tout changement de `.proto` :
 
 ```bash
 make buf-rebuild
@@ -48,9 +53,9 @@ même backend :
 | REST/JSON (grpc-gateway) | `:8081` (`:8080` en local hors Docker) | `APP_HTTP_ADDR` |
 
 Chaque fichier de service donne, pour les RPC qui en ont un, le verbe et le
-chemin REST (annotation `google.api.http` du `.proto`). **`AuthService` n'a
-aucun mapping REST** — toutes ses RPC ne sont accessibles qu'en gRPC natif
-(voir [`auth-service.md`](auth-service.md)).
+chemin REST (annotation `google.api.http` du `.proto`). Les six services
+sont exposés en REST, `AuthService` compris (`RegisterAuthServiceHandlerFromEndpoint`
+dans `cmd/main.go`) — voir [`auth-service.md`](auth-service.md).
 
 Un champ du message lié à un paramètre de chemin (`{playlist_public_id}` par
 exemple) n'apparaît pas dans le corps JSON : grpc-gateway le lit dans l'URL.
@@ -90,10 +95,9 @@ Deux conséquences visibles sur la forme des requêtes :
   omis : il est rempli depuis le token. Envoyer celui de quelqu'un d'autre est
   refusé en `PermissionDenied`, plutôt que corrigé en silence.
 
-`AuthService` n'a **aucun mapping REST** et n'est pas non plus enregistré sur la
-passerelle : ses RPC ne sont joignables qu'en gRPC natif. Un client REST ne peut
-donc pas encore obtenir de token — c'est ce qui bloque la suite de tests Python
-([`todo.md`](../todo.md) §2.2).
+`AuthService` est enregistré sur la passerelle REST comme les cinq autres
+services : un client REST obtient un token via `POST /v1/auth/login` (ou
+`/v1/auth/register`) sans passer par gRPC natif.
 
 ## Conventions JSON
 
