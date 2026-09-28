@@ -5,7 +5,8 @@ valable sur tout event), voir test_standing_grant.py."""
 
 
 def test_delegated_device_can_control_playback_but_only_for_its_scope(
-    api, make_user, make_friendship, make_song, register_device
+    make_user, make_friendship, make_song, register_device, create_event, suggest,
+    set_event_playback, grant_control, eventually,
 ):
     """Une délégation créée avec event_id=X (pas une délégation permanente)
     ne doit donner le contrôle QUE sur l'event X : ce test crée deux
@@ -20,43 +21,30 @@ def test_delegated_device_can_control_playback_but_only_for_its_scope(
     _, body = register_device(host)
     device_id = int(body["device"]["id"])
 
-    _, event_body = api.post("/v1/events", json={"host_id": host, "name": "Delegated"})
+    _, event_body = create_event(host, name="Delegated")
     event_id = int(event_body["event"]["id"])
-    _, other_event_body = api.post("/v1/events", json={"host_id": host, "name": "Other event"})
+    _, other_event_body = create_event(host, name="Other event")
     other_event_id = int(other_event_body["event"]["id"])
-    api.post(
-        f"/v1/events/{event_id}/queue",
-        json={"deezer_song_id": make_song()["deezer_song_id"], "user_id": host},
-    )
-    api.post(
-        f"/v1/events/{other_event_id}/queue",
-        json={"deezer_song_id": make_song()["deezer_song_id"], "user_id": host},
-    )
+    suggest(event_id, host, make_song())
+    suggest(other_event_id, host, make_song())
 
     # No delegation yet: the friend cannot touch either event's playback.
-    status, _ = api.patch(
-        f"/v1/events/{event_id}/playback",
-        json={"user_id": friend, "is_paused": True, "device_id": device_id},
-    )
+    status, _ = set_event_playback(event_id, friend, device_id=device_id, is_paused=True)
     assert status == 403
 
     # Grant scoped to `event_id` only (not a standing grant).
-    api.post(
-        f"/v1/devices/{device_id}/control-licenses",
-        json={"granter_user_id": host, "grantee_user_id": friend, "event_id": event_id},
-    )
+    status, _ = grant_control(device_id, host, friend, event_id=event_id)
+    assert status == 200
 
-    # Fonctionne sur l'event ciblé par la délégation...
-    status, body = api.patch(
-        f"/v1/events/{event_id}/playback",
-        json={"user_id": friend, "is_paused": True, "device_id": device_id},
+    # Fonctionne sur l'event ciblé par la délégation (la tuple du don passe
+    # par l'outbox, asynchrone -- voir tests/conftest.py:eventually)...
+    status, body = eventually(
+        lambda: set_event_playback(event_id, friend, device_id=device_id, is_paused=True),
+        lambda status, _: status == 200,
     )
     assert status == 200
     assert body["playback"]["isPaused"] is True
 
     # The grant does not carry over to a different event.
-    status, _ = api.patch(
-        f"/v1/events/{other_event_id}/playback",
-        json={"user_id": friend, "is_paused": True, "device_id": device_id},
-    )
+    status, _ = set_event_playback(other_event_id, friend, device_id=device_id, is_paused=True)
     assert status == 403
