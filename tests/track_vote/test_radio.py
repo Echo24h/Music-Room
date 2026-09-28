@@ -18,7 +18,7 @@ pytestmark = pytest.mark.slow
 
 
 def test_auto_advances_when_the_current_song_ends(
-    api, make_user, make_song, create_event, suggest
+    make_user, make_song, create_event, suggest, get_playback
 ):
     """Personne n'appelle PlayNextInEventQueue : c'est le minuteur côté
     serveur, programmé sur la durée du morceau en cours, qui doit faire
@@ -38,13 +38,13 @@ def test_auto_advances_when_the_current_song_ends(
 
     time.sleep(3)  # laisse le minuteur (2s) se déclencher, avec de la marge.
 
-    status, body = api.get(f"/v1/events/{event_id}/playback", viewer_id=host)
+    status, body = get_playback(event_id, host)
     assert status == 200
     assert int(body["playback"]["currentSong"]["id"]) == next_song["id"]
 
 
 def test_stops_cleanly_when_the_queue_runs_dry(
-    api, make_user, make_song, create_event, suggest
+    make_user, make_song, create_event, suggest, get_playback
 ):
     """Quand le morceau en cours se termine et qu'il n'y a plus rien en
     file, la radio doit afficher "rien ne joue" (current_song vidé, en
@@ -59,7 +59,7 @@ def test_stops_cleanly_when_the_queue_runs_dry(
     suggest(event_id, host, only_song)  # rien d'autre en file derrière.
     time.sleep(3)
 
-    status, body = api.get(f"/v1/events/{event_id}/playback", viewer_id=host)
+    status, body = get_playback(event_id, host)
     assert status == 200
     playback = body["playback"]
     assert int(playback["currentQueueEntryId"]) == 0

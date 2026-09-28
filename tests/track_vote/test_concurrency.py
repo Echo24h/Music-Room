@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 
 def test_concurrent_votes_on_the_same_song_all_land_exactly_once(
-    api, make_user, make_song, create_event, suggest, vote
+    make_user, make_song, create_event, suggest, vote, get_queue
 ):
     """10 utilisateurs différents votent pour LA MÊME entrée de file en même
     temps. Sans verrouillage correct côté serveur, des votes concurrents
@@ -35,13 +35,13 @@ def test_concurrent_votes_on_the_same_song_all_land_exactly_once(
 
     assert all(status == 200 and body["accepted"] for status, body in results)
 
-    status, body = api.get(f"/v1/events/{event_id}/queue", viewer_id=host)
+    status, body = get_queue(event_id, host)
     entry = next(e for e in body["queue"] if int(e["id"]) == entry_id)
     assert int(entry["voteCount"]) == len(voters)
 
 
 def test_concurrent_votes_on_different_songs_all_land(
-    api, make_user, make_song, create_event, suggest, vote
+    make_user, make_song, create_event, suggest, vote, get_queue
 ):
     """Variante de la même exigence, mais avec des votes simultanés sur des
     ENTRÉES différentes plutôt que la même : ça exerce un chemin différent
@@ -69,6 +69,6 @@ def test_concurrent_votes_on_different_songs_all_land(
 
     assert all(status == 200 and body["accepted"] for status, body in results)
 
-    status, body = api.get(f"/v1/events/{event_id}/queue", viewer_id=host)
+    status, body = get_queue(event_id, host)
     counts = {int(e["id"]): int(e["voteCount"]) for e in body["queue"]}
     assert all(counts[entry_id] == 1 for entry_id in entry_ids)
