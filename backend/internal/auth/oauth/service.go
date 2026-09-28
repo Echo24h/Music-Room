@@ -17,6 +17,7 @@ type UserStore interface {
 	FindCredentialsByEmail(ctx context.Context, email string) (user.Credentials, error)
 	CreateFromOAuth(ctx context.Context, displayName, email string, emailVerified bool) (user.Credentials, error)
 	LinkOAuthIdentity(ctx context.Context, userID int64, provider, providerUserID, providerEmail string) error
+	UnlinkOAuthIdentity(ctx context.Context, userID int64, provider string) error
 }
 
 type SessionCreator interface {
@@ -30,11 +31,12 @@ type TokenGenerator interface {
 // Result : identique a celui du login classique. le client ne voit pas la
 // difference entre une connexion par mot de passe et une connexion sociale.
 type Result struct {
-	SessionToken string
-	ExpiresAt    time.Time
-	UserPublicID string
-	DisplayName  string
-	Email        string
+	SessionToken  string
+	ExpiresAt     time.Time
+	UserPublicID  string
+	DisplayName   string
+	Email         string
+	EmailVerified bool
 }
 
 type Service struct {
@@ -92,11 +94,12 @@ func (s *Service) Login(ctx context.Context, providerName, code, redirectURI str
 	}
 
 	return Result{
-		SessionToken: token,
-		ExpiresAt:    sess.ExpiresAt,
-		UserPublicID: creds.PublicID,
-		DisplayName:  creds.DisplayName,
-		Email:        creds.Email,
+		SessionToken:  token,
+		ExpiresAt:     sess.ExpiresAt,
+		UserPublicID:  creds.PublicID,
+		DisplayName:   creds.DisplayName,
+		Email:         creds.Email,
+		EmailVerified: creds.EmailVerified,
 	}, nil
 }
 
@@ -152,4 +155,36 @@ func uniqueDisplayName(p Profile) string {
 	}
 	local, _, _ := strings.Cut(p.Email, "@")
 	return local
+}
+
+func (s *Service) Link(ctx context.Context, userID int64, providerName, code, redirectURI string) error {
+	provider, err := s.providers.Get(providerName)
+	if err != nil {
+		return err
+	}
+
+	profile, err := provider.Exchange(ctx, code, redirectURI)
+	if err != nil {
+		return err
+	}
+
+	existing, err := s.users.FindByProviderIdentity(ctx, provider.Name(), profile.ProviderUserID)
+	if err == nil {
+		if existing.ID == userID {
+			return nil
+		}
+		return user.ErrIdentityAlreadyLinked
+	}
+	if !errors.Is(err, user.ErrNotFound) {
+		return err
+	}
+
+	return s.users.LinkOAuthIdentity(ctx, userID, provider.Name(), profile.ProviderUserID, profile.Email)
+}
+
+func (s *Service) Unlink(ctx context.Context, userID int64, providerName string) error {
+	if _, err := s.providers.Get(providerName); err != nil {
+		return err
+	}
+	return s.users.UnlinkOAuthIdentity(ctx, userID, providerName)
 }

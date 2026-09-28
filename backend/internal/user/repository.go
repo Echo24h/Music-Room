@@ -49,15 +49,13 @@ type Repository struct {
 // parce qu'il porte le hash du mot de passe : rien de tout ça ne doit finir
 // dans une réponse API.
 type Credentials struct {
-	ID           int64
-	PublicID     string
-	DisplayName  string
-	Email        string
-	PasswordHash string
-	HasPassword  bool
-	Status       string
-	// EmailVerified n'est rempli que par FindCredentialsByEmail : le login le
-	// renvoie au client pour qu'il affiche l'ecran de verification.
+	ID            int64
+	PublicID      string
+	DisplayName   string
+	Email         string
+	PasswordHash  string
+	HasPassword   bool
+	Status        string
 	EmailVerified bool
 }
 
@@ -76,7 +74,12 @@ type OAuthIdentity struct {
 	EmailVerified  bool
 }
 
-var ErrIdentityAlreadyLinked = errors.New("identity already linked to another account")
+var (
+	ErrIdentityAlreadyLinked = errors.New("identity already linked to another account")
+	ErrProviderAlreadyLinked = errors.New("account already linked to this provider")
+	ErrProviderNotLinked     = errors.New("provider not linked to this account")
+	ErrLastLoginMethod       = errors.New("cannot remove the last login method")
+)
 
 func NewRepository(db DB, ob *outbox.Outbox) *Repository {
 	return &Repository{db: db, q: sqlc.New(db), outbox: ob}
@@ -198,11 +201,12 @@ func (r *Repository) FindByProviderIdentity(ctx context.Context, provider, provi
 	}
 
 	return Credentials{
-		ID:          row.ID,
-		PublicID:    row.PublicID.String(),
-		DisplayName: row.DisplayName,
-		Email:       row.Email,
-		Status:      string(row.Status),
+		ID:            row.ID,
+		PublicID:      row.PublicID.String(),
+		DisplayName:   row.DisplayName,
+		Email:         row.Email,
+		Status:        string(row.Status),
+		EmailVerified: row.EmailVerifiedAt.Valid,
 	}, nil
 }
 
@@ -225,11 +229,12 @@ func (r *Repository) CreateFromOAuth(ctx context.Context, displayName, email str
 	}
 
 	return Credentials{
-		ID:          row.ID,
-		PublicID:    row.PublicID.String(),
-		DisplayName: row.DisplayName,
-		Email:       row.Email,
-		Status:      string(row.Status),
+		ID:            row.ID,
+		PublicID:      row.PublicID.String(),
+		DisplayName:   row.DisplayName,
+		Email:         row.Email,
+		Status:        string(row.Status),
+		EmailVerified: row.EmailVerifiedAt.Valid,
 	}, nil
 }
 
@@ -245,6 +250,9 @@ func (r *Repository) LinkOAuthIdentity(ctx context.Context, userID int64, provid
 
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		if pgErr.ConstraintName == "user_oauth_accounts_user_provider_key" {
+			return ErrProviderAlreadyLinked
+		}
 		return ErrIdentityAlreadyLinked
 	}
 	return err
@@ -554,6 +562,44 @@ func (r *Repository) ResetPassword(ctx context.Context, userID int64, passwordHa
 				ExceptSessionID: 0,
 			}); err != nil {
 				return struct{}{}, nil, err
+			}
+
+			return struct{}{}, nil, nil
+		})
+	return err
+}
+
+func (r *Repository) UnlinkOAuthIdentity(ctx context.Context, userID int64, provider string) error {
+	_, err := outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (struct{}, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			hasPassword, err := queries.LockUserForCredentialChange(ctx, userID)
+			if err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return struct{}{}, nil, ErrNotFound
+				}
+				return struct{}{}, nil, err
+			}
+
+			linked, err := queries.CountOAuthAccounts(ctx, userID)
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+
+			rows, err := queries.DeleteOAuthAccount(ctx, sqlc.DeleteOAuthAccountParams{
+				UserID:   userID,
+				Provider: sqlc.OauthProvider(provider),
+			})
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+			if rows == 0 {
+				return struct{}{}, nil, ErrProviderNotLinked
+			}
+
+			if !hasPassword && linked <= 1 {
+				return struct{}{}, nil, ErrLastLoginMethod
 			}
 
 			return struct{}{}, nil, nil

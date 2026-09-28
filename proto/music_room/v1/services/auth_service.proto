@@ -55,6 +55,18 @@ service AuthService {
       body: "*"
     };
   }
+  rpc LinkOAuthAccount(LinkOAuthAccountRequest) returns (LinkOAuthAccountResponse) {
+    option (google.api.http) = {
+      post: "/v1/auth/oauth/link"
+      body: "*"
+    };
+  }
+  rpc UnlinkOAuthAccount(UnlinkOAuthAccountRequest) returns (UnlinkOAuthAccountResponse) {
+    option (google.api.http) = {
+      post: "/v1/auth/oauth/unlink"
+      body: "*"
+    };
+  }
 }
 
 message RegisterRequest {
@@ -119,6 +131,7 @@ message OAuthLoginResponse {
   string user_public_id = 3;
   string display_name = 4;
   string email = 5;
+  bool email_verified = 6;
 }
 
 message RequestPasswordResetRequest {
@@ -134,3 +147,17 @@ message ResetPasswordRequest {
 }
 
 message ResetPasswordResponse {}
+
+message LinkOAuthAccountRequest {
+  string provider = 1;
+  string code = 2;
+  string redirect_uri = 3;
+}
+
+message LinkOAuthAccountResponse {}
+
+message UnlinkOAuthAccountRequest {
+  string provider = 1;
+}
+
+message UnlinkOAuthAccountResponse {}
