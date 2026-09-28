@@ -30,6 +30,7 @@ visibilité/licence/upload de cover).
 | [`DeletePlaylist`](#deleteplaylist) | `DELETE /v1/playlists/{playlist_public_id}` | Supprime (soft-delete) |
 | [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_public_id}/members` | Invite à une playlist privée/`invited_only` |
 | [`SetPlaylistMemberRole`](#setplaylistmemberrole) | `PATCH /v1/playlists/{playlist_public_id}/members/{member_user_public_id}` | Change le rôle d'un membre |
+| [`TransferPlaylistOwnership`](#transferplaylistownership) | `POST /v1/playlists/{playlist_public_id}/ownership-transfer` | Passe la propriété à un membre existant |
 | [`SetPlaylistCover`](#setplaylistcover) | `POST /v1/playlists/{playlist_public_id}/cover` | Pose/remplace la cover |
 | [`DeletePlaylistCover`](#deleteplaylistcover) | `DELETE /v1/playlists/{playlist_public_id}/cover` | Retire la cover |
 | [`ListPlaylistOpsSince`](#listplaylistopssince) | `GET /v1/playlists/{playlist_public_id}/ops` | Journal des mutations depuis une revision |
@@ -357,6 +358,44 @@ supprimée" distincte.
 | Code | Quand |
 | --- | --- |
 | `PermissionDenied` | L'appelant n'est pas le propriétaire, **ou** la playlist n'existe pas ou est déjà supprimée (pas de `NotFound:true` sur cette `Requirement`). |
+
+---
+
+## `TransferPlaylistOwnership`
+
+Passe la propriété à un membre **existant** (n'importe quel rôle sauf
+`owner`, ce qui est de toute façon le seul rôle possible dans le sens
+inverse). **Propriétaire seulement** (`can_transfer_ownership`, même
+restriction que `can_delete`).
+
+**L'ancien propriétaire devient `admin`**, pas retiré de la playlist ni sans
+rôle : il garde la gestion complète au quotidien (inviter, changer la
+visibilité/licence/cover, gérer les rôles des autres membres) mais perd
+`can_delete` et `can_transfer_ownership` — décision produit, pas une
+contrainte du modèle, qui n'impose rien sur ce que devient l'ancien
+propriétaire.
+
+**Request** (`TransferPlaylistOwnershipRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `new_owner_user_public_id` | `string` (UUID) | Doit déjà être membre de la playlist (n'importe quel rôle). |
+| `current_owner_user_public_id` | `string` (UUID) | Peut être omis (rempli depuis la session). |
+
+**Response** (`TransferPlaylistOwnershipResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist` | `PlaylistDTO` | `owner_id` mis à jour. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `new_owner_user_public_id` égale l'appelant (on ne peut pas se transférer la propriété à soi-même). |
+| `PermissionDenied` | L'appelant n'est pas le propriétaire (ou la playlist n'existe pas). |
+| `NotFound` | `new_owner_user_public_id` n'existe pas (cette `Requirement` porte `NotFound:true`), **ou** existe mais n'est pas membre de cette playlist — indistinguables : la deuxième condition est vérifiée par la requête SQL, pas par l'intercepteur. |
 
 ---
 

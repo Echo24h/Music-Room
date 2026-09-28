@@ -77,6 +77,15 @@ service PlaylistService {
   rpc DeletePlaylist(DeletePlaylistRequest) returns (DeletePlaylistResponse) {
     option (google.api.http) = {delete: "/v1/playlists/{playlist_public_id}"};
   }
+  // Hands the playlist to an existing member. Owner-only. The current owner
+  // is demoted to admin, not removed -- they keep day-to-day management,
+  // just not can_delete/can_transfer_ownership.
+  rpc TransferPlaylistOwnership(TransferPlaylistOwnershipRequest) returns (TransferPlaylistOwnershipResponse) {
+    option (google.api.http) = {
+      post: "/v1/playlists/{playlist_public_id}/ownership-transfer"
+      body: "*"
+    };
+  }
   // Invites a user to a private/invited_only playlist so they can find it
   // and, if the license requires it, edit it. Owner-only.
   rpc InviteToPlaylist(InviteToPlaylistRequest) returns (InviteToPlaylistResponse) {
@@ -205,6 +214,18 @@ message DeletePlaylistRequest {
 }
 message DeletePlaylistResponse {
   PlaylistDTO playlist = 1; // deleted_at now set.
+}
+
+message TransferPlaylistOwnershipRequest {
+  int64 playlist_id = 1;
+  int64 new_owner_user_id = 2; // must already be a member (any role but owner).
+  int64 current_owner_user_id = 3;
+  string playlist_public_id = 4;
+  string new_owner_user_public_id = 5;
+  string current_owner_user_public_id = 6; // the caller; must match the session.
+}
+message TransferPlaylistOwnershipResponse {
+  PlaylistDTO playlist = 1;
 }
 
 message InviteToPlaylistRequest {

@@ -164,6 +164,41 @@ WHERE id = $1
   AND deleted_at IS NULL
 RETURNING *;
 
+-- Transfers ownership. Three statements, one transaction (see
+-- Repository.TransferOwnership): promote the new owner's existing
+-- membership row, demote the current owner's to admin (product decision:
+-- the person who created the playlist keeps full day-to-day management,
+-- just not can_delete/can_transfer_ownership), then move the authority
+-- column itself. The first statement's affected-row count is the "is
+-- new_owner actually a member?" check -- 0 rows means they are not, which
+-- the caller reads as NotFound rather than silently doing nothing.
+-- name: PromotePlaylistMemberToOwner :execrows
+UPDATE playlist_members
+SET role = 'owner'
+WHERE playlist_id = sqlc.arg('playlist_id')
+  AND user_id = sqlc.arg('user_id')
+  AND role != 'owner';
+
+-- name: DemotePlaylistOwnerToAdmin :exec
+UPDATE playlist_members
+SET role = 'admin'
+WHERE playlist_id = sqlc.arg('playlist_id')
+  AND user_id = sqlc.arg('user_id')
+  AND role = 'owner';
+
+-- current_owner_id in the WHERE is a belt-and-suspenders check: the
+-- interceptor already confirmed the caller holds playlist#can_transfer_ownership
+-- (owner) via the graph before this runs, but tying the column update to the
+-- id that Check was actually about costs nothing and closes the (largely
+-- theoretical) gap between "the graph said so" and "the row still agrees".
+-- name: TransferPlaylistOwnership :one
+UPDATE playlists
+SET owner_id = sqlc.arg('new_owner_id')
+WHERE id = sqlc.arg('playlist_id')
+  AND owner_id = sqlc.arg('current_owner_id')
+  AND deleted_at IS NULL
+RETURNING *;
+
 -- Soft delete. No cascade to playlist_ops/playlist_songs/playlist_members --
 -- deleted_at IS NULL already gates every read and every id resolution
 -- (GetPlaylistIDByPublicID, below), so the row becomes unreachable through

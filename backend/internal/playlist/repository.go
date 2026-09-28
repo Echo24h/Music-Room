@@ -231,6 +231,64 @@ func (r *Repository) SetMemberRole(ctx context.Context, playlistID, userID int64
 		})
 }
 
+// TransferOwnership hands the playlist to an existing member and demotes the
+// current owner to admin (product decision: they keep day-to-day
+// management, just not can_delete/can_transfer_ownership).
+//
+// newOwnerID must already have a playlist_members row -- PromotePlaylistMemberToOwner
+// affects 0 rows otherwise, which surfaces as pgx.ErrNoRows here exactly like
+// a :one query finding nothing, so the caller's existing databaseError
+// mapping (-> NotFound) needs no special case for it.
+//
+// Two Changes, not one: PlaylistMember already handles a role swap
+// generically (write the new role, delete the other three -- see
+// authz/playlist.go), so reusing it for both users is the same tuple
+// constructor SetMemberRole/AddMember use, not new logic.
+func (r *Repository) TransferOwnership(ctx context.Context, playlistID, currentOwnerID, newOwnerID int64) (sqlc.Playlist, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (sqlc.Playlist, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			rows, err := queries.PromotePlaylistMemberToOwner(ctx, sqlc.PromotePlaylistMemberToOwnerParams{
+				PlaylistID: playlistID, UserID: newOwnerID,
+			})
+			if err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+			if rows == 0 {
+				return sqlc.Playlist{}, nil, pgx.ErrNoRows
+			}
+
+			if err := queries.DemotePlaylistOwnerToAdmin(ctx, sqlc.DemotePlaylistOwnerToAdminParams{
+				PlaylistID: playlistID, UserID: currentOwnerID,
+			}); err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+
+			updated, err := queries.TransferPlaylistOwnership(ctx, sqlc.TransferPlaylistOwnershipParams{
+				PlaylistID: playlistID, NewOwnerID: newOwnerID, CurrentOwnerID: currentOwnerID,
+			})
+			if err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+
+			newOwnerPublicID, err := queries.GetUserPublicID(ctx, newOwnerID)
+			if err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+			currentOwnerPublicID, err := queries.GetUserPublicID(ctx, currentOwnerID)
+			if err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+
+			changes := []authz.Change{
+				authz.PlaylistMember(updated.PublicID.String(), newOwnerPublicID.String(), authz.RoleOwner),
+				authz.PlaylistMember(updated.PublicID.String(), currentOwnerPublicID.String(), authz.RoleAdmin),
+			}
+			return updated, changes, nil
+		})
+}
+
 // CoverUpload is everything SetCover needs that the service had to compute
 // first: the two files are already resized and written to disk by then.
 //

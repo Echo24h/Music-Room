@@ -42,15 +42,19 @@
   - Route through `ListObjects` in OpenFGA instead of Go `SELECT` filtering to prevent private playlist leaking.
 - [x] **Implement `ListPlaylistOpsSince` RPC** — fait (branche `feat/playlist`) : la requête
   SQL existait déjà, il manquait juste la RPC. Testé : `tests/playlist_editor/test_ops.py`.
-- [ ] **Implement missing playlist lifecycle/permission RPCs**
-  - Implement ownership transfers (hooking into `can_transfer_ownership`).
+- [x] **Implement missing playlist lifecycle/permission RPCs** — fait (branche `feat/playlist`).
+  - ~~Implement ownership transfers~~ fait (`TransferPlaylistOwnership`, `can_transfer_ownership`,
+    owner-only) : l'ancien propriétaire devient `admin` (décision produit — garde la gestion au
+    quotidien, perd `can_delete`/`can_transfer_ownership`), le modèle n'imposant rien sur ce point.
+    Testé : `tests/playlist_editor/test_transfer_ownership.py`.
   - ~~`DeletePlaylist`~~ fait (branche `feat/playlist`) : soft-delete (`deleted_at`), owner-only
     (`can_delete` n'inclut pas admin). Corrigé au passage : `playlistDTO` (internal/playlist/service.go)
     ne posait jamais `deleted_at`/`created_at`/`updated_at` sur AUCUNE réponse de ce service, alors que
     `docs/api/playlist-service.md` les documentait comme de vrais champs — invisible tant que rien ne
     posait jamais `deleted_at`. Testé : `tests/playlist_editor/test_delete.py`.
   - ~~member role changes~~ fait (branche `feat/playlist`, `SetPlaylistMemberRole`) : `can_manage_members`
-    (owner ou admin), jamais vers/depuis `owner` (réservé à `can_transfer_ownership`, toujours pas de RPC).
+    (owner ou admin), jamais vers/depuis `owner` (réservé à `can_transfer_ownership`, désormais couvert
+    par `TransferPlaylistOwnership` ci-dessus).
     Testé : `tests/playlist_editor/test_member_roles.py`.
 
 ---

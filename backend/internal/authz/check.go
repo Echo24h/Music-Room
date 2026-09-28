@@ -36,14 +36,15 @@ const (
 	PermUserReceiveInvitation Permission = "can_receive_invitation"
 
 	// --- playlist -----------------------------------------------------------
-	PermPlaylistView             Permission = "can_view"
-	PermPlaylistEditSongs        Permission = "can_edit_songs"
-	PermPlaylistSetCover         Permission = "can_set_cover"
-	PermPlaylistChangeVisibility Permission = "can_change_visibility"
-	PermPlaylistChangeLicense    Permission = "can_change_license"
-	PermPlaylistInvite           Permission = "can_invite"
-	PermPlaylistManageMembers    Permission = "can_manage_members"
-	PermPlaylistDelete           Permission = "can_delete"
+	PermPlaylistView              Permission = "can_view"
+	PermPlaylistEditSongs         Permission = "can_edit_songs"
+	PermPlaylistSetCover          Permission = "can_set_cover"
+	PermPlaylistChangeVisibility  Permission = "can_change_visibility"
+	PermPlaylistChangeLicense     Permission = "can_change_license"
+	PermPlaylistInvite            Permission = "can_invite"
+	PermPlaylistManageMembers     Permission = "can_manage_members"
+	PermPlaylistDelete            Permission = "can_delete"
+	PermPlaylistTransferOwnership Permission = "can_transfer_ownership"
 
 	// --- event --------------------------------------------------------------
 	PermEventView           Permission = "can_view"

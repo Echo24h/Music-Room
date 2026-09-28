@@ -183,6 +183,18 @@ def set_playlist_cover(api, tiny_png_base64, auth_headers, playlist_public_id_of
 
 
 @pytest.fixture
+def transfer_ownership(api, public_id_of, auth_headers, playlist_public_id_of):
+    def _transfer(playlist_id, new_owner_id, current_owner_id):
+        return api.post(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}/ownership-transfer",
+            json={"new_owner_user_public_id": public_id_of(new_owner_id)},
+            headers=auth_headers(current_owner_id),
+        )
+
+    return _transfer
+
+
+@pytest.fixture
 def delete_playlist(api, auth_headers, playlist_public_id_of):
     def _delete(playlist_id, user_id):
         return api.delete(

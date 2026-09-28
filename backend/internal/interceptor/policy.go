@@ -224,6 +224,15 @@ var policies = map[string]Policy{
 				Permission: authz.PermPlaylistDelete, Resolve: true},
 		},
 	},
+	"/music_room.v1.PlaylistService/TransferPlaylistOwnership": {
+		CallerPublicIDField: "current_owner_user_public_id",
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistTransferOwnership, Resolve: true},
+			{Type: authz.TypeUser, IDField: "new_owner_user_public_id", Resolve: true, NotFound: true},
+		},
+		Residual: "new_owner_user_id must already be a member -- scoped by the query",
+	},
 	"/music_room.v1.PlaylistService/ListPlaylistOpsSince": {
 		CallerPublicIDField: "viewer_public_id",
 		Require: []Requirement{

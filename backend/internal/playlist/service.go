@@ -535,6 +535,25 @@ func (s *Service) DeletePlaylist(ctx context.Context, req *pb.DeletePlaylistRequ
 	return &pb.DeletePlaylistResponse{Playlist: playlistDTO(ctx, db.New(s.pool), deleted)}, nil
 }
 
+// TransferPlaylistOwnership passe la propriété à un membre existant.
+// playlist#can_transfer_ownership (propriétaire seulement) est déjà vérifié
+// par l'intercepteur. L'ancien propriétaire devient admin -- pas retiré de
+// la playlist, pas sans rôle : il garde la gestion au quotidien, seulement
+// plus can_delete/can_transfer_ownership.
+func (s *Service) TransferPlaylistOwnership(ctx context.Context, req *pb.TransferPlaylistOwnershipRequest) (*pb.TransferPlaylistOwnershipResponse, error) {
+	if req.GetPlaylistId() <= 0 || req.GetNewOwnerUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id and new_owner_user_id are required")
+	}
+	if req.GetNewOwnerUserId() == req.GetCurrentOwnerUserId() {
+		return nil, status.Error(codes.InvalidArgument, "cannot transfer ownership to yourself")
+	}
+	updated, err := s.repo.TransferOwnership(ctx, req.GetPlaylistId(), req.GetCurrentOwnerUserId(), req.GetNewOwnerUserId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.TransferPlaylistOwnershipResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
+}
+
 // appendPlaylistOp journalise une mutation dans playlist_ops, à la revision
 // que BumpPlaylistRevision vient de retourner (étape 3 du schéma décrit en
 // tête de db/query/playlists.sql).
