@@ -144,6 +144,13 @@ services:
       # raison, bien plus tard.
       APP_OPENFGA_API_URL: http://openfga:8080
       APP_OPENFGA_STORE_ID: "01MRAVTHZ00000000000000000"
+      # 1s au lieu des 15s par defaut : la suite pytest (tests/) ecrit via la
+      # vraie API (block, invite, grant...) puis verifie une permission qui
+      # depend de la tuple que ca vient d'enqueuer dans l'outbox -- a 15s
+      # d'intervalle, ces tests attendraient inutilement longtemps ou
+      # deviendraient flaky. Local/test uniquement, ce fichier n'est pas ce
+      # qui tourne en prod.
+      APP_OPENFGA_SYNC_INTERVAL_SECONDS: "1"
     depends_on:
       postgres:
         condition: service_healthy

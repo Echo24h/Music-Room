@@ -32,6 +32,26 @@ BASE_URL = os.environ.get("API_BASE_URL", "http://localhost:8081")
 DB_DSN = os.environ.get(
     "TEST_DATABASE_URL", "postgresql://postgres:secret@localhost:5432/music_room"
 )
+OPENFGA_URL = os.environ.get("OPENFGA_API_URL", "http://localhost:8082")
+OPENFGA_STORE_ID = os.environ.get("OPENFGA_STORE_ID", "01MRAVTHZ00000000000000000")
+
+
+def fga_write(writes=None, deletes=None):
+    """Écrit/supprime des tuples OpenFGA directement, en contournant l'outbox
+    (backend/internal/authz/outbox) -- nécessaire pour tout ce que les
+    fixtures de ce fichier créent en SQL direct (make_user), puisque rien
+    n'enqueue alors la tuple que le vrai chemin applicatif aurait écrite. Voir
+    backend/internal/authz/tuple.go:NewUser pour la liste canonique des
+    tuples qu'un compte a besoin dès sa création."""
+    body = {}
+    if writes:
+        body["writes"] = {"tuple_keys": writes}
+    if deletes:
+        body["deletes"] = {"tuple_keys": deletes}
+    if not body:
+        return
+    r = requests.post(f"{OPENFGA_URL}/stores/{OPENFGA_STORE_ID}/write", json=body, timeout=10)
+    r.raise_for_status()
 
 
 def unique_suffix() -> str:
@@ -143,8 +163,16 @@ def make_user(db_conn):
                 """,
                 (user_id, token_hash),
             )
+        public_id = str(public_id)
+        # account_owner + anyone : les deux tuples qu'un compte a dès sa
+        # création (NewUser côté Go) et sans lesquelles même le propriétaire
+        # ne peut rien faire sur son propre compte -- voir fga_write ci-dessus.
+        fga_write(writes=[
+            {"user": f"user:{public_id}", "relation": "account_owner", "object": f"user:{public_id}"},
+            {"user": "user:*", "relation": "anyone", "object": f"user:{public_id}"},
+        ])
         created_ids.append(user_id)
-        sessions[user_id] = (str(public_id), token)
+        sessions[user_id] = (public_id, token)
         return user_id
 
     _make.sessions = sessions
@@ -156,6 +184,13 @@ def make_user(db_conn):
         # ON DELETE CASCADE depuis users.id).
         with db_conn.cursor() as cur:
             cur.execute("DELETE FROM users WHERE id = ANY(%s)", (created_ids,))
+        fga_write(deletes=[
+            {"user": f"user:{public_id}", "relation": "account_owner", "object": f"user:{public_id}"}
+            for public_id, _ in sessions.values()
+        ] + [
+            {"user": "user:*", "relation": "anyone", "object": f"user:{public_id}"}
+            for public_id, _ in sessions.values()
+        ])
 
 
 @pytest.fixture
@@ -233,6 +268,32 @@ def fetch_media(api):
         return r.status_code, r.content
 
     return _fetch
+
+
+@pytest.fixture
+def eventually():
+    """Réessaie `call()` jusqu'à ce que `predicate(status, body)` soit vrai ou
+    que `timeout` s'écoule, et renvoie le dernier essai.
+
+    Nécessaire pour toute assertion qui dépend d'un effet passé par l'API
+    réelle (block, invite, grant de contrôle...) qui écrit une tuple OpenFGA
+    via l'outbox asynchrone (APP_OPENFGA_SYNC_INTERVAL_SECONDS, 1s dans
+    docker-compose.yaml pour ces tests) plutôt que par insertion SQL directe
+    -- une assertion immédiate après l'appel court-circuiterait le worker,
+    pas seulement le cas testé. Le timeout par défaut (2s) laisse largement
+    de marge au-dessus de l'intervalle configuré ; si ça n'a toujours pas
+    convergé à l'échéance, le dernier essai renvoyé fait échouer l'assertion
+    normalement plutôt que de masquer un vrai bug derrière un retry sans fin."""
+
+    def _eventually(call, predicate, timeout=2.0, interval=0.05):
+        deadline = time.time() + timeout
+        result = call()
+        while not predicate(*result) and time.time() < deadline:
+            time.sleep(interval)
+            result = call()
+        return result
+
+    return _eventually
 
 
 @pytest.fixture
