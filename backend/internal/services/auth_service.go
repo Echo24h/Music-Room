@@ -11,6 +11,7 @@ import (
 	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/logout"
 	"example.com/music-app/internal/auth/oauth"
+	"example.com/music-app/internal/auth/onetimecode"
 	"example.com/music-app/internal/auth/passwordreset"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/user"
@@ -74,6 +75,9 @@ func toGRPCError(err error) error {
 		return status.Error(codes.InvalidArgument, err.Error())
 	case errors.Is(err, login.ErrInvalidCredentials):
 		return status.Error(codes.Unauthenticated, err.Error())
+	case errors.Is(err, login.ErrTooManyAttempts),
+		errors.Is(err, onetimecode.ErrTooManyRequests):
+		return status.Error(codes.ResourceExhausted, err.Error())
 	case errors.Is(err, logout.ErrMissingToken):
 		return status.Error(codes.Unauthenticated, err.Error())
 	case errors.Is(err, emailverif.ErrInvalidCode):

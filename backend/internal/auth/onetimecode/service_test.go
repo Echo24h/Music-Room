@@ -34,6 +34,11 @@ type fakeStore struct {
 
 	consumeOK     bool
 	consumeCalled bool
+
+	shortCount   int64
+	longCount    int64
+	countedShort time.Time
+	countedLong  time.Time
 }
 
 func (f *fakeStore) IssueCode(ctx context.Context, userID int64, purpose token.Purpose, tokenHash []byte, expiresAt time.Time) error {
@@ -57,6 +62,12 @@ func (f *fakeStore) UseCodeAttempt(ctx context.Context, userID int64, purpose to
 func (f *fakeStore) Consume(ctx context.Context, tokenID int64) (bool, error) {
 	f.consumeCalled = true
 	return f.consumeOK, nil
+}
+
+func (f *fakeStore) CountRecentCodes(ctx context.Context, userID int64, purpose token.Purpose, shortSince, longSince time.Time) (int64, int64, error) {
+	f.countedShort = shortSince
+	f.countedLong = longSince
+	return f.shortCount, f.longCount, nil
 }
 
 var fixedNow = time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
@@ -161,5 +172,38 @@ func TestZeroConfigFallsBackToDefaults(t *testing.T) {
 	}
 	if store.attemptMax != DefaultMaxAttempts {
 		t.Errorf("max essais par defaut non applique: %d", store.attemptMax)
+	}
+}
+
+func TestIssueRejectsTooManyRequests(t *testing.T) {
+	cases := []struct {
+		name  string
+		store *fakeStore
+	}{
+		{"deja un code dans la minute", &fakeStore{shortCount: ShortWindowMax}},
+		{"quota horaire atteint", &fakeStore{longCount: LongWindowMax}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := newTestService(tc.store).Issue(context.Background(), 42, token.PurposePasswordReset)
+			if !errors.Is(err, ErrTooManyRequests) {
+				t.Fatalf("attendu ErrTooManyRequests, got %v", err)
+			}
+			if tc.store.issuedHash != nil {
+				t.Error("code emis malgre la limite")
+			}
+		})
+	}
+}
+
+func TestIssueCountsFromNow(t *testing.T) {
+	store := &fakeStore{}
+
+	if _, err := newTestService(store).Issue(context.Background(), 42, token.PurposePasswordReset); err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	if !store.countedShort.Equal(fixedNow.Add(-ShortWindow)) || !store.countedLong.Equal(fixedNow.Add(-LongWindow)) {
+		t.Errorf("fenetres = %v / %v", store.countedShort, store.countedLong)
 	}
 }
