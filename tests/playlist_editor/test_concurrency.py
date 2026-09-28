@@ -1,7 +1,7 @@
 """Exigence explicite du sujet : "You should especially care about the
 management of competition problematics: for instance, if several people
 move different tracks or the same one in a playlist." Comme pour
-track_vote/test_concurrency.py, ce test envoie de vrais ajouts HTTP en
+track_vote/test_concurrency.py, ces tests envoient de vrais appels HTTP en
 parallèle plutôt que de simuler la concurrence : c'est le seul moyen de
 vérifier que le verrouillage de ligne (BumpPlaylistRevision, cf.
 db/query/playlists.sql) fait effectivement son travail."""
@@ -52,3 +52,43 @@ def test_concurrent_additions_from_different_members_all_land(
     assert body["playlist"]["songCount"] == len(editors)
     assert int(body["playlist"]["revision"]) == len(editors)
     assert len(body["songs"]) == len(editors)
+
+
+def test_concurrent_moves_from_the_same_base_revision_only_one_lands(
+    make_user, make_song, create_playlist, add_song, move_song, get_playlist
+):
+    """Complète le test ci-dessus sur l'autre moitié de la citation du sujet
+    ("move different tracks or the same one") : 8 utilisateurs tentent
+    chacun de déplacer un morceau DIFFÉRENT, tous depuis la MÊME
+    base_revision -- comme s'ils avaient tous lu la playlist en même temps
+    puis réagi simultanément. BumpPlaylistRevision sérialise l'accès à la
+    ligne playlists, donc un seul peut voir cette revision encore valide au
+    moment où il l'obtient ; les 7 autres doivent être rejetés proprement
+    (ABORTED), pas appliqués sur un ordre déjà périmé ni perdus en silence."""
+    owner = make_user()
+    _, body = create_playlist(owner)
+    playlist_id = int(body["playlist"]["id"])
+
+    playlist_song_ids = []
+    for _ in range(8):
+        status, body = add_song(playlist_id, make_song(), owner)
+        playlist_song_ids.append(int(body["songs"][0]["id"]))
+    base_revision = int(body["playlist"]["revision"])
+    assert base_revision == 8
+
+    def move(playlist_song_id):
+        return move_song(playlist_id, playlist_song_id, to_position=0, base_revision=base_revision, user_id=owner)
+
+    with ThreadPoolExecutor(max_workers=len(playlist_song_ids)) as pool:
+        results = list(pool.map(move, playlist_song_ids))
+
+    statuses = [status for status, _ in results]
+    assert statuses.count(200) == 1, statuses
+    assert statuses.count(409) == 7, statuses
+
+    # revision n'a avancé que d'un cran : les tentatives rejetées n'ont rien
+    # commité (le rollback annule aussi leur BumpPlaylistRevision).
+    status, body = get_playlist(playlist_id, owner)
+    assert status == 200
+    assert int(body["playlist"]["revision"]) == base_revision + 1
+    assert len(body["songs"]) == len(playlist_song_ids)  # rien perdu ni dupliqué

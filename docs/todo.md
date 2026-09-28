@@ -30,9 +30,10 @@
 
 ## 2. Playlist Editor (V.2.3)
 
-- [ ] **Implement `MoveSongInPlaylist` RPC**
-  - Enforce transaction order: `BumpPlaylistRevision` → execute move → `AppendPlaylistOp`.
-  - Reject stale operations using `base_revision` with an `ABORTED` error code.
+- [x] **Implement `MoveSongInPlaylist` RPC** — fait (branche `feat/playlist`) : renumérote en
+  entiers propres plutôt que d'insérer une position fractionnaire (`position` est un `int32`
+  exposé au client). Concurrence vérifiée sous charge réelle :
+  `tests/playlist_editor/test_concurrency.py::test_concurrent_moves_from_the_same_base_revision_only_one_lands`.
 - [x] **Implement `SetPlaylistEditLicense` RPC** — fait (branche `feat/playlist`) : miroir de
   `SetPlaylistVisibility` sur le wildcard `open_edit` (`can_change_license` = owner ou admin,
   pas owner-only comme décrit ici avant implémentation — voir le modèle). Testé :

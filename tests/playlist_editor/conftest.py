@@ -93,6 +93,18 @@ def add_song(api, auth_headers, playlist_public_id_of):
 
 
 @pytest.fixture
+def move_song(api, auth_headers, playlist_public_id_of):
+    def _move(playlist_id, playlist_song_id, to_position, base_revision, user_id):
+        return api.patch(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}/songs/{playlist_song_id}",
+            json={"to_position": to_position, "base_revision": base_revision},
+            headers=auth_headers(user_id),
+        )
+
+    return _move
+
+
+@pytest.fixture
 def remove_song(api, auth_headers, playlist_public_id_of):
     def _remove(playlist_id, playlist_song_id, user_id):
         return api.delete(

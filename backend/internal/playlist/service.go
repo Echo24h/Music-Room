@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
@@ -407,6 +408,92 @@ func (s *Service) ListPlaylistOpsSince(ctx context.Context, req *pb.ListPlaylist
 	return &pb.ListPlaylistOpsSinceResponse{Ops: playlistOpsDTO(ops)}, nil
 }
 
+// MoveSongInPlaylist déplace un morceau vers un nouvel index (0-based) parmi
+// les morceaux de la playlist. Même trois temps que AddSongToPlaylist/
+// RemoveSongFromPlaylist (BumpPlaylistRevision -> changement ->
+// AppendPlaylistOp) : add_song / remove_song / move_song sont une seule
+// permission (authz/model.fga), déjà vérifiée par l'intercepteur.
+//
+// Renumérote en entiers propres plutôt que d'insérer une position
+// fractionnaire au milieu de deux voisines -- voir le commentaire de
+// UpdatePlaylistSongPosition (db/query/playlists.sql) pour pourquoi : le
+// coût O(n) est négligeable à l'échelle d'une playlist, et ça évite qu'une
+// valeur fractionnaire remonte dans PlaylistSongDTO.position (int32).
+func (s *Service) MoveSongInPlaylist(ctx context.Context, req *pb.MoveSongInPlaylistRequest) (*pb.MoveSongInPlaylistResponse, error) {
+	if req.GetPlaylistId() <= 0 || req.GetPlaylistSongId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id and playlist_song_id are required")
+	}
+	if req.GetToPosition() < 0 {
+		return nil, status.Error(codes.InvalidArgument, "to_position must be >= 0")
+	}
+	tx, queries, err := s.beginTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	// Verrouille la ligne playlists (même verrou que toute autre mutation)
+	// avant de lire quoi que ce soit d'autre : la comparaison à
+	// base_revision doit voir un état qu'aucun autre éditeur concurrent ne
+	// peut plus changer sous nos pieds.
+	revision, err := queries.BumpPlaylistRevision(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if revision-1 != req.GetBaseRevision() {
+		return nil, status.Errorf(codes.Aborted,
+			"stale base_revision: playlist is at revision %d", revision-1)
+	}
+
+	songs, err := queries.GetPlaylistSongsByPlaylistID(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	ids := make([]int64, 0, len(songs))
+	found := false
+	for _, song := range songs {
+		if song.ID == req.GetPlaylistSongId() {
+			found = true
+			continue
+		}
+		ids = append(ids, song.ID)
+	}
+	if !found {
+		return nil, status.Error(codes.NotFound, "playlist song not found")
+	}
+
+	toPosition := int(req.GetToPosition())
+	if toPosition > len(ids) {
+		toPosition = len(ids)
+	}
+	ordered := make([]int64, 0, len(ids)+1)
+	ordered = append(ordered, ids[:toPosition]...)
+	ordered = append(ordered, req.GetPlaylistSongId())
+	ordered = append(ordered, ids[toPosition:]...)
+
+	for i, id := range ordered {
+		if err := queries.UpdatePlaylistSongPosition(ctx, db.UpdatePlaylistSongPositionParams{
+			ID: id, PlaylistID: req.GetPlaylistId(), Position: intToNumeric(int64(i + 1)),
+		}); err != nil {
+			return nil, databaseError(err)
+		}
+	}
+
+	if err := appendPlaylistOp(ctx, queries, req.GetPlaylistId(), revision, req.GetUserId(),
+		db.PlaylistOpTypeMoveSong, map[string]any{"playlist_song_id": req.GetPlaylistSongId(), "to_position": toPosition}); err != nil {
+		return nil, err
+	}
+	if err := commitTx(ctx, tx, "could not move playlist song"); err != nil {
+		return nil, err
+	}
+
+	playlistDto, songsDto, err := s.fetchPlaylistWithSongs(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, err
+	}
+	return &pb.MoveSongInPlaylistResponse{Playlist: playlistDto, Songs: songsDto}, nil
+}
+
 func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (*pb.GetPlaylistResponse, error) {
 	if req.GetPlaylistId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
@@ -536,6 +623,17 @@ func validVisibility(value string) (string, error) {
 // "non fourni", par cohérence avec le reste du code (added_by_id, actor_id...).
 func optionalInt8(id int64) pgtype.Int8 {
 	return pgtype.Int8{Int64: id, Valid: id > 0}
+}
+
+// intToNumeric convertit un entier en pgtype.Numeric pour
+// UpdatePlaylistSongPosition -- même geste que optionalNumeric
+// (internal/event/dto.go) pour les coordonnées, en passant par une chaîne
+// plutôt qu'un flottant : un entier tient exactement, pas d'arrondi à
+// craindre.
+func intToNumeric(value int64) pgtype.Numeric {
+	var n pgtype.Numeric
+	_ = n.Scan(strconv.FormatInt(value, 10))
+	return n
 }
 
 func databaseError(err error) error {

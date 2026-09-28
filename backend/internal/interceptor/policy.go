@@ -241,6 +241,14 @@ var policies = map[string]Policy{
 		},
 		Residual: "playlist_song_id must belong to this playlist -- scoped by the query",
 	},
+	"/music_room.v1.PlaylistService/MoveSongInPlaylist": {
+		CallerPublicIDField: "user_public_id",
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistEditSongs, Resolve: true},
+		},
+		Residual: "playlist_song_id must belong to this playlist -- scoped by the query; base_revision checked in the handler",
+	},
 	"/music_room.v1.PlaylistService/SetPlaylistVisibility": {
 		Require: []Requirement{
 			{Type: authz.TypePlaylist, IDField: "playlist_public_id",

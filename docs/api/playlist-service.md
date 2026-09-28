@@ -25,6 +25,7 @@ visibilité/licence/upload de cover).
 | [`SetPlaylistEditLicense`](#setplaylisteditlicense) | `PATCH /v1/playlists/{playlist_public_id}/edit-license` | Change everyone/invited_only |
 | [`AddSongToPlaylist`](#addsongtoplaylist) | `POST /v1/playlists/{playlist_public_id}/songs` | Ajoute un morceau |
 | [`RemoveSongFromPlaylist`](#removesongfromplaylist) | `DELETE /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Retire un morceau |
+| [`MoveSongInPlaylist`](#movesonginplaylist) | `PATCH /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Déplace un morceau |
 | [`GetPlaylist`](#getplaylist) | `GET /v1/playlists/{playlist_public_id}` | Playlist + morceaux |
 | [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_public_id}/members` | Invite à une playlist privée/`invited_only` |
 | [`SetPlaylistMemberRole`](#setplaylistmemberrole) | `PATCH /v1/playlists/{playlist_public_id}/members/{member_user_public_id}` | Change le rôle d'un membre |
@@ -242,6 +243,57 @@ Même garde d'édition qu'`AddSongToPlaylist`.
 | `InvalidArgument` | `playlist_song_id <= 0`. |
 | `PermissionDenied` | L'appelant ne peut pas éditer cette playlist, **ou la playlist n'existe pas** (même absence de `NotFound:true` qu'[`AddSongToPlaylist`](#addsongtoplaylist) — vérifié : `tests/playlist_editor/test_not_found.py::test_remove_song_from_unknown_playlist_is_denied`). |
 | `NotFound` | `playlist_song_id` n'appartient pas à cette playlist (la playlist, elle, existe et est éditable par l'appelant). |
+
+---
+
+## `MoveSongInPlaylist`
+
+Déplace un morceau vers un nouvel index **0-based** parmi les morceaux de la
+playlist (`to_position=0` = premier). Renumérote tous les morceaux en
+entiers propres (1, 2, 3...) plutôt que d'insérer une valeur fractionnaire
+au milieu de deux voisines : `position` est exposé comme un entier dans
+`PlaylistSongDTO`, et un coût O(n) par déplacement est négligeable à
+l'échelle d'une playlist (voir `db/query/playlists.sql`,
+`UpdatePlaylistSongPosition`). Même garde d'édition qu'`AddSongToPlaylist`
+(add_song / remove_song / move_song sont une seule permission,
+`authz/model.fga`).
+
+**Concurrence** (exigence explicite du sujet) : `base_revision` doit
+correspondre à la revision **actuelle** de la playlist. `BumpPlaylistRevision`
+verrouille la ligne avant toute comparaison, donc si deux clients envoient un
+déplacement depuis la même revision en même temps, le premier à obtenir le
+verrou réussit et fait avancer la revision ; le second, en l'obtenant à son
+tour, voit une revision qui ne correspond plus à son `base_revision` et est
+refusé (`ABORTED`) **sans que sa tentative ne soit appliquée ni que la
+revision n'avance pour lui** — la transaction entière est annulée, pas
+seulement le déplacement. Vérifié sous vraie concurrence :
+`tests/playlist_editor/test_concurrency.py::test_concurrent_moves_from_the_same_base_revision_only_one_lands`.
+
+**Request** (`MoveSongInPlaylistRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `playlist_song_id` | `int64` (partie de l'URL) | Comme pour `RemoveSongFromPlaylist` : pas un `*_public_id`, portée par la requête SQL. |
+| `to_position` | `int32` | Index 0-based visé dans la liste résultante. Une valeur `>=` au nombre de morceaux restants place le morceau en dernier. |
+| `base_revision` | `int64` | Doit égaler `PlaylistDTO.revision` telle que le client la connaît. |
+| `user_public_id` | `string` (UUID) | Peut être omis (rempli depuis la session). |
+
+**Response** (`MoveSongInPlaylistResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist` | `PlaylistDTO` | `revision` incrémentée d'exactement 1. |
+| `songs` | `PlaylistSongDTO[]` | Tous les morceaux, dans le nouvel ordre. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `to_position < 0`. |
+| `PermissionDenied` | L'appelant ne peut pas éditer cette playlist, **ou la playlist n'existe pas** (même absence de `NotFound:true` que `RemoveSongFromPlaylist`). |
+| `Aborted` | `base_revision` ne correspond plus à la revision actuelle (voir Concurrence ci-dessus) — **409** côté REST, voir [`README.md`](README.md#erreurs) : c'est la seule RPC de toute l'API qui renvoie ce code aujourd'hui. |
+| `NotFound` | `playlist_song_id` n'appartient pas à cette playlist. |
 
 ---
 

@@ -76,6 +76,18 @@ LEFT JOIN users adder ON adder.id = ps.added_by_id
 WHERE ps.playlist_id = $1
 ORDER BY ps.position;
 
+-- Step 2, for a move. Renumbers to clean sequential integers rather than the
+-- midpoint scheme the column comment above once described for insertion:
+-- position is exposed to the client as a plain int (PlaylistSongDTO), so a
+-- fractional value would either round two songs onto the same displayed
+-- position or force a wire-format change everywhere position appears, for a
+-- playlist size where an O(n) renumber costs nothing measurable. The caller
+-- computes the full new ordering in Go and calls this once per song.
+-- name: UpdatePlaylistSongPosition :exec
+UPDATE playlist_songs
+SET position = sqlc.arg('position')::numeric
+WHERE id = sqlc.arg('id') AND playlist_id = sqlc.arg('playlist_id');
+
 -- Step 3. revision is the value BumpPlaylistRevision returned; the
 -- playlist_ops_revision_key unique constraint is the backstop that catches any
 -- code path which skipped step 1.
