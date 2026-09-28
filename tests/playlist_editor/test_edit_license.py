@@ -2,7 +2,9 @@
 les membres invités le peuvent."""
 
 
-def test_invited_only_restricts_editing(api, make_user, make_song, create_playlist):
+def test_invited_only_restricts_editing(
+    make_user, make_song, create_playlist, invite_to_playlist, add_song, eventually
+):
     """Avec edit_license="invited_only", ajouter un morceau doit être réservé
     aux membres (propriétaire inclus) : un utilisateur quelconque, même s'il
     peut voir la playlist (ici publique par défaut côté visibilité -- seule
@@ -13,23 +15,18 @@ def test_invited_only_restricts_editing(api, make_user, make_song, create_playli
     outsider = make_user()
     _, body = create_playlist(owner, edit_license="invited_only")
     playlist_id = int(body["playlist"]["id"])
-    api.post(
-        f"/v1/playlists/{playlist_id}/members",
-        json={"inviter_user_id": owner, "invitee_user_id": member},
-    )
+    status, _ = invite_to_playlist(playlist_id, owner, member)
+    assert status == 200
     song = make_song()
 
     # Non-membre : refusé.
-    status, _ = api.post(
-        f"/v1/playlists/{playlist_id}/songs",
-        json={"deezer_song_id": song["deezer_song_id"], "user_id": outsider},
-    )
+    status, _ = add_song(playlist_id, song, outsider)
     assert status == 403
 
-    # Membre invité : accepté.
-    status, body = api.post(
-        f"/v1/playlists/{playlist_id}/songs",
-        json={"deezer_song_id": song["deezer_song_id"], "user_id": member},
+    # Membre invité : accepté (la tuple viewer/editor écrite par l'invitation
+    # passe par l'outbox, voir tests/conftest.py:eventually).
+    status, body = eventually(
+        lambda: add_song(playlist_id, song, member), lambda status, _: status == 200
     )
     assert status == 200
     assert body["playlist"]["songCount"] == 1

@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 
 def test_concurrent_additions_from_different_members_all_land(
-    api, make_user, make_song, create_playlist
+    make_user, make_song, create_playlist, invite_to_playlist, add_song, get_playlist, eventually
 ):
     """8 membres différents ajoutent chacun un morceau à la MÊME playlist en
     même temps. BumpPlaylistRevision prend un verrou exclusif sur la ligne
@@ -23,18 +23,23 @@ def test_concurrent_additions_from_different_members_all_land(
     _, body = create_playlist(owner)
     playlist_id = int(body["playlist"]["id"])
     for editor in editors:
-        api.post(
-            f"/v1/playlists/{playlist_id}/members",
-            json={"inviter_user_id": owner, "invitee_user_id": editor},
-        )
+        status, _ = invite_to_playlist(playlist_id, owner, editor)
+        assert status == 200
     songs = [make_song() for _ in editors]
+
+    # Chaque invitation vient d'écrire une tuple via l'outbox (asynchrone) :
+    # laisser le temps à la dernière de se propager avant de lancer les
+    # écritures concurrentes (une lecture, pas un ajout, pour ne pas fausser
+    # les compteurs vérifiés plus bas), sinon un editor pourrait se faire
+    # refuser pour une raison de timing plutôt que par le verrouillage qu'on
+    # veut tester. can_edit_songs découle de la même tuple que can_view ici
+    # (edit_license par défaut = "everyone", donc can_view suffit).
+    last_editor = editors[-1]
+    eventually(lambda: get_playlist(playlist_id, last_editor), lambda status, _: status == 200)
 
     def add(pair):
         editor, song = pair
-        return api.post(
-            f"/v1/playlists/{playlist_id}/songs",
-            json={"deezer_song_id": song["deezer_song_id"], "user_id": editor},
-        )
+        return add_song(playlist_id, song, editor)
 
     # Un thread par éditeur, tous lancés en même temps.
     with ThreadPoolExecutor(max_workers=len(editors)) as pool:
@@ -42,7 +47,7 @@ def test_concurrent_additions_from_different_members_all_land(
 
     assert all(status == 200 for status, _ in results)
 
-    status, body = api.get(f"/v1/playlists/{playlist_id}", viewer_id=owner)
+    status, body = get_playlist(playlist_id, owner)
     assert status == 200
     assert body["playlist"]["songCount"] == len(editors)
     assert int(body["playlist"]["revision"]) == len(editors)
