@@ -37,3 +37,18 @@ plugins:
       - allow_merge=true
       - merge_file_name=api_spec
       - json_names_for_fields=false
+
+  # Same spec, a second copy for the backend to serve itself (Swagger UI, §7
+  # of docs/todo.md) -- NOT under backend/gen/ (wiped wholesale by
+  # buf-clean/rm -rf) but under backend/internal/apidocs, alongside the
+  # hand-written apidocs.go that go:embeds it: go:embed only reaches files in
+  # or below its own package directory, and backend's Docker build context is
+  # ./backend alone (docker-compose.yaml), so anything under frontend/ is
+  # unreachable at build time regardless.
+  - local: protoc-gen-openapiv2
+    out: backend/internal/apidocs
+    strategy: all
+    opt:
+      - allow_merge=true
+      - merge_file_name=api_spec
+      - json_names_for_fields=false

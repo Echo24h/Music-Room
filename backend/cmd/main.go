@@ -40,6 +40,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	// 3. Import your register package for the AuthServer
+	"example.com/music-app/internal/apidocs"
 	"example.com/music-app/internal/auth/authn"
 	"example.com/music-app/internal/auth/emailverif"
 	"example.com/music-app/internal/auth/login"
@@ -303,6 +304,10 @@ func main() {
 	// 3. Create top-level HTTP router to combine WebSocket and Gateway
 	topMux := http.NewServeMux()
 	topMux.HandleFunc("/ws", handleWebSocket) // WebSocket endpoint
+	// Swagger UI + le spec OpenAPI lui-même (docs/todo.md §7), générés par
+	// buf depuis les mêmes .proto que le reste de l'API -- voir
+	// internal/apidocs.
+	topMux.Handle("/docs/", http.StripPrefix("/docs", apidocs.Handler()))
 	// Serves files written by UploadAvatar/SetPlaylistCover: images.storage_key
 	// is the path relative to mediaStore's directory, so /media/<storage_key>
 	// resolves straight to the file on disk.
