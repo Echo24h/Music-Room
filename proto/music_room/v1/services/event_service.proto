@@ -142,6 +142,15 @@ service EventService {
       body: "*"
     };
   }
+
+  // Soft-deletes the event (deleted_at). Host-only, legal from any status.
+  // No cascade: every read and every id resolution already filters on
+  // deleted_at IS NULL, so the event becomes unreachable through every
+  // other RPC the instant this commits -- same pattern as
+  // PlaylistService.DeletePlaylist.
+  rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse) {
+    option (google.api.http) = {delete: "/v1/events/{event_public_id}"};
+  }
 }
 
 message GetMusicEventRequest {
@@ -358,4 +367,12 @@ message EndEventRequest {
 }
 message EndEventResponse {
   MusicEventDTO event = 1;
+}
+
+message DeleteEventRequest {
+  int64 event_id = 1;
+  string event_public_id = 2;
+}
+message DeleteEventResponse {
+  MusicEventDTO event = 1; // deleted_at now set.
 }

@@ -135,6 +135,23 @@ WHERE id = $1
   AND status IN ('live', 'paused')
 RETURNING *;
 
+-- Soft delete. Legal from ANY status (docs/permissions.md §13 states no
+-- restriction, unlike the four transitions above) -- a host can delete a
+-- scheduled event that never happened, or a live one mid-session. No
+-- cascade: same reasoning as PlaylistService's DeletePlaylist
+-- (db/query/playlists.sql) -- deleted_at IS NULL already gates every read
+-- and every id resolution (GetEventIDByPublicID, below), so the event
+-- becomes unreachable through every other RPC the instant this commits,
+-- tuples included. The one thing that does NOT reach through a Postgres
+-- query -- the in-memory auto-advance timer (scheduler.go) -- is cancelled
+-- by the handler after this commits (internal/event/lifecycle.go).
+-- name: DeleteEvent :one
+UPDATE events
+SET deleted_at = NOW()
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
 -- Internal promotion used by playNext (internal/event/playback.go), not
 -- exposed as its own RPC: starting an actual song -- manually via
 -- PlayNextInEventQueue, or automatically via autoStartIfIdle/the

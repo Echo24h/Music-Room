@@ -102,8 +102,14 @@
   valeur `removed` dans `queue_entry_status`), scopée `status = 'queued'` dans la requête même
   (compare-and-swap : impossible de retirer un morceau déjà lancé). Testé :
   `tests/track_vote/test_remove_queue_entry.py`.
-- [ ] **Implement `DeleteEvent` RPC**
-  - Add caller/handler for `can_delete` and trigger end-of-event cleanup.
+- [x] **Implement `DeleteEvent` RPC** — fait (branche `feat/event`). Soft-delete, host-only
+  (`can_delete` n'inclut pas admin, contrairement à `can_change_status`), légal depuis n'importe
+  quel statut. Pas de cascade (`deleted_at IS NULL` filtre déjà tout, même raisonnement que
+  `PlaylistService.DeletePlaylist`) -- le "end-of-event cleanup" est l'annulation explicite du
+  minuteur d'auto-advance en mémoire (`scheduler.go`), qui ne passe pas par Postgres et ne serait
+  donc pas couvert par `deleted_at`. `MusicEventDTO.deleted_at` n'existait pas du tout avant ce
+  point (contrairement à `PlaylistDTO`, où le champ existait mais n'était jamais posé) -- ajouté
+  au proto au passage. Testé : `tests/track_vote/test_delete_event.py`.
 
 ---
 

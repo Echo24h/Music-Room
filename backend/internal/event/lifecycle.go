@@ -88,3 +88,29 @@ func (s *Service) EndEvent(ctx context.Context, req *pb.EndEventRequest) (*pb.En
 	s.cancelAutoAdvance(req.GetEventId())
 	return &pb.EndEventResponse{Event: eventDTO(updated)}, nil
 }
+
+// DeleteEvent marque l'événement supprimé (deleted_at). Host-only
+// (event#can_delete, contrairement à can_change_status qui admet aussi
+// admin) et légal depuis N'IMPORTE quel statut -- docs/permissions.md §13
+// n'y met aucune restriction, contrairement aux quatre transitions
+// ci-dessus.
+//
+// Pas de cascade : deleted_at IS NULL filtre déjà toute lecture et toute
+// résolution d'id (GetEventIDByPublicID), donc l'événement devient
+// inatteignable par toutes les autres RPC dès ce commit, tuples compris --
+// même raisonnement que PlaylistService.DeletePlaylist. Le seul état qui ne
+// passe PAS par une requête Postgres, le minuteur d'auto-advance en mémoire
+// (scheduler.go), est annulé explicitement : sans ça, un événement supprimé
+// en plein morceau laisserait un minuteur vivant échouer silencieusement
+// plus tard contre une ligne qu'il ne peut plus lire.
+func (s *Service) DeleteEvent(ctx context.Context, req *pb.DeleteEventRequest) (*pb.DeleteEventResponse, error) {
+	if req.GetEventId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "event_id is required")
+	}
+	deleted, err := db.New(s.pool).DeleteEvent(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	s.cancelAutoAdvance(req.GetEventId())
+	return &pb.DeleteEventResponse{Event: eventDTO(deleted)}, nil
+}

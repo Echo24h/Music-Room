@@ -246,3 +246,13 @@ def end_event(api, auth_headers, event_public_id_of):
         )
 
     return _end
+
+
+@pytest.fixture
+def delete_event(api, auth_headers, event_public_id_of):
+    def _delete(event_id, actor_id):
+        return api.delete(
+            f"/v1/events/{event_public_id_of(event_id)}", headers=auth_headers(actor_id)
+        )
+
+    return _delete

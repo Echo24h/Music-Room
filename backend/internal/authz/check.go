@@ -55,6 +55,7 @@ const (
 	PermEventChangeSettings Permission = "can_change_settings"
 	PermEventChangeStatus   Permission = "can_change_status"
 	PermEventInvite         Permission = "can_invite"
+	PermEventDelete         Permission = "can_delete"
 
 	// --- queue_entry --------------------------------------------------------
 	PermQueueEntryVote   Permission = "can_vote"

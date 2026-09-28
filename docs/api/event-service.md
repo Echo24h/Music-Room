@@ -41,6 +41,7 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 | [`PauseEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/pause` | live → paused |
 | [`ResumeEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/resume` | paused → live |
 | [`EndEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/end` | live/paused → ended |
+| [`DeleteEvent`](#deleteevent) | `DELETE /v1/events/{event_public_id}` | Supprime (soft-delete) |
 
 ## Types
 
@@ -58,6 +59,7 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 | `vote_license` | `string` (`everyone`\|`invited_only`\|`location_time`) | |
 | `status` | `string` (`scheduled`\|`live`\|`paused`\|`ended`) | |
 | `revision` | `string` *(int64)* | |
+| `deleted_at` | `string` *(int64)* | `"0"` = pas supprimé. Posé par [`DeleteEvent`](#deleteevent) ; une fois non-`"0"`, l'événement est inatteignable par toute autre RPC (voir cette section). |
 | `created_at` | `string` *(int64)* | |
 | `updated_at` | `string` *(int64)* | |
 
@@ -568,6 +570,49 @@ du même état, pas une RPC séparée.
 | --- | --- |
 | `PermissionDenied` | L'appelant n'est ni l'hôte ni admin de cet événement, **ou** l'événement n'existe pas. |
 | `FailedPrecondition` | L'événement n'est pas dans le statut source requis (`scheduled` pour `StartEvent`, `live` pour `PauseEvent`, `paused` pour `ResumeEvent`, `live` ou `paused` pour `EndEvent`). |
+
+---
+
+## `DeleteEvent`
+
+Soft-delete (`deleted_at`). **Hôte seulement** : `can_delete` n'inclut pas
+`admin`, contrairement à `can_change_status` — un admin gère la lecture et
+les transitions au quotidien mais ne peut pas faire disparaître
+l'événement.
+
+**Légal depuis n'importe quel statut** — `scheduled`, `live`, `paused` ou
+même `ended` — contrairement à `StartEvent`/`PauseEvent`/`ResumeEvent`/`EndEvent` :
+`docs/permissions.md` §13 ne pose aucune restriction sur `can_delete`.
+
+Pas de cascade : aucune ligne `event_queue_entries`/`event_members`/`event_ops`
+n'est touchée, et aucune tuple OpenFGA n'est retirée — `deleted_at IS NULL`
+filtre déjà toute lecture **et** toute résolution d'UUID public
+(`GetEventIDByPublicID`), donc l'événement devient inatteignable par
+**toutes** les autres RPC dès ce commit (même raisonnement que
+`PlaylistService.DeletePlaylist`). La seule chose qui ne passe PAS par une
+requête Postgres — le minuteur d'auto-advance en mémoire (`scheduler.go`,
+[§Radio](#radio-qui-joue-en-ce-moment)) — est annulée explicitement par le
+handler : sans ça, supprimer un événement en plein morceau laisserait un
+minuteur vivant échouer silencieusement plus tard contre une ligne qu'il ne
+peut plus lire.
+
+**Request** (`DeleteEventRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `event_public_id` | `string` (UUID, partie de l'URL) | |
+
+**Response** (`DeleteEventResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `event` | `MusicEventDTO` | `deleted_at` maintenant posé. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | L'appelant n'est pas l'hôte, **ou** l'événement n'existe pas ou est déjà supprimé (pas de `NotFound:true` sur cette `Requirement`). |
 
 ---
 

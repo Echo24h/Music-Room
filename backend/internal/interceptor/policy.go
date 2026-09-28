@@ -496,6 +496,15 @@ var policies = map[string]Policy{
 		},
 		Residual: "must currently be live or paused",
 	},
+	// can_delete is host-only (authz/model.fga), unlike can_change_status
+	// above (host OR admin) -- same asymmetry as PlaylistService's
+	// can_delete vs can_manage_members.
+	"/music_room.v1.EventService/DeleteEvent": {
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventDelete, Resolve: true},
+		},
+	},
 
 	// --- DelegationService --------------------------------------------------
 	// A device is not an object yet at registration time, so the permission is
