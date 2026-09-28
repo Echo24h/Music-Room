@@ -694,3 +694,24 @@ en pause (`PauseEvent`) fait apparaître `isPaused: true` sur
 comme il n'y a rien à garder synchronisé, il est structurellement
 impossible que les deux se désaccordent. Vérifié :
 `tests/track_vote/test_playback_status_sync.py`.
+
+**Cette dérivation ne suffit pas à elle seule** : `SetEventPlayback` reste
+légal quand `events.status == 'paused'` (la garde autorise `live`
+**ou** `paused`), donc un client peut appeler
+`SetEventPlayback(is_paused=false)` — "reprendre le morceau" — pendant que
+la SESSION, elle, reste en pause. Ce cas est réel (un client obsolète, ou
+un contrôle de lecture délégué à un appareil qui ignore le statut de
+l'événement) et sa mauvaise gestion a produit un deuxième bug, trouvé en
+auditant la branche : la décision de reprogrammer le minuteur
+d'auto-advance (`scheduler.go`) lisait `row.IsPaused` (la colonne brute,
+maintenant `false` après cet appel) au lieu de la même dérivation que la
+réponse. Le minuteur se reprogrammait donc quand même, et à son
+déclenchement, `playNext` trouvait l'événement seulement `paused` (pas
+`ended`) et le promouvait tout seul vers `live` via `MarkEventLive` —
+défaisant silencieusement `PauseEvent` sans que personne n'appelle
+`ResumeEvent`. Corrigé en appliquant la **même** dérivation à la décision
+de programmation qu'à la réponse (`event.Status != Live`, pas seulement
+`row.IsPaused`) : `internal/event/playback.go`, `SetEventPlayback`. Vérifié
+en reproduisant le bug avant correctif (minuteur court, 1s, deuxième
+morceau en file pour que `playNext` ait quelque chose vers quoi avancer) :
+`tests/track_vote/test_playback_pause_race.py`.

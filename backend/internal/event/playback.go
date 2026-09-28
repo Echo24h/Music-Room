@@ -230,7 +230,16 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	if !row.CurrentEntryID.Valid || row.IsPaused {
+	// event.Status != Live in this condition too, not just row.IsPaused --
+	// otherwise SetEventPlayback(is_paused=false) while the SESSION is
+	// paused (legal: the guard above allows live OR paused) would schedule
+	// the auto-advance timer anyway. When it later fired, playNext would
+	// find the event still merely 'paused' (not 'ended'), and promote it
+	// straight back to 'live' via MarkEventLive -- silently undoing
+	// PauseEvent without anyone calling ResumeEvent. Same "derive, don't
+	// duplicate" fix as playbackStateDTO's IsPaused, applied to the
+	// scheduling decision instead of the response.
+	if !row.CurrentEntryID.Valid || row.IsPaused || event.Status != db.EventStatusLive {
 		s.cancelAutoAdvance(req.GetEventId())
 		return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, event.Status, nil)}, nil
 	}

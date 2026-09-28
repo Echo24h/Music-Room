@@ -105,6 +105,14 @@
     plus simple, et structurellement impossible à désynchroniser puisqu'il n'y a rien à
     synchroniser. Documenté en détail : `docs/api/event-service.md` §`is_paused`. Testé :
     `tests/track_vote/test_playback_status_sync.py`.
+  - Deuxième correctif, trouvé en auditant la cohérence de la branche : `SetEventPlayback`
+    reste légal pendant `events.status = 'paused'` (garde live OU paused), et
+    `is_paused=false` dans cet état reprogrammait quand même le minuteur d'auto-advance --
+    qui, à son déclenchement, promouvait l'événement de `paused` à `live` tout seul
+    (`playNext` -> `MarkEventLive`), défaisant `PauseEvent` sans `ResumeEvent`. Corrigé en
+    appliquant la même dérivation `event.Status != Live` à la décision de programmation
+    qu'à la réponse. Testé (bug reproduit avant correctif) :
+    `tests/track_vote/test_playback_pause_race.py`.
 - [x] **Implement `RemoveQueueEntry` RPC** — fait (branche `feat/event`). `queue_entry#can_remove`
   (suggesteur OU host/admin, `authz/model.fga`) déjà défini, jamais branché. Vraie `DELETE` (pas de
   valeur `removed` dans `queue_entry_status`), scopée `status = 'queued'` dans la requête même
