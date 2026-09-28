@@ -45,6 +45,8 @@ import (
 	"example.com/music-app/internal/auth/login"
 	"example.com/music-app/internal/auth/logout"
 	"example.com/music-app/internal/auth/oauth"
+	"example.com/music-app/internal/auth/onetimecode"
+	"example.com/music-app/internal/auth/passwordreset"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/authz/outbox"
@@ -171,8 +173,11 @@ func main() {
 	logoutSvc := logout.NewService(sessionRepo, tokenGen)
 	tokenRepo := token.NewRepository(pool)
 	codeTTLMinutes := config.Getenv("APP_EMAIL_CODE_TTL_MINUTES", 15)
-	emailVerifSvc := emailverif.NewService(tokenRepo, tokenGen, buildMailer(),
-		time.Duration(codeTTLMinutes)*time.Minute)
+	codeMaxAttempts := config.Getenv("APP_CODE_MAX_ATTEMPTS", onetimecode.DefaultMaxAttempts)
+	codes := onetimecode.NewService(tokenRepo, tokenGen,
+		time.Duration(codeTTLMinutes)*time.Minute, codeMaxAttempts)
+	mail := buildMailer()
+	emailVerifSvc := emailverif.NewService(codes, tokenRepo, mail)
 	oauthSvc := oauth.NewService(
 		buildOAuthRegistry(),
 		userRepo, sessionRepo, tokenGen,
@@ -256,7 +261,8 @@ func main() {
 	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool, delegationRepo))
 
 	// Create an AuthServer instance
-	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc, oauthSvc)
+	passwordResetSvc := passwordreset.NewService(userRepo, codes, hasher, mail, minPasswordLen)
+	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc, oauthSvc, passwordResetSvc)
 	pb.RegisterAuthServiceServer(grpcServer, authServer)
 
 	// Create a UserService instance (profile, music preferences, friends, avatar)

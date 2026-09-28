@@ -14,6 +14,13 @@ import (
 
 var ErrNotFound = errors.New("token not found")
 
+type Purpose string
+
+const (
+	PurposeEmailVerification Purpose = "email_verification"
+	PurposePasswordReset     Purpose = "password_reset"
+)
+
 // Details : ce que la base sait d'un token.
 // aucun jugement : le service decide s'il est valable.
 type Details struct {
@@ -99,4 +106,38 @@ func (r *Repository) FindEmail(ctx context.Context, userID int64) (email string,
 		return "", false, err
 	}
 	return row.Email, row.EmailVerifiedAt.Valid, nil
+}
+
+func (r *Repository) IssueCode(ctx context.Context, userID int64, purpose Purpose, tokenHash []byte, expiresAt time.Time) error {
+	p := sqlc.TokenPurpose(purpose)
+
+	if _, err := r.q.ConsumePendingTokens(ctx, sqlc.ConsumePendingTokensParams{
+		UserID:  userID,
+		Purpose: p,
+	}); err != nil {
+		return err
+	}
+
+	_, err := r.q.CreateUserToken(ctx, sqlc.CreateUserTokenParams{
+		UserID:    userID,
+		Purpose:   p,
+		TokenHash: tokenHash,
+		ExpiresAt: pgtype.Timestamptz{Time: expiresAt, Valid: true},
+	})
+	return err
+}
+
+func (r *Repository) UseCodeAttempt(ctx context.Context, userID int64, purpose Purpose, maxAttempts int16) (int64, []byte, error) {
+	row, err := r.q.UseTokenAttempt(ctx, sqlc.UseTokenAttemptParams{
+		UserID:      userID,
+		Purpose:     sqlc.TokenPurpose(purpose),
+		MaxAttempts: maxAttempts,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, nil, ErrNotFound
+		}
+		return 0, nil, err
+	}
+	return row.ID, row.TokenHash, nil
 }

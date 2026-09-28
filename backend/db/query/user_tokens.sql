@@ -54,3 +54,19 @@ SELECT email, email_verified_at
 FROM users
 WHERE id = $1
   AND status <> 'deleted';
+
+-- name: UseTokenAttempt :one
+UPDATE user_tokens AS u
+SET attempts = u.attempts + 1
+WHERE u.id = (
+    SELECT t.id
+    FROM user_tokens t
+    WHERE t.user_id = sqlc.arg('user_id')
+      AND t.purpose = sqlc.arg('purpose')
+      AND t.consumed_at IS NULL
+    ORDER BY t.created_at DESC
+    LIMIT 1
+)
+  AND u.attempts < sqlc.arg('max_attempts')
+  AND u.expires_at > NOW()
+RETURNING u.id, u.token_hash;

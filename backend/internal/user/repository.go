@@ -528,3 +528,35 @@ func (r *Repository) Unblock(ctx context.Context, blockerID, blockedID int64) er
 		})
 	return err
 }
+
+func (r *Repository) ResetPassword(ctx context.Context, userID int64, passwordHash string) error {
+	_, err := outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (struct{}, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			rows, err := queries.UpdateUserPassword(ctx, sqlc.UpdateUserPasswordParams{
+				ID:           userID,
+				PasswordHash: pgtype.Text{String: passwordHash, Valid: true},
+			})
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+			if rows == 0 {
+				return struct{}{}, nil, ErrNotFound
+			}
+
+			if _, err := queries.RevokeAllUserSessions(ctx, sqlc.RevokeAllUserSessionsParams{
+				RevokedReason: sqlc.NullSessionRevokedReason{
+					SessionRevokedReason: sqlc.SessionRevokedReasonPasswordChange,
+					Valid:                true,
+				},
+				UserID:          userID,
+				ExceptSessionID: 0,
+			}); err != nil {
+				return struct{}{}, nil, err
+			}
+
+			return struct{}{}, nil, nil
+		})
+	return err
+}
