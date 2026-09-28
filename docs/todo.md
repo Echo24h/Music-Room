@@ -151,9 +151,25 @@ encore mergée) n'est pas réglé.*
 
 ## 6. Securing & Authorization (V.6)
 
-- [ ] **Implement Activity Logging**
-  - Add unary interceptor to log requests into `activity_logs`.
-  - Extract metadata headers (`x-platform`, `x-device-model`, `x-app-version`). Ensure access denials (`result_code = 7`) are logged.
+- [x] **Implement Activity Logging** — fait (branche `feat/activity-logging`). Le schéma et
+  `CreateActivityLog` existaient déjà depuis le début, jamais appelés. Ajouté dans
+  `Interceptor.Unary` lui-même (`internal/interceptor/activitylog.go`), pas un deuxième
+  interceptor chaîné : un refus de `authorize` n'atteint jamais un interceptor placé après
+  lui dans une chaîne, donc rien d'autre que `Unary` ne voit tous les résultats. Écriture
+  asynchrone (goroutine, best-effort) pour ne jamais ralentir la requête décrite.
+  - ~~Add unary interceptor to log requests into `activity_logs`~~ fait ci-dessus.
+  - ~~Extract metadata headers~~ fait -- direction vers `metadata` JSONB (pas
+    `platform_snapshot`/`app_version_snapshot`, dérivées de `device_id` que rien ne résout
+    ici). `cmd/main.go` ajoute un `WithIncomingHeaderMatcher` explicite : grpc-gateway ne
+    relaie aucun header custom par défaut, ces trois auraient été silencieusement perdus
+    côté REST sans ça.
+  - ~~Ensure access denials (`result_code = 7`) are logged~~ fait, avec un correctif trouvé
+    en vérifiant en live : l'identité n'était attachée au contexte qu'au tout dernier succès
+    de `authorize`, donc un appelant authentifié mais refusé par une `Requirement` se
+    loguait avec `user_id = NULL`, indistinguable d'un appel jamais authentifié.
+    `authn.NewContext` est désormais posé dès que l'identité est connue, refus compris.
+  - Documenté : `docs/authz-enforcement.md` §Activity logging, `docs/permissions.md`.
+    Testé : `tests/test_activity_log.py`.
 - [ ] **Implement Brute-Force & Rate-Limiting Protections**
   - Add per-account and per-IP backoff using `login_attempts` for `Login`, `VerifyEmail`, and password resets.
   - Add global rate limiter on HTTP gateway.

@@ -45,9 +45,13 @@ These are true of every rule below and are not repeated.
   being non-NULL is a 404, checked in the same query that loads the row. It is not a tuple —
   see `authz/model.fga`, "What is deliberately NOT here".
 - **Every action is logged.** V.6 requires an `activity_logs` row for any action, including
-  the denied ones. A denial is `result_code = 7` (PERMISSION_DENIED), and denials are the
-  rows worth having. **Not built**: nothing writes that table. It is one more interceptor,
-  chained after the permission one, which is where the denials are visible.
+  the denied ones. A denial is `result_code = 7` (PERMISSION_DENIED). **Built**, inside the
+  permission interceptor itself (`Interceptor.Unary`, `internal/interceptor/activitylog.go`)
+  rather than as a second chained interceptor: a denial from `authorize` never reaches a
+  handler positioned after it in a chain, so nothing outside `Unary` ever sees it to log it.
+  Fire-and-forget (its own goroutine, its own timeout) so a slow or failed write never
+  affects the request it describes. See [`authz-enforcement.md`](./authz-enforcement.md)
+  §Activity logging.
 - **Blocks cut both ways.** One `user_blocks` row produces two tuples. See §5.
 
 ---

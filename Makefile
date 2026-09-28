@@ -59,7 +59,8 @@ FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
 		setup-local-configs provision-macos provision-ios provision-all run-macos run-ios \
 		api-test-up api-test-down api-test-deps api-test \
 		docker-backend-build docker-backend-test docker-backend-test-integration \
-		docker-backend-lint docker-generate openfga fga-validate fga-model
+		docker-backend-lint docker-generate openfga fga-validate fga-model \
+		activity-logs
 
 ## Default target: Build and start Docker containers in detached mode
 all: buf-rebuild sqlc-rebuild
@@ -86,6 +87,7 @@ help:
 	@echo "  openfga               Start the OpenFGA server and its database"
 	@echo "  fga-validate          Validate authz/model.fga locally (requires the fga CLI)"
 	@echo "  fga-model             Push authz/model.fga into the running OpenFGA store"
+	@echo "  activity-logs         Tail the most recent activity_logs rows (N=50 for more)"
 	@echo "  clean                 Stop Docker containers and remove build/test artifacts"
 	@echo "  fclean                Full Docker clean (containers, volumes, images, generated code)"
 	@echo "  re                    Rebuild and restart the Docker environment"
@@ -209,6 +211,13 @@ fga-model: openfga
 	docker run --rm --network music-room_default -v "$(CURDIR)/authz:/authz" \
 		openfga/cli:latest --api-url http://openfga:8080 \
 		model write --store-id $(FGA_STORE_ID) --file /authz/model.fga
+
+## Tail the most recent activity_logs rows (V.6, docs/authz-enforcement.md
+## §Activity logging). N overrides the row count: make activity-logs N=50
+N ?= 20
+activity-logs:
+	docker compose exec postgres psql -U postgres -d music_room -c \
+		"SELECT created_at, action, user_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(N);"
 
 # ==============================================================================
 # Python API integration tests (tests/) -- black-box, over the REST gateway
