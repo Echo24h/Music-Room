@@ -218,6 +218,14 @@ var policies = map[string]Policy{
 				Permission: authz.PermPlaylistView, Resolve: true, NotFound: true},
 		},
 	},
+	// No per-object Requirement: there is no single playlist to Check before
+	// the handler runs. Authorization IS the query here -- ListObjects(can_view)
+	// inside the handler -- same shape as GetMusicEvents' own residual note
+	// above, but this is the RPC that actually does it rather than deferring it.
+	"/music_room.v1.PlaylistService/ListPlaylists": {
+		CallerPublicIDField: "viewer_public_id",
+		Residual:            "can_view is enforced via ListObjects in the handler, not a Requirement",
+	},
 	"/music_room.v1.PlaylistService/DeletePlaylist": {
 		Require: []Requirement{
 			{Type: authz.TypePlaylist, IDField: "playlist_public_id",

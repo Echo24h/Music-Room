@@ -38,8 +38,9 @@
   `SetPlaylistVisibility` sur le wildcard `open_edit` (`can_change_license` = owner ou admin,
   pas owner-only comme décrit ici avant implémentation — voir le modèle). Testé :
   `tests/playlist_editor/test_edit_license.py`.
-- [ ] **Implement `ListPlaylists` RPC**
-  - Route through `ListObjects` in OpenFGA instead of Go `SELECT` filtering to prevent private playlist leaking.
+- [x] **Implement `ListPlaylists` RPC** — fait (branche `feat/playlist`) : `authz.Client.ListObjects`
+  (nouveau) rend les ids `can_view` (siennes + publiques de tout le monde), Postgres hydrate
+  seulement -- pas de `WHERE` reconstruisant la règle. Testé : `tests/playlist_editor/test_list_playlists.py`.
 - [x] **Implement `ListPlaylistOpsSince` RPC** — fait (branche `feat/playlist`) : la requête
   SQL existait déjà, il manquait juste la RPC. Testé : `tests/playlist_editor/test_ops.py`.
 - [x] **Implement missing playlist lifecycle/permission RPCs** — fait (branche `feat/playlist`).

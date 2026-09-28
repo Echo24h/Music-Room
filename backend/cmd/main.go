@@ -253,7 +253,7 @@ func main() {
 	delegationRepo := delegation.NewRepository(pool, tupleOutbox)
 
 	// Create a PlaylistService instance
-	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore))
+	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore, fgaClient))
 
 	// Create an EventService instance (Music Track Vote / live playlist)
 	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, eventRepo, deezerClient))

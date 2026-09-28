@@ -8,6 +8,7 @@ import (
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/media"
 	"example.com/music-app/internal/music_provider"
 	songservice "example.com/music-app/internal/songs"
@@ -29,14 +30,20 @@ type Service struct {
 	deezer *music_provider.DeezerClient
 	images *media.Client
 	covers *media.Store
+	authz  *authz.Client
 }
 
 // NewService prend le pool ET un Repository : le pool pour les lectures et pour
 // les écritures que le graphe de permissions ignore (ajout/retrait de morceaux),
 // le repository pour celles qui doivent écrire des tuples. Voir repository.go
 // pour la raison de ce partage plutôt qu'un déplacement complet.
-func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, images *media.Client, covers *media.Store) *Service {
-	return &Service{pool: pool, repo: repo, deezer: deezer, images: images, covers: covers}
+//
+// authz est un accès direct au client OpenFGA, à part du Repository : celui-ci
+// n'expose que Apply (écriture, via l'outbox -- voir authz/outbox.Applier),
+// jamais ListObjects, qui est une LECTURE et n'a donc rien à faire transiter
+// par l'outbox. ListPlaylists est la seule méthode qui s'en sert.
+func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, images *media.Client, covers *media.Store, authzClient *authz.Client) *Service {
+	return &Service{pool: pool, repo: repo, deezer: deezer, images: images, covers: covers, authz: authzClient}
 }
 
 // beginTx démarre une transaction et retourne un Queries qui y est lié.
@@ -511,6 +518,54 @@ func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (
 		return nil, databaseError(err)
 	}
 	return &pb.GetPlaylistResponse{Playlist: playlistDTO(ctx, queries, found), Songs: playlistSongsDTO(songs)}, nil
+}
+
+// ListPlaylists renvoie toute playlist que l'appelant peut voir : les siennes
+// (propriétaire, admin, éditeur ou simple viewer -- n'importe quel rôle) plus
+// toutes les playlists publiques, tous propriétaires confondus.
+//
+// L'intercepteur n'a rien vérifié ici -- il n'y a pas d'objet unique à
+// checker avant de lancer le handler (policy.go). C'est ListObjects,
+// juste en dessous, qui EST l'autorisation : il rend exactement les
+// playlist_id sur lesquels playlist#can_view répond oui pour cet
+// utilisateur, ni plus ni moins. Un utilisateur sans aucune playlist
+// visible (aucune playlist publique n'existe encore, aucune appartenance)
+// reçoit une liste vide, pas une erreur.
+func (s *Service) ListPlaylists(ctx context.Context, req *pb.ListPlaylistsRequest) (*pb.ListPlaylistsResponse, error) {
+	if req.GetViewerId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "viewer_public_id is required")
+	}
+	publicIDs, err := s.authz.ListObjects(ctx, authz.UserRef(req.GetViewerPublicId()), authz.PermPlaylistView, authz.TypePlaylist)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not list visible playlists")
+	}
+	if len(publicIDs) == 0 {
+		return &pb.ListPlaylistsResponse{Playlists: []*pb.PlaylistDTO{}}, nil
+	}
+
+	ids := make([]pgtype.UUID, 0, len(publicIDs))
+	for _, id := range publicIDs {
+		var parsed pgtype.UUID
+		if err := parsed.Scan(id); err != nil {
+			// Un id que ListObjects a rendu mais que Postgres ne reconnaît pas
+			// comme un UUID ne peut venir que d'une tuple écrite à la main
+			// (fixture de test, `fga tuple write` manuel) -- l'ignorer plutôt
+			// que de faire échouer toute la liste pour les autres.
+			continue
+		}
+		ids = append(ids, parsed)
+	}
+
+	queries := db.New(s.pool)
+	found, err := queries.GetPlaylistsByPublicIDs(ctx, ids)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	playlists := make([]*pb.PlaylistDTO, len(found))
+	for i, p := range found {
+		playlists[i] = playlistDTO(ctx, queries, p)
+	}
+	return &pb.ListPlaylistsResponse{Playlists: playlists}, nil
 }
 
 // DeletePlaylist marque la playlist supprimée (deleted_at). playlist#can_delete

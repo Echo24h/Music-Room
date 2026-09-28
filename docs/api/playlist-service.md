@@ -27,6 +27,7 @@ visibilité/licence/upload de cover).
 | [`RemoveSongFromPlaylist`](#removesongfromplaylist) | `DELETE /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Retire un morceau |
 | [`MoveSongInPlaylist`](#movesonginplaylist) | `PATCH /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Déplace un morceau |
 | [`GetPlaylist`](#getplaylist) | `GET /v1/playlists/{playlist_public_id}` | Playlist + morceaux |
+| [`ListPlaylists`](#listplaylists) | `GET /v1/playlists` | Toutes les playlists visibles par l'appelant |
 | [`DeletePlaylist`](#deleteplaylist) | `DELETE /v1/playlists/{playlist_public_id}` | Supprime (soft-delete) |
 | [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_public_id}/members` | Invite à une playlist privée/`invited_only` |
 | [`SetPlaylistMemberRole`](#setplaylistmemberrole) | `PATCH /v1/playlists/{playlist_public_id}/members/{member_user_public_id}` | Change le rôle d'un membre |
@@ -321,6 +322,46 @@ seulement le déplacement. Vérifié sous vraie concurrence :
 | --- | --- |
 | `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
 | `NotFound` | Playlist inexistante, **ou** privée et le viewer n'y a pas accès — une seule erreur pour les deux cas (`NotFound:true` sur cette `Requirement`, contrairement aux RPC d'écriture plus haut : pas de `403` qui confirmerait l'existence à un outsider). |
+
+---
+
+## `ListPlaylists`
+
+Toute playlist que l'appelant peut voir : les siennes (propriétaire, admin,
+éditeur ou simple viewer — n'importe quel rôle), plus **toutes** les
+playlists publiques, tous propriétaires confondus.
+
+Pas de champ `playlist_public_id` : contrairement à toutes les autres RPC de
+ce service, il n'y a pas un objet unique à vérifier avant de lancer le
+handler. L'autorisation **est** la requête — `ListObjects(can_view)` côté
+OpenFGA rend exactement les ids sur lesquels l'appelant a `can_view`, et
+Postgres se contente d'hydrater ces ids (jamais l'inverse : reconstruire
+« owner OR admin OR ... OR public » en SQL serait une deuxième copie de
+`can_view` qui pourrait diverger du modèle sans que rien ne le signale).
+Une playlist tout juste supprimée disparaît de la liste au prochain appel
+(le filtre `deleted_at IS NULL` s'applique à l'hydratation, pas à
+`ListObjects` — voir `DeletePlaylist` plus bas sur pourquoi ses tuples
+survivent).
+
+Pas de pagination : comme `GetMusicEvents`, la réponse est la liste
+complète.
+
+**Request** (`ListPlaylistsRequest`)
+
+| Champ | Type | Requis | Description |
+| --- | --- | --- | --- |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Peut être omis (rempli depuis la session) ; l'appelant ne peut lister que ce que LUI peut voir, jamais un autre utilisateur. |
+
+**Response** (`ListPlaylistsResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlists` | `PlaylistDTO[]` | Triées par `created_at` décroissant (la plus récente en premier). Pas de `songs` — un `GetPlaylist` par playlist pour le détail. |
+
+**Erreurs**
+
+Aucune spécifique à cette RPC : un appelant sans aucune playlist visible
+reçoit `playlists: []`, pas une erreur.
 
 ---
 

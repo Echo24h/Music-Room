@@ -69,6 +69,14 @@ service PlaylistService {
   rpc GetPlaylist(GetPlaylistRequest) returns (GetPlaylistResponse) {
     option (google.api.http) = {get: "/v1/playlists/{playlist_public_id}"};
   }
+  // Every playlist the caller may view: their own (any role) plus every
+  // public one, site-wide. The authorization question IS the query --
+  // OpenFGA ListObjects(can_view), not a Go WHERE clause -- so a playlist
+  // this service does not yet know how to check for is a playlist this RPC
+  // cannot leak (docs/todo.md §2).
+  rpc ListPlaylists(ListPlaylistsRequest) returns (ListPlaylistsResponse) {
+    option (google.api.http) = {get: "/v1/playlists"};
+  }
   // Soft-deletes the playlist (deleted_at). Owner-only -- can_delete does
   // not extend to admins, unlike most other playlist permissions. No
   // cascade: every read and every id resolution already filters on
@@ -206,6 +214,14 @@ message GetPlaylistRequest {
 message GetPlaylistResponse {
   PlaylistDTO playlist = 1;
   repeated PlaylistSongDTO songs = 2;
+}
+
+message ListPlaylistsRequest {
+  int64 viewer_id = 1;
+  string viewer_public_id = 2; // the caller; must match the session.
+}
+message ListPlaylistsResponse {
+  repeated PlaylistDTO playlists = 1;
 }
 
 message DeletePlaylistRequest {

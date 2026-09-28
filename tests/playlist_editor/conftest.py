@@ -69,6 +69,14 @@ def get_playlist(api, auth_headers, playlist_public_id_of):
 
 
 @pytest.fixture
+def list_playlists(api, auth_headers):
+    def _list(viewer_id):
+        return api.get("/v1/playlists", headers=auth_headers(viewer_id))
+
+    return _list
+
+
+@pytest.fixture
 def list_ops(api, auth_headers, playlist_public_id_of):
     def _list(playlist_id, viewer_id, since_revision=0):
         return api.get(

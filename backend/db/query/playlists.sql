@@ -246,6 +246,24 @@ SELECT * FROM playlists
 WHERE id = $1
   AND deleted_at IS NULL;
 
+-- ListPlaylists (docs/todo.md §2): the authorization question -- which ids
+-- may the caller see -- is answered beforehand by OpenFGA ListObjects
+-- (internal/authz.Client.ListObjects), never re-derived here. This query only
+-- hydrates ids ListObjects already vetted; a WHERE clause that tried to
+-- reconstruct "owner OR admin OR ... OR public" in SQL is exactly the drift
+-- the todo item warns against -- one relation added to model.fga and not
+-- mirrored here silently leaks or hides playlists.
+--
+-- ORDER BY created_at DESC reuses playlists_public_idx; id as a tiebreaker
+-- makes the order fully deterministic (two rows can share a created_at down
+-- to the microsecond under concurrent inserts), which matters for a client
+-- diffing two responses and for tests asserting on order.
+-- name: GetPlaylistsByPublicIDs :many
+SELECT * FROM playlists
+WHERE public_id = ANY(sqlc.arg('public_ids')::UUID[])
+  AND deleted_at IS NULL
+ORDER BY created_at DESC, id DESC;
+
 -- name: GetPlaylistSongsByPlaylistID :many
 SELECT ps.id,
        ps.playlist_id,
