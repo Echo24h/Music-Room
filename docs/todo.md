@@ -82,9 +82,21 @@
 - [x] **Fix event discovery in `GetMusicEvents`** — fait (branche `feat/event`) : `authz.Client.ListObjects`
   (déjà ajouté pour `PlaylistService.ListPlaylists`, réutilisé tel quel) remplace `ListEventsByHost`
   (supprimée, plus aucun appelant). Testé : `tests/track_vote/test_get_music_events.py`.
-- [ ] **Implement Event Lifecycle State Machine**
-  - Add RPCs/scheduler logic for transitions: `scheduled → live → paused → ended`.
-  - Add status checks in `requireVoteResiduals` (`internal/event/access.go`): restrict suggestions/votes to `scheduled`/`live`, and playback controls to `live`/`paused`.
+- [x] **Implement Event Lifecycle State Machine** — fait (branche `feat/event`). 4 RPCs
+  (`StartEvent`/`PauseEvent`/`ResumeEvent`/`EndEvent`, `can_change_status` déjà dans
+  `authz/model.fga`, jamais branché), chacune sa propre requête compare-and-swap sur le(s)
+  statut(s) source légal(aux) (`db/query/events.sql`). Pas de transition `scheduled → ended` :
+  annuler un event jamais démarré passe par `DeleteEvent` (todo, item suivant), pas par le
+  statut. `EndEvent` légal depuis `live` OU `paused`.
+  - ~~Add RPCs/scheduler logic for transitions~~ fait ci-dessus. `PlayNextInEventQueue`
+    (`playNext`, `internal/event/playback.go`) promeut aussi `scheduled`/`paused` → `live`
+    tout seul en démarrant un morceau (manuellement ou via l'auto-start sur suggestion) --
+    c'est le versant automatique du même état, pas une RPC séparée. Bloqué entièrement sur
+    `ended` (terminal).
+  - ~~Add status checks in `requireVoteResiduals`~~ fait : le placeholder commenté est activé.
+    `SetEventPlayback` reçoit sa propre garde `live`/`paused` (contrairement à
+    `PlayNextInEventQueue`, elle ne démarre jamais rien elle-même).
+  - Testé : `tests/track_vote/test_lifecycle.py`, `tests/track_vote/test_status_residuals.py`.
 - [ ] **Implement `RemoveQueueEntry` RPC**
   - Wire to `queue_entry#can_remove` check (allowing suggester or host to remove).
 - [ ] **Implement `DeleteEvent` RPC**

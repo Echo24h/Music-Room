@@ -82,6 +82,77 @@ SELECT * FROM events
 WHERE id = sqlc.arg('id')
   AND deleted_at IS NULL;
 
+-- Lifecycle state machine (docs/todo.md §3, docs/permissions.md §13: "Legal
+-- transitions only: scheduled -> live -> paused <-> live -> ended, and ended
+-- is terminal. State machines are not relationships."). event#can_change_status
+-- (host or admin) says WHO may attempt a transition; the legal-edge check
+-- below is what says WHETHER this particular one is allowed -- the status
+-- column in the WHERE clause doubles as a compare-and-swap, so two
+-- conflicting transitions racing each other (e.g. Pause and End) can't both
+-- land: the second UPDATE affects zero rows once the first has committed,
+-- surfaced by the caller as FailedPrecondition, never silently overwritten.
+--
+-- No `scheduled -> ended`: cancelling an event that never went live is
+-- DeletePlaylist's cousin (DeleteEvent, docs/todo.md), not a status
+-- transition -- `ended` means "a live session that concluded", not
+-- "cancelled before it began".
+-- name: StartEvent :one
+UPDATE events
+SET status = 'live',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status = 'scheduled'
+RETURNING *;
+
+-- name: PauseEvent :one
+UPDATE events
+SET status = 'paused',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status = 'live'
+RETURNING *;
+
+-- name: ResumeEvent :one
+UPDATE events
+SET status = 'live',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status = 'paused'
+RETURNING *;
+
+-- End is legal from EITHER live or paused (docs/todo.md discussion): a host
+-- who paused should be able to end directly, without an artificial
+-- Resume+End round trip.
+-- name: EndEvent :one
+UPDATE events
+SET status = 'ended',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status IN ('live', 'paused')
+RETURNING *;
+
+-- Internal promotion used by playNext (internal/event/playback.go), not
+-- exposed as its own RPC: starting an actual song -- manually via
+-- PlayNextInEventQueue, or automatically via autoStartIfIdle/the
+-- auto-advance scheduler -- is itself what makes an event "live" the first
+-- time, same as a radio station going live the moment it starts
+-- broadcasting rather than requiring the host to flip a separate switch
+-- first. Covers both `scheduled` (first song ever) and `paused` (skipping
+-- while paused resumes, same as pressing play on a paused player) --
+-- `live` itself never reaches here, playNext checks that before calling.
+-- name: MarkEventLive :one
+UPDATE events
+SET status = 'live',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status IN ('scheduled', 'paused')
+RETURNING *;
+
 -- GetMusicEvents (docs/todo.md §3): the authorization question -- which ids
 -- may the caller see -- is answered beforehand by OpenFGA ListObjects
 -- (internal/authz.Client.ListObjects, event#can_view), never re-derived

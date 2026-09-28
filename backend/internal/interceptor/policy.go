@@ -442,6 +442,39 @@ var policies = map[string]Policy{
 		},
 		Residual: "event#can_control_playback OR device#can_play_pause/can_seek -- still the SQL licence lookup",
 	},
+	// Lifecycle transitions (docs/todo.md §3, docs/permissions.md §13):
+	// can_change_status says WHO (host or admin), the legal-edge check
+	// (scheduled -> live -> paused <-> live -> ended) is a compare-and-swap
+	// in the query itself, not something a Requirement can express -- "state
+	// machines are not relationships".
+	"/music_room.v1.EventService/StartEvent": {
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventChangeStatus, Resolve: true},
+		},
+		Residual: "must currently be scheduled",
+	},
+	"/music_room.v1.EventService/PauseEvent": {
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventChangeStatus, Resolve: true},
+		},
+		Residual: "must currently be live",
+	},
+	"/music_room.v1.EventService/ResumeEvent": {
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventChangeStatus, Resolve: true},
+		},
+		Residual: "must currently be paused",
+	},
+	"/music_room.v1.EventService/EndEvent": {
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventChangeStatus, Resolve: true},
+		},
+		Residual: "must currently be live or paused",
+	},
 
 	// --- DelegationService --------------------------------------------------
 	// A device is not an object yet at registration time, so the permission is

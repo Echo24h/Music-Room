@@ -86,6 +86,18 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64,
 	}
 	defer tx.Rollback(ctx)
 
+	// `ended` est terminal (docs/permissions.md §13) : rien ne doit plus
+	// avancer la lecture d'un événement terminé, ni un skip manuel, ni
+	// l'auto-start d'une suggestion, ni le minuteur d'auto-advance -- les
+	// trois passent par ici.
+	event, err := queries.GetEventByID(ctx, eventID)
+	if err != nil {
+		return nil, nil, databaseError(err)
+	}
+	if event.Status == db.EventStatusEnded {
+		return nil, nil, status.Error(codes.FailedPrecondition, "this event has ended")
+	}
+
 	// Verrouille la ligne : deux avancées concurrentes pour le même événement
 	// (le minuteur d'auto-advance face à un skip manuel, ou deux suggestions
 	// qui tentent toutes deux de démarrer une radio silencieuse) se
@@ -135,6 +147,25 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64,
 	if err != nil {
 		return nil, nil, databaseError(err)
 	}
+	// A song actually starting is what makes the event live -- the first
+	// time (scheduled -> live, same as StartEvent) or after a pause
+	// (paused -> live, same as ResumeEvent, because skipping while paused
+	// resumes too). `live` itself never reaches this branch (guarded
+	// below), and MarkEventLive's own WHERE only matches scheduled/paused,
+	// so this call is never a spurious no-op once we get here -- UNLESS a
+	// StartEvent/PauseEvent/ResumeEvent/EndEvent RPC raced this same
+	// transition concurrently (it does not share the row lock above, which
+	// is only on event_playback_states): that is a real conflict, not
+	// something to paper over, so it aborts the whole advance rather than
+	// committing playback against a status nobody agreed on.
+	if event.Status != db.EventStatusLive {
+		if _, err := queries.MarkEventLive(ctx, eventID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, nil, status.Error(codes.Aborted, "event status changed concurrently, retry")
+			}
+			return nil, nil, databaseError(err)
+		}
+	}
 	if err := commitTx(ctx, tx, "could not advance the event playback"); err != nil {
 		return nil, nil, err
 	}
@@ -167,6 +198,15 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	}
 	if !canControl {
 		return nil, status.Error(codes.PermissionDenied, "not allowed to control playback for this event")
+	}
+	// docs/permissions.md §12 : pause/reprise/seek exigent live ou paused --
+	// contrairement à PlayNextInEventQueue (playNext, plus haut), qui LUI
+	// promeut scheduled/paused vers live en démarrant un morceau, cette RPC
+	// ne fait qu'agir sur un morceau déjà en cours : rien à mettre en pause
+	// ou à repositionner sur un événement jamais démarré (`scheduled`) ou
+	// terminé (`ended`).
+	if event.Status != db.EventStatusLive && event.Status != db.EventStatusPaused {
+		return nil, status.Error(codes.FailedPrecondition, "this event is not open for playback control")
 	}
 
 	if _, err := queries.SetEventPlaybackState(ctx, db.SetEventPlaybackStateParams{

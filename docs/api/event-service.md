@@ -36,6 +36,10 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 | [`GetEventPlayback`](#geteventplayback) | `GET /v1/events/{event_public_id}/playback` | Radio : ce qui joue |
 | [`PlayNextInEventQueue`](#playnextineventqueue) | `POST /v1/events/{event_public_id}/playback/next` | Avance à la file |
 | [`SetEventPlayback`](#seteventplayback) | `PATCH /v1/events/{event_public_id}/playback` | Pause/reprise/seek |
+| [`StartEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/start` | scheduled → live |
+| [`PauseEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/pause` | live → paused |
+| [`ResumeEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/resume` | paused → live |
+| [`EndEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/end` | live/paused → ended |
 
 ## Types
 
@@ -318,6 +322,7 @@ une fenêtre `location_time` qui exclut l'appelant échouerait aussi.
 | --- | --- |
 | `InvalidArgument` | `deezer_song_id <= 0`. |
 | `PermissionDenied` | L'appelant ne satisfait pas `can_vote` (visibilité, licence de vote, **ou l'événement n'existe pas**) — pas de `NotFound:true` sur cette `Requirement`, contrairement aux lectures (`GetMusicEvent`, `ListEventQueue`...) : vérifié, `tests/track_vote/test_visibility.py::test_private_event_is_hidden_from_non_member`. |
+| `FailedPrecondition` | `status` n'est ni `scheduled` ni `live` (`paused` ou `ended`) — pas un tuple, vérifié en Go (`requireVoteResiduals`, `internal/event/access.go`) : le statut change à chaque pause, ce serait une écriture de tuple par action de lecture. Testé : `tests/track_vote/test_status_residuals.py`. |
 | `AlreadyExists` | Ce morceau est déjà dans la file. |
 | `Internal` | Échec de récupération du morceau depuis Deezer. |
 
@@ -352,6 +357,7 @@ comportent **pas pareil** sur un id inconnu :
 | --- | --- |
 | `PermissionDenied` | L'appelant ne satisfait pas `can_vote` (voir [§Licence de vote](#licence-de-vote-v21)), **ou `event_public_id` n'existe pas** — pas de `NotFound:true` sur cette `Requirement`. |
 | `NotFound` | `queue_entry_public_id` n'existe pas, ou appartient à un **autre** événement que celui du chemin — cette deuxième `Requirement` (type `queue_entry`) porte bien `NotFound:true` : c'est elle qui empêche une entrée "empruntée" à un autre événement de passer. |
+| `FailedPrecondition` | `status` n'est ni `scheduled` ni `live` — même garde que `SuggestSong`. |
 
 ---
 
@@ -440,10 +446,17 @@ choix reste dans le handler (`policy.go`, Residual documenté).
 | --- | --- |
 | `NotFound` | `event_public_id` n'existe pas (vérifié par l'intercepteur, simple résolution). |
 | `PermissionDenied` | L'appelant n'est ni l'hôte ni porteur d'une délégation valide sur `device_public_id` — décidé par le **handler**, après la vérification d'existence ci-dessus. |
-| `FailedPrecondition` | La file de vote est vide — rien à jouer. |
+| `FailedPrecondition` | `status = 'ended'` (terminal, rien ne peut plus avancer), **ou** la file de vote est vide — rien à jouer. |
 
 La file avance aussi **automatiquement** : un minuteur serveur
 (`scheduler.go`) déclenche cette même logique à la fin de chaque morceau.
+
+**Fait aussi partie du [state machine](#lifecycle-scheduled--live--paused--ended)** :
+démarrer effectivement un morceau — manuellement ici, ou automatiquement via
+une suggestion sur un event silencieux (`autoStartIfIdle`) — promeut
+`scheduled`/`paused` vers `live` tout seul, sans qu'un appel séparé à
+[`StartEvent`](#starteventpauseeventresumeeventendevent) soit nécessaire
+(testé : `tests/track_vote/test_status_residuals.py::test_first_suggestion_promotes_scheduled_to_live`).
 
 ---
 
@@ -473,6 +486,51 @@ Pause, reprend ou déplace la lecture du morceau courant.
 | --- | --- |
 | `NotFound` | `event_public_id` n'existe pas. |
 | `PermissionDenied` | Même garde que `PlayNextInEventQueue`, décidée par le handler. |
+| `FailedPrecondition` | `status` n'est ni `live` ni `paused` — contrairement à `PlayNextInEventQueue`, cette RPC ne démarre jamais rien elle-même : rien à mettre en pause ou repositionner sur un événement jamais démarré (`scheduled`) ou terminé (`ended`). |
+
+---
+
+## `StartEvent`/`PauseEvent`/`ResumeEvent`/`EndEvent`
+
+Lifecycle : `scheduled -> live -> paused <-> live -> ended`, `ended`
+terminal (`docs/permissions.md` §13). `can_change_status` (hôte ou admin)
+est déjà vérifié par l'intercepteur ; chaque requête SQL
+(`db/query/events.sql`) est son propre compare-and-swap sur le ou les
+statuts source légaux — c'est elle qui décide si CETTE transition précise
+est permise, pas une `Requirement`.
+
+Pas de transition `scheduled -> ended` : annuler un événement qui n'a
+jamais démarré, c'est `DeleteEvent` (pas encore implémenté,
+[`docs/todo.md`](../todo.md) §3), pas une transition de statut — `ended`
+signifie "une session live qui s'est terminée", pas "annulée avant même
+d'avoir commencé".
+
+`EndEvent` est légal depuis `live` **ou** `paused` (pas besoin de repasser
+par `ResumeEvent` avant de terminer).
+
+Démarrer effectivement un morceau (voir
+[`PlayNextInEventQueue`](#playnextineventqueue)) promeut aussi
+`scheduled`/`paused` vers `live` de son côté — c'est le versant automatique
+du même état, pas une RPC séparée.
+
+**Request** (`StartEventRequest`/`PauseEventRequest`/`ResumeEventRequest`/`EndEventRequest`, identiques)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `event_public_id` | `string` (UUID, partie de l'URL) | |
+
+**Response** (`*EventResponse`, identiques)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `event` | `MusicEventDTO` | |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | L'appelant n'est ni l'hôte ni admin de cet événement, **ou** l'événement n'existe pas. |
+| `FailedPrecondition` | L'événement n'est pas dans le statut source requis (`scheduled` pour `StartEvent`, `live` pour `PauseEvent`, `paused` pour `ResumeEvent`, `live` ou `paused` pour `EndEvent`). |
 
 ---
 

@@ -191,3 +191,47 @@ def set_playback(api, auth_headers, event_public_id_of):
         )
 
     return _set
+
+
+@pytest.fixture
+def start_event(api, auth_headers, event_public_id_of):
+    def _start(event_id, actor_id):
+        return api.post(
+            f"/v1/events/{event_public_id_of(event_id)}/start",
+            headers=auth_headers(actor_id),
+        )
+
+    return _start
+
+
+@pytest.fixture
+def pause_event(api, auth_headers, event_public_id_of):
+    def _pause(event_id, actor_id):
+        return api.post(
+            f"/v1/events/{event_public_id_of(event_id)}/pause",
+            headers=auth_headers(actor_id),
+        )
+
+    return _pause
+
+
+@pytest.fixture
+def resume_event(api, auth_headers, event_public_id_of):
+    def _resume(event_id, actor_id):
+        return api.post(
+            f"/v1/events/{event_public_id_of(event_id)}/resume",
+            headers=auth_headers(actor_id),
+        )
+
+    return _resume
+
+
+@pytest.fixture
+def end_event(api, auth_headers, event_public_id_of):
+    def _end(event_id, actor_id):
+        return api.post(
+            f"/v1/events/{event_public_id_of(event_id)}/end",
+            headers=auth_headers(actor_id),
+        )
+
+    return _end

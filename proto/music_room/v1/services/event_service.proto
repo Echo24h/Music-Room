@@ -102,6 +102,40 @@ service EventService {
       body: "*"
     };
   }
+
+  // Lifecycle: scheduled -> live -> paused <-> live -> ended, `ended`
+  // terminal (docs/permissions.md §13). Host or admin. Starting playback
+  // (PlayNextInEventQueue, including the automatic kind) also promotes
+  // `scheduled`/`paused` to `live` on its own -- these four RPCs are the
+  // explicit, host-driven side of the same state machine.
+  rpc StartEvent(StartEventRequest) returns (StartEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_public_id}/start"
+      body: "*"
+    };
+  }
+  rpc PauseEvent(PauseEventRequest) returns (PauseEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_public_id}/pause"
+      body: "*"
+    };
+  }
+  rpc ResumeEvent(ResumeEventRequest) returns (ResumeEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_public_id}/resume"
+      body: "*"
+    };
+  }
+  // Legal from `live` OR `paused` -- a host who paused may end directly,
+  // without an artificial Resume+End round trip. Not legal from
+  // `scheduled`: cancelling an event that never went live is DeleteEvent,
+  // not a status transition (`ended` means "concluded", not "cancelled").
+  rpc EndEvent(EndEventRequest) returns (EndEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_public_id}/end"
+      body: "*"
+    };
+  }
 }
 
 message GetMusicEventRequest {
@@ -273,4 +307,36 @@ message SetEventPlaybackRequest {
 }
 message SetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
+}
+
+message StartEventRequest {
+  int64 event_id = 1;
+  string event_public_id = 2;
+}
+message StartEventResponse {
+  MusicEventDTO event = 1;
+}
+
+message PauseEventRequest {
+  int64 event_id = 1;
+  string event_public_id = 2;
+}
+message PauseEventResponse {
+  MusicEventDTO event = 1;
+}
+
+message ResumeEventRequest {
+  int64 event_id = 1;
+  string event_public_id = 2;
+}
+message ResumeEventResponse {
+  MusicEventDTO event = 1;
+}
+
+message EndEventRequest {
+  int64 event_id = 1;
+  string event_public_id = 2;
+}
+message EndEventResponse {
+  MusicEventDTO event = 1;
 }
