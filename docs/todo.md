@@ -177,13 +177,18 @@ encore mergée) n'est pas réglé.*
   - Documenté : `docs/authz-enforcement.md` §Activity logging, `docs/permissions.md`.
     Testé : `tests/test_activity_log.py`. Script manuel pour vérifier à l'œil (13 scénarios,
     Playlist/Event/User/Delegation) : `tests/generate_activity_logs.py`.
-- [ ] **Implement Brute-Force & Rate-Limiting Protections**
-  - Add per-account and per-IP backoff using `login_attempts` for `Login`, `VerifyEmail`, and password resets.
-  - Add global rate limiter on HTTP gateway.
-  - Déjà fait sur `origin/feat/oauth-linking` (PR #20 `feat/auth-rate-limits`, commits
-    `89dd736`/`8193a04`/`7941592`), **pas encore mergé dans `dev`** -- vérifié le
-    27/09/2026, absent de `backend/internal/auth/login/service.go` et de
-    `backend/internal/token/repository.go` sur cette branche.
+- [ ] **Implement Brute-Force & Rate-Limiting Protections** — partiellement fait, mergé dans
+  `dev` depuis (PR #26 `feat/auth-rate-limits`, commit `b7bd65f`, vérifié le 28/09/2026) :
+  - ~~Per-account backoff sur `Login`~~ fait -- `login_attempts`, `CountRecentFailures`
+    (`internal/auth/login/service.go`, `ErrTooManyAttempts`).
+  - ~~Rate limiting sur `VerifyEmail`/reset de mot de passe~~ fait -- pas dans ces services
+    eux-mêmes mais dans le composant partagé qu'ils utilisent tous les deux, "purpose-aware"
+    (`internal/auth/onetimecode/service.go`, `internal/token/repository.go`).
+  - Per-IP backoff : **pas fait** -- rien dans le diff mergé (`ip_address`/`peer.` absents),
+    seulement per-compte.
+  - Rate limiter global sur la passerelle HTTP : **pas fait** -- le seul changement dans
+    `cmd/main.go` câble `loginattempt.Repository` dans `login.NewService`, aucun middleware
+    gateway.
 - [ ] **Write Security Threat Document**
   - Create documentation covering: session theft protections, brute-force strategies, anti-enumeration, IDOR mitigation, SQL injection safety, upload limits, and secret management.
 
