@@ -26,7 +26,7 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 | --- | --- | --- |
 | [`CreateEvent`](#createevent) | `POST /v1/events` | Démarre une playlist en direct |
 | [`GetMusicEvent`](#getmusicevent) | `GET /v1/events/{public_id}` | Lecture d'un événement |
-| [`GetMusicEvents`](#getmusicevents) | `GET /v1/users/{user_public_id}/events` | Événements hébergés par un utilisateur |
+| [`GetMusicEvents`](#getmusicevents) | `GET /v1/users/{user_public_id}/events` | Tous les événements visibles par l'appelant |
 | [`InviteToEvent`](#invitetoevent) | `POST /v1/events/{event_public_id}/members` | Invite à un événement privé |
 | [`ListEventMembers`](#listeventmembers) | `GET /v1/events/{event_public_id}/members` | Qui est invité |
 | [`SetEventVoteLicense`](#seteventvotelicense) | `PATCH /v1/events/{event_public_id}/vote-license` | Change la licence de vote |
@@ -161,18 +161,27 @@ radio démarre immédiatement si au moins un morceau a été chargé).
 
 ## `GetMusicEvents`
 
-Événements dont l'utilisateur est l'**hôte** — pas ceux où il est
-simplement invité. **Self-only** (`policy.go` : `user_public_id` en
-`CallerPublicIDField`, aucun `Require` séparé) : on ne peut plus lister les
-événements hébergés par quelqu'un d'autre en changeant l'id dans l'URL.
-Parcourir les événements **publics** d'un tiers demanderait un
-`ListObjects(can_view)` qui n'existe pas encore ([`docs/todo.md`](../todo.md) §3).
+Tout événement que l'appelant peut voir : les siens (host, admin, editor ou
+simple viewer — n'importe quel rôle), plus **tous** les événements publics,
+tout hôte confondu. **Self-only** (`policy.go` : `user_public_id` en
+`CallerPublicIDField`, aucun `Require` séparé) : on ne peut pas lister ce
+qu'un *autre* utilisateur peut voir en changeant l'id dans l'URL, seulement
+ce que *soi-même* on peut voir.
+
+Pas de `Requirement` dans `policy.go` : contrairement à `GetMusicEvent` (au
+singulier), il n'y a pas un objet unique à vérifier avant le handler.
+L'autorisation **est** la requête — `ListObjects(can_view)` côté OpenFGA rend
+exactement les ids sur lesquels l'appelant a `can_view`, Postgres hydrate
+seulement (même mécanisme que `PlaylistService.ListPlaylists`). Avant ce
+fix ([`docs/todo.md`](../todo.md) §3), cette RPC filtrait par `host_id` en
+SQL : un événement où l'appelant était seulement invité — jamais hôte —
+restait invisible ici alors que `GetMusicEvent` l'aurait laissé passer.
 
 **Request** (`GetMusicEventsRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
+| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session) ; toujours l'appelant, jamais un autre utilisateur. |
 
 **Response** (`GetMusicEventsResponse`)
 

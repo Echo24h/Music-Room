@@ -23,6 +23,10 @@ option go_package = "music_room/v1;pbv1";
 // Music Track Vote: turns a playlist into a live, collaborative listening
 // session where members suggest songs and vote for what plays next.
 service EventService {
+  // Every event the caller may view: their own (host, admin, editor or
+  // viewer -- any role) plus every public event, any host. Routed through
+  // OpenFGA ListObjects(can_view), not a Go WHERE clause -- see
+  // PlaylistService.ListPlaylists for why.
   rpc GetMusicEvents(GetMusicEventsRequest) returns (GetMusicEventsResponse) {
     option (google.api.http) = {get: "/v1/users/{user_public_id}/events"};
   }

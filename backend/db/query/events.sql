@@ -82,11 +82,17 @@ SELECT * FROM events
 WHERE id = sqlc.arg('id')
   AND deleted_at IS NULL;
 
--- name: ListEventsByHost :many
+-- GetMusicEvents (docs/todo.md §3): the authorization question -- which ids
+-- may the caller see -- is answered beforehand by OpenFGA ListObjects
+-- (internal/authz.Client.ListObjects, event#can_view), never re-derived
+-- here. This query only hydrates ids ListObjects already vetted -- same
+-- reasoning and same shape as PlaylistService's GetPlaylistsByPublicIDs
+-- (db/query/playlists.sql).
+-- name: GetEventsByPublicIDs :many
 SELECT * FROM events
-WHERE host_id = sqlc.arg('host_id')
+WHERE public_id = ANY(sqlc.arg('public_ids')::UUID[])
   AND deleted_at IS NULL
-ORDER BY created_at DESC;
+ORDER BY created_at DESC, id DESC;
 
 -- Adds a song to an event's live vote queue. The partial unique index
 -- event_queue_entries_one_active_per_song ((event_id, song_id) WHERE status IN

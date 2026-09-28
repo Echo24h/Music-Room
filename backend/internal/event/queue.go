@@ -6,9 +6,11 @@ import (
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/authz"
 	songservice "example.com/music-app/internal/songs"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -289,12 +291,44 @@ func (s *Service) SetEventVoteLicense(ctx context.Context, req *pb.SetEventVoteL
 	return &pb.SetEventVoteLicenseResponse{Event: eventDTO(updated)}, nil
 }
 
-// GetMusicEvents liste les playlists en direct dont l'utilisateur est l'hôte.
+// GetMusicEvents liste tout événement que l'appelant peut voir : les siens
+// (host, admin, editor ou simple viewer -- n'importe quel rôle), plus tout
+// événement public, tout hôte confondu.
+//
+// Avant docs/todo.md §3, cette RPC ne listait QUE les events hébergés par
+// l'appelant (ListEventsByHost) -- un event public ou privé où il était
+// seulement invité restait invisible ici, alors que GetMusicEvent (au
+// singulier) l'aurait laissé passer. Même remède que
+// PlaylistService.ListPlaylists (internal/playlist/service.go) : l'ancien
+// filtre Go est remplacé par OpenFGA ListObjects(can_view), qui répond
+// exactement la même question que celle déjà posée à l'intercepteur pour
+// GetMusicEvent -- pas une seconde copie de la règle qui pourrait diverger.
 func (s *Service) GetMusicEvents(ctx context.Context, req *pb.GetMusicEventsRequest) (*pb.GetMusicEventsResponse, error) {
 	if req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "user_id is required")
 	}
-	found, err := db.New(s.pool).ListEventsByHost(ctx, req.GetUserId())
+	publicIDs, err := s.authz.ListObjects(ctx, authz.UserRef(req.GetUserPublicId()), authz.PermEventView, authz.TypeEvent)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not list visible events")
+	}
+	if len(publicIDs) == 0 {
+		return &pb.GetMusicEventsResponse{Events: []*pb.MusicEventDTO{}}, nil
+	}
+
+	ids := make([]pgtype.UUID, 0, len(publicIDs))
+	for _, id := range publicIDs {
+		var parsed pgtype.UUID
+		if err := parsed.Scan(id); err != nil {
+			// Same tolerance as ListPlaylists: an id ListObjects returned
+			// that Postgres does not recognise as a UUID can only come from
+			// a hand-written tuple, not a real event -- skip it rather than
+			// fail the whole list for everyone else's.
+			continue
+		}
+		ids = append(ids, parsed)
+	}
+
+	found, err := db.New(s.pool).GetEventsByPublicIDs(ctx, ids)
 	if err != nil {
 		return nil, databaseError(err)
 	}

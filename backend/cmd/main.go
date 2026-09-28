@@ -256,7 +256,7 @@ func main() {
 	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore, fgaClient))
 
 	// Create an EventService instance (Music Track Vote / live playlist)
-	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, eventRepo, deezerClient))
+	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, eventRepo, deezerClient, fgaClient))
 
 	// Create a DelegationService instance (Music Control Delegation)
 	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool, delegationRepo))

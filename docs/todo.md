@@ -79,8 +79,9 @@
 
 ## 3. Music Track Vote (V.2.1)
 
-- [ ] **Fix event discovery in `GetMusicEvents`**
-  - Replace host-only filtering with OpenFGA `ListObjects(user, can_view, event)` so public events and private invites are discoverable.
+- [x] **Fix event discovery in `GetMusicEvents`** — fait (branche `feat/event`) : `authz.Client.ListObjects`
+  (déjà ajouté pour `PlaylistService.ListPlaylists`, réutilisé tel quel) remplace `ListEventsByHost`
+  (supprimée, plus aucun appelant). Testé : `tests/track_vote/test_get_music_events.py`.
 - [ ] **Implement Event Lifecycle State Machine**
   - Add RPCs/scheduler logic for transitions: `scheduled → live → paused → ended`.
   - Add status checks in `requireVoteResiduals` (`internal/event/access.go`): restrict suggestions/votes to `scheduled`/`live`, and playback controls to `live`/`paused`.

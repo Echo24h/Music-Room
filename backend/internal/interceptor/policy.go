@@ -220,8 +220,7 @@ var policies = map[string]Policy{
 	},
 	// No per-object Requirement: there is no single playlist to Check before
 	// the handler runs. Authorization IS the query here -- ListObjects(can_view)
-	// inside the handler -- same shape as GetMusicEvents' own residual note
-	// above, but this is the RPC that actually does it rather than deferring it.
+	// inside the handler -- same shape as EventService.GetMusicEvents below.
 	"/music_room.v1.PlaylistService/ListPlaylists": {
 		CallerPublicIDField: "viewer_public_id",
 		Residual:            "can_view is enforced via ListObjects in the handler, not a Requirement",
@@ -350,9 +349,12 @@ var policies = map[string]Policy{
 	// user_id and hand back that user's private events too. Browsing someone
 	// else's PUBLIC events is a different query and wants ListObjects(can_view),
 	// not a Check (docs/permissions.md §10).
+	// No per-object Requirement, same shape as PlaylistService.ListPlaylists
+	// above: event#can_view is enforced via ListObjects inside the handler,
+	// not a Check on a single object -- there is no single object here.
 	"/music_room.v1.EventService/GetMusicEvents": {
 		CallerPublicIDField: "user_public_id",
-		Residual:            "no way to list another user's public events -- needs ListObjects",
+		Residual:            "can_view is enforced via ListObjects in the handler, not a Requirement",
 	},
 	"/music_room.v1.EventService/ListEventMembers": {
 		CallerPublicIDField: "viewer_public_id",
