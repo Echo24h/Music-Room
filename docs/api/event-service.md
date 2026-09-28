@@ -4,17 +4,23 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 + `scheduler.go` "radio", `access.go` visibilité/licence/délégation,
 `dto.go` conversions et validation).
 
-> **Authentification et identifiants (changé).** Chaque RPC de ce service exige
+> **Authentification et identifiants.** Chaque RPC de ce service exige
 > `authorization: Bearer <session_token>` ; sans token c'est `Unauthenticated`
 > (401 en REST), et l'autorisation est décidée avant le handler par
 > `internal/interceptor` ([`docs/authz-enforcement.md`](../authz-enforcement.md)).
 >
-> Les objets se nomment désormais par **UUID public** (`*_public_id`) et non par
-> id interne : les chemins REST ci-dessous le reflètent. Les champs `int64` des
-> requêtes sont **remplis par le serveur** — l'appelant, lui, vient de la
-> session, et un `*_public_id` qui désigne quelqu'un d'autre est refusé. Les
-> tableaux de champs par RPC, plus bas, n'ont pas encore été réécrits dans ce
-> sens ([`docs/todo.md`](../todo.md) §2.2) ; le `.proto` est la référence exacte.
+> Les objets se nomment par **UUID public** (`*_public_id`), jamais par id
+> interne : c'est ce que les chemins REST ci-dessous portent, et ce que le
+> client envoie. Le champ `int64` correspondant (`event_id`, `user_id`...)
+> existe toujours dans le message proto mais n'est **plus envoyé par le
+> client** — il est rempli par le serveur après résolution et vérification du
+> `*_public_id`. Un champ qui désigne l'appelant peut être omis : rempli
+> depuis la session ; y mettre l'UUID de quelqu'un d'autre est refusé en
+> `PermissionDenied`. `PlayNextInEventQueue`/`SetEventPlayback` sont un cas à
+> part : l'intercepteur vérifie seulement que l'événement (et le device,
+> s'il y en a un) existent, jamais "hôte ou délégation valide" — ce choix
+> reste dans le handler (voir ces deux RPC plus bas), parce que c'est un OU
+> entre deux types d'objets qu'une seule `Requirement` ne sait pas exprimer.
 
 | RPC | REST | Sujet |
 | --- | --- | --- |
@@ -98,12 +104,12 @@ radio démarre immédiatement si au moins un morceau a été chargé).
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `host_id` | `int64` | oui | Doit être un utilisateur actif. Devient `owner` dans `event_members`. |
+| `host_public_id` | `string` (UUID) | non | Peut être omis (rempli depuis la session). Devient `owner` dans `event_members`. |
 | `name` | `string` | oui | |
 | `description` | `string` | non | |
 | `visibility` | `string` (`public`\|`private`) | non | Vide → `public`. |
 | `vote_license` | `string` (`everyone`\|`invited_only`\|`location_time`) | non | Vide → `everyone`. |
-| `source_playlist_id` | `int64` | non | `0` = démarre vide. Sinon, la playlist doit exister ; ses morceaux sont copiés dans la file. |
+| `source_playlist_public_id` | `string` (UUID) | non | Vide = démarre vide. Sinon, la playlist doit exister **et être visible par l'appelant** (voir Erreurs) ; ses morceaux sont copiés dans la file. |
 | `venue_latitude` | `double` | avec `location_time` | Latitude du lieu. |
 | `venue_longitude` | `double` | avec `location_time` | Longitude du lieu. |
 | `venue_radius_meters` | `int32` | avec `location_time` | Rayon autorisé (distance Haversine). |
@@ -116,15 +122,16 @@ radio démarre immédiatement si au moins un morceau a été chargé).
 | Champ | Type | Description |
 | --- | --- | --- |
 | `event` | `MusicEventDTO` | |
-| `queue` | `EventQueueEntryDTO[]` | Vide si `source_playlist_id` omis. |
+| `queue` | `EventQueueEntryDTO[]` | Vide si `source_playlist_public_id` omis. |
 | `playback` | `EventPlaybackDTO` | Présent seulement si le chargement de la playlist source a démarré la radio ; absent (`null`) pour un événement qui démarre silencieux. |
 
 **Erreurs**
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `host_id <= 0` ou `name` vide ; `visibility`/`vote_license` hors valeurs listées ; `vote_window_start`/`end` mal formés (pas `HH:MM`) ; `vote_license = location_time` sans **tous** les champs `venue_*`/`vote_window_*` renseignés ensemble (tout ou rien). |
-| `NotFound` | `host_id` inexistant ; `source_playlist_id` fourni mais inexistant. |
+| `PermissionDenied` | `host_public_id` fourni ne correspond pas à la session. |
+| `InvalidArgument` | `name` vide ; `visibility`/`vote_license` hors valeurs listées ; `vote_window_start`/`end` mal formés (pas `HH:MM`) ; `vote_license = location_time` sans **tous** les champs `venue_*`/`vote_window_*` renseignés ensemble (tout ou rien). |
+| `NotFound` | `source_playlist_public_id` fourni mais inexistant **ou non visible par l'appelant** — c'est délibéré (`policy.go`, `PermPlaylistView`, `NotFound:true`) : sans cette vérification, n'importe qui pourrait copier le contenu d'une playlist privée d'autrui dans un événement public en s'en servant comme source, une fuite qui ne ressemble pas à une lecture. Vérifié : `tests/track_vote/test_creation.py::test_seeding_from_a_playlist_you_cannot_view_is_denied`. |
 
 ---
 
@@ -134,8 +141,8 @@ radio démarre immédiatement si au moins un morceau a été chargé).
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `id` | `int64` (partie de l'URL) | oui | |
-| `viewer_id` | `int64` (`?viewer_id=`) | non | Doit être l'hôte ou un membre invité si l'événement est privé. |
+| `public_id` | `string` (UUID, partie de l'URL) | oui | |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Doit être l'hôte ou un membre invité si l'événement est privé. Peut être omis (rempli depuis la session). |
 
 **Response** (`GetMusicEventResponse`)
 
@@ -147,21 +154,25 @@ radio démarre immédiatement si au moins un morceau a été chargé).
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `id <= 0`. |
-| `NotFound` | Événement inexistant, ou privé et non visible pour `viewer_id` — une seule erreur pour les deux cas. |
+| `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | Événement inexistant, ou privé et non visible pour le viewer — une seule erreur pour les deux cas. |
 
 ---
 
 ## `GetMusicEvents`
 
 Événements dont l'utilisateur est l'**hôte** — pas ceux où il est
-simplement invité.
+simplement invité. **Self-only** (`policy.go` : `user_public_id` en
+`CallerPublicIDField`, aucun `Require` séparé) : on ne peut plus lister les
+événements hébergés par quelqu'un d'autre en changeant l'id dans l'URL.
+Parcourir les événements **publics** d'un tiers demanderait un
+`ListObjects(can_view)` qui n'existe pas encore ([`docs/todo.md`](../todo.md) §3).
 
 **Request** (`GetMusicEventsRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_id` | `int64` (partie de l'URL) | |
+| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
 
 **Response** (`GetMusicEventsResponse`)
 
@@ -169,8 +180,11 @@ simplement invité.
 | --- | --- | --- |
 | `events` | `MusicEventDTO[]` | |
 
-**Erreurs** — aucune validation spécifique ; `user_id` inexistant renvoie
-simplement une liste vide.
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | `user_public_id` fourni ne correspond pas à la session. |
 
 ---
 
@@ -184,9 +198,9 @@ trouver/suggérer/voter. Hôte seulement ; pas de flux d'acceptation séparé
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `event_id` | `int64` (partie de l'URL) | |
-| `inviter_user_id` | `int64` | Doit être l'hôte. |
-| `invitee_user_id` | `int64` | Doit exister. |
+| `event_public_id` | `string` (UUID, partie de l'URL) | |
+| `inviter_user_public_id` | `string` (UUID) | Doit être l'hôte. Peut être omis (rempli depuis la session). |
+| `invitee_user_public_id` | `string` (UUID) | Doit exister. |
 
 **Response** (`InviteToEventResponse`) — vide.
 
@@ -194,9 +208,7 @@ trouver/suggérer/voter. Hôte seulement ; pas de flux d'acceptation séparé
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | Un des trois ids `<= 0`. |
-| `PermissionDenied` | `inviter_user_id` n'est pas l'hôte. |
-| `NotFound` | `invitee_user_id` inexistant. |
+| `PermissionDenied` | L'appelant n'est pas l'hôte (ou l'événement n'existe pas), **ou** `invitee_user_public_id` n'existe pas — aucune des deux `Requirement` de cette RPC (`policy.go`) ne porte `NotFound:true` : un événement ou un invité inconnu remonte comme un refus, pas comme un 404 (même raisonnement que `PlaylistService.InviteToPlaylist`/`UserService.SendFriendRequest`, vérifié : `tests/track_vote/test_visibility.py::test_invite_a_nonexistent_user_is_denied`). |
 
 ---
 
@@ -206,8 +218,8 @@ trouver/suggérer/voter. Hôte seulement ; pas de flux d'acceptation séparé
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `event_id` | `int64` (partie de l'URL) | oui | |
-| `viewer_id` | `int64` (`?viewer_id=`) | non | Doit pouvoir voir l'événement. |
+| `event_public_id` | `string` (UUID, partie de l'URL) | oui | |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Doit pouvoir voir l'événement. Peut être omis (rempli depuis la session). |
 
 **Response** (`ListEventMembersResponse`)
 
@@ -219,8 +231,8 @@ trouver/suggérer/voter. Hôte seulement ; pas de flux d'acceptation séparé
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `event_id <= 0`. |
-| `NotFound` | Événement inexistant ou non visible pour `viewer_id`. |
+| `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | Événement inexistant ou non visible pour le viewer. |
 
 ---
 
@@ -233,8 +245,8 @@ Change la licence de vote (et le lieu/créneau si elle passe à
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `event_id` | `int64` (partie de l'URL) | oui | |
-| `user_id` | `int64` | oui | Doit être l'hôte. |
+| `event_public_id` | `string` (UUID, partie de l'URL) | oui | |
+| `user_public_id` | `string` (UUID) | non | Doit être l'hôte. Peut être omis (rempli depuis la session). |
 | `vote_license` | `string` (`everyone`\|`invited_only`\|`location_time`) | oui | |
 | `venue_latitude` | `double` | avec `location_time` | |
 | `venue_longitude` | `double` | avec `location_time` | |
@@ -254,8 +266,7 @@ Change la licence de vote (et le lieu/créneau si elle passe à
 | Code | Quand |
 | --- | --- |
 | `InvalidArgument` | Mêmes règles que `CreateEvent` pour `vote_license`/champs `location_time`. |
-| `NotFound` | Événement inexistant. |
-| `PermissionDenied` | `user_id` n'est pas l'hôte. |
+| `PermissionDenied` | L'appelant n'est pas l'hôte, **ou l'événement n'existe pas** — pas de `NotFound:true` sur cette `Requirement` (`policy.go`), vérifié : `tests/track_vote/test_vote_license.py::test_set_after_creation_is_host_only`. |
 
 ---
 
@@ -264,13 +275,25 @@ Change la licence de vote (et le lieu/créneau si elle passe à
 Ajoute un morceau à la file de vote. Résout `deezer_song_id` via
 `MusicProviderService`, comme `PlaylistService.AddSongToPlaylist`.
 
+**Écart avec le sujet, volontaire et surprenant à première lecture** :
+`can_suggest_song` vaut `can_vote` dans le modèle (`authz/model.fga`) — donc
+suggérer est gaté par la **licence de vote**, pas seulement par la
+visibilité. Sous `location_time`, ça veut dire que même l'hôte doit
+suggérer depuis le lieu (voir `suggester_latitude`/`longitude` ci-dessous) :
+`tests/track_vote/test_vote_license.py` construit ses events `location_time`
+en `everyone` d'abord, suggère, **puis** bascule via
+[`SetEventVoteLicense`](#seteventvotelicense) — suggérer directement sous
+une fenêtre `location_time` qui exclut l'appelant échouerait aussi.
+
 **Request** (`SuggestSongRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `event_id` | `int64` (partie de l'URL) | |
+| `event_public_id` | `string` (UUID, partie de l'URL) | |
 | `deezer_song_id` | `int64` | Id **Deezer** du morceau. |
-| `user_id` | `int64` | Doit pouvoir voir l'événement (visibilité seule — pas la licence de vote, qui ne restreint que le vote). |
+| `user_public_id` | `string` (UUID) | Doit pouvoir voter (voir ci-dessus). Peut être omis (rempli depuis la session). |
+| `suggester_latitude` | `double` | Lu seulement sous licence `location_time` (le volet créneau horaire, lui, est vérifié par le graphe ; CEL n'a pas de fonctions géospatiales, donc le rayon reste vérifié en Go). |
+| `suggester_longitude` | `double` | Idem. |
 
 **Response** (`SuggestSongResponse`)
 
@@ -284,8 +307,8 @@ Ajoute un morceau à la file de vote. Résout `deezer_song_id` via
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `event_id`/`deezer_song_id <= 0`. |
-| `NotFound` | Événement inexistant ou non visible pour `user_id`. |
+| `InvalidArgument` | `deezer_song_id <= 0`. |
+| `PermissionDenied` | L'appelant ne satisfait pas `can_vote` (visibilité, licence de vote, **ou l'événement n'existe pas**) — pas de `NotFound:true` sur cette `Requirement`, contrairement aux lectures (`GetMusicEvent`, `ListEventQueue`...) : vérifié, `tests/track_vote/test_visibility.py::test_private_event_is_hidden_from_non_member`. |
 | `AlreadyExists` | Ce morceau est déjà dans la file. |
 | `Internal` | Échec de récupération du morceau depuis Deezer. |
 
@@ -300,9 +323,9 @@ fois pour la même entrée est un no-op, pas une erreur.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `event_id` | `int64` (partie de l'URL) | |
-| `queue_entry_id` | `int64` (partie de l'URL) | |
-| `user_id` | `int64` | Doit pouvoir voter (visibilité **et** licence de vote). |
+| `event_public_id` | `string` (UUID, partie de l'URL) | |
+| `queue_entry_public_id` | `string` (UUID, partie de l'URL) | |
+| `user_public_id` | `string` (UUID) | Doit pouvoir voter (visibilité **et** licence de vote). Peut être omis (rempli depuis la session). |
 | `voter_latitude` | `double` | Optionnel — trace d'audit pour les événements `location_time` (pas revérifié après coup, capturé au moment du vote). |
 | `voter_longitude` | `double` | Idem. |
 
@@ -313,13 +336,13 @@ fois pour la même entrée est un no-op, pas une erreur.
 | `accepted` | `bool` | `false` si l'utilisateur avait déjà voté, ou si le morceau n'est plus en file (contrainte `UNIQUE(queue_entry_id, user_id)` + `ON CONFLICT DO NOTHING` — zéro ligne affectée n'est pas une erreur, la file est simplement relue telle quelle). |
 | `queue` | `EventQueueEntryDTO[]` | File à jour, que le vote ait été accepté ou non. |
 
-**Erreurs**
+**Erreurs** — deux `Requirement` distinctes (`policy.go`), qui ne se
+comportent **pas pareil** sur un id inconnu :
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `event_id`/`queue_entry_id`/`user_id <= 0`. |
-| `NotFound` | Événement inexistant ou non visible pour `user_id`. |
-| `PermissionDenied` | `user_id` ne satisfait pas la licence de vote (voir [§Licence de vote](#licence-de-vote-v21)). |
+| `PermissionDenied` | L'appelant ne satisfait pas `can_vote` (voir [§Licence de vote](#licence-de-vote-v21)), **ou `event_public_id` n'existe pas** — pas de `NotFound:true` sur cette `Requirement`. |
+| `NotFound` | `queue_entry_public_id` n'existe pas, ou appartient à un **autre** événement que celui du chemin — cette deuxième `Requirement` (type `queue_entry`) porte bien `NotFound:true` : c'est elle qui empêche une entrée "empruntée" à un autre événement de passer. |
 
 ---
 
@@ -333,8 +356,8 @@ d'arrivée au score — pas l'ordre de suggestion).
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `event_id` | `int64` (partie de l'URL) | oui | |
-| `viewer_id` | `int64` (`?viewer_id=`) | non | Sert uniquement à remplir `viewer_has_voted` sur chaque entrée. |
+| `event_public_id` | `string` (UUID, partie de l'URL) | oui | |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Doit pouvoir voir l'événement ; sert aussi à remplir `viewer_has_voted` sur chaque entrée. Peut être omis (rempli depuis la session). |
 
 **Response** (`ListEventQueueResponse`)
 
@@ -346,7 +369,8 @@ d'arrivée au score — pas l'ordre de suggestion).
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `event_id <= 0`. |
+| `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | Événement inexistant ou non visible pour le viewer. |
 
 ---
 
@@ -358,8 +382,8 @@ La station de radio : ce qui joue actuellement pour cet événement.
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `event_id` | `int64` (partie de l'URL) | oui | |
-| `viewer_id` | `int64` (`?viewer_id=`) | non | Doit pouvoir voir l'événement. |
+| `event_public_id` | `string` (UUID, partie de l'URL) | oui | |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Doit pouvoir voir l'événement. Peut être omis (rempli depuis la session). |
 
 **Response** (`GetEventPlaybackResponse`)
 
@@ -371,8 +395,8 @@ La station de radio : ce qui joue actuellement pour cet événement.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `event_id <= 0`. |
-| `NotFound` | Événement inexistant ou non visible pour `viewer_id`. |
+| `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | Événement inexistant ou non visible pour le viewer. |
 
 ---
 
@@ -386,9 +410,9 @@ direct.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `event_id` | `int64` (partie de l'URL) | |
-| `user_id` | `int64` | Devient le nouveau `controller_user_id`. |
-| `device_id` | `int64` | Requis **si `user_id` n'est pas l'hôte** : doit porter une délégation active pour cet événement ou permanente (V.2.2, voir [`delegation-service.md`](delegation-service.md)). |
+| `event_public_id` | `string` (UUID, partie de l'URL) | |
+| `user_public_id` | `string` (UUID) | Devient le nouveau `controller_user_id`. Peut être omis (rempli depuis la session). |
+| `device_public_id` | `string` (UUID) | Requis **si l'appelant n'est pas l'hôte** : doit porter une délégation active pour cet événement ou permanente (V.2.2, voir [`delegation-service.md`](delegation-service.md)). |
 
 **Response** (`PlayNextInEventQueueResponse`)
 
@@ -397,14 +421,17 @@ direct.
 | `playback` | `EventPlaybackDTO` | |
 | `queue` | `EventQueueEntryDTO[]` | Le morceau qui vient de démarrer n'y figure plus (il quitte la file dès qu'il joue). |
 
-**Erreurs**
+**Erreurs** — cette RPC est le seul cas du service où l'intercepteur ne
+vérifie **qu'une existence**, pas une permission complète :
+`event#can_control_playback` OU `device#can_change_song` est un OU entre
+deux types d'objets qu'une seule `Requirement` ne sait pas exprimer, donc ce
+choix reste dans le handler (`policy.go`, Residual documenté).
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `event_id <= 0`. |
-| `PermissionDenied` | `user_id` n'est ni l'hôte ni porteur d'une délégation valide sur `device_id`. |
+| `NotFound` | `event_public_id` n'existe pas (vérifié par l'intercepteur, simple résolution). |
+| `PermissionDenied` | L'appelant n'est ni l'hôte ni porteur d'une délégation valide sur `device_public_id` — décidé par le **handler**, après la vérification d'existence ci-dessus. |
 | `FailedPrecondition` | La file de vote est vide — rien à jouer. |
-| `NotFound` | Événement inexistant. |
 
 La file avance aussi **automatiquement** : un minuteur serveur
 (`scheduler.go`) déclenche cette même logique à la fin de chaque morceau.
@@ -419,11 +446,11 @@ Pause, reprend ou déplace la lecture du morceau courant.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `event_id` | `int64` (partie de l'URL) | |
-| `user_id` | `int64` | Même garde que `PlayNextInEventQueue`. |
+| `event_public_id` | `string` (UUID, partie de l'URL) | |
+| `user_public_id` | `string` (UUID) | Même garde que `PlayNextInEventQueue`. Peut être omis (rempli depuis la session). |
 | `is_paused` | `bool` | |
 | `position_ms` | `int32` | Nouvelle position de lecture (seek). |
-| `device_id` | `int64` | Requis si `user_id` n'est pas l'hôte. |
+| `device_public_id` | `string` (UUID) | Requis si l'appelant n'est pas l'hôte. |
 
 **Response** (`SetEventPlaybackResponse`)
 
@@ -431,13 +458,12 @@ Pause, reprend ou déplace la lecture du morceau courant.
 | --- | --- | --- |
 | `playback` | `EventPlaybackDTO` | |
 
-**Erreurs**
+**Erreurs** — même répartition existence/permission que [`PlayNextInEventQueue`](#playnextineventqueue) :
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `event_id <= 0`. |
-| `PermissionDenied` | Même garde que `PlayNextInEventQueue`. |
-| `NotFound` | Événement inexistant. |
+| `NotFound` | `event_public_id` n'existe pas. |
+| `PermissionDenied` | Même garde que `PlayNextInEventQueue`, décidée par le handler. |
 
 ---
 
