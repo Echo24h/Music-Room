@@ -37,6 +37,13 @@ import '../mocks/mock_flutter_secure_storage.dart';
 
 const _host = String.fromEnvironment('LIVE_GRPC_HOST');
 const _port = int.fromEnvironment('LIVE_GRPC_PORT', defaultValue: 50051);
+const _httpPort = int.fromEnvironment('LIVE_HTTP_PORT', defaultValue: 8081);
+
+/// Name of a provider the backend was started with credentials for (even
+/// placeholder ones): its OAuthLogin then reaches the provider's real token
+/// endpoint. Empty skips that test.
+const _configuredProvider = String.fromEnvironment('LIVE_OAUTH_CONFIGURED_PROVIDER');
+
 const _mailCmd = String.fromEnvironment(
   'LIVE_MAIL_CMD',
   defaultValue: 'docker logs --tail 400 music-room-backend 2>&1',
@@ -216,6 +223,50 @@ void main() {
     test('asking a reset for an unknown email looks the same as a known one', () async {
       await store.requestPasswordReset('nobody-$stamp@example.test');
     });
+
+    test('the OAuth bounce page forwards the code to the app scheme', () async {
+      // The test binding swaps HttpClient for a stub that answers 400 to
+      // everything; this one request has to reach the real server.
+      final stubbed = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = stubbed);
+      final client = HttpClient();
+      addTearDown(client.close);
+      final request = await client.getUrl(
+        Uri.parse('http://$_host:$_httpPort/oauth/callback?code=c%2F1&state=s&scope=email'),
+      );
+      request.followRedirects = false;
+      final response = await request.close();
+      await response.drain<void>();
+
+      expect(response.statusCode, HttpStatus.found);
+      final location = Uri.parse(response.headers.value(HttpHeaders.locationHeader)!);
+      expect('${location.scheme}://${location.host}', 'musicroom://oauth');
+      expect(location.queryParameters, {'code': 'c/1', 'state': 's'});
+      expect(response.headers.value(HttpHeaders.cacheControlHeader), 'no-store');
+    });
+
+    test(
+      'OAuth with a configured provider reaches its token endpoint, which refuses a fake code',
+      skip: _configuredProvider.isEmpty
+          ? 'set --dart-define=LIVE_OAUTH_CONFIGURED_PROVIDER=<name> (backend with credentials)'
+          : null,
+      () async {
+        final provider = OAuthProvider.values.byName(_configuredProvider);
+        await expectLater(
+          store.oauthLogin(
+            provider: provider,
+            code: 'not-a-real-code',
+            redirectUri: 'http://$_host:$_httpPort/oauth/callback',
+          ),
+          throwsA(isA<UnauthorizedError>().having(
+            (e) => authErrorMessage(e, AuthAction.oauth),
+            'message',
+            'Sign-in with that provider failed. Try again.',
+          )),
+        );
+      },
+    );
 
     test('OAuth with a provider the server has no credentials for is refused', () async {
       // Holds while the backend runs without APP_OAUTH_* credentials (the

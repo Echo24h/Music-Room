@@ -6,15 +6,22 @@ import 'package:app/core/theme/app_dimens.dart';
 /// One button per [OAuthProvider], used on sign-in (and later to link
 /// accounts from settings).
 ///
-/// [onPressed] null disables them all with a "coming soon" label: the server
-/// side works, but the browser step that gets an authorization code from the
-/// provider is not wired yet (docs/auth-client.md). Passing a callback is all
-/// the page will need to change when it is.
+/// Only providers in [available] are enabled; the others show
+/// [unavailableHint] so nobody wonders why a button does nothing. [onPressed]
+/// null disables them all, e.g. while a request is in flight.
 class OAuthButtons extends StatelessWidget {
   final void Function(OAuthProvider provider)? onPressed;
+  final Set<OAuthProvider> available;
+  final String unavailableHint;
   final String verb;
 
-  const OAuthButtons({super.key, required this.onPressed, this.verb = 'Continue with'});
+  const OAuthButtons({
+    super.key,
+    required this.onPressed,
+    required this.available,
+    this.unavailableHint = '(not configured)',
+    this.verb = 'Continue with',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -25,10 +32,12 @@ class OAuthButtons extends StatelessWidget {
           if (provider != OAuthProvider.values.first) const SizedBox(height: AppDimens.spacingS),
           _OAuthButton(
             provider: provider,
-            label: onPressed == null
-                ? '$verb ${provider.label} (coming soon)'
-                : '$verb ${provider.label}',
-            onPressed: onPressed == null ? null : () => onPressed!(provider),
+            label: available.contains(provider)
+                ? '$verb ${provider.label}'
+                : '$verb ${provider.label} $unavailableHint',
+            onPressed: onPressed == null || !available.contains(provider)
+                ? null
+                : () => onPressed!(provider),
           ),
         ],
       ],

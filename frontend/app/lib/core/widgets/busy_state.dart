@@ -19,14 +19,15 @@ mixin BusyState<T extends StatefulWidget> on State<T> {
   bool get busy => _busy;
 
   /// Runs [action] unless one is already running. An [AppError] is shown via
-  /// [message] (which turns it into user-facing text) and swallowed; returns
-  /// whether the action succeeded, so a page can chain a follow-up.
+  /// [message] (which turns it into user-facing text, or null to stay silent,
+  /// e.g. when the user cancelled) and swallowed; returns whether the action
+  /// succeeded, so a page can chain a follow-up.
   ///
   /// Only [AppError] is caught: sources map everything else, so anything that
   /// gets here otherwise is a bug and should surface as one.
   Future<bool> run(
     Future<void> Function() action, {
-    required String Function(AppError error) message,
+    required String? Function(AppError error) message,
   }) async {
     if (_busy) {
       return false;
@@ -36,7 +37,10 @@ mixin BusyState<T extends StatefulWidget> on State<T> {
       await action();
       return true;
     } on AppError catch (error) {
-      showError(message(error));
+      final text = message(error);
+      if (text != null) {
+        showError(text);
+      }
       return false;
     } finally {
       if (mounted) {

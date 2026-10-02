@@ -309,6 +309,13 @@ func main() {
 	// is the path relative to mediaStore's directory, so /media/<storage_key>
 	// resolves straight to the file on disk.
 	topMux.Handle("/media/", http.StripPrefix("/media/", http.FileServer(http.Dir(mediaStore.Dir()))))
+	// Rebond OAuth : les providers redirigent ici, la page renvoie le code vers
+	// le schema de l'app (voir internal/auth/oauth/callback.go).
+	oauthCallback, err := oauth.NewCallbackHandler(config.Getenv("APP_OAUTH_APP_CALLBACK", "musicroom://oauth"))
+	if err != nil {
+		log.Fatalf("OAuth callback: %v", err)
+	}
+	topMux.Handle(oauth.CallbackPath, oauthCallback)
 	topMux.Handle("/", gwmux) // gRPC-Gateway REST routes
 
 	log.Printf("HTTP Gateway and WebSocket server listening on %s", httpAddr)

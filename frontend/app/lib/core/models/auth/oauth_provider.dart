@@ -3,9 +3,31 @@
 /// from the server's env is not registered there, and OAuthLogin answers
 /// INVALID_ARGUMENT for it.
 enum OAuthProvider {
-  google('google', 'Google', 'G'),
-  facebook('facebook', 'Facebook', 'f'),
-  intra42('intra42', '42', '42');
+  google(
+    wireName: 'google',
+    label: 'Google',
+    badge: 'G',
+    authorizeEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+    // openid + email: the server reads https://openidconnect.googleapis.com/v1/userinfo.
+    scope: 'openid email profile',
+    extraParams: {'prompt': 'select_account'},
+  ),
+  facebook(
+    wireName: 'facebook',
+    label: 'Facebook',
+    badge: 'f',
+    // Same Graph API version as the server's token and /me calls.
+    authorizeEndpoint: 'https://www.facebook.com/v21.0/dialog/oauth',
+    scope: 'email', // public_profile (the name) is granted by default.
+  ),
+  intra42(
+    wireName: 'intra42',
+    label: '42',
+    badge: '42',
+    authorizeEndpoint: 'https://api.intra.42.fr/oauth/authorize',
+    // `public` is what /v2/me needs.
+    scope: 'public',
+  );
 
   /// The `provider` string OAuthLoginRequest expects: the server's
   /// `Provider.Name()`, which is also the oauth_provider enum value in the DB.
@@ -15,5 +37,22 @@ enum OAuthProvider {
   /// What the button's badge shows, since there are no brand logos in the app.
   final String badge;
 
-  const OAuthProvider(this.wireName, this.label, this.badge);
+  /// Where the browser goes to log in (step 1 of the authorization-code flow).
+  final String authorizeEndpoint;
+
+  /// Must include whatever lets the server read the user's email: the server
+  /// refuses an account without one.
+  final String scope;
+
+  /// Provider-specific query parameters added to the login URL.
+  final Map<String, String> extraParams;
+
+  const OAuthProvider({
+    required this.wireName,
+    required this.label,
+    required this.badge,
+    required this.authorizeEndpoint,
+    required this.scope,
+    this.extraParams = const {},
+  });
 }

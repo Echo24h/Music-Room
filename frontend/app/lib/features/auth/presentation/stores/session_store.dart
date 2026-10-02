@@ -5,6 +5,7 @@ import 'package:app/core/models/auth/auth_user.dart';
 import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
+import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/user/data/user_source.dart';
 
@@ -56,9 +57,27 @@ class SessionStore {
   /// [register] then reports the profile as not saved.
   final UserApi? _users;
 
+  /// The browser half of "Sign in with ...". Null where no provider can be
+  /// used (tests that don't care); [oauthProviders] is then empty.
+  final OAuthBrowserFlow? _oauth;
+
   final ValueNotifier<SessionState> state = ValueNotifier(const SignedOut());
 
-  SessionStore(this._repository, this._credentials, {UserApi? users}) : _users = users;
+  SessionStore(
+    this._repository,
+    this._credentials, {
+    UserApi? users,
+    OAuthBrowserFlow? oauth,
+  })  : _users = users,
+        _oauth = oauth;
+
+  /// Providers this build can sign in with: a client ID is configured and the
+  /// platform can catch the redirect.
+  Set<OAuthProvider> get oauthProviders => _oauth?.config.availableProviders ?? const {};
+
+  /// False on platforms where the browser step is not wired (web, Windows,
+  /// Linux), so the page can say why the buttons are off.
+  bool get oauthPlatformSupported => _oauth?.config.platformSupported ?? false;
 
   /// Restores the stored session. Await it before building the router, so
   /// the first redirect already knows whether someone is signed in.
@@ -125,8 +144,24 @@ class SessionStore {
     }
   }
 
-  /// Signs in with a provider's authorization code. The browser step that
-  /// obtains [code] is not wired yet (docs/auth-client.md).
+  /// "Sign in with [provider]": the login window, then [oauthLogin] with the
+  /// code it returns. Throws [OAuthCancelledError] if the user backs out,
+  /// which pages should not report as an error.
+  Future<void> signInWithProvider(OAuthProvider provider) async {
+    final oauth = _oauth;
+    if (oauth == null) {
+      throw OAuthFailedError('${provider.label} sign-in is not set up');
+    }
+    final authorization = await oauth.authorize(provider);
+    await oauthLogin(
+      provider: provider,
+      code: authorization.code,
+      redirectUri: authorization.redirectUri,
+    );
+  }
+
+  /// Signs in with a provider's authorization code ([signInWithProvider]
+  /// obtains one). [redirectUri] must be the one the code was issued for.
   Future<void> oauthLogin({
     required OAuthProvider provider,
     required String code,

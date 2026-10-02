@@ -1,4 +1,5 @@
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/errors/app_error.dart';
@@ -6,6 +7,7 @@ import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/auth_repository.dart';
+import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 
@@ -20,7 +22,7 @@ void main() {
   late TokenStorageService storage;
   late FakeUserApi users;
 
-  SessionStore newStore({String devToken = ''}) => SessionStore(
+  SessionStore newStore({String devToken = '', OAuthBrowserFlow? oauth}) => SessionStore(
         SessionRepository(
           api: api,
           storage: storage,
@@ -29,6 +31,7 @@ void main() {
         ),
         credentials,
         users: users,
+        oauth: oauth,
       );
 
   setUp(() {
@@ -154,6 +157,63 @@ void main() {
 
     expect((store.state.value as SignedIn).user.email, 'intra42@example.test');
     expect((await storage.readSession())?.token, 'token-intra42@example.test');
+  });
+
+  group('signInWithProvider', () {
+    OAuthBrowserFlow flow(BrowserAuthenticate authenticate) => OAuthBrowserFlow(
+          const OAuthConfig(
+            clientIds: {OAuthProvider.intra42: '42-id'},
+            redirectUri: 'https://api.example.test/oauth/callback',
+            callbackScheme: 'musicroom',
+            platformSupported: true,
+          ),
+          authenticate: authenticate,
+        );
+
+    test('runs the login window, then exchanges its code on the server', () async {
+      final store = newStore(
+        oauth: flow(({required url, required callbackUrlScheme}) async =>
+            'musicroom://oauth?code=c0de&state=${Uri.parse(url).queryParameters['state']}'),
+      );
+      await store.start();
+
+      expect(store.oauthProviders, {OAuthProvider.intra42});
+      await store.signInWithProvider(OAuthProvider.intra42);
+
+      expect(api.lastOAuth, (
+        provider: OAuthProvider.intra42,
+        code: 'c0de',
+        redirectUri: 'https://api.example.test/oauth/callback',
+      ));
+      expect(store.state.value, isA<SignedIn>());
+      expect(credentials.token, 'token-intra42@example.test');
+    });
+
+    test('a closed login window leaves the user signed out, server untouched', () async {
+      final store = newStore(
+        oauth: flow(({required url, required callbackUrlScheme}) =>
+            throw PlatformException(code: 'CANCELED')),
+      );
+      await store.start();
+
+      await expectLater(
+        store.signInWithProvider(OAuthProvider.intra42),
+        throwsA(isA<OAuthCancelledError>()),
+      );
+      expect(api.calls, isEmpty);
+      expect(store.state.value, const SignedOut());
+    });
+
+    test('without a flow there are no providers and signing in fails cleanly', () async {
+      final store = newStore();
+      await store.start();
+
+      expect(store.oauthProviders, isEmpty);
+      await expectLater(
+        store.signInWithProvider(OAuthProvider.google),
+        throwsA(isA<OAuthFailedError>()),
+      );
+    });
   });
 
   test('resetting the password signs in with the new one', () async {

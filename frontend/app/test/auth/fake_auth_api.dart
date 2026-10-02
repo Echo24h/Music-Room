@@ -11,6 +11,9 @@ class FakeAuthApi implements AuthApi {
   final Map<String, AppError> failures = {};
   bool emailVerified = false;
 
+  /// The arguments of the last [oauthLogin] call.
+  ({OAuthProvider provider, String code, String redirectUri})? lastOAuth;
+
   void _call(String name) {
     calls.add(name);
     final failure = failures[name];
@@ -60,6 +63,7 @@ class FakeAuthApi implements AuthApi {
     required String redirectUri,
   }) async {
     _call('oauthLogin');
+    lastOAuth = (provider: provider, code: code, redirectUri: redirectUri);
     return _session('${provider.wireName}@example.test');
   }
 

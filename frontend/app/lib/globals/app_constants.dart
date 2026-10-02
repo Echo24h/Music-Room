@@ -30,4 +30,32 @@ class AppConstants {
   /// Ignored in release builds (features/auth/data/session_repository.dart).
   static const String devSessionToken =
       String.fromEnvironment('DEV_SESSION_TOKEN', defaultValue: '');
+
+  // ---------------------------------------------------------------------------
+  // OAuth (features/auth/data/oauth_browser_flow.dart, docs/auth-client.md)
+  // ---------------------------------------------------------------------------
+  // Client IDs are public: they go in the provider's login URL. The secrets
+  // stay on the backend (APP_OAUTH_*_CLIENT_SECRET). An empty ID leaves that
+  // provider's button disabled.
+
+  static const String oauthGoogleClientId =
+      String.fromEnvironment('OAUTH_GOOGLE_CLIENT_ID', defaultValue: '');
+  static const String oauthFacebookClientId =
+      String.fromEnvironment('OAUTH_FACEBOOK_CLIENT_ID', defaultValue: '');
+  static const String oauthIntra42ClientId =
+      String.fromEnvironment('OAUTH_INTRA42_CLIENT_ID', defaultValue: '');
+
+  /// Where providers send the browser back: the backend's bounce page, which
+  /// forwards the code to [oauthCallbackScheme]. Must be registered, exactly,
+  /// with every provider, and is also sent to OAuthLogin, which passes it on
+  /// to the provider's token endpoint (they must match).
+  static const String oauthRedirectUri = String.fromEnvironment(
+    'OAUTH_REDIRECT_URI',
+    defaultValue: 'http://localhost:8081/oauth/callback',
+  );
+
+  /// The app's own URL scheme, the one the bounce page redirects to
+  /// (backend APP_OAUTH_APP_CALLBACK=musicroom://oauth). Not configurable:
+  /// android/app/src/main/AndroidManifest.xml declares it too.
+  static const String oauthCallbackScheme = 'musicroom';
 }

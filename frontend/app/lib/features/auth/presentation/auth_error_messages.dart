@@ -1,4 +1,5 @@
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/features/auth/data/oauth_browser_flow.dart';
 
 /// User-facing text for an auth failure.
 ///
@@ -18,6 +19,7 @@ String authErrorMessage(AppError error, AuthAction action) {
       'That code is wrong or has expired. Request a new one.',
     (InvalidInputError(), AuthAction.resetPassword) =>
       'That code is wrong or has expired, or the password is under 8 characters.',
+    (OAuthFailedError(), AuthAction.oauth) => 'Sign-in was not completed. Please try again.',
     (UnauthorizedError(), AuthAction.oauth) => 'Sign-in with that provider failed. Try again.',
     (PreconditionFailedError(), AuthAction.oauth) =>
       'That provider did not share an email address, which an account needs.',

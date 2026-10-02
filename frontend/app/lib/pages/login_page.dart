@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/widgets/app_text_field.dart';
 import 'package:app/core/widgets/app_wordmark.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/form_page.dart';
 import 'package:app/core/widgets/loading_button.dart';
 import 'package:app/core/widgets/or_divider.dart';
+import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/presentation/auth_error_messages.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/auth/presentation/widgets/oauth_buttons.dart';
@@ -36,6 +38,22 @@ class _LoginPageState extends State<LoginPage> with BusyState<LoginPage> {
     super.dispose();
   }
 
+  /// Which kind of request [busy] belongs to, so the spinner shows on the
+  /// password button only when it is the password login that is running.
+  bool _oauthInFlight = false;
+
+  Future<void> _signInWith(OAuthProvider provider) async {
+    final store = context.read<SessionStore>();
+    _oauthInFlight = true;
+    await run(
+      () => store.signInWithProvider(provider),
+      // Closing the login window is a choice, not an error.
+      message: (error) =>
+          error is OAuthCancelledError ? null : authErrorMessage(error, AuthAction.oauth),
+    );
+    _oauthInFlight = false;
+  }
+
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
@@ -50,7 +68,8 @@ class _LoginPageState extends State<LoginPage> with BusyState<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final expired = context.read<SessionStore>().state.value == const SignedOut(expired: true);
+    final store = context.read<SessionStore>();
+    final expired = store.state.value == const SignedOut(expired: true);
 
     return FormPage(
       formKey: _formKey,
@@ -76,7 +95,11 @@ class _LoginPageState extends State<LoginPage> with BusyState<LoginPage> {
           ),
         ),
         FormGap.small,
-        LoadingButton(label: 'Sign in', busy: busy, onPressed: _submit),
+        LoadingButton(
+          label: 'Sign in',
+          busy: busy && !_oauthInFlight,
+          onPressed: busy ? null : _submit,
+        ),
         FormGap.small,
         OutlinedButton(
           onPressed: busy ? null : () => context.go(registerRoute),
@@ -86,7 +109,12 @@ class _LoginPageState extends State<LoginPage> with BusyState<LoginPage> {
         FormGap.section,
         const OrDivider(),
         FormGap.section,
-        const OAuthButtons(onPressed: null),
+        OAuthButtons(
+          available: store.oauthProviders,
+          unavailableHint:
+              store.oauthPlatformSupported ? '(not configured)' : '(not available here)',
+          onPressed: busy ? null : _signInWith,
+        ),
       ],
     );
   }

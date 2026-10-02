@@ -43,7 +43,7 @@ bonuses.
   with an account can link Google/Facebook to it, which is an authenticated
   `LinkOAuthAccount(provider, code)` (and `UnlinkOAuthAccount`, refusing to remove the last way
   in when there is no password).
-- [ ] **`OAuthLoginResponse` has no `email_verified`.** `LoginResponse` has one and the client
+- [x] **`OAuthLoginResponse` has no `email_verified`.** (Field 6, filled by `OAuthLogin`.) `LoginResponse` has one and the client
   uses it to force the verification screen; a provider that does not certify the address leaves
   `email_verified_at` null, so an OAuth client cannot tell whether to ask for a code. One proto
   field, filled in `internal/auth/oauth`.
@@ -211,8 +211,9 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
 - [ ] **Backend address configurable in the app.** Today it is `--dart-define` at compile time;
   the subject says "configurable on the application for tests". A settings field persisted in
   `shared_preferences`, read before `AppNetwork.connect()`.
-- [ ] **Social sign-in in the app** — required by V.5. The backend RPC works; the app has no
-  OAuth SDK (`google_sign_in`, `flutter_facebook_auth`). Plus the link-account screen (§1).
+- [ ] **Social sign-in in the app** — required by V.5. Wired end to end
+  (`auth-client.md`, "Social sign-in"): what is left is registering the three provider apps and
+  filling in the client IDs and secrets. Plus the link-account screen (§1).
 - [x] **Forgot-password flow** (§1): `pages/forgot_password_page.dart`, email → code → new
   password, then signed in.
 - [ ] **Client metadata** on every call: platform, device model, app version (§6). A second

@@ -1,6 +1,7 @@
 import 'package:app/core/network/app_network.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/auth_source.dart';
+import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/user/data/user_source.dart';
@@ -29,6 +30,7 @@ Future<void> main() async {
     ),
     appNetwork.credentials,
     users: UserGrpcSource.from(appNetwork),
+    oauth: OAuthBrowserFlow(OAuthConfig.fromEnvironment()),
   );
   await sessionStore.start();
 
