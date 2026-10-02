@@ -311,7 +311,6 @@ answer signs the user out with an explanation rather than failing silently. What
   time windows) is a design mockup holding local state.
 - `frontend/packages/chihuahua/` duplicates the app's WebSocket code; the extraction is unfinished,
   so check which copy is actually imported before editing either.
-- `frontend/flutter_app/` is a dead stub from the first prototype. Ignore it.
 
 ---
 

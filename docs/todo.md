@@ -213,7 +213,8 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
   `shared_preferences`, read before `AppNetwork.connect()`.
 - [ ] **Social sign-in in the app** — required by V.5. The backend RPC works; the app has no
   OAuth SDK (`google_sign_in`, `flutter_facebook_auth`). Plus the link-account screen (§1).
-- [ ] **Forgot-password flow** (§1).
+- [x] **Forgot-password flow** (§1): `pages/forgot_password_page.dart`, email → code → new
+  password, then signed in.
 - [ ] **Client metadata** on every call: platform, device model, app version (§6). A second
   client interceptor next to `AuthInterceptor`.
 - [ ] **Profile**: public / friends-only / private fields, music preferences, avatar.
@@ -229,8 +230,9 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
   `just_audio` are enough.
 - [ ] **The permissions page** (≈1,000 lines of toggles holding local state) wired to the real
   RPCs.
-- [ ] Remove `frontend/flutter_app/` (dead stub) and settle the `chihuahua` / `core/network/websocket`
-  duplication once §5 picks a transport.
+- [x] Remove `frontend/flutter_app/` (dead stub), along with the stale `backend/buf.*` and
+  `frontend/app/buf.*` configs; the root `buf.gen.yaml` is the only one.
+- [ ] Settle the `chihuahua` / `core/network/websocket` duplication once §5 picks a transport.
 
 ## 11. Bonuses — only assessed if §0–§10 are perfect
 

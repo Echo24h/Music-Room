@@ -1,13 +1,9 @@
-import 'dart:async';
-
 import 'package:app/core/models/song/song.dart';
 import 'package:app/core/models/song/song_detail.dart';
 import 'package:app/core/models/song/song_detail_event.dart';
 import 'package:app/core/models/song/song_event.dart';
 import 'package:app/core/network/app_network.dart';
 import 'package:app/core/repository/repository.dart';
-import 'package:app/features/music/song/data/song_detail_source.dart';
-import 'package:app/features/music/song/data/song_source.dart';
 // import 'package:app/gen/api.dart';
 
 /// Repository managing high-level song state operations and event transformations.
