@@ -1,3 +1,6 @@
 [submodule "packages/dobermann"]
 	path = packages/dobermann
 	url = https://github.com/TomWeimer/Dobermann
+[submodule "packages/chihuahua"]
+	path = packages/chihuahua
+	url = git@github.com:TomWeimer/Chihuahua.git

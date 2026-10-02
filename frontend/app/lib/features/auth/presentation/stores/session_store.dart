@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/auth/auth_user.dart';
-import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 
 /// Who is using the app. The router redirects on it (globals/app_router.dart).

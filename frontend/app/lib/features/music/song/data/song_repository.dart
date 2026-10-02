@@ -1,13 +1,5 @@
-import 'dart:async';
-
-import 'package:app/core/models/song/song.dart';
 import 'package:app/core/models/song/song_detail.dart';
-import 'package:app/core/models/song/song_detail_event.dart';
-import 'package:app/core/models/song/song_event.dart';
-import 'package:app/core/network/app_network.dart';
 import 'package:app/core/repository/repository.dart';
-import 'package:app/features/music/song/data/song_detail_source.dart';
-import 'package:app/features/music/song/data/song_source.dart';
 // import 'package:app/gen/api.dart';
 
 /// Repository managing high-level song state operations and event transformations.
@@ -119,43 +111,41 @@ class SongRepository implements Repository {
   // PRIVATE MUTATION HELPERS
   // =============================================================================
 
-  /// Applies incoming [SongEvent] mutations in-place to [currentSongs].
-  void _applyEvent(List<Song> currentSongs, SongEvent event) {
-    switch (event) {
-      case SongAdded(:final song):
-        // Prevent duplicates if the server echoes back an addition
-        final index = currentSongs.indexWhere((s) => s.id == song.id);
-        if (index >= 0) {
-          currentSongs[index] = song;
-        } else {
-          currentSongs.add(song);
-        }
-      case SongDeleted(:final id):
-        currentSongs.removeWhere((s) => s.id == id);
-      case SongHeartbeat():
-        // Server heartbeat check; no list modification required.
-        break;
-    }
-  }
+  // /// Applies incoming [SongEvent] mutations in-place to [currentSongs].
+  // void _applyEvent(List<Song> currentSongs, SongEvent event) {
+  //   switch (event) {
+  //     case SongAdded(:final song):
+  //       // Prevent duplicates if the server echoes back an addition
+  //       final index = currentSongs.indexWhere((s) => s.id == song.id);
+  //       if (index >= 0) {
+  //         currentSongs[index] = song;
+  //       } else {
+  //         currentSongs.add(song);
+  //       }
+  //     case SongDeleted(:final id):
+  //       currentSongs.removeWhere((s) => s.id == id);
+  //     case SongHeartbeat():
+  //       // Server heartbeat check; no list modification required.
+  //       break;
+  //   }
+  // }
 
-  /// Applies incoming [SongDetailEvent] mutations to [currentDetail].
-  SongDetail _applyDetailEvent(SongDetail currentDetail, SongDetailEvent event) {
-    return switch (event) {
-      SongDetailRefreshed(:final detail) => detail,
-      PlaybackStateUpdated(:final state) => currentDetail.copyWith(
-          playBackState: state,
-        ),
-    };
-  }
+  // /// Applies incoming [SongDetailEvent] mutations to [currentDetail].
+  // SongDetail _applyDetailEvent(SongDetail currentDetail, SongDetailEvent event) {
+  //   return switch (event) {
+  //     SongDetailRefreshed(:final detail) => detail,
+  //     PlaybackStateUpdated(:final state) => currentDetail.copyWith(
+  //         playBackState: state,
+  //       ),
+  //   };
+  // }
 
-    // =============================================================================
+  // =============================================================================
   // FACTORY METHOD
   // =============================================================================
 
-  static SongRepository create(AppNetwork appNetwork) {
-    // final songSource = SongSource.from(appNetwork);
-    // final detailSource = SongDetailSource.from(appNetwork);
+  // TODO: Rewrite using ChihuahuaClient
+  static SongRepository create() {
     return SongRepository();
   }
-
 }

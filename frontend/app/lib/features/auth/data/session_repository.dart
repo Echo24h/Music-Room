@@ -2,10 +2,39 @@ import 'package:flutter/foundation.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/auth/auth_user.dart';
-import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/auth_repository.dart';
-import 'package:app/features/auth/data/auth_source.dart';
 import 'package:app/globals/app_constants.dart';
+import 'package:app/gen/music_room/v1/services/auth_service.pb.dart';
+
+// tmp waiting for chihuahua implementation
+extension LoginResponseMapping on LoginResponse {
+  AuthSession toDomain() => AuthSession(
+        token: sessionToken,
+        expiresAt: DateTime.fromMillisecondsSinceEpoch(expiresAtUnix.toInt() * 1000),
+        user: AuthUser(
+          publicId: userPublicId,
+          displayName: displayName,
+          email: email,
+          emailVerified: emailVerified,
+        ),
+      );
+}
+
+/// Temporary in-memory token holder until ChihuahuaAuthProvider is wired up.
+/// Previously lived in core/network/auth/session_credentials.dart.
+class SessionCredentials {
+  String? _token;
+  void Function(String rejectedToken)? onRejected;
+
+  String? get token => _token;
+  void set(String token) => _token = token;
+  void clear() => _token = null;
+
+  void reject(String rejectedToken) {
+    if (rejectedToken != _token) return;
+    onRejected?.call(rejectedToken);
+  }
+}
 
 /// Keeps the three copies of the session in step: the server's, the one in
 /// secure storage (survives restarts), and the one in memory that the gRPC
