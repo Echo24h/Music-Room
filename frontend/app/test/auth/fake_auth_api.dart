@@ -1,6 +1,9 @@
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/auth/auth_user.dart';
+import 'package:app/core/models/auth/oauth_provider.dart';
+import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/features/auth/data/auth_source.dart';
+import 'package:app/features/user/data/user_source.dart';
 
 /// In-memory [AuthApi]: records calls, and throws whatever a test queues.
 class FakeAuthApi implements AuthApi {
@@ -27,7 +30,10 @@ class FakeAuthApi implements AuthApi {
   @override
   Future<AuthSession> login({required String email, required String password}) async {
     _call('login');
-    return AuthSession(
+    return _session(email);
+  }
+
+  AuthSession _session(String email) => AuthSession(
       token: 'token-$email',
       expiresAt: DateTime.now().add(const Duration(days: 30)),
       user: AuthUser(
@@ -37,7 +43,6 @@ class FakeAuthApi implements AuthApi {
         emailVerified: emailVerified,
       ),
     );
-  }
 
   @override
   Future<void> logout() async => _call('logout');
@@ -47,4 +52,44 @@ class FakeAuthApi implements AuthApi {
 
   @override
   Future<void> verifyEmail(String code) async => _call('verifyEmail');
+
+  @override
+  Future<AuthSession> oauthLogin({
+    required OAuthProvider provider,
+    required String code,
+    required String redirectUri,
+  }) async {
+    _call('oauthLogin');
+    return _session('${provider.wireName}@example.test');
+  }
+
+  @override
+  Future<void> requestPasswordReset(String email) async => _call('requestPasswordReset');
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async =>
+      _call('resetPassword');
+}
+
+/// In-memory [UserApi]. [calls] is shared with a [FakeAuthApi] when a test
+/// cares about the order across both.
+class FakeUserApi implements UserApi {
+  final List<String> calls;
+  AppError? failure;
+  final List<(String, ProfileUpdate)> updates = [];
+
+  FakeUserApi([List<String>? calls]) : calls = calls ?? [];
+
+  @override
+  Future<void> updateProfile(String userPublicId, ProfileUpdate profile) async {
+    calls.add('updateProfile');
+    if (failure != null) {
+      throw failure!;
+    }
+    updates.add((userPublicId, profile));
+  }
 }

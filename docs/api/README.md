@@ -93,7 +93,7 @@ Deux conséquences visibles sur la forme des requêtes :
 `AuthService` n'a **aucun mapping REST** et n'est pas non plus enregistré sur la
 passerelle : ses RPC ne sont joignables qu'en gRPC natif. Un client REST ne peut
 donc pas encore obtenir de token — c'est ce qui bloque la suite de tests Python
-([`todo.md`](../todo.md) §2.2).
+([`todo.md`](../todo.md) §8).
 
 ## Conventions JSON
 

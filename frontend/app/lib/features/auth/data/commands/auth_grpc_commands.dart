@@ -48,3 +48,33 @@ class VerifyEmailCommand
   Future<VerifyEmailResponse> execute(AuthServiceClient client, VerifyEmailRequest request) =>
       client.verifyEmail(request);
 }
+
+class OAuthLoginCommand
+    extends RpcCallCommand<OAuthLoginRequest, OAuthLoginResponse, AuthServiceClient> {
+  const OAuthLoginCommand(super.request);
+
+  @override
+  Future<OAuthLoginResponse> execute(AuthServiceClient client, OAuthLoginRequest request) =>
+      client.oAuthLogin(request);
+}
+
+class RequestPasswordResetCommand extends RpcCallCommand<RequestPasswordResetRequest,
+    RequestPasswordResetResponse, AuthServiceClient> {
+  const RequestPasswordResetCommand(super.request);
+
+  @override
+  Future<RequestPasswordResetResponse> execute(
+    AuthServiceClient client,
+    RequestPasswordResetRequest request,
+  ) =>
+      client.requestPasswordReset(request);
+}
+
+class ResetPasswordCommand
+    extends RpcCallCommand<ResetPasswordRequest, ResetPasswordResponse, AuthServiceClient> {
+  const ResetPasswordCommand(super.request);
+
+  @override
+  Future<ResetPasswordResponse> execute(AuthServiceClient client, ResetPasswordRequest request) =>
+      client.resetPassword(request);
+}

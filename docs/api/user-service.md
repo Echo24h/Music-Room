@@ -15,7 +15,7 @@ visibilité et la validation d'upload). Distinct de
 > requêtes sont **remplis par le serveur** — l'appelant, lui, vient de la
 > session, et un `*_public_id` qui désigne quelqu'un d'autre est refusé. Les
 > tableaux de champs par RPC, plus bas, n'ont pas encore été réécrits dans ce
-> sens ([`docs/todo.md`](../todo.md) §2.2) ; le `.proto` est la référence exacte.
+> sens ([`docs/todo.md`](../todo.md) §7) ; le `.proto` est la référence exacte.
 
 | RPC | REST | Sujet |
 | --- | --- | --- |

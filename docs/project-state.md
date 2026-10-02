@@ -268,7 +268,7 @@ What is still decided in Go, on purpose or for now: the venue radius (CEL has no
 functions), per-field profile redaction (needs a `BatchCheck`), delegated playback (a Check on
 the event OR one on the device, with the relation depending on the button pressed), and
 `events.status`, which nothing checks at all. Each one has its code sketched in `docs/todo.md`
-§2.1, and `grep -rn PLACEHOLDER backend/internal` finds the spots.
+§4 and §6, and `grep -rn PLACEHOLDER backend/internal` finds the spots.
 
 One gap worth knowing before trusting any of it: **`/ws` sees no interceptor** — it is a
 bespoke handler on the HTTP mux. (The session idle timeout, listed here until recently, is
@@ -285,7 +285,7 @@ session rather than trusted.
 
 The cost, accepted deliberately: **the Python suite is red — 100 of 128 tests fail with 401.**
 They insert users straight into the database and call REST with no token, and they cannot log
-in either, because `AuthService` is not registered on the gateway. `docs/todo.md` §2.2 has the
+in either, because `AuthService` is not registered on the gateway. `docs/todo.md` §8 has the
 fix.
 
 **Realtime.** The `/ws` endpoint is still an echo server. A transport abstraction exists on the
@@ -439,12 +439,12 @@ In rough order of importance:
    has, and 100 of its 128 tests are failing on 401 because authentication is now enforced and
    they were written before it was. Register `AuthService` on the gateway, then give
    `tests/conftest.py` a fixture that logs in and attaches the token. Everything below is
-   harder to trust until this is done. (`todo.md` §2.2.)
+   harder to trust until this is done. (`todo.md` §8.)
 2. **Close the two holes the interceptor does not cover.** `/ws` sees no interceptor at all,
    and gRPC streams are denied wholesale — so the first streaming RPC will not work until its
    check is written, and it needs to drop subscribers who *lose* the permission mid-stream, not
-   just check them at the handshake. (`todo.md` §2.1a and §2.1b.)
-3. **Finish the residual checks.** Four of them, all with the code sketched in `todo.md` §2.1:
+   just check them at the handshake. (`todo.md` §5.)
+3. **Finish the residual checks.** Four of them, all with the code sketched in `todo.md` §4 and §6:
    the per-field profile `BatchCheck`, the delegated-playback Check pair, `events.status`, and
    `ListObjects` for anything that returns a list.
 4. **Password reset and activity logging** — both explicitly required, both small.

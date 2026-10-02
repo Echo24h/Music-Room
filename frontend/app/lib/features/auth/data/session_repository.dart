@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/auth/auth_user.dart';
+import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/auth_source.dart';
@@ -47,6 +48,18 @@ class SessionRepository {
     return session;
   }
 
+  /// Same three-way save as [login]: OAuthLogin returns a session directly.
+  Future<AuthSession> oauthLogin({
+    required OAuthProvider provider,
+    required String code,
+    required String redirectUri,
+  }) async {
+    final session = await api.oauthLogin(provider: provider, code: code, redirectUri: redirectUri);
+    await storage.saveSession(session);
+    credentials.set(session.token);
+    return session;
+  }
+
   /// Creates the account, then logs in: RegisterResponse carries no token.
   /// The server has already emailed the first verification code.
   Future<AuthSession> register({
@@ -80,6 +93,17 @@ class SessionRepository {
   Future<void> requestEmailVerification() => api.requestEmailVerification();
 
   Future<void> verifyEmail(String code) => api.verifyEmail(code);
+
+  Future<void> requestPasswordReset(String email) => api.requestPasswordReset(email);
+
+  /// Does not sign in: ResetPasswordResponse carries no token. The caller
+  /// logs in with the new password.
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) =>
+      api.resetPassword(email: email, code: code, newPassword: newPassword);
 
   /// Records that the email is verified, so a restart does not ask again.
   Future<AuthSession> markEmailVerified(AuthSession session) async {

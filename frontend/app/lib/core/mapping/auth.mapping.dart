@@ -16,3 +16,16 @@ extension LoginResponseMapping on LoginResponse {
         ),
       );
 }
+
+extension OAuthLoginResponseMapping on OAuthLoginResponse {
+  AuthSession toDomain() => AuthSession(
+        token: sessionToken,
+        expiresAt: DateTime.fromMillisecondsSinceEpoch(expiresAtUnix.toInt() * 1000),
+        user: AuthUser(
+          publicId: userPublicId,
+          displayName: displayName,
+          email: email,
+          emailVerified: emailVerified,
+        ),
+      );
+}

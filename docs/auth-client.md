@@ -174,12 +174,15 @@ keychain test (`integration_test/`) still needs a real device.
 - **No web half.** `AuthService` has no REST mapping on the gateway, so there
   is no `auth_web_source.dart` to swap in by conditional import and a web build
   cannot sign in at all. Fixing it on the client is pointless until the server
-  registers the service on the gateway (`todo.md` §2.2).
-- **OAuth is server-only.** `OAuthLogin` works and the buttons exist, but the
-  browser flow is not wired, and `OAuthLoginResponse` carries no
-  `email_verified` — a client signing in that way cannot tell whether to ask
-  for a code.
-- **Password reset** has no RPC, so the link says so.
+  registers the service on the gateway (`todo.md` §8).
+- **OAuth has no browser step.** Everything from the code onwards is wired
+  (`SessionStore.oauthLogin` → `OAuthLoginCommand`, `email_verified`
+  included), and the sign-in page shows a button per provider
+  (`OAuthButtons`), disabled. What is missing is getting the code: open the
+  provider's authorize URL, catch the redirect (e.g. `flutter_web_auth_2`
+  plus a callback scheme per platform), then pass a callback to
+  `OAuthButtons(onPressed: ...)`. That needs each provider's client id on
+  the client and the redirect URI registered with the provider.
 - **Streams carry no token.** The interceptor deliberately leaves them
   untouched: the server denies every stream today.
 - Only the session is connected. Playlists, events and the permissions page

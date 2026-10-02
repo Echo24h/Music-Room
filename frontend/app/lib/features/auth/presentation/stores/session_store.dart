@@ -2,8 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/auth/auth_user.dart';
+import 'package:app/core/models/auth/oauth_provider.dart';
+import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/data/session_repository.dart';
+import 'package:app/features/user/data/user_source.dart';
 
 /// Who is using the app. The router redirects on it (globals/app_router.dart).
 @immutable
@@ -49,9 +52,13 @@ class SessionStore {
   final SessionRepository _repository;
   final SessionCredentials _credentials;
 
+  /// Saves the optional profile at sign-up. Null in tests that don't care;
+  /// [register] then reports the profile as not saved.
+  final UserApi? _users;
+
   final ValueNotifier<SessionState> state = ValueNotifier(const SignedOut());
 
-  SessionStore(this._repository, this._credentials);
+  SessionStore(this._repository, this._credentials, {UserApi? users}) : _users = users;
 
   /// Restores the stored session. Await it before building the router, so
   /// the first redirect already knows whether someone is signed in.
@@ -76,17 +83,81 @@ class SessionStore {
     state.value = SignedIn(session);
   }
 
-  Future<void> register({
+  /// Creates the account, signs in, and saves [profile] if one is given.
+  ///
+  /// The profile is saved *before* [state] changes: SignedIn makes the router
+  /// leave the sign-up page for /verify-email, and nothing should still be
+  /// running on a page that is gone.
+  ///
+  /// A failed profile save does not fail the sign-up: the account exists and
+  /// the user is in, so throwing would leave them on a form that can only say
+  /// "email taken" on a retry. Returns false instead, for the page to mention.
+  Future<bool> register({
     required String email,
     required String password,
     required String displayName,
+    ProfileUpdate? profile,
   }) async {
     final session = await _repository.register(
       email: email.trim(),
       password: password,
       displayName: displayName.trim(),
     );
+    var profileSaved = true;
+    if (profile != null && !profile.isEmpty) {
+      profileSaved = await _saveProfile(session.user.publicId, profile);
+    }
     state.value = SignedIn(session);
+    return profileSaved;
+  }
+
+  Future<bool> _saveProfile(String publicId, ProfileUpdate profile) async {
+    final users = _users;
+    if (users == null) {
+      return false;
+    }
+    try {
+      await users.updateProfile(publicId, profile);
+      return true;
+    } on AppError catch (error) {
+      debugPrint('Register: account created, profile not saved: $error');
+      return false;
+    }
+  }
+
+  /// Signs in with a provider's authorization code. The browser step that
+  /// obtains [code] is not wired yet (docs/auth-client.md).
+  Future<void> oauthLogin({
+    required OAuthProvider provider,
+    required String code,
+    required String redirectUri,
+  }) async {
+    final session = await _repository.oauthLogin(
+      provider: provider,
+      code: code,
+      redirectUri: redirectUri,
+    );
+    state.value = SignedIn(session);
+  }
+
+  /// Emails a reset code. The server answers the same whether or not the
+  /// address has an account, so this succeeding says nothing about it.
+  Future<void> requestPasswordReset(String email) =>
+      _repository.requestPasswordReset(email.trim());
+
+  /// Sets the new password, then signs in with it: someone who just proved
+  /// they own the inbox should not have to type it all again.
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _repository.resetPassword(
+      email: email.trim(),
+      code: code.trim(),
+      newPassword: newPassword,
+    );
+    await login(email: email, password: newPassword);
   }
 
   Future<void> logout() async {

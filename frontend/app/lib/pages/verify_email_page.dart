@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/validation/validators.dart';
+import 'package:app/core/widgets/app_text_field.dart';
+import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/form_page.dart';
+import 'package:app/core/widgets/loading_button.dart';
 import 'package:app/features/auth/presentation/auth_error_messages.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 
@@ -17,16 +21,16 @@ class VerifyEmailPage extends StatefulWidget {
   State<VerifyEmailPage> createState() => _VerifyEmailPageState();
 }
 
-class _VerifyEmailPageState extends State<VerifyEmailPage> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _codeController = TextEditingController();
+class _VerifyEmailPageState extends State<VerifyEmailPage> with BusyState<VerifyEmailPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _code = TextEditingController();
 
-  bool _isVerifying = false;
-  bool _isResending = false;
+  /// Which action [busy] belongs to, so the spinner shows on the right button.
+  bool _resending = false;
 
   @override
   void dispose() {
-    _codeController.dispose();
+    _code.dispose();
     super.dispose();
   }
 
@@ -34,146 +38,82 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
-    setState(() => _isVerifying = true);
-    try {
-      await context.read<SessionStore>().verifyEmail(_codeController.text);
-    } on AppError catch (error) {
-      _showError(error, AuthAction.verifyEmail);
-    } finally {
-      if (mounted) {
-        setState(() => _isVerifying = false);
-      }
-    }
+    final store = context.read<SessionStore>();
+    await run(
+      () => store.verifyEmail(_code.text),
+      message: (error) => authErrorMessage(error, AuthAction.verifyEmail),
+    );
   }
 
   Future<void> _resend() async {
-    setState(() => _isResending = true);
-    try {
-      await context.read<SessionStore>().resendVerificationCode();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('A new code is on its way.')),
-        );
-      }
-    } on AppError catch (error) {
-      _showError(error, AuthAction.resendCode);
-    } finally {
-      if (mounted) {
-        setState(() => _isResending = false);
-      }
-    }
-  }
-
-  void _showError(AppError error, AuthAction action) {
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(authErrorMessage(error, action)),
-        backgroundColor: Theme.of(context).colorScheme.error,
-      ),
+    final store = context.read<SessionStore>();
+    _resending = true;
+    final sent = await run(
+      store.resendVerificationCode,
+      message: (error) => authErrorMessage(error, AuthAction.resendCode),
     );
+    _resending = false;
+    if (sent) {
+      showInfo('A new code is on its way.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final textTheme = theme.textTheme;
     final store = context.read<SessionStore>();
     final email = switch (store.state.value) {
       SignedIn(:final user) => user.email,
       SignedOut() => '',
     };
-    final busy = _isVerifying || _isResending;
 
-    return Scaffold(
-      backgroundColor: colorScheme.surface,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Icon(Icons.mark_email_read_outlined, size: 64, color: colorScheme.primary),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Verify your email',
-                      style: textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      email.isEmpty
-                          ? 'Enter the 6-digit code we emailed you.'
-                          : 'Enter the 6-digit code we sent to $email.',
-                      style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 32),
-                    TextFormField(
-                      controller: _codeController,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.done,
-                      maxLength: 6,
-                      textAlign: TextAlign.center,
-                      style: textTheme.headlineSmall?.copyWith(letterSpacing: 8),
-                      onFieldSubmitted: (_) => _verify(),
-                      decoration: InputDecoration(
-                        labelText: 'Code',
-                        counterText: '',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      validator: (value) {
-                        if (value == null || !RegExp(r'^\d{6}$').hasMatch(value.trim())) {
-                          return 'The code is 6 digits';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                    SizedBox(
-                      height: 52,
-                      child: FilledButton(
-                        onPressed: busy ? null : _verify,
-                        style: FilledButton.styleFrom(
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        child: _isVerifying
-                            ? SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: colorScheme.onPrimary,
-                                ),
-                              )
-                            : const Text('Verify'),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextButton(
-                      onPressed: busy ? null : _resend,
-                      child: const Text('Send a new code'),
-                    ),
-                    TextButton(
-                      // The router sends the user back to /login.
-                      onPressed: busy ? null : store.logout,
-                      child: const Text('Use another account'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+    return FormPage(
+      formKey: _formKey,
+      children: [
+        Icon(Icons.mark_email_read_outlined, size: 64, color: theme.colorScheme.primary),
+        FormGap.section,
+        Text(
+          'Verify your email',
+          style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+          textAlign: TextAlign.center,
         ),
-      ),
+        const SizedBox(height: 8),
+        Text(
+          email.isEmpty
+              ? 'Enter the 6-digit code we emailed you.'
+              : 'Enter the 6-digit code we sent to $email.',
+          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          textAlign: TextAlign.center,
+        ),
+        FormGap.large,
+        AppTextField(
+          controller: _code,
+          label: 'Code',
+          icon: Icons.pin_outlined,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          maxLength: 6,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          onSubmitted: (_) => _verify(),
+          validator: Validators.digits(6, 'The code is 6 digits'),
+        ),
+        FormGap.section,
+        LoadingButton(
+          label: 'Verify',
+          busy: busy && !_resending,
+          onPressed: busy ? null : _verify,
+        ),
+        FormGap.small,
+        TextButton(
+          onPressed: busy ? null : _resend,
+          child: const Text('Send a new code'),
+        ),
+        TextButton(
+          // The router sends the user back to /login.
+          onPressed: busy ? null : store.logout,
+          child: const Text('Use another account'),
+        ),
+      ],
     );
   }
 }

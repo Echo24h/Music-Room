@@ -6,3 +6,4 @@ export 'playlist.mapping.dart';
 export 'music_event.mapping.dart';
 export 'song/song_detail_event.mapping.dart';
 export 'auth.mapping.dart';
+export 'user.mapping.dart';

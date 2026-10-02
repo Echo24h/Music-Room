@@ -1,187 +1,249 @@
-# Music Room — Ce qui reste à faire
+# Music Room — What is left to do
 
-Suivi des trous par rapport au sujet (`en.subject.pdf`), en regard de l'état
-décrit dans [`docs/api/`](api/README.md).
+The gap list against the subject (`en.subject.pdf`), checked against the code rather than
+against the other docs. Where [`project-state.md`](project-state.md) or [`api/`](api/README.md)
+disagree with this file, this file was checked more recently — both still claim song reordering
+and edit-licence switching exist, and neither has an RPC.
+
+Ordering matters more than usual here. The subject is explicit: *"the bonus part will only be
+assessed if the mandatory part is PERFECT."* Nothing in §11 is worth an hour until §0–§10 are
+closed.
+
+Suggested order: §0 → §8 (green tests, so everything after is verifiable) → §2, §3, §1
+(missing RPCs) → §5 (realtime) → §6 → §10 (the app, split across the team) → §9 → §7 →
+bonuses.
 
 ---
 
-## 1. V.1 Utilisateur
+## 0. Hygiene — small, but each one can fail the defence on its own
 
-- **Réinitialisation de mot de passe oublié** — demandée explicitement,
-  aucune RPC. (Connexion/inscription sociale Facebook/Google, profil avec
-  visibilité par champ, préférences musicales, demandes d'ami, blocage et
-  avatar (upload + resize via `image-service`) sont faits — voir
-  [`api/auth-service.md`](api/auth-service.md#oauthlogin) et
-  [`api/user-service.md`](api/user-service.md).)
+- [ ] **`frontend/app/.env` is tracked by git** (since `c5c8cd1`). It only holds host/port
+  today, but the subject says a committed env file is an outright failure, and an evaluator will
+  not read its contents before judging. `git rm --cached frontend/app/.env`; the root
+  `.gitignore` already covers it once untracked.
+- [ ] **A fresh clone does not build.** `backend/gen/` and `backend/db/sqlc/` are gitignored and
+  the backend Dockerfile expects them in the build context, so `make all` fails with
+  `no required module provides package .../gen/go/music_room/v1`. Either `make all` depends on
+  `make generate`, or the Dockerfile runs `buf generate` + `sqlc generate` itself. The second is
+  better: the subject requires the project to build from a clone, not from a clone plus a
+  remembered step.
+- [ ] **Two migrations are numbered `00015`.** goose orders by version, so which one runs first
+  is an accident. Renumber one.
 
-## 2. V.6 Sécurisation
+## 1. V.1 User
 
-Le token de session **est** maintenant vérifié, et le graphe de permissions
-**est** maintenant lu : `internal/interceptor` authentifie puis autorise chaque
-RPC avant le handler, table de politique par méthode, refus par défaut
-(`docs/authz-enforcement.md`). Ce qui reste est listé ci-dessous, et une bonne
-partie est du code Go précis, laissé en attente plutôt qu'écrit à moitié.
+- [ ] **Password reset** — explicitly required, no RPC. `RequestPasswordReset(email)` sends a
+  single-use code through `user_tokens` (same machinery as email verification) and answers the
+  same thing whether the address exists or not, so it cannot be used to enumerate accounts;
+  `ResetPassword(email, code, new_password)` consumes it and **revokes every session** of the
+  account — a reset is usually the reaction to a stolen credential, and leaving the thief's
+  session alive defeats it.
+- [ ] **Link a social account while signed in.** Today `internal/auth/oauth` links an identity
+  only as a side effect of `OAuthLogin` when the emails match. The subject asks that a user
+  with an account can link Google/Facebook to it, which is an authenticated
+  `LinkOAuthAccount(provider, code)` (and `UnlinkOAuthAccount`, refusing to remove the last way
+  in when there is no password).
+- [ ] **`OAuthLoginResponse` has no `email_verified`.** `LoginResponse` has one and the client
+  uses it to force the verification screen; a provider that does not certify the address leaves
+  `email_verified_at` null, so an OAuth client cannot tell whether to ask for a code. One proto
+  field, filled in `internal/auth/oauth`.
 
-### 2.1 Le code Go qui manque, par ordre de gravité
+## 2. V.2.3 Playlist Editor
 
-**(a) `/ws` ne voit aucun intercepteur.** Le handler WebSocket de
-`cmd/main.go` est un echo server monté directement sur le `http.ServeMux` : il
-ne passe ni par `grpc.NewServer`, ni par la passerelle, donc ni par
-l'authentification ni par l'autorisation. Tant qu'il ne fait qu'un echo ce
-n'est pas exploitable ; le jour où il transporte des RPC, c'est un contournement
-complet. Il faut, dans cet ordre : résoudre le token au handshake (le même
-`authn.Authenticator`, le token en query string ou en sous-protocole puisqu'un
-navigateur ne peut pas poser d'en-tête sur un WebSocket), attacher l'identité à
-la connexion, et **re-vérifier à chaque message** — une connexion ouverte
-survit à un changement de permission.
+- [ ] **`MoveSongInPlaylist` does not exist.** Moving tracks is the subject's own example of the
+  concurrency problem, so this is the RPC the evaluator will test first. It follows the fixed
+  three-step transaction (`BumpPlaylistRevision` → the move → `AppendPlaylistOp`); the op log's
+  payload already anticipates a move op (comment in `db/query/playlists.sql`). The request
+  carries the client's `base_revision`: a move computed against a stale list is rejected with
+  `ABORTED` (or rebased server-side — decide and write down which), never applied blind.
+- [ ] **`SetPlaylistEditLicense`** — the licence can only be chosen at creation. Owner-only;
+  it rewrites the `editor` tuples like `SetPlaylistVisibility` rewrites `viewer`.
+- [ ] **`ListPlaylists`** — mine, public, invited-to. Needs `ListObjects` (§6), not a `SELECT`
+  filtered in Go: that is exactly how a private playlist leaks into a listing
+  (`docs/permissions.md` §10).
+- [ ] **`ListPlaylistOpsSince`** as an RPC — the query exists and is the whole reason revisions
+  are gapless; without an RPC a reconnecting client has to refetch.
+- [ ] `DeletePlaylist`, change a member's role, transfer ownership — `can_delete`,
+  `can_manage_members` and `can_transfer_ownership` are in the model with no caller.
 
-**(b) Les flux gRPC sont refusés en bloc.** `Interceptor.Stream()` répond
-PermissionDenied à tout sauf la réflexion. C'est volontaire (aucune RPC
-streaming n'existe encore, et ouvrir le transport « au cas où » est la manière
-de laisser un trou), mais ça veut dire que la première RPC streaming ne marchera
-pas avant qu'on écrive sa vérification. Elle a besoin de deux choses que
-l'unaire n'a pas : le contrôle au handshake, et le **largage des abonnés qui
-perdent le droit en cours de route** — un abonné entré quand la playlist était
-publique continue sinon de recevoir les ops après le passage en privé
-(`docs/permissions.md` §7, question ouverte 2).
+## 3. V.2.1 Music Track Vote
 
-**(c) La lecture de profil ne filtre pas champ par champ via le graphe.**
-`GetUser` vérifie `user#can_view_profile` (la carte de base) puis redige les
-sept champs en Go depuis `user_profiles.*_visibility` — voir le PLACEHOLDER
-dans `internal/user/service.go`. Les tuples et les colonnes disent la même
-chose aujourd'hui, mais ce sont deux sources. Il manque :
+- [ ] **Nobody can find anyone else's event.** `GetMusicEvents` returns only events the caller
+  hosts (the interceptor overwrites `user_id` with the session's, which closed a leak and removed
+  discovery with it). The subject requires that everyone can find a public event and invited
+  users can find a private one. Needs `ListObjects(user, can_view, event)` (§6).
+- [ ] **Event lifecycle.** `events.status` is neither transitioned nor checked. Needs RPCs (or
+  scheduler transitions) for `scheduled → live → paused → ended`, `scheduler.go` wired to them,
+  and the check at the PLACEHOLDER in `requireVoteResiduals` (`internal/event/access.go`):
+  suggest and vote only in `scheduled`/`live`, control playback only in `live`/`paused`. Decide
+  first what `paused` allows. This stays a Go check and not a tuple — status changes on every
+  pause, which would be a tuple write per playback action.
+- [ ] **`RemoveQueueEntry`** — `queue_entry#can_remove` (the suggester, or the host) has been in
+  the model from the start with no RPC.
+- [ ] `DeleteEvent` / end-of-event cleanup — `can_delete` has no caller.
 
-```go
-// internal/authz/check.go
-func (c *Client) BatchCheck(ctx context.Context, reqs []CheckRequest) ([]bool, error)
-```
+## 4. V.2.2 Music Control Delegation
 
-et, dans `GetUser`, un seul appel pour les sept relations
-`can_view_first_name` … `can_view_preferences` sur `user:<uuid>` de la cible,
-puis un champ vidé par `false`. **Un BatchCheck, pas sept Check** : sept
-allers-retours sur un chemin de lecture, c'est le genre de détail qui fait
-qu'on désactive la vérification plus tard. C'est le seul endroit de l'API qui
-en a besoin, et c'est pour ça que `internal/authz` n'en expose pas encore.
+The backend is the most complete of the three services. What remains:
 
-**(d) Le contrôle de lecture d'un événement est encore en SQL.**
-`internal/event/access.go:canControlPlayback` résout une licence dans
-`device_control_licenses`. La règle est un OU entre deux objets
-(`docs/permissions.md` §12) :
+- [ ] **`canControlPlayback` still decides in SQL** (`internal/event/access.go`), the last access
+  decision not made by the graph. The rule is an OR across two object types, and the device
+  relation depends on the button pressed — which is why the policy table cannot express it:
 
-```go
-// PlayNextInEventQueue / SetEventPlayback
-allowed, _ := checker.Check(ctx, authz.CheckRequest{
-    Subject: authz.UserRef(caller), Permission: authz.PermEventControlPlayback,
-    Object:  authz.Object(authz.TypeEvent, eventPublicID),
-})
-if !allowed && devicePublicID != "" {
-    // la relation dépend du bouton pressé : can_play_pause, can_seek,
-    // can_change_song...
-    allowed, _ = checker.Check(ctx, authz.CheckRequest{
-        Subject: authz.UserRef(caller), Permission: permissionFor(action),
-        Object:  authz.Object(authz.TypeDevice, devicePublicID),
-        Context: map[string]any{
-            "current_time":     authz.RequestTime(time.Now()),
-            "request_event_id": eventPublicID, // license_active, pour une licence limitée à un événement
-        },
-    })
-}
-```
+  ```go
+  // PlayNextInEventQueue / SetEventPlayback
+  allowed, _ := checker.Check(ctx, authz.CheckRequest{
+      Subject: authz.UserRef(caller), Permission: authz.PermEventControlPlayback,
+      Object:  authz.Object(authz.TypeEvent, eventPublicID),
+  })
+  if !allowed && devicePublicID != "" {
+      // can_play_pause, can_seek, can_change_song... depending on the action
+      allowed, _ = checker.Check(ctx, authz.CheckRequest{
+          Subject: authz.UserRef(caller), Permission: permissionFor(action),
+          Object:  authz.Object(authz.TypeDevice, devicePublicID),
+          Context: map[string]any{
+              "current_time":     authz.RequestTime(time.Now()),
+              "request_event_id": eventPublicID, // license_active, for an event-scoped grant
+          },
+      })
+  }
+  ```
 
-Ce n'est pas dans la table de politique parce qu'elle ne sait pas exprimer un OU
-entre deux types d'objet, et que la relation dépend de l'action. Les constantes
-`PermEventControlPlayback` et les cinq `PermDevice*` n'existent pas encore :
-elles ne sont créées que quand elles ont un appelant.
+  `PermEventControlPlayback` and the five `PermDevice*` constants do not exist yet; they are
+  created with their first caller.
 
-**(e) `events.status` n'est vérifié nulle part.** Ni avant un vote, ni avant
-une suggestion, ni avant une commande de lecture. `docs/permissions.md` §11 et
-§12 le demandent : on ne suggère et on ne vote que dans un événement
-`scheduled` ou `live`, on ne pilote la lecture que dans un `live` ou `paused`.
-Ce n'est pas un tuple et ça ne le sera pas (le statut change à chaque pause, ce
-serait une écriture de tuple par action). Le PLACEHOLDER est posé dans
-`requireVoteResiduals` (`internal/event/access.go`) ; il faut d'abord décider ce
-que `paused` autorise, et brancher `scheduler.go` sur les transitions.
+## 5. Realtime
 
-**(f) Aucune liste n'est filtrée par les permissions.** `GetMusicEvents` ne
-renvoie plus que les événements dont l'appelant est l'hôte (l'intercepteur
-écrase `user_id` avec celui de la session), ce qui ferme la fuite mais supprime
-au passage « voir les événements publics de quelqu'un d'autre ». Un vrai
-listing, une recherche, un « les playlists que je peux voir » demandent
-`ListObjects`, pas `Check` :
+"Real time multi-user playlist" and a live vote queue are the point of two of the three services,
+and today everything is pull-only. No RPC streams, `/ws` is an echo server, and the backend
+transport abstraction (`internal/transport/`) is commented out and refers to a deleted proto
+package.
 
-```go
-// internal/authz/check.go
-func (c *Client) ListObjects(ctx context.Context, subject string,
-    permission Permission, objectType ObjectType) ([]string, error)
-```
+- [ ] **Pick one path and delete the other.** gRPC server-streams on native (the gateway does not
+  carry streams to web) or `/ws` for everyone. Leaving both half-built is the current state.
+- [ ] Streaming RPCs: playlist ops (`WatchPlaylist`, resuming from a revision), event queue and
+  vote counts (`WatchEventQueue`), playback state (`WatchEventPlayback`) — the last one is what
+  makes delegated remote control feel like a remote.
+- [ ] **Stream authorization.** `Interceptor.Stream()` denies everything except reflection, on
+  purpose. The first streaming RPC needs two things unary calls do not: a check at the
+  handshake, and **dropping subscribers who lose the permission mid-stream** — otherwise a
+  subscriber who joined while a playlist was public keeps receiving its ops after it goes
+  private (`docs/permissions.md` §7, open question 2).
+- [ ] **If `/ws` is kept:** it bypasses both interceptors today. Resolve the token at the
+  handshake with the same `authn.Authenticator` (query string or subprotocol — a browser cannot
+  set headers on a WebSocket), attach the identity to the connection, and re-check on every
+  message, because an open connection outlives a permission change. If it is not kept, delete
+  the echo handler so it is not a door nobody watches.
 
-Filtrer un `SELECT` complet en Go est explicitement la manière dont un
-événement privé fuite dans une recherche (`docs/permissions.md` §10).
+## 6. V.6 Securing
 
-**(g) ~~La fenêtre d'inactivité des sessions n'est pas appliquée.~~** Fait :
-`authn.Authenticate` refuse une session inutilisée depuis
-`APP_SESSION_IDLE_DAYS` (défaut 7 jours) et n'appelle `TouchSession` que si
-`last_used_at` a plus d'une minute.
+- [ ] **Activity logging** — required: every app action logged with platform, device and app
+  version. `activity_logs` exists (partitioned, 25 monthly partitions) and nothing writes to it.
+  One more unary interceptor chained after the permission one; **denials are the rows worth
+  having** (`result_code = 7`). The client must send `x-platform` / `x-device-model` /
+  `x-app-version` metadata on every call (§10); `devices.platform/model/app_version` already
+  exist for this (`docs/data-model.md` §11).
+- [ ] **Brute-force protection** — `login_attempts` exists; nothing under `internal/` reads it.
+  Per-account and per-IP backoff on `Login`, the same on `VerifyEmail` and password reset (a
+  6-digit code is 10⁶ guesses), plus a coarse rate limit on the HTTP gateway.
+- [ ] **`ListObjects`** in `internal/authz` — needed by §2 and §3:
 
-**(h) Aucun log d'activité.** Inchangé : `activity_logs` existe (table
-partitionnée, 25 partitions mensuelles), rien ne l'écrit. C'est maintenant un
-intercepteur de plus, à chaîner après celui des permissions, et **les refus
-sont les lignes qui valent la peine** — `result_code = 7`. Les colonnes
-`devices.platform/model/app_version` existent pour ça
-(`docs/data-model.md` §11).
+  ```go
+  // internal/authz/check.go
+  func (c *Client) ListObjects(ctx context.Context, subject string,
+      permission Permission, objectType ObjectType) ([]string, error)
+  ```
 
-**(i) Anti-bruteforce** — `login_attempts` existe en base ; pas vérifié ici si
-`internal/auth/login` le consulte. À auditer.
+- [ ] **Per-field profile redaction through the graph.** `GetUser` checks `user#can_view_profile`
+  and then redacts the seven fields in Go from `user_profiles.*_visibility` (PLACEHOLDER in
+  `internal/user/service.go`). Tuples and columns agree today, but they are two sources. One
+  `BatchCheck` over `can_view_first_name` … `can_view_preferences`, **not seven `Check`s** — seven
+  round-trips on a read path is the kind of cost that gets a check disabled later:
 
-### 2.2 Dette laissée par ce changement
+  ```go
+  // internal/authz/check.go
+  func (c *Client) BatchCheck(ctx context.Context, reqs []CheckRequest) ([]bool, error)
+  ```
 
-- **La suite de tests Python est rouge : 100 échecs sur 128, tous en 401.**
-  C'est la conséquence assumée d'activer le refus par défaut : les tests
-  insèrent leurs utilisateurs directement en base et appellent le REST sans
-  token. Ils ne *peuvent* pas se connecter non plus, parce que **`AuthService`
-  n'a pas de mapping REST** — il n'est même pas enregistré sur la passerelle
-  (`RegisterAuthServiceHandlerFromEndpoint` manque dans `cmd/main.go`). Pour
-  les remettre au vert : enregistrer AuthService sur la passerelle, puis une
-  fixture `authed_api` dans `tests/conftest.py` qui s'inscrit, se connecte et
-  pose `Authorization: Bearer`. Les 28 tests `tests/auth` sont épargnés : ils
-  parlent gRPC via `grpcurl` et portent maintenant un vrai token.
-  La même absence de mapping REST bloque le client web : l'app Flutter n'a
-  pas de moitié web pour `AuthService`, donc un build web ne peut pas se
-  connecter du tout ([`auth-client.md`](auth-client.md)).
-- **Un aller-retour SQL par objet nommé dans une requête.**
-  `internal/interceptor/resolver.go` traduit l'UUID public en id interne parce
-  que les handlers et le SQL parlent en ids internes. L'état final sans
-  résolution, c'est une requête de chargement qui porte sur `public_id` —
-  `GetPlaylistByPublicID` plutôt que `GetPlaylistByID` — à faire une requête à
-  la fois. Un cache est sûr (la correspondance est immuable) mais c'est un
-  deuxième endroit où « ça existe encore ? » peut être faux.
-- **`docs/api/*.md` décrit encore les champs int64 comme ceux que le client
-  envoie.** Les chemins REST sont à jour, les tableaux de champs de chaque RPC
-  ne le sont pas : ils devraient nommer les `*_public_id` et marquer les int64
-  comme remplis par le serveur.
-- **`OAuthLoginResponse` n'a pas de champ `email_verified`.** `LoginResponse`
-  en a un (le client s'en sert pour imposer l'écran de vérification) ; la
-  réponse OAuth ne l'a pas, alors que le cas existe — un provider qui ne
-  certifie pas l'adresse laisse `email_verified_at` nul. Un client connecté
-  par OAuth ne sait donc pas s'il doit réclamer un code. Un champ à ajouter
-  dans le proto et à remplir dans `internal/auth/oauth`.
-- **Il n'existe aucune RPC pour retirer une entrée de la file de vote**, alors
-  que `queue_entry#can_remove` est dans le modèle depuis le début (le
-  suggéreur, ou l'hôte). Ni pour changer le rôle d'un membre, ni pour
-  transférer une propriété, ni pour supprimer une playlist ou un événement —
-  les relations `can_manage_members`, `can_transfer_ownership` et `can_delete`
-  n'ont donc aucun appelant.
+- [ ] **Threat write-up.** The subject asks to *identify other hazards and explain the practicable
+  protections*: session theft (opaque revocable tokens, idle window, TLS), brute force,
+  account enumeration, IDOR (public ids + interceptor), injection (sqlc), upload abuse
+  (image-service limits), secrets handling. A section in a doc, not code, but it is graded.
+- [ ] One SQL round-trip per object named in a request (`internal/interceptor/resolver.go`
+  translates public UUID → internal id). Not a correctness issue; the end state is load queries
+  keyed on `public_id`, one query at a time. Relevant to §9.
 
-## 3. V.7 Montée en charge
+## 7. V.4 API documentation
 
-Aucun test de charge, aucune configuration de serveur documentée. Le sujet
-demande explicitement de mesurer et justifier le nombre d'utilisateurs
-simultanés supportés sur les 3 services (outils suggérés : AB, Gatling,
-Siege, Tsung, JMeter). Rien de tout ça n'existe encore dans le repo.
+- [ ] Serve the generated Swagger spec from the backend (and a Swagger UI), so "the API
+  documentation" is something an evaluator can open, not a file in `lib/gen/`.
+- [ ] `docs/api/*.md` field tables still describe the int64 ids as client input. They should name
+  the `*_public_id` fields and mark the int64s as filled by the server.
+- [ ] Be ready to justify gRPC + REST gateway and protobuf/JSON — the subject asks for it
+  explicitly, and `project-state.md` §6 already has most of the argument.
 
-## 4. Bonus (non évalués tant que le mandatory n'est pas parfait)
+## 8. V.8 Tests and CI
 
-Multi-plateforme web, IoT (IBeacon), abonnement payant, mode hors-ligne —
-aucun commencé, et le sujet est explicite : *"the bonus part will only be
-assessed if the mandatory part is PERFECT."* Pas une priorité avant que
-§1–§3 soient traités.
+- [ ] **The Python suite is red: ~100 of 128 fail with 401.** They insert users straight into the
+  database and call REST without a token. AuthService is now on the gateway (`7025616`), so the
+  remaining fix is an `authed_api` fixture in `tests/conftest.py` that registers, logs in and
+  sets `Authorization: Bearer`. This is the only end-to-end coverage the project has; nothing
+  else on this list is trustworthy until it is green.
+- [ ] **No CI.** `.github/` does not exist. A workflow running `go test -race`, `golangci-lint`,
+  `buf lint`, `flutter analyze`, `flutter test`, and the API suite against `docker compose`.
+- [ ] Go tests beyond auth/authz: the playlist move/concurrency path at minimum, since it is the
+  one the subject singles out.
+
+## 9. V.7 Ramp-up
+
+- [ ] A load-test script (k6, Gatling, ab…) exercising all three services — including concurrent
+  votes and concurrent playlist moves, not just reads.
+- [ ] A write-up: server characteristics (CPU, RAM, where it ran), the measured number of
+  simultaneous users, and where it broke (Postgres connections, OpenFGA latency, the resolver
+  round-trip). The subject wants the number justified, not only measured.
+
+## 10. V.5 The mobile app
+
+The architecture is finished and the app is not: only the session and song search reach the
+backend. Login is the template for everything below — a source implementing a hand-written
+interface, a repository, a store, no navigation inside widgets ([`auth-client.md`](auth-client.md)).
+
+- [ ] **Backend address configurable in the app.** Today it is `--dart-define` at compile time;
+  the subject says "configurable on the application for tests". A settings field persisted in
+  `shared_preferences`, read before `AppNetwork.connect()`.
+- [ ] **Social sign-in in the app** — required by V.5. The backend RPC works; the app has no
+  OAuth SDK (`google_sign_in`, `flutter_facebook_auth`). Plus the link-account screen (§1).
+- [ ] **Forgot-password flow** (§1).
+- [ ] **Client metadata** on every call: platform, device model, app version (§6). A second
+  client interceptor next to `AuthInterceptor`.
+- [ ] **Profile**: public / friends-only / private fields, music preferences, avatar.
+- [ ] **Friends**: search, requests, accept/decline, block.
+- [ ] **Playlist Editor**: list, create, open, add / move / remove, invite, visibility and licence
+  — replacing the hardcoded mock repository — with live updates (§5) and a visible conflict
+  path when a move is rejected.
+- [ ] **Track Vote**: discover/create an event, invite, suggest, vote, live queue; location
+  permission (`geolocator`) for `location_time` events.
+- [ ] **Control Delegation**: register this device on first launch, grant/revoke control to
+  friends, a remote-control screen.
+- [ ] **Audio playback** — there is no player dependency. Deezer's 30-second previews through
+  `just_audio` are enough.
+- [ ] **The permissions page** (≈1,000 lines of toggles holding local state) wired to the real
+  RPCs.
+- [ ] Remove `frontend/flutter_app/` (dead stub) and settle the `chihuahua` / `core/network/websocket`
+  duplication once §5 picks a transport.
+
+## 11. Bonuses — only assessed if §0–§10 are perfect
+
+- [ ] **Multi-platform / responsive web.** The REST client is generated and the conditional-import
+  swap exists; what is missing is a web half for each source (auth has none), the broken import
+  at `song_source.dart:12` (`song_web_sources.dart` vs `song_web_source.dart`), and using the
+  `core/responsive/` layouts on real pages.
+- [ ] **Offline mode.** A local store (drift / hive), a queue of pending playlist ops replayed on
+  reconnect, `ListPlaylistOpsSince` to catch up, and the revision number as the conflict
+  detector — the backend side was designed for this, the client side does not exist.
+  Stale data: show the cached revision and when it was fetched.
+- [ ] **Free vs. paid subscription.** A tier on the user, a switch-plan RPC, and the Playlist
+  Editor gated on it — as an OpenFGA condition or an interceptor check, so it is enforced
+  server-side and not only hidden in the UI.
+- [ ] **IoT.** Beacon or geofence detection near a public event that surfaces its info. A
+  "nearby public events" query plus a local notification is the lighter honest version.

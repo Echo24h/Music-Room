@@ -3,6 +3,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:grpc/grpc.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/network/auth/auth_interceptor.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/data/auth_source.dart';
@@ -75,8 +76,54 @@ class FakeAuthService extends AuthServiceBase {
 
   @override
   Future<OAuthLoginResponse> oAuthLogin(ServiceCall call, OAuthLoginRequest request) async {
-    throw const GrpcError.unimplemented();
+    _record('oAuthLogin', call);
+    if (request.provider != 'intra42') {
+      throw const GrpcError.invalidArgument('unknown provider');
+    }
+    return OAuthLoginResponse(
+      sessionToken: 'oauth-token',
+      expiresAtUnix: Int64(2000000000),
+      userPublicId: 'u-2',
+      displayName: 'trinity',
+      email: 'trinity@example.test',
+      emailVerified: true,
+    );
   }
+
+  @override
+  Future<RequestPasswordResetResponse> requestPasswordReset(
+    ServiceCall call,
+    RequestPasswordResetRequest request,
+  ) async {
+    _record('requestPasswordReset', call);
+    return RequestPasswordResetResponse();
+  }
+
+  @override
+  Future<ResetPasswordResponse> resetPassword(
+    ServiceCall call,
+    ResetPasswordRequest request,
+  ) async {
+    _record('resetPassword', call);
+    if (request.code != '123456') {
+      throw const GrpcError.invalidArgument('invalid code');
+    }
+    return ResetPasswordResponse();
+  }
+
+  @override
+  Future<LinkOAuthAccountResponse> linkOAuthAccount(
+    ServiceCall call,
+    LinkOAuthAccountRequest request,
+  ) async =>
+      throw const GrpcError.unimplemented();
+
+  @override
+  Future<UnlinkOAuthAccountResponse> unlinkOAuthAccount(
+    ServiceCall call,
+    UnlinkOAuthAccountRequest request,
+  ) async =>
+      throw const GrpcError.unimplemented();
 }
 
 void main() {
@@ -129,6 +176,21 @@ void main() {
       expect(service.headers['register'], isNull);
     });
 
+    test('never sends the token on the password reset calls', () async {
+      credentials.set('stale');
+
+      await source.requestPasswordReset('neo@example.test');
+      await source.resetPassword(
+        email: 'neo@example.test',
+        code: '123456',
+        newPassword: 'new-password',
+      );
+
+      expect(service.headers.containsKey('requestPasswordReset'), isTrue);
+      expect(service.headers['requestPasswordReset'], isNull);
+      expect(service.headers['resetPassword'], isNull);
+    });
+
     test('reports an UNAUTHENTICATED answer on an authenticated call', () async {
       credentials.set('abc');
       String? rejected;
@@ -178,6 +240,26 @@ void main() {
       expect(session.expiresAt, DateTime.fromMillisecondsSinceEpoch(2000000000 * 1000));
       expect(session.user.displayName, 'neo');
       expect(session.user.emailVerified, isFalse);
+    });
+
+    test('oauth login sends the provider wire name and maps the session', () async {
+      final session = await source.oauthLogin(
+        provider: OAuthProvider.intra42,
+        code: 'abc',
+        redirectUri: 'musicroom://oauth',
+      );
+
+      expect(session.token, 'oauth-token');
+      expect(session.user.email, 'trinity@example.test');
+      expect(session.user.emailVerified, isTrue);
+      expect(service.headers.containsKey('oAuthLogin'), isTrue);
+    });
+
+    test('a wrong reset code is invalid input', () async {
+      await expectLater(
+        source.resetPassword(email: 'neo@example.test', code: '000000', newPassword: 'x' * 8),
+        throwsA(isA<InvalidInputError>()),
+      );
     });
 
     test('maps server errors to typed AppErrors', () async {

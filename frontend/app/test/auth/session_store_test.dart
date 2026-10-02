@@ -2,6 +2,8 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/models/auth/oauth_provider.dart';
+import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
@@ -16,6 +18,7 @@ void main() {
   late FakeAuthApi api;
   late SessionCredentials credentials;
   late TokenStorageService storage;
+  late FakeUserApi users;
 
   SessionStore newStore({String devToken = ''}) => SessionStore(
         SessionRepository(
@@ -25,6 +28,7 @@ void main() {
           devSessionToken: devToken,
         ),
         credentials,
+        users: users,
       );
 
   setUp(() {
@@ -32,6 +36,7 @@ void main() {
     api = FakeAuthApi();
     credentials = SessionCredentials();
     storage = TokenStorageService();
+    users = FakeUserApi(api.calls);
   });
 
   test('starts signed out with nothing stored', () async {
@@ -81,6 +86,102 @@ void main() {
 
     expect(api.calls, ['register', 'login']);
     expect((store.state.value as SignedIn).user.emailVerified, isFalse);
+  });
+
+  test('register saves the profile before announcing the session', () async {
+    final store = newStore();
+    await store.start();
+    const profile = ProfileUpdate(firstName: 'Thomas', countryCode: 'FR');
+    final seenAtUpdate = <SessionState>[];
+    store.state.addListener(() => seenAtUpdate.add(store.state.value));
+
+    final saved = await store.register(
+      email: 'neo@example.test',
+      password: 'password1234',
+      displayName: 'neo',
+      profile: profile,
+    );
+
+    expect(saved, isTrue);
+    expect(api.calls, ['register', 'login', 'updateProfile']);
+    expect(users.updates.single, ('u-1', profile));
+    // One change, after the profile: the router must not leave the page early.
+    expect(seenAtUpdate, hasLength(1));
+    expect(store.state.value, isA<SignedIn>());
+  });
+
+  test('register skips the profile call when nothing optional was filled in', () async {
+    final store = newStore();
+    await store.start();
+
+    final saved = await store.register(
+      email: 'neo@example.test',
+      password: 'password1234',
+      displayName: 'neo',
+      profile: ProfileUpdate.fromForm(firstName: '  ', bio: ''),
+    );
+
+    expect(saved, isTrue);
+    expect(api.calls, ['register', 'login']);
+  });
+
+  test('a failed profile save still signs in, and says so', () async {
+    final store = newStore();
+    await store.start();
+    users.failure = const UnknownError('permission not synced yet');
+
+    final saved = await store.register(
+      email: 'neo@example.test',
+      password: 'password1234',
+      displayName: 'neo',
+      profile: const ProfileUpdate(bio: 'hello'),
+    );
+
+    expect(saved, isFalse);
+    expect(store.state.value, isA<SignedIn>());
+    expect(credentials.token, 'token-neo@example.test');
+  });
+
+  test('oauth login signs in and persists the session', () async {
+    final store = newStore();
+    await store.start();
+
+    await store.oauthLogin(
+      provider: OAuthProvider.intra42,
+      code: 'abc',
+      redirectUri: 'musicroom://oauth',
+    );
+
+    expect((store.state.value as SignedIn).user.email, 'intra42@example.test');
+    expect((await storage.readSession())?.token, 'token-intra42@example.test');
+  });
+
+  test('resetting the password signs in with the new one', () async {
+    final store = newStore();
+    await store.start();
+
+    await store.requestPasswordReset(' neo@example.test ');
+    await store.resetPassword(
+      email: 'neo@example.test',
+      code: ' 123456 ',
+      newPassword: 'new-password',
+    );
+
+    expect(api.calls, ['requestPasswordReset', 'resetPassword', 'login']);
+    expect(store.state.value, isA<SignedIn>());
+  });
+
+  test('a wrong reset code leaves the user signed out', () async {
+    final store = newStore();
+    await store.start();
+    api.failures['resetPassword'] = const InvalidInputError('invalid code');
+
+    await expectLater(
+      store.resetPassword(email: 'neo@example.test', code: '000000', newPassword: 'x' * 8),
+      throwsA(isA<InvalidInputError>()),
+    );
+    expect(api.calls, ['resetPassword']);
+    expect(store.state.value, const SignedOut());
   });
 
   test('a failed login leaves the state alone and rethrows', () async {

@@ -21,6 +21,10 @@ class AuthInterceptor extends ClientInterceptor {
     '/music_room.v1.AuthService/Register',
     '/music_room.v1.AuthService/Login',
     '/music_room.v1.AuthService/OAuthLogin',
+    // Public on the server too (interceptor/policy.go): a stale token here
+    // must not turn a reset into an UNAUTHENTICATED "session ended".
+    '/music_room.v1.AuthService/RequestPasswordReset',
+    '/music_room.v1.AuthService/ResetPassword',
   };
 
   @override

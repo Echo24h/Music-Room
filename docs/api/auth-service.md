@@ -185,7 +185,7 @@ passe et une connexion sociale. **Écart connu** : `email_verified` a été
 ajouté à `LoginResponse` et pas ici, donc un client connecté par OAuth ne
 sait pas s'il doit réclamer une vérification — alors que le cas existe
 (un provider qui ne certifie pas l'adresse laisse `email_verified_at` nul).
-Voir [`todo.md`](../todo.md) §2.2.
+Voir [`todo.md`](../todo.md) §1.
 
 | Champ | Type | Description |
 | --- | --- | --- |

@@ -3,6 +3,7 @@ import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/auth_source.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/user/data/user_source.dart';
 import 'package:go_router/go_router.dart';
 import 'package:app/core/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,6 +39,7 @@ Future<void> main() async {
       credentials: appNetwork.credentials,
     ),
     appNetwork.credentials,
+    users: UserGrpcSource.from(appNetwork),
   );
   await sessionStore.start();
 

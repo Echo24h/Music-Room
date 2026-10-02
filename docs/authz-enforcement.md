@@ -47,7 +47,7 @@ metadata: authorization: Bearer <token>
 Both transports go through it: the REST gateway dials the same gRPC port over
 loopback and grpc-gateway forwards an HTTP `Authorization` header into the
 metadata unprefixed. `/ws` does **not** — it is a bespoke handler on the HTTP
-mux and no interceptor sees it (`todo.md` §2.1a).
+mux and no interceptor sees it (`todo.md` §5).
 
 ---
 
@@ -163,7 +163,7 @@ What is left in Go today, and where:
 | The three-step revision transaction | `playlist/service.go` |
 
 `grep -rn PLACEHOLDER backend/internal` finds the ones that are not written yet;
-`todo.md` §2.1 has the code for each.
+`todo.md` §4 and §6 has the code for each.
 
 ---
 

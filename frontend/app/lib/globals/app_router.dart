@@ -2,7 +2,9 @@
 import 'package:go_router/go_router.dart';
 
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/pages/forgot_password_page.dart';
 import 'package:app/pages/login_page.dart';
+import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
 import 'package:app/pages/home_page.dart';
 import 'package:app/pages/settings_page.dart';
@@ -24,12 +26,17 @@ import 'package:app/pages/permissions_page.dart';
 // initialize it at the page level, it gets properly garbage-collected when the user navigates away.
 
 const loginRoute = '/login';
+const registerRoute = '/register';
+const forgotPasswordRoute = '/forgot-password';
 const verifyEmailRoute = '/verify-email';
 const homeRoute = '/home-page';
 
+/// The pages a signed-out user may see.
+const _signedOutRoutes = {loginRoute, registerRoute, forgotPasswordRoute};
+
 /// Where the session says the user must be, or null to stay on [location].
 ///
-/// - signed out: only the login page;
+/// - signed out: only the sign-in, sign-up and password-reset pages;
 /// - signed in, email not verified: only the verification page (subject V.1,
 ///   "the application must demand a mail validation"). The server does not
 ///   enforce this; the app does;
@@ -38,10 +45,11 @@ const homeRoute = '/home-page';
 /// A plain function of the state so it can be tested without a widget tree.
 String? authRedirect(SessionState session, String location) {
   return switch (session) {
-    SignedOut() => location == loginRoute ? null : loginRoute,
+    SignedOut() => _signedOutRoutes.contains(location) ? null : loginRoute,
     SignedIn(:final user) when !user.emailVerified =>
       location == verifyEmailRoute ? null : verifyEmailRoute,
-    SignedIn() => location == loginRoute || location == verifyEmailRoute ? homeRoute : null,
+    SignedIn() =>
+      _signedOutRoutes.contains(location) || location == verifyEmailRoute ? homeRoute : null,
   };
 }
 
@@ -62,6 +70,14 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     GoRoute(
       path: loginRoute,
       builder: (context, state) => const LoginPage(),
+    ),
+    GoRoute(
+      path: registerRoute,
+      builder: (context, state) => const RegisterPage(),
+    ),
+    GoRoute(
+      path: forgotPasswordRoute,
+      builder: (context, state) => const ForgotPasswordPage(),
     ),
     GoRoute(
       path: verifyEmailRoute,

@@ -1,6 +1,7 @@
 
 import 'package:app/core/mapping/auth.mapping.dart';
 import 'package:app/core/models/auth/auth_user.dart';
+import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/network/app_network.dart';
 import 'package:app/core/sources/grpc_source.dart';
 import 'package:app/features/auth/data/commands/auth_grpc_commands.dart';
@@ -18,6 +19,23 @@ abstract interface class AuthApi {
   Future<void> logout();
   Future<void> requestEmailVerification();
   Future<void> verifyEmail(String code);
+
+  /// Exchanges a provider's authorization [code] for a session. [redirectUri]
+  /// must be the one the code was issued for, or the provider refuses it.
+  Future<AuthSession> oauthLogin({
+    required OAuthProvider provider,
+    required String code,
+    required String redirectUri,
+  });
+
+  /// Emails a reset code. Succeeds whether or not the address has an account.
+  Future<void> requestPasswordReset(String email);
+
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  });
 }
 
 /// Native gRPC implementation of [AuthApi].
@@ -68,5 +86,33 @@ class AuthGrpcSource extends GrpcSource<AuthSession, AuthServiceClient> implemen
   @override
   Future<void> verifyEmail(String code) async {
     await VerifyEmailCommand(VerifyEmailRequest(code: code))(client);
+  }
+
+  @override
+  Future<AuthSession> oauthLogin({
+    required OAuthProvider provider,
+    required String code,
+    required String redirectUri,
+  }) async {
+    final response = await OAuthLoginCommand(
+      OAuthLoginRequest(provider: provider.wireName, code: code, redirectUri: redirectUri),
+    )(client);
+    return response.toDomain();
+  }
+
+  @override
+  Future<void> requestPasswordReset(String email) async {
+    await RequestPasswordResetCommand(RequestPasswordResetRequest(email: email))(client);
+  }
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await ResetPasswordCommand(
+      ResetPasswordRequest(email: email, code: code, newPassword: newPassword),
+    )(client);
   }
 }
