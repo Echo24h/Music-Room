@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/filter_pills.dart';
+import 'package:app/core/widgets/search_field.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/home/presentation/widgets/home_section.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
@@ -108,7 +109,12 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
               ),
             ),
           ),
-          if (public) _SearchField(controller: _search, onChanged: _store.search),
+          if (public)
+            SearchField(
+              controller: _search,
+              onChanged: _store.search,
+              hintText: 'Search public playlists',
+            ),
           Expanded(child: public ? _publicList() : _libraryList()),
         ],
       ),
@@ -151,46 +157,6 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
           onNearEnd: _store.loadMorePublic,
         );
       },
-    );
-  }
-}
-
-class _SearchField extends StatelessWidget {
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-
-  const _SearchField({required this.controller, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: TextField(
-        controller: controller,
-        onChanged: onChanged,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: 'Search public playlists',
-          prefixIcon: const Icon(Icons.search),
-          border: const OutlineInputBorder(),
-          isDense: true,
-          // Rebuilt with the text, so the clear button shows only when there
-          // is something to clear.
-          suffixIcon: ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) => controller.text.isEmpty
-                ? const SizedBox.shrink()
-                : IconButton(
-                    tooltip: 'Clear search',
-                    icon: const Icon(Icons.clear),
-                    onPressed: () {
-                      controller.clear();
-                      onChanged('');
-                    },
-                  ),
-          ),
-        ),
-      ),
     );
   }
 }

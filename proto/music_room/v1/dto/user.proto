@@ -52,6 +52,17 @@ message FriendRequestDTO {
   string status = 4; // pending | accepted | declined | cancelled
   string message = 5;
   int64 created_at = 6;
+  // The other person: the requester for an incoming request, the addressee
+  // for an outgoing one. Filled by ListFriendRequests only; a client names
+  // people by public id, never by the int64s above.
+  UserSummaryDTO other_user = 7;
+}
+
+// Someone as a list of people shows them: search results, a request's sender.
+message UserSummaryDTO {
+  string public_id = 1;
+  string display_name = 2;
+  string avatar_storage_key = 3; // empty if no avatar
 }
 
 message BlockedUserDTO {

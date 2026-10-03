@@ -111,6 +111,13 @@ service UserService {
   rpc RemoveFriend(RemoveFriendRequest) returns (RemoveFriendResponse) {
     option (google.api.http) = {delete: "/v1/users/{user_public_id}/friends/{friend_public_id}"};
   }
+  // People whose display name contains `query`, case-insensitively, names
+  // starting with it first. Never the caller, nor anyone with a block either
+  // way. Display name only, not email: matching emails would tell anyone
+  // whether an address has an account. A blank query returns nobody.
+  rpc SearchUsers(SearchUsersRequest) returns (SearchUsersResponse) {
+    option (google.api.http) = {get: "/v1/users/{viewer_public_id}/search"};
+  }
 }
 
 // Get user for a specific user ID
@@ -297,3 +304,14 @@ message RemoveFriendRequest {
 }
 
 message RemoveFriendResponse {}
+
+message SearchUsersRequest {
+  int64 viewer_id = 1;
+  string viewer_public_id = 2; // the caller; must match the session.
+  string query = 3;
+  int32 limit = 4; // 0 = 20; at most 50
+}
+
+message SearchUsersResponse {
+  repeated UserSummaryDTO users = 1;
+}

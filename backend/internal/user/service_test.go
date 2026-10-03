@@ -92,3 +92,37 @@ func TestProfileParamsRejectsBadInput(t *testing.T) {
 		}
 	}
 }
+
+func TestLikePatternEscapesWildcards(t *testing.T) {
+	cases := map[string]string{
+		"anna":   "anna",
+		"100%":   `100\%`,
+		"a_b":    `a\_b`,
+		`back\`:  `back\\`,
+		`%_\`:    `\%\_\\`,
+		"Zoë 42": "Zoë 42",
+	}
+	for in, want := range cases {
+		if got := likePattern(in); got != want {
+			t.Errorf("likePattern(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A blank query answers before touching the database: the app's search field
+// is empty most of the time, and that is not an error.
+func TestSearchUsersBlankQueryReturnsNobody(t *testing.T) {
+	s := &Service{}
+	for _, query := range []string{"", "   "} {
+		resp, err := s.SearchUsers(t.Context(), &pb.SearchUsersRequest{ViewerId: 1, Query: query})
+		if err != nil {
+			t.Fatalf("query %q: %v", query, err)
+		}
+		if len(resp.GetUsers()) != 0 {
+			t.Errorf("query %q: got %d users, want none", query, len(resp.GetUsers()))
+		}
+	}
+	if _, err := s.SearchUsers(t.Context(), &pb.SearchUsersRequest{Query: "anna"}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("no viewer: got %v, want InvalidArgument", err)
+	}
+}

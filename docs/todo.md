@@ -308,6 +308,10 @@ package.
   their time has nowhere to go yet: a Redis key with a TTL per pair (`docs/data-model.md` §5
   already lists what would move there), or `activity_logs` once something writes it (above).
   Checked in the handler, after the interceptor; the app shows the refusal as "try again later".
+
+  `SearchUsers` needs the per-user limit too, for another reason: typing "a", "b", "c"… lists
+  every account name in a few dozen calls (20 to 50 per call, no paging). The app already waits
+  300 ms between keystrokes, but a script does not.
 - [ ] **`ListObjects`** in `internal/authz` — needed by §2 and §3:
 
   ```go
@@ -389,9 +393,15 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
   available" and does not say why. Backend for it: `GetUserRelationship` (answers even once a
   block exists, never discloses a block by the other user) and `RemoveFriend` (also revokes
   device grants, `docs/permissions.md` §11); `Repository.Unblock` no longer lifts a mutual
-  block in the graph. Still open:
-  - the friends list (`/friends`: search, remove, block) and finding someone who is not yet a
-    friend: today only the Home row links to a profile, and event members carry no public id;
+  block in the graph.
+  **The friends page** (`/friends`, `pages/friends_page.dart`, from the Home row's Manage / View
+  all) is done too: a search by name (300 ms after typing pauses, as for playlists), then
+  received requests (Accept / Decline inline), sent requests, friends, and the people you
+  blocked (collapsed, Unblock inline); every row opens the profile. Backend for it:
+  `SearchUsers` (display name only, not email; leaves out the caller and blocks in either
+  direction; at most 50, no paging), and `FriendRequestDTO.other_user` so a request names who
+  it is from. Still open:
+  - event members carry no public id, so they cannot link to a profile;
   - **cancelling a sent request**: `docs/permissions.md` §5 lists it, left out on purpose for
     now, so "Request sent" waits for an answer;
   - **music preferences** on the profile: `UserDTO` carries them, `UserProfile` does not map

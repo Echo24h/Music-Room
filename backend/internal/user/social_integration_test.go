@@ -9,6 +9,7 @@ package user
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,5 +85,104 @@ func TestGetRelationshipReadsEachState(t *testing.T) {
 	}
 	if row := read(other, me); row != (db.GetRelationshipRow{}) {
 		t.Errorf("blocked user's side: got %+v, want nothing disclosed", row)
+	}
+}
+
+func TestSearchUsersFindsByNameAndHidesBlocks(t *testing.T) {
+	ctx := context.Background()
+	queries := testQueries(t)
+
+	// A tag unique to this run, so rows left by other tests never match.
+	tag := fmt.Sprintf("srch%d", time.Now().UnixNano())
+	newUser := func(name string) int64 {
+		t.Helper()
+		created, err := queries.CreateUser(ctx, db.CreateUserParams{
+			DisplayName: name,
+			Email:       fmt.Sprintf("%s@example.test", strings.ToLower(strings.ReplaceAll(name, "%", "pct"))),
+		})
+		if err != nil {
+			t.Fatalf("create %s: %v", name, err)
+		}
+		return created.ID
+	}
+	me := newUser("Me-" + tag)
+	newUser("x-" + tag + "-Anna")        // contains the tag
+	newUser(tag + "-Zed")                // starts with it
+	newUser(tag + "%-percent")           // has a literal %
+	blocker := newUser(tag + "-Blocker") // blocks me
+	blocked := newUser(tag + "-Blocked") // blocked by me
+
+	if err := queries.BlockUser(ctx, db.BlockUserParams{BlockerID: blocker, BlockedID: me}); err != nil {
+		t.Fatalf("block: %v", err)
+	}
+	if err := queries.BlockUser(ctx, db.BlockUserParams{BlockerID: me, BlockedID: blocked}); err != nil {
+		t.Fatalf("block: %v", err)
+	}
+
+	search := func(text string, limit int32) []string {
+		t.Helper()
+		rows, err := queries.SearchUsers(ctx, db.SearchUsersParams{ViewerID: me, Pattern: likePattern(text), MaxResults: limit})
+		if err != nil {
+			t.Fatalf("SearchUsers(%q): %v", text, err)
+		}
+		names := make([]string, len(rows))
+		for i, r := range rows {
+			names[i] = r.DisplayName
+		}
+		return names
+	}
+
+	// Upper case on purpose: the match ignores case. Prefix matches first,
+	// then alphabetical; the caller and both blocks are left out.
+	got := search(strings.ToUpper(tag), 10)
+	want := []string{tag + "%-percent", tag + "-Zed", "x-" + tag + "-Anna"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("search %q: got %v, want %v", tag, got, want)
+	}
+
+	if got := search(tag+"%", 10); fmt.Sprint(got) != fmt.Sprint([]string{tag + "%-percent"}) {
+		t.Errorf("a typed %% is literal: got %v", got)
+	}
+	if got := search(tag, 2); len(got) != 2 {
+		t.Errorf("limit 2: got %v", got)
+	}
+}
+
+func TestFriendRequestListsNameTheOtherPerson(t *testing.T) {
+	ctx := context.Background()
+	queries := testQueries(t)
+
+	stamp := time.Now().UnixNano()
+	newUser := func(name string) (int64, string) {
+		t.Helper()
+		created, err := queries.CreateUser(ctx, db.CreateUserParams{
+			DisplayName: fmt.Sprintf("req-it-%s-%d", name, stamp),
+			Email:       fmt.Sprintf("req-it-%s-%d@example.test", name, stamp),
+		})
+		if err != nil {
+			t.Fatalf("create %s: %v", name, err)
+		}
+		return created.ID, created.DisplayName
+	}
+	me, myName := newUser("me")
+	other, otherName := newUser("other")
+	if _, err := queries.CreateFriendRequest(ctx, db.CreateFriendRequestParams{RequesterID: me, AddresseeID: other}); err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+
+	outgoing, err := queries.ListOutgoingFriendRequests(ctx, me)
+	if err != nil || len(outgoing) != 1 {
+		t.Fatalf("outgoing: %v, %d rows", err, len(outgoing))
+	}
+	if outgoing[0].OtherDisplayName != otherName || !outgoing[0].OtherPublicID.Valid {
+		t.Errorf("outgoing names %q, want the addressee %q", outgoing[0].OtherDisplayName, otherName)
+	}
+
+	incoming, err := queries.ListIncomingFriendRequests(ctx, other)
+	if err != nil || len(incoming) != 1 {
+		t.Fatalf("incoming: %v, %d rows", err, len(incoming))
+	}
+	if incoming[0].OtherDisplayName != myName {
+		t.Errorf("incoming names %q, want the requester %q", incoming[0].OtherDisplayName, myName)
 	}
 }

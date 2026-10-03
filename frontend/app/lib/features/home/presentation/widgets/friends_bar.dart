@@ -13,8 +13,9 @@ import 'package:app/globals/app_router.dart';
 class FriendsBar extends StatelessWidget {
   final List<FriendSummary> friends;
 
-  /// Called when the user comes back from a friend's profile, where they may
-  /// have removed or blocked them: the row should not keep showing them.
+  /// Called when the user comes back from a friend's profile or the friends
+  /// page, where they may have removed, blocked or accepted someone: the row
+  /// should show who their friends are now.
   final VoidCallback? onReturn;
 
   static const maxShown = 20;
@@ -30,7 +31,7 @@ class FriendsBar extends StatelessWidget {
         icon: Icons.manage_accounts_outlined,
         label: 'Manage',
         semanticsLabel: 'Manage friends',
-        onTap: () => context.push(friendsRoute),
+        onTap: () => _openFriends(context),
       ),
       for (final friend in shown) _FriendCircle(friend: friend, onReturn: onReturn),
       if (friends.length > maxShown)
@@ -38,7 +39,7 @@ class FriendsBar extends StatelessWidget {
           icon: Icons.arrow_forward,
           label: 'View all',
           semanticsLabel: 'View all friends',
-          onTap: () => context.push(friendsRoute),
+          onTap: () => _openFriends(context),
         ),
       if (friends.isEmpty) const _NoFriendsHint(),
     ];
@@ -52,6 +53,11 @@ class FriendsBar extends StatelessWidget {
         itemBuilder: (_, i) => items[i],
       ),
     );
+  }
+
+  Future<void> _openFriends(BuildContext context) async {
+    await context.push(friendsRoute);
+    onReturn?.call();
   }
 }
 

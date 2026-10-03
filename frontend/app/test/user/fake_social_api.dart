@@ -1,11 +1,18 @@
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/models/user/friend_request.dart';
+import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/relationship.dart';
 import 'package:app/core/models/user/user_profile.dart';
+import 'package:app/core/models/user/user_summary.dart';
 import 'package:app/features/user/data/user_source.dart';
 
 /// [SocialApi] as a small state machine that behaves like the server: each
 /// action moves [current] the way the real one would, and a block refuses the
 /// profile.
+///
+/// The friends page's lists live here too: accepting moves a request into
+/// [friendList], declining drops it, unblocking empties the slot in
+/// [blockedList]. [searchUsers] matches [directory] by name.
 class FakeSocialApi implements SocialApi {
   UserProfile profile = person();
   Relationship current = const Relationship(status: FriendStatus.none);
@@ -19,6 +26,20 @@ class FakeSocialApi implements SocialApi {
 
   /// The actions called, in order.
   final calls = <String>[];
+
+  List<FriendSummary> friendList = [];
+  List<FriendRequest> incomingList = [];
+  List<FriendRequest> outgoingList = [];
+  List<UserSummary> blockedList = [];
+
+  /// Everyone [searchUsers] can find.
+  List<UserSummary> directory = [];
+
+  /// The queries [searchUsers] was called with, in order.
+  final searches = <String>[];
+
+  /// Thrown by the next list or search read instead of answering.
+  AppError? listFailure;
 
   @override
   Future<UserProfile> viewProfile(String viewerPublicId, String targetPublicId) async {
@@ -48,12 +69,23 @@ class FakeSocialApi implements SocialApi {
       _act('send', const Relationship(status: FriendStatus.requestSent));
 
   @override
-  Future<void> acceptFriendRequest(String viewerPublicId, int requestId) =>
-      _act('accept $requestId', const Relationship(status: FriendStatus.friends));
+  Future<void> acceptFriendRequest(String viewerPublicId, int requestId) async {
+    await _act('accept $requestId', const Relationship(status: FriendStatus.friends));
+    // The profile page's tests set [current] only, with no list behind it.
+    for (final request in incomingList.where((r) => r.id == requestId).toList()) {
+      incomingList = [...incomingList]..remove(request);
+      friendList = [
+        ...friendList,
+        FriendSummary(publicId: request.user.publicId, displayName: request.user.displayName),
+      ];
+    }
+  }
 
   @override
-  Future<void> declineFriendRequest(String viewerPublicId, int requestId) =>
-      _act('decline $requestId', const Relationship(status: FriendStatus.none));
+  Future<void> declineFriendRequest(String viewerPublicId, int requestId) async {
+    await _act('decline $requestId', const Relationship(status: FriendStatus.none));
+    incomingList = [...incomingList]..removeWhere((r) => r.id == requestId);
+  }
 
   @override
   Future<void> removeFriend(String viewerPublicId, String targetPublicId) =>
@@ -70,9 +102,45 @@ class FakeSocialApi implements SocialApi {
       );
 
   @override
-  Future<void> unblock(String viewerPublicId, String targetPublicId) =>
-      _act('unblock', const Relationship(status: FriendStatus.none));
+  Future<void> unblock(String viewerPublicId, String targetPublicId) async {
+    await _act('unblock', const Relationship(status: FriendStatus.none));
+    blockedList = [...blockedList]..removeWhere((u) => u.publicId == targetPublicId);
+  }
+
+  Future<T> _read<T>(T value) async {
+    if (listFailure case final failure?) {
+      listFailure = null;
+      throw failure;
+    }
+    return value;
+  }
+
+  @override
+  Future<List<FriendSummary>> friends(String viewerPublicId) => _read(friendList);
+
+  @override
+  Future<List<FriendRequest>> friendRequests(String viewerPublicId, {required bool incoming}) =>
+      _read(incoming ? incomingList : outgoingList);
+
+  @override
+  Future<List<UserSummary>> blockedUsers(String viewerPublicId) => _read(blockedList);
+
+  @override
+  Future<List<UserSummary>> searchUsers(
+    String viewerPublicId,
+    String query, {
+    int limit = 20,
+  }) {
+    searches.add(query);
+    final needle = query.toLowerCase();
+    return _read([
+      for (final user in directory)
+        if (user.displayName.toLowerCase().contains(needle)) user,
+    ].take(limit).toList());
+  }
 }
+
+UserSummary someone(String name) => UserSummary(publicId: 'id-$name', displayName: name);
 
 UserProfile person({
   String publicId = 'u-2',

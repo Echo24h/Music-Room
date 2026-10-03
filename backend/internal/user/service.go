@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	db "example.com/music-app/db/sqlc"
@@ -525,6 +526,7 @@ func (s *Service) ListFriendRequests(ctx context.Context, req *pb.ListFriendRequ
 		requests = make([]*pb.FriendRequestDTO, len(rows))
 		for i, r := range rows {
 			requests[i] = friendRequestDTO(r.ID, r.RequesterID, r.AddresseeID, string(r.Status), r.Message, r.CreatedAt)
+			requests[i].OtherUser = userSummaryDTO(r.OtherPublicID, r.OtherDisplayName, r.OtherAvatarStorageKey)
 		}
 	case "outgoing":
 		rows, err := queries.ListOutgoingFriendRequests(ctx, req.GetUserId())
@@ -534,6 +536,7 @@ func (s *Service) ListFriendRequests(ctx context.Context, req *pb.ListFriendRequ
 		requests = make([]*pb.FriendRequestDTO, len(rows))
 		for i, r := range rows {
 			requests[i] = friendRequestDTO(r.ID, r.RequesterID, r.AddresseeID, string(r.Status), r.Message, r.CreatedAt)
+			requests[i].OtherUser = userSummaryDTO(r.OtherPublicID, r.OtherDisplayName, r.OtherAvatarStorageKey)
 		}
 	default:
 		return nil, status.Error(codes.InvalidArgument, "direction must be incoming or outgoing")
@@ -628,6 +631,57 @@ func (s *Service) ListBlockedUsers(ctx context.Context, req *pb.ListBlockedUsers
 	return &pb.ListBlockedUsersResponse{BlockedUsers: blocked}, nil
 }
 
+// Bornes de SearchUsers : une recherche sans limite renvoie searchDefaultLimit
+// résultats, et jamais plus de searchMaxLimit. Pas de pagination : au-delà, on
+// affine la recherche.
+const (
+	searchDefaultLimit = 20
+	searchMaxLimit     = 50
+)
+
+// SearchUsers cherche des comptes par display_name, pour trouver quelqu'un à
+// ajouter en ami. Une recherche vide ne renvoie personne (pas une erreur) :
+// le champ de recherche de l'app est vide la plupart du temps. Le filtrage
+// (soi-même, comptes inactifs, blocages dans les deux sens) est dans la
+// requête SearchUsers, qui explique pourquoi.
+func (s *Service) SearchUsers(ctx context.Context, req *pb.SearchUsersRequest) (*pb.SearchUsersResponse, error) {
+	if req.GetViewerId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "viewer_id is required")
+	}
+	query := strings.TrimSpace(req.GetQuery())
+	if query == "" {
+		return &pb.SearchUsersResponse{}, nil
+	}
+	limit := req.GetLimit()
+	switch {
+	case limit <= 0:
+		limit = searchDefaultLimit
+	case limit > searchMaxLimit:
+		limit = searchMaxLimit
+	}
+	rows, err := db.New(s.pool).SearchUsers(ctx, db.SearchUsersParams{
+		ViewerID: req.GetViewerId(), Pattern: likePattern(query), MaxResults: limit,
+	})
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not search users")
+	}
+	users := make([]*pb.UserSummaryDTO, len(rows))
+	for i, r := range rows {
+		users[i] = userSummaryDTO(r.PublicID, r.DisplayName, r.AvatarStorageKey)
+	}
+	return &pb.SearchUsersResponse{Users: users}, nil
+}
+
+// likeEscaper échappe les trois caractères spéciaux d'un motif LIKE, avec le
+// caractère d'échappement que déclare la requête (ESCAPE '\').
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// likePattern rend un texte saisi utilisable tel quel dans un ILIKE : "%"
+// cherche un signe pourcent au lieu de tout renvoyer.
+func likePattern(text string) string {
+	return likeEscaper.Replace(text)
+}
+
 // Les valeurs de GetUserRelationshipResponse.status.
 const (
 	relationshipSelf            = "self"
@@ -708,6 +762,10 @@ func friendRequestDTO(id, requesterID, addresseeID int64, requestStatus string, 
 		Id: id, RequesterId: requesterID, AddresseeId: addresseeID, Status: requestStatus,
 		Message: textOrEmpty(message), CreatedAt: createdAt.Time.Unix(),
 	}
+}
+
+func userSummaryDTO(publicID pgtype.UUID, displayName string, avatarStorageKey pgtype.Text) *pb.UserSummaryDTO {
+	return &pb.UserSummaryDTO{PublicId: publicIDText(publicID), DisplayName: displayName, AvatarStorageKey: textOrEmpty(avatarStorageKey)}
 }
 
 func musicPreferencesDTO(rows []db.ListUserMusicPreferencesRow) []*pb.MusicPreferenceDTO {

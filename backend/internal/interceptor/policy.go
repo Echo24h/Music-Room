@@ -172,6 +172,9 @@ var policies = map[string]Policy{
 	"/music_room.v1.UserService/GetFriends":         {CallerPublicIDField: "user_public_id"},
 	"/music_room.v1.UserService/ListFriendRequests": {CallerPublicIDField: "user_public_id"},
 	"/music_room.v1.UserService/ListBlockedUsers":   {CallerPublicIDField: "blocker_public_id"},
+	// Search answers for the caller only, and its query already leaves out
+	// anyone with a block either way (see SearchUsers in db/query/social.sql).
+	"/music_room.v1.UserService/SearchUsers": {CallerPublicIDField: "viewer_public_id"},
 	"/music_room.v1.UserService/GetFriend": {
 		CallerPublicIDField: "viewer_public_id",
 		Residual:            "the friendship row must belong to the caller -- scoped by the query",

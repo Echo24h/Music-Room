@@ -117,3 +117,32 @@ class UnblockUserCommand
   Future<UnblockUserResponse> execute(UserServiceClient client, UnblockUserRequest request) =>
       client.unblockUser(request);
 }
+
+class SearchUsersCommand
+    extends RpcCallCommand<SearchUsersRequest, SearchUsersResponse, UserServiceClient> {
+  const SearchUsersCommand(super.request);
+
+  @override
+  Future<SearchUsersResponse> execute(UserServiceClient client, SearchUsersRequest request) =>
+      client.searchUsers(request);
+}
+
+class ListFriendRequestsCommand extends RpcCallCommand<ListFriendRequestsRequest,
+    ListFriendRequestsResponse, UserServiceClient> {
+  const ListFriendRequestsCommand(super.request);
+
+  @override
+  Future<ListFriendRequestsResponse> execute(
+          UserServiceClient client, ListFriendRequestsRequest request) =>
+      client.listFriendRequests(request);
+}
+
+class ListBlockedUsersCommand
+    extends RpcCallCommand<ListBlockedUsersRequest, ListBlockedUsersResponse, UserServiceClient> {
+  const ListBlockedUsersCommand(super.request);
+
+  @override
+  Future<ListBlockedUsersResponse> execute(
+          UserServiceClient client, ListBlockedUsersRequest request) =>
+      client.listBlockedUsers(request);
+}

@@ -1,7 +1,9 @@
+import 'package:app/core/models/user/friend_request.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/relationship.dart';
 import 'package:app/core/models/user/user_profile.dart';
+import 'package:app/core/models/user/user_summary.dart';
 import 'package:app/gen/music_room/v1/dto/user.pb.dart';
 import 'package:app/gen/music_room/v1/services/user_service.pb.dart';
 import 'package:app/globals/app_constants.dart';
@@ -48,6 +50,34 @@ extension FriendDTOMapping on FriendDTO {
         displayName: displayName,
         avatarUrl: avatarStorageKey.isEmpty ? null : mediaUrl(avatarStorageKey),
       );
+}
+
+extension UserSummaryDTOMapping on UserSummaryDTO {
+  UserSummary toSummary({String Function(String storageKey) mediaUrl = AppConstants.mediaUrl}) =>
+      UserSummary(
+        publicId: publicId,
+        displayName: displayName,
+        avatarUrl: avatarStorageKey.isEmpty ? null : mediaUrl(avatarStorageKey),
+      );
+}
+
+extension FriendRequestDTOMapping on FriendRequestDTO {
+  /// [incoming] is the direction the list was asked for; the DTO's
+  /// `other_user` is the requester or the addressee accordingly.
+  FriendRequest toFriendRequest({
+    required bool incoming,
+    String Function(String storageKey) mediaUrl = AppConstants.mediaUrl,
+  }) =>
+      FriendRequest(
+        id: id.toInt(),
+        user: otherUser.toSummary(mediaUrl: mediaUrl),
+        incoming: incoming,
+      );
+}
+
+extension BlockedUserDTOMapping on BlockedUserDTO {
+  /// No avatar: the server does not send one for a blocked account.
+  UserSummary toSummary() => UserSummary(publicId: publicId, displayName: displayName);
 }
 
 extension GetUserRelationshipResponseMapping on GetUserRelationshipResponse {
