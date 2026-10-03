@@ -73,7 +73,12 @@ void main() {
 
   Future<void> pumpApp(WidgetTester tester) async {
     await tester.pumpWidget(
-      MyApp(appNetwork: appNetwork, sessionStore: store, router: createAppRouter(store)),
+      MyApp(
+        appNetwork: appNetwork,
+        sessionStore: store,
+        userApi: users,
+        router: createAppRouter(store),
+      ),
     );
     await tester.pumpAndSettle();
   }

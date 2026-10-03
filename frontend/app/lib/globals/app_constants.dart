@@ -23,6 +23,21 @@ class AppConstants {
   static const String backendHost =
       String.fromEnvironment('BACKEND_HOST', defaultValue: 'localhost');
 
+  /// Port of the backend's HTTP server (REST gateway, `/media/`, OAuth
+  /// bounce page), on [backendHost]. Not [backendPort]: that one is gRPC.
+  ///
+  /// Defaults to `8081`, docker-compose's APP_HTTP_ADDR. `make backend` runs
+  /// the server on the host with Go's default `:8080`; set
+  /// `BACKEND_HTTP_PORT=8080` then.
+  static const int backendHttpPort =
+      int.fromEnvironment('BACKEND_HTTP_PORT', defaultValue: 8081);
+
+  /// Where the backend serves stored images: `images.storage_key` is a path
+  /// under it (backend/cmd/main.go, the `/media/` handler).
+  static String mediaUrl(String storageKey) =>
+      '${backendSecureCredentials ? 'https' : 'http'}://$backendHost:$backendHttpPort'
+      '/media/$storageKey';
+
   /// Debug-only session token, used when no session is stored.
   ///
   /// Lets you work on screens behind login without logging in on every run:

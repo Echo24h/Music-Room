@@ -2,6 +2,7 @@ package user
 
 import (
 	db "example.com/music-app/db/sqlc"
+	"example.com/music-app/internal/media"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -89,7 +90,7 @@ var avatarExtensions = map[string]string{
 	"image/webp": "webp",
 }
 
-const maxAvatarBytes = 5 << 20 // 5 Mio
+const maxAvatarBytes = media.MaxUploadBytes
 
 func validAvatarUpload(contentType string, data []byte) (ext string, err error) {
 	ext, ok := avatarExtensions[contentType]

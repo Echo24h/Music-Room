@@ -17,6 +17,17 @@ import (
 	"net/http"
 )
 
+// MaxUploadBytes : taille maximale d'une image envoyée par un client (avatar,
+// cover de playlist). Trois couches en dépendent et doivent rester d'accord,
+// sinon la plus basse gagne en silence :
+//   - les validateurs des services (user.validAvatarUpload,
+//     playlist.validCoverUpload), qui renvoient un message clair ;
+//   - grpc.MaxRecvMsgSize dans cmd/main.go, au-dessus de cette valeur
+//     (gRPC-Go refuse tout message de plus de 4 Mio par défaut) ;
+//   - DefaultBodyLimit dans image-service/src/main.rs, qui reçoit l'image en
+//     base64 dans du JSON, donc ~4/3 de cette valeur.
+const MaxUploadBytes = 5 << 20 // 5 Mio
+
 // ErrInvalidImage : image-service a refusé les octets envoyés (pas une
 // image décodable, ou dimensions nulles). Distinct d'une panne du service
 // lui-même, pour que l'appelant renvoie InvalidArgument plutôt qu'Internal.

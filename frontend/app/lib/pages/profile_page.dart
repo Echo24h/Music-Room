@@ -1,0 +1,455 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+
+import 'package:app/core/models/user/profile_update.dart';
+import 'package:app/core/models/user/user_profile.dart';
+import 'package:app/core/sources/source_state.dart';
+import 'package:app/core/validation/validators.dart';
+import 'package:app/core/widgets/app_text_field.dart';
+import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/form_page.dart';
+import 'package:app/core/widgets/loading_button.dart';
+import 'package:app/core/widgets/user_avatar.dart';
+import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/user/data/user_source.dart';
+import 'package:app/features/user/presentation/profile_error_messages.dart';
+import 'package:app/features/user/presentation/stores/profile_store.dart';
+
+/// The signed-in user's own profile: picture, details, and who may see each
+/// detail (subject V.1). Display name and email are shown but not editable:
+/// UserService has no RPC that changes them.
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({super.key});
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
+  late final ProfileStore _store;
+  late final String _email;
+
+  final _formKey = GlobalKey<FormState>();
+  final _firstName = TextEditingController();
+  final _lastName = TextEditingController();
+  final _birthDate = ValueNotifier<DateTime?>(null);
+  final _city = TextEditingController();
+  final _country = TextEditingController();
+  final _phone = TextEditingController();
+  final _bio = TextEditingController();
+  final Map<ProfileField, ProfileVisibility> _visibility = {};
+
+  /// Which action [busy] is for, so the spinner shows on the avatar during
+  /// an upload and on the button during a save.
+  bool _avatarBusy = false;
+
+  /// The form is filled from the first profile that arrives, then only after
+  /// a save. Not on every state change: an avatar upload in the middle of an
+  /// edit must not wipe what the user has typed.
+  bool _filled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The router only lets a signed-in user reach this page.
+    final user = (context.read<SessionStore>().state.value as SignedIn).user;
+    _email = user.email;
+    _store = ProfileStore(context.read<UserApi>(), user.publicId);
+    _store.state.addListener(_fillOnFirstLoad);
+    _store.start();
+  }
+
+  @override
+  void dispose() {
+    _store.state.removeListener(_fillOnFirstLoad);
+    _store.stop();
+    for (final c in [_firstName, _lastName, _city, _country, _phone, _bio]) {
+      c.dispose();
+    }
+    _birthDate.dispose();
+    super.dispose();
+  }
+
+  void _fillOnFirstLoad() {
+    final profile = _store.profile;
+    if (!_filled && profile != null) {
+      _fill(profile);
+    }
+  }
+
+  void _fill(UserProfile p) {
+    _filled = true;
+    _firstName.text = p.firstName ?? '';
+    _lastName.text = p.lastName ?? '';
+    _birthDate.value = p.birthDate;
+    _city.text = p.city ?? '';
+    _country.text = p.countryCode ?? '';
+    _phone.text = p.phoneNumber ?? '';
+    _bio.text = p.bio ?? '';
+    setState(() {
+      for (final field in ProfileField.values) {
+        _visibility[field] = p.visibilityOf(field);
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    final update = ProfileUpdate.fromForm(
+      firstName: _firstName.text,
+      lastName: _lastName.text,
+      birthDate: _birthDate.value,
+      city: _city.text,
+      countryCode: _country.text,
+      phoneNumber: _phone.text,
+      bio: _bio.text,
+      visibility: Map.of(_visibility),
+      // The whole form is sent: a field left empty is cleared, not skipped.
+      clearBlanks: true,
+    );
+    final saved = await run(
+      () => _store.save(update),
+      message: (error) => profileErrorMessage(error, ProfileAction.save),
+    );
+    if (!saved || !mounted) {
+      return;
+    }
+    _fill(_store.profile!);
+    showInfo('Profile saved.');
+  }
+
+  Future<void> _runAvatar(Future<void> Function() action, ProfileAction kind) async {
+    setState(() => _avatarBusy = true);
+    await run(action, message: (error) => profileErrorMessage(error, kind));
+    if (mounted) {
+      setState(() => _avatarBusy = false);
+    }
+  }
+
+  Future<void> _pickAvatar(ImageSource source) async {
+    final Uint8List bytes;
+    try {
+      // Downscaled on the device where the picker can (mobile, web); the
+      // server keeps this as the original and makes its own 512px thumbnail.
+      final file = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
+      );
+      if (file == null) {
+        return; // cancelled
+      }
+      bytes = await file.readAsBytes();
+    } on PlatformException catch (error) {
+      debugPrint('Profile: image picker failed: $error');
+      showError(source == ImageSource.camera
+          ? 'The camera is not available. Check the app\'s permissions.'
+          : 'Your photos are not available. Check the app\'s permissions.');
+      return;
+    }
+    await _runAvatar(() => _store.changeAvatar(bytes), ProfileAction.changeAvatar);
+  }
+
+  Future<void> _openAvatarMenu(UserProfile profile) async {
+    final picker = ImagePicker();
+    final canUseCamera = picker.supportsImageSource(ImageSource.camera);
+    final choice = await showModalBottomSheet<_AvatarChoice>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose a picture'),
+              onTap: () => Navigator.pop(context, _AvatarChoice.gallery),
+            ),
+            if (canUseCamera)
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take a photo'),
+                onTap: () => Navigator.pop(context, _AvatarChoice.camera),
+              ),
+            if (profile.avatarUrl != null)
+              ListTile(
+                leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                title: Text(
+                  'Remove picture',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                onTap: () => Navigator.pop(context, _AvatarChoice.remove),
+              ),
+          ],
+        ),
+      ),
+    );
+    switch (choice) {
+      case _AvatarChoice.gallery:
+        await _pickAvatar(ImageSource.gallery);
+      case _AvatarChoice.camera:
+        await _pickAvatar(ImageSource.camera);
+      case _AvatarChoice.remove:
+        await _runAvatar(_store.removeAvatar, ProfileAction.removeAvatar);
+      case null:
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<ItemState<UserProfile>>(
+      valueListenable: _store.state,
+      builder: (context, state, _) {
+        final profile = state.data;
+        return FormPage(
+          formKey: _formKey,
+          maxWidth: 480,
+          appBar: AppBar(title: const Text('Profile'), centerTitle: true),
+          children: [
+            if (profile != null)
+              ..._form(profile)
+            else if (state.error != null)
+              _LoadFailed(
+                message: profileErrorMessage(state.error!, ProfileAction.load),
+                onRetry: _store.reload,
+              )
+            else
+              const Center(child: CircularProgressIndicator()),
+          ],
+        );
+      },
+    );
+  }
+
+  List<Widget> _form(UserProfile profile) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    return [
+      Center(
+        child: _AvatarEditor(
+          profile: profile,
+          uploading: busy && _avatarBusy,
+          onTap: busy ? null : () => _openAvatarMenu(profile),
+        ),
+      ),
+      FormGap.field,
+      Text(
+        profile.displayName,
+        textAlign: TextAlign.center,
+        style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+      ),
+      Text(
+        _email,
+        textAlign: TextAlign.center,
+        style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+      ),
+      FormGap.large,
+      Text('About you', style: textTheme.titleMedium),
+      FormGap.small,
+      Row(
+        children: [
+          Expanded(
+            child: AppTextField(
+              controller: _firstName,
+              label: 'First name',
+              textCapitalization: TextCapitalization.words,
+              autofillHints: const [AutofillHints.givenName],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: AppTextField(
+              controller: _lastName,
+              label: 'Last name',
+              textCapitalization: TextCapitalization.words,
+              autofillHints: const [AutofillHints.familyName],
+            ),
+          ),
+        ],
+      ),
+      FormGap.field,
+      DateField(value: _birthDate, label: 'Birth date'),
+      FormGap.field,
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 2,
+            child: AppTextField(
+              controller: _city,
+              label: 'City',
+              icon: Icons.location_city_outlined,
+              textCapitalization: TextCapitalization.words,
+              autofillHints: const [AutofillHints.addressCity],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: AppTextField(
+              controller: _country,
+              label: 'Country',
+              hint: 'FR',
+              maxLength: 2,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
+                UpperCaseFormatter(),
+              ],
+              validator: Validators.optional(Validators.countryCode('2 letters')),
+            ),
+          ),
+        ],
+      ),
+      FormGap.field,
+      AppTextField(
+        controller: _phone,
+        label: 'Phone',
+        icon: Icons.phone_outlined,
+        keyboardType: TextInputType.phone,
+        autofillHints: const [AutofillHints.telephoneNumber],
+        validator: Validators.optional(Validators.phone()),
+      ),
+      FormGap.field,
+      AppTextField(
+        controller: _bio,
+        label: 'Bio',
+        hint: 'A few words about you and your music',
+        keyboardType: TextInputType.multiline,
+        textInputAction: TextInputAction.newline,
+        maxLines: 3,
+      ),
+      FormGap.section,
+      Text('Who can see what', style: textTheme.titleMedium),
+      FormGap.small,
+      for (final field in ProfileField.values)
+        _VisibilityRow(
+          field: field,
+          value: _visibility[field] ?? profile.visibilityOf(field),
+          onChanged: busy ? null : (v) => setState(() => _visibility[field] = v),
+        ),
+      FormGap.large,
+      LoadingButton(
+        label: 'Save changes',
+        busy: busy && !_avatarBusy,
+        onPressed: busy ? null : _save,
+      ),
+    ];
+  }
+}
+
+enum _AvatarChoice { gallery, camera, remove }
+
+class _AvatarEditor extends StatelessWidget {
+  final UserProfile profile;
+  final bool uploading;
+  final VoidCallback? onTap;
+
+  const _AvatarEditor({required this.profile, required this.uploading, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: 'Change profile picture',
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        // The initials and the badge would be read out after the label.
+        child: ExcludeSemantics(
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              UserAvatar(url: profile.avatarUrl, name: profile.displayName, radius: 56),
+              if (uploading)
+                const SizedBox(width: 112, height: 112, child: CircularProgressIndicator()),
+              Positioned(
+                bottom: 0,
+                right: 0,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: colorScheme.surface, width: 2),
+                  ),
+                  child: Icon(Icons.camera_alt_rounded, size: 18, color: colorScheme.onPrimary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VisibilityRow extends StatelessWidget {
+  final ProfileField field;
+  final ProfileVisibility value;
+  final ValueChanged<ProfileVisibility>? onChanged;
+
+  const _VisibilityRow({required this.field, required this.value, required this.onChanged});
+
+  static IconData _icon(ProfileVisibility v) => switch (v) {
+        ProfileVisibility.public => Icons.public,
+        ProfileVisibility.friends => Icons.group_outlined,
+        ProfileVisibility.private => Icons.lock_outline,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final onChanged = this.onChanged;
+    return Row(
+      children: [
+        Expanded(child: Text(field.label)),
+        DropdownButton<ProfileVisibility>(
+          value: value,
+          underline: const SizedBox.shrink(),
+          onChanged: onChanged == null
+              ? null
+              : (v) {
+                  if (v != null) {
+                    onChanged(v);
+                  }
+                },
+          items: [
+            for (final v in ProfileVisibility.values)
+              DropdownMenuItem(
+                value: v,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [Icon(_icon(v), size: 18), const SizedBox(width: 8), Text(v.label)],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _LoadFailed extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  const _LoadFailed({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(message, textAlign: TextAlign.center),
+        FormGap.field,
+        OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
+      ],
+    );
+  }
+}

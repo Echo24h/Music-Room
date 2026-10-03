@@ -1,6 +1,7 @@
 package playlist
 
 import (
+	"example.com/music-app/internal/media"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -34,14 +35,16 @@ func validEditLicense(value string) (string, error) {
 // internal/user/access.go's avatar validation -- same formats, same limit.
 // Kept separate rather than shared: two call sites don't justify a package
 // just for this, and each service already owns its own small validators
-// (validEditLicense right above, for instance).
+// (validEditLicense right above, for instance). The limit itself is the one
+// exception: it lives in media.MaxUploadBytes because the gRPC server and
+// image-service must be configured above it too.
 var coverExtensions = map[string]string{
 	"image/png":  "png",
 	"image/jpeg": "jpg",
 	"image/webp": "webp",
 }
 
-const maxCoverBytes = 5 << 20 // 5 Mio
+const maxCoverBytes = media.MaxUploadBytes
 
 func validCoverUpload(contentType string, data []byte) (ext string, err error) {
 	ext, ok := coverExtensions[contentType]

@@ -20,6 +20,8 @@ Future<void> main() async {
   // 2. Await network initialization
   final appNetwork = await AppNetwork.connect();
 
+  final userApi = UserGrpcSource.from(appNetwork);
+
   // 3. Restore the session before the router exists, so its first redirect
   //    already knows whether someone is signed in (no flash of the login page).
   final sessionStore = SessionStore(
@@ -29,7 +31,7 @@ Future<void> main() async {
       credentials: appNetwork.credentials,
     ),
     appNetwork.credentials,
-    users: UserGrpcSource.from(appNetwork),
+    users: userApi,
     oauth: OAuthBrowserFlow(OAuthConfig.fromEnvironment()),
   );
   await sessionStore.start();
@@ -38,6 +40,7 @@ Future<void> main() async {
   runApp(MyApp(
     appNetwork: appNetwork,
     sessionStore: sessionStore,
+    userApi: userApi,
     router: createAppRouter(sessionStore),
   ));
 }
@@ -46,12 +49,14 @@ class MyApp extends StatelessWidget {
 
   final AppNetwork appNetwork;
   final SessionStore sessionStore;
+  final UserApi userApi;
   final GoRouter router;
 
   const MyApp({
     super.key,
     required this.appNetwork,
     required this.sessionStore,
+    required this.userApi,
     required this.router,
   });
 
@@ -62,6 +67,8 @@ class MyApp extends StatelessWidget {
         // Provide AppNetwork to the rest of the widget tree
         Provider<AppNetwork>.value(value: appNetwork),
         Provider<SessionStore>.value(value: sessionStore),
+        // A transport, not state: page-level stores (ProfileStore) take it.
+        Provider<UserApi>.value(value: userApi),
 
         // Later we will have to pass the State Class that can fetch friends for example.
         // For now I will just use FutureBuilder to test the frontend backend connection.

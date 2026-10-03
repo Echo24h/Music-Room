@@ -6,6 +6,7 @@ import 'package:app/pages/login_page.dart';
 import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
 import 'package:app/pages/home_page.dart';
+import 'package:app/pages/profile_page.dart';
 import 'package:app/pages/settings_page.dart';
 import 'package:app/pages/playlist_page.dart';
 import 'package:app/pages/permissions_page.dart';
@@ -29,6 +30,7 @@ const registerRoute = '/register';
 const forgotPasswordRoute = '/forgot-password';
 const verifyEmailRoute = '/verify-email';
 const homeRoute = '/home-page';
+const profileRoute = '/profile';
 
 /// The pages a signed-out user may see.
 const _signedOutRoutes = {loginRoute, registerRoute, forgotPasswordRoute};
@@ -89,6 +91,10 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     GoRoute(
       path: '/settings',
       builder: (context, state) => const SettingsPage(),
+    ),
+    GoRoute(
+      path: profileRoute,
+      builder: (context, state) => const ProfilePage(),
     ),
     GoRoute(
       path: '/playlist',

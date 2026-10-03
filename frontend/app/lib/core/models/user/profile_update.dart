@@ -1,10 +1,14 @@
 import 'package:flutter/foundation.dart';
 
-/// The optional profile fields a user can fill in (sign-up today, a settings
-/// page later). Null means "not provided".
+import 'package:app/core/models/user/user_profile.dart';
+
+/// The optional profile fields a user can fill in (sign-up, the profile
+/// page). What a null field means depends on [clearsBlanks]: not sent, so
+/// "leave unchanged" on the server, or sent empty, so "clear it".
 ///
-/// Visibility is not here: the server's defaults (docs/data-model.md, the
-/// user_profiles table) are the right starting point for a new account.
+/// Sign-up leaves [visibility] empty: the server's defaults
+/// (docs/data-model.md, the user_profiles table) are the right starting point
+/// for a new account. The profile page sends every scope.
 @immutable
 class ProfileUpdate {
   final String? firstName;
@@ -17,6 +21,15 @@ class ProfileUpdate {
   final String? phoneNumber;
   final String? bio;
 
+  /// Only the scopes to change; a missing field keeps its current one.
+  final Map<ProfileField, ProfileVisibility> visibility;
+
+  /// True when this update is a whole form: a null field then means the user
+  /// emptied it, and it is sent empty, which the server stores as cleared.
+  /// The profile page sets it. Sign-up does not: a new account has nothing to
+  /// clear, and sending only what was filled in keeps the request minimal.
+  final bool clearsBlanks;
+
   const ProfileUpdate({
     this.firstName,
     this.lastName,
@@ -25,9 +38,12 @@ class ProfileUpdate {
     this.countryCode,
     this.phoneNumber,
     this.bio,
+    this.visibility = const {},
+    this.clearsBlanks = false,
   });
 
-  /// Builds an update from raw form text: trims, and treats blank as absent.
+  /// Builds an update from raw form text: trims, and treats blank as null,
+  /// which [clearBlanks] turns into "clear it" (see [clearsBlanks]).
   factory ProfileUpdate.fromForm({
     String firstName = '',
     String lastName = '',
@@ -36,6 +52,8 @@ class ProfileUpdate {
     String countryCode = '',
     String phoneNumber = '',
     String bio = '',
+    Map<ProfileField, ProfileVisibility> visibility = const {},
+    bool clearBlanks = false,
   }) {
     String? clean(String s) => s.trim().isEmpty ? null : s.trim();
     return ProfileUpdate(
@@ -46,17 +64,22 @@ class ProfileUpdate {
       countryCode: clean(countryCode)?.toUpperCase(),
       phoneNumber: clean(phoneNumber),
       bio: clean(bio),
+      visibility: visibility,
+      clearsBlanks: clearBlanks,
     );
   }
 
+  /// Nothing would change on the server.
   bool get isEmpty =>
+      !clearsBlanks &&
       firstName == null &&
       lastName == null &&
       birthDate == null &&
       city == null &&
       countryCode == null &&
       phoneNumber == null &&
-      bio == null;
+      bio == null &&
+      visibility.isEmpty;
 
   @override
   bool operator ==(Object other) =>
@@ -67,9 +90,20 @@ class ProfileUpdate {
       other.city == city &&
       other.countryCode == countryCode &&
       other.phoneNumber == phoneNumber &&
-      other.bio == bio;
+      other.bio == bio &&
+      mapEquals(other.visibility, visibility) &&
+      other.clearsBlanks == clearsBlanks;
 
   @override
-  int get hashCode =>
-      Object.hash(firstName, lastName, birthDate, city, countryCode, phoneNumber, bio);
+  int get hashCode => Object.hash(
+        firstName,
+        lastName,
+        birthDate,
+        city,
+        countryCode,
+        phoneNumber,
+        bio,
+        Object.hashAllUnordered(visibility.entries.map((e) => Object.hash(e.key, e.value))),
+        clearsBlanks,
+      );
 }

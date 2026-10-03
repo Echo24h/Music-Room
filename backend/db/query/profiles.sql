@@ -25,15 +25,20 @@ WHERE user_id = $1;
 
 -- One partial upsert for the whole profile form.
 --
--- sqlc.narg() makes each parameter nullable in Go, and COALESCE(param, column)
--- means "NULL = leave alone". So the handler passes only the fields the client
--- sent and gets one query instead of seven setters or a hand-built UPDATE.
--- INSERT ... ON CONFLICT covers the first edit too: user_profiles has no row
--- until someone writes to it (no default row is created at signup).
+-- The seven profile fields are each driven by a pair: set_<field> says whether
+-- the client sent the field at all, <field> is the new value, NULL to clear it.
+-- So "leave alone" and "clear" are different requests, which a single nullable
+-- parameter cannot express: COALESCE(param, column) used to be used here, and
+-- with it NULL meant "unchanged" and nothing could ever be emptied again.
+-- UpdateUserProfile fills both from the request's proto3 `optional` presence
+-- (internal/user/service.go, profileParams). A caller that only sets
+-- avatar_image_id (SetAvatar) leaves every set_<field> false and touches
+-- nothing else.
 --
--- The tradeoff, and it is a real one: this cannot SET a column back to NULL --
--- passing NULL means "unchanged", not "clear it". Clearing a field needs its own
--- query (or an empty string, if the column allows it).
+-- The visibility scopes and avatar_image_id keep COALESCE: a scope always has a
+-- value, and the avatar is cleared by its own query (ClearUserAvatar).
+-- INSERT ... ON CONFLICT covers a missing row: the handler passes NULL for any
+-- field not sent, which is what the column would hold anyway.
 -- name: UpsertUserProfile :one
 INSERT INTO user_profiles (
     user_id, first_name, last_name, bio, birth_date, city, country_code, phone_number,
@@ -53,13 +58,13 @@ INSERT INTO user_profiles (
     COALESCE(sqlc.narg('preferences_visibility')::visibility_scope, 'public')
 )
 ON CONFLICT (user_id) DO UPDATE
-SET first_name             = COALESCE(sqlc.narg('first_name'),             user_profiles.first_name),
-    last_name              = COALESCE(sqlc.narg('last_name'),              user_profiles.last_name),
-    bio                    = COALESCE(sqlc.narg('bio'),                    user_profiles.bio),
-    birth_date             = COALESCE(sqlc.narg('birth_date'),             user_profiles.birth_date),
-    city                   = COALESCE(sqlc.narg('city'),                   user_profiles.city),
-    country_code           = COALESCE(sqlc.narg('country_code'),           user_profiles.country_code),
-    phone_number           = COALESCE(sqlc.narg('phone_number'),           user_profiles.phone_number),
+SET first_name             = CASE WHEN sqlc.arg('set_first_name')::bool THEN sqlc.narg('first_name') ELSE user_profiles.first_name END,
+    last_name              = CASE WHEN sqlc.arg('set_last_name')::bool THEN sqlc.narg('last_name') ELSE user_profiles.last_name END,
+    bio                    = CASE WHEN sqlc.arg('set_bio')::bool THEN sqlc.narg('bio') ELSE user_profiles.bio END,
+    birth_date             = CASE WHEN sqlc.arg('set_birth_date')::bool THEN sqlc.narg('birth_date') ELSE user_profiles.birth_date END,
+    city                   = CASE WHEN sqlc.arg('set_city')::bool THEN sqlc.narg('city') ELSE user_profiles.city END,
+    country_code           = CASE WHEN sqlc.arg('set_country_code')::bool THEN sqlc.narg('country_code') ELSE user_profiles.country_code END,
+    phone_number           = CASE WHEN sqlc.arg('set_phone_number')::bool THEN sqlc.narg('phone_number') ELSE user_profiles.phone_number END,
     avatar_image_id        = COALESCE(sqlc.narg('avatar_image_id'),        user_profiles.avatar_image_id),
     first_name_visibility  = COALESCE(sqlc.narg('first_name_visibility')::visibility_scope,  user_profiles.first_name_visibility),
     last_name_visibility   = COALESCE(sqlc.narg('last_name_visibility')::visibility_scope,   user_profiles.last_name_visibility),
@@ -71,8 +76,9 @@ SET first_name             = COALESCE(sqlc.narg('first_name'),             user_
 WHERE user_profiles.user_id = sqlc.arg('user_id')
 RETURNING *;
 
--- UpsertUserProfile cannot SET a column back to NULL (see its comment
--- above) -- DeleteAvatar needs exactly that, so it gets its own query.
+-- UpsertUserProfile keeps COALESCE on avatar_image_id (see its comment above),
+-- so it cannot set it back to NULL -- DeleteAvatar needs exactly that, so it
+-- gets its own query.
 -- name: ClearUserAvatar :exec
 UPDATE user_profiles
 SET avatar_image_id = NULL

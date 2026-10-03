@@ -14,3 +14,30 @@ class UpdateUserProfileCommand extends RpcCallCommand<UpdateUserProfileRequest,
   ) =>
       client.updateUserProfile(request);
 }
+
+class GetUserCommand
+    extends RpcCallCommand<GetUserRequest, GetUserResponse, UserServiceClient> {
+  const GetUserCommand(super.request);
+
+  @override
+  Future<GetUserResponse> execute(UserServiceClient client, GetUserRequest request) =>
+      client.getUser(request);
+}
+
+class UploadAvatarCommand
+    extends RpcCallCommand<UploadAvatarRequest, UploadAvatarResponse, UserServiceClient> {
+  const UploadAvatarCommand(super.request);
+
+  @override
+  Future<UploadAvatarResponse> execute(UserServiceClient client, UploadAvatarRequest request) =>
+      client.uploadAvatar(request);
+}
+
+class DeleteAvatarCommand
+    extends RpcCallCommand<DeleteAvatarRequest, DeleteAvatarResponse, UserServiceClient> {
+  const DeleteAvatarCommand(super.request);
+
+  @override
+  Future<DeleteAvatarResponse> execute(UserServiceClient client, DeleteAvatarRequest request) =>
+      client.deleteAvatar(request);
+}

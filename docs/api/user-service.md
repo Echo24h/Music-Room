@@ -175,22 +175,29 @@ Met à jour le profil et/ou sa visibilité, par le propriétaire uniquement
 (implicite : `user_id` c'est le viewer, toujours vu en `self`). Upsert :
 crée la ligne `user_profiles` au premier appel.
 
-**Request** (`UpdateUserProfileRequest`) — **mise à jour partielle : une
-chaîne vide sur n'importe quel champ veut dire "inchangé", pas "vider"**
-(même compromis que `db/query/profiles.sql:UpsertUserProfile`, qui pose
-chaque paramètre en `COALESCE(param, colonne_actuelle)`). Il n'existe pas
-aujourd'hui de moyen d'effacer un champ déjà renseigné.
+**Request** (`UpdateUserProfileRequest`) — **mise à jour partielle.** Les
+sept champs du profil sont `optional` (présence explicite) :
+
+- **absent** (non envoyé, ou omis du JSON) : la colonne est inchangée ;
+- **présent et vide** (`""`) : la colonne est **effacée** (NULL) ;
+- **présent avec une valeur** : la colonne prend cette valeur.
+
+Côté SQL, `db/query/profiles.sql:UpsertUserProfile` reçoit un booléen
+`set_<champ>` par champ, en plus de sa valeur, au lieu de l'ancien
+`COALESCE(param, colonne_actuelle)` qui ne permettait jamais de vider un champ.
+Les visibilités restent des chaînes simples où `""` veut dire « inchangé » :
+une portée a toujours une valeur.
 
 | Champ | Type | Description |
 | --- | --- | --- |
 | `user_id` | `int64` (partie de l'URL) | Propriétaire du profil. |
-| `first_name` | `string` | |
-| `last_name` | `string` | |
-| `bio` | `string` | |
-| `birth_date` | `string` (`YYYY-MM-DD`) | Rejeté (`InvalidArgument`) si non vide et mal formé. |
-| `city` | `string` | |
-| `country_code` | `string` | Contrainte base : deux lettres majuscules (`user_profiles_country_code_check`) — violée, `InvalidArgument`. |
-| `phone_number` | `string` | |
+| `first_name` | `optional string` | |
+| `last_name` | `optional string` | |
+| `bio` | `optional string` | |
+| `birth_date` | `optional string` (`YYYY-MM-DD`) | Rejeté (`InvalidArgument`) si non vide et mal formé ; `""` l'efface. |
+| `city` | `optional string` | |
+| `country_code` | `optional string` | Contrainte base : deux lettres majuscules (`user_profiles_country_code_check`) — violée, `InvalidArgument`. `""` l'efface. |
+| `phone_number` | `optional string` | |
 | `first_name_visibility` | `string` (`public`\|`friends`\|`private`) | |
 | `last_name_visibility` | `string` | |
 | `bio_visibility` | `string` | |

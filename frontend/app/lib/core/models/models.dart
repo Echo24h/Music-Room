@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 export './auth/auth_user.dart';
 export './auth/oauth_provider.dart';
 export './user/profile_update.dart';
+export './user/user_profile.dart';
 export './song/song.dart';
 export './song/song_event.dart';
 export './song/song_detail.dart';

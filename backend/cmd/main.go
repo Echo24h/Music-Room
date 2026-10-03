@@ -225,7 +225,12 @@ func main() {
 		time.Duration(sessionIdleDays)*24*time.Hour)
 	permissions := interceptor.New(authenticator, fgaClient, interceptor.NewResolver(pool))
 
+	// Sans MaxRecvMsgSize, gRPC-Go refuse tout message de plus de 4 Mio avec
+	// RESOURCE_EXHAUSTED, avant le handler : un avatar de 4,5 Mio, accepté par
+	// validAvatarUpload, n'y arrivait jamais. Le Mio de marge couvre le reste
+	// de la requête (voir media.MaxUploadBytes).
 	grpcServer := grpc.NewServer(
+		grpc.MaxRecvMsgSize(media.MaxUploadBytes+1<<20),
 		grpc.UnaryInterceptor(permissions.Unary()),
 		grpc.StreamInterceptor(permissions.Stream()),
 	)

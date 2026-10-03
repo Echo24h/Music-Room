@@ -176,7 +176,7 @@ class _RegisterPageState extends State<RegisterPage> with BusyState<RegisterPage
                 textCapitalization: TextCapitalization.characters,
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
-                  _UpperCaseFormatter(),
+                  UpperCaseFormatter(),
                 ],
                 validator: Validators.optional(Validators.countryCode('2 letters')),
               ),
@@ -211,11 +211,4 @@ class _RegisterPageState extends State<RegisterPage> with BusyState<RegisterPage
       ],
     );
   }
-}
-
-/// Country codes are stored upper case (the DB CHECK is `^[A-Z]{2}$`).
-class _UpperCaseFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) =>
-      newValue.copyWith(text: newValue.text.toUpperCase());
 }

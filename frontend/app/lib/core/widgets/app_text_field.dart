@@ -248,3 +248,11 @@ class _DateFieldState extends State<DateField> {
     );
   }
 }
+
+/// Upper-cases as the user types. Country codes are stored upper case (the DB
+/// CHECK is `^[A-Z]{2}$`).
+class UpperCaseFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) =>
+      newValue.copyWith(text: newValue.text.toUpperCase());
+}

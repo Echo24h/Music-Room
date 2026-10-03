@@ -175,12 +175,16 @@ func (s *Service) buildUserDTO(ctx context.Context, queries *db.Queries, target 
 	return dto, nil
 }
 
-// UpdateUserProfile : mise à jour partielle (une chaîne vide = "inchangé",
-// voir le commentaire sur UpsertUserProfile). Toujours vu par son propre
+// UpdateUserProfile : mise à jour partielle (champ absent = inchangé, champ
+// présent et vide = effacé, voir profileParams). Toujours vu par son propre
 // propriétaire, donc la réponse renvoie le profil sans aucun filtrage.
 func (s *Service) UpdateUserProfile(ctx context.Context, req *pb.UpdateUserProfileRequest) (*pb.UpdateUserProfileResponse, error) {
 	if req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "user_id is required")
+	}
+	params, err := profileParams(req)
+	if err != nil {
+		return nil, err
 	}
 	queries := db.New(s.pool)
 
@@ -189,47 +193,7 @@ func (s *Service) UpdateUserProfile(ctx context.Context, req *pb.UpdateUserProfi
 		return nil, databaseError(err, "user not found")
 	}
 
-	birthDate, err := optionalDate(req.GetBirthDate())
-	if err != nil {
-		return nil, err
-	}
-	firstNameVis, err := optionalVisibility(req.GetFirstNameVisibility())
-	if err != nil {
-		return nil, err
-	}
-	lastNameVis, err := optionalVisibility(req.GetLastNameVisibility())
-	if err != nil {
-		return nil, err
-	}
-	bioVis, err := optionalVisibility(req.GetBioVisibility())
-	if err != nil {
-		return nil, err
-	}
-	birthDateVis, err := optionalVisibility(req.GetBirthDateVisibility())
-	if err != nil {
-		return nil, err
-	}
-	locationVis, err := optionalVisibility(req.GetLocationVisibility())
-	if err != nil {
-		return nil, err
-	}
-	phoneVis, err := optionalVisibility(req.GetPhoneVisibility())
-	if err != nil {
-		return nil, err
-	}
-	preferencesVis, err := optionalVisibility(req.GetPreferencesVisibility())
-	if err != nil {
-		return nil, err
-	}
-
-	if _, err := s.repo.UpdateProfile(ctx, db.UpsertUserProfileParams{
-		UserID: req.GetUserId(), FirstName: optionalText(req.GetFirstName()), LastName: optionalText(req.GetLastName()),
-		Bio: optionalText(req.GetBio()), BirthDate: birthDate, City: optionalText(req.GetCity()),
-		CountryCode: optionalText(req.GetCountryCode()), PhoneNumber: optionalText(req.GetPhoneNumber()),
-		FirstNameVisibility: firstNameVis, LastNameVisibility: lastNameVis, BioVisibility: bioVis,
-		BirthDateVisibility: birthDateVis, LocationVisibility: locationVis, PhoneVisibility: phoneVis,
-		PreferencesVisibility: preferencesVis,
-	}); err != nil {
+	if _, err := s.repo.UpdateProfile(ctx, params); err != nil {
 		return nil, translateProfileError(err)
 	}
 
@@ -238,6 +202,64 @@ func (s *Service) UpdateUserProfile(ctx context.Context, req *pb.UpdateUserProfi
 		return nil, err
 	}
 	return &pb.UpdateUserProfileResponse{User: dto}, nil
+}
+
+// profileParams traduit la requête en paramètres d'UpsertUserProfile.
+//
+// Les sept champs du profil sont `optional` dans le proto : absent (nil) =
+// Set<Champ> false, la colonne garde sa valeur ; présent = Set<Champ> true, et
+// une chaîne vide devient NULL, ce qui efface le champ. Sans cette présence,
+// "" voulait dire à la fois "pas envoyé" et "vidé", et un champ rempli ne
+// pouvait plus jamais redevenir vide (db/query/profiles.sql).
+//
+// Les visibilités restent des chaînes simples, "" = inchangé : une portée a
+// toujours une valeur, il n'y a rien à effacer.
+func profileParams(req *pb.UpdateUserProfileRequest) (db.UpsertUserProfileParams, error) {
+	p := db.UpsertUserProfileParams{UserID: req.GetUserId()}
+
+	p.SetFirstName, p.FirstName = presentText(req.FirstName)
+	p.SetLastName, p.LastName = presentText(req.LastName)
+	p.SetBio, p.Bio = presentText(req.Bio)
+	p.SetCity, p.City = presentText(req.City)
+	p.SetCountryCode, p.CountryCode = presentText(req.CountryCode)
+	p.SetPhoneNumber, p.PhoneNumber = presentText(req.PhoneNumber)
+	if req.BirthDate != nil {
+		birthDate, err := optionalDate(*req.BirthDate)
+		if err != nil {
+			return db.UpsertUserProfileParams{}, err
+		}
+		p.SetBirthDate, p.BirthDate = true, birthDate
+	}
+
+	scopes := []struct {
+		value string
+		dest  *db.NullVisibilityScope
+	}{
+		{req.GetFirstNameVisibility(), &p.FirstNameVisibility},
+		{req.GetLastNameVisibility(), &p.LastNameVisibility},
+		{req.GetBioVisibility(), &p.BioVisibility},
+		{req.GetBirthDateVisibility(), &p.BirthDateVisibility},
+		{req.GetLocationVisibility(), &p.LocationVisibility},
+		{req.GetPhoneVisibility(), &p.PhoneVisibility},
+		{req.GetPreferencesVisibility(), &p.PreferencesVisibility},
+	}
+	for _, scope := range scopes {
+		v, err := optionalVisibility(scope.value)
+		if err != nil {
+			return db.UpsertUserProfileParams{}, err
+		}
+		*scope.dest = v
+	}
+	return p, nil
+}
+
+// presentText : (false, NULL) pour un champ absent, (true, NULL) pour un
+// champ envoyé vide -- l'effacer --, (true, valeur) sinon.
+func presentText(field *string) (bool, pgtype.Text) {
+	if field == nil {
+		return false, pgtype.Text{}
+	}
+	return true, optionalText(*field)
 }
 
 // UploadAvatar stocke l'original envoyé, en dérive un thumbnail carré via
@@ -640,8 +662,8 @@ func textOrEmpty(t pgtype.Text) string {
 	return t.String
 }
 
-// optionalText : chaîne vide -> paramètre NULL, donc "inchangé" pour
-// UpsertUserProfile (COALESCE), et "aucun message" pour CreateFriendRequest.
+// optionalText : chaîne vide -> paramètre NULL : "effacé" pour un champ de
+// profil envoyé vide (presentText), "aucun message" pour CreateFriendRequest.
 func optionalText(s string) pgtype.Text {
 	return pgtype.Text{String: s, Valid: s != ""}
 }

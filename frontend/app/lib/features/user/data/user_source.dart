@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:app/core/mapping/user.mapping.dart';
 import 'package:app/core/models/user/profile_update.dart';
+import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/network/app_network.dart';
 import 'package:app/core/sources/grpc_source.dart';
 import 'package:app/features/user/data/commands/user_grpc_commands.dart';
@@ -7,10 +10,22 @@ import 'package:app/gen/music_room/v1/services/user_service.pbgrpc.dart';
 
 /// What the app needs from UserService. An interface so stores can be tested
 /// without a channel.
+///
+/// Every method names the signed-in user by [userPublicId]; the server checks
+/// it against the session, so it cannot be used to act on someone else.
 abstract interface class UserApi {
-  /// Writes the non-null fields of [profile] for the signed-in user. The
-  /// server checks [userPublicId] against the session.
-  Future<void> updateProfile(String userPublicId, ProfileUpdate profile);
+  /// The profile as its owner sees it: every field, nothing redacted.
+  Future<UserProfile> getProfile(String userPublicId);
+
+  /// Writes the non-null fields of [profile] and returns the saved profile.
+  Future<UserProfile> updateProfile(String userPublicId, ProfileUpdate profile);
+
+  /// Replaces the avatar. [contentType] is image/png, image/jpeg or
+  /// image/webp: the server rejects anything else.
+  Future<UserProfile> uploadAvatar(String userPublicId, Uint8List image, String contentType);
+
+  /// Removes the avatar; succeeds when there was none.
+  Future<UserProfile> deleteAvatar(String userPublicId);
 }
 
 /// Native gRPC implementation of [UserApi]. Built with the network's
@@ -26,7 +41,39 @@ class UserGrpcSource extends GrpcSource<void, UserServiceClient> implements User
       GrpcSource.create(appNetwork, UserGrpcSource.new);
 
   @override
-  Future<void> updateProfile(String userPublicId, ProfileUpdate profile) async {
-    await UpdateUserProfileCommand(profile.toRequest(userPublicId))(client);
+  Future<UserProfile> getProfile(String userPublicId) async {
+    // Viewer and target are the same account, which is what makes GetUser
+    // skip the per-field redaction (internal/user/service.go, relationFor).
+    final response = await GetUserCommand(
+      GetUserRequest(publicId: userPublicId, viewerPublicId: userPublicId),
+    )(client);
+    return response.user.toDomain();
+  }
+
+  @override
+  Future<UserProfile> updateProfile(String userPublicId, ProfileUpdate profile) async {
+    final response = await UpdateUserProfileCommand(profile.toRequest(userPublicId))(client);
+    return response.user.toDomain();
+  }
+
+  @override
+  Future<UserProfile> uploadAvatar(
+    String userPublicId,
+    Uint8List image,
+    String contentType,
+  ) async {
+    final response = await UploadAvatarCommand(UploadAvatarRequest(
+      userPublicId: userPublicId,
+      imageData: image,
+      contentType: contentType,
+    ))(client);
+    return response.user.toDomain();
+  }
+
+  @override
+  Future<UserProfile> deleteAvatar(String userPublicId) async {
+    final response =
+        await DeleteAvatarCommand(DeleteAvatarRequest(userPublicId: userPublicId))(client);
+    return response.user.toDomain();
   }
 }
