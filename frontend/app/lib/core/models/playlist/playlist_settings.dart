@@ -8,6 +8,10 @@ enum PlaylistVisibility {
   final String description;
 
   const PlaylistVisibility(this.wire, this.label, this.description);
+
+  /// Unknown or empty values read as [public], the server's default.
+  static PlaylistVisibility fromWire(String value) =>
+      values.firstWhere((v) => v.wire == value, orElse: () => public);
 }
 
 /// Who can add and remove songs (`playlists.edit_license`). Independent of
@@ -21,4 +25,8 @@ enum EditLicense {
   final String label;
 
   const EditLicense(this.wire, this.label);
+
+  /// Unknown or empty values read as [everyone], the server's default.
+  static EditLicense fromWire(String value) =>
+      values.firstWhere((v) => v.wire == value, orElse: () => everyone);
 }

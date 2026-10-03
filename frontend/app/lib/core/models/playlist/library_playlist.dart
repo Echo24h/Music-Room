@@ -119,8 +119,7 @@ enum LibraryFilter {
       };
 }
 
-/// One page of public playlists (not named PlaylistPage: that is the
-/// mockup screen in pages/playlist_page.dart). [nextPageToken] is null on the last one.
+/// One page of public playlists. [nextPageToken] is null on the last one.
 @immutable
 class PlaylistResults {
   final List<LibraryPlaylist> items;

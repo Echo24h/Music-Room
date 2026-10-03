@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:app/core/models/event/event_summary.dart';
@@ -9,7 +8,6 @@ import 'package:app/pages/friends_page.dart';
 import 'package:app/pages/login_page.dart';
 import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
-import 'package:app/pages/coming_soon_page.dart';
 import 'package:app/pages/event_recap_page.dart';
 import 'package:app/pages/events_page.dart';
 import 'package:app/pages/home_page.dart';
@@ -21,7 +19,7 @@ import 'package:app/pages/profile_page.dart';
 import 'package:app/pages/upcoming_event_page.dart';
 import 'package:app/pages/user_page.dart';
 import 'package:app/pages/settings_page.dart';
-import 'package:app/pages/playlist_page.dart';
+import 'package:app/pages/playlist_detail_page.dart';
 import 'package:app/pages/permissions_page.dart';
 
 
@@ -58,8 +56,8 @@ const playerRoute = '/player';
 
 // Pages the Home tab links to. An event's three screens are built
 // (UpcomingEventPage, LiveEventPage, EventRecapPage), and so are someone's
-// profile (UserPage) and the friends page (FriendsPage); the playlist viewer
-// still opens a ComingSoonPage. Top-level,
+// profile (UserPage), the friends page (FriendsPage) and a playlist
+// (PlaylistDetailPage). Top-level,
 // so full screen over the tabs like the profile; a page can move under its
 // tab's branch later, same URL.
 const friendsRoute = '/friends';
@@ -191,8 +189,7 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     ),
     GoRoute(
       path: '/playlists/:id',
-      builder: (context, state) =>
-          const ComingSoonPage(title: 'Playlist', icon: Icons.queue_music),
+      builder: (context, state) => PlaylistDetailPage(publicId: state.pathParameters['id']!),
     ),
     GoRoute(
       path: friendsRoute,
@@ -201,16 +198,6 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     GoRoute(
       path: '/users/:id',
       builder: (context, state) => UserPage(publicId: state.pathParameters['id']!),
-    ),
-    GoRoute(
-      path: '/playlist',
-      builder: (context, state) {
-        final extraMap = state.extra as Map<String, String>?;
-        return PlaylistPage(
-          playlistName: extraMap?['name'],
-          playlistImageUrl: extraMap?['imageUrl'],
-        );
-      },
     ),
     GoRoute(
       path: '/permissions',

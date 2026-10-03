@@ -58,6 +58,7 @@ Future<void> main() async {
     liveEventApi: eventApi,
     eventInfoApi: eventApi,
     playlistApi: playlistApi,
+    playlistEditorApi: playlistApi,
     songSearchApi: songSearchApi,
     router: createAppRouter(sessionStore),
   ));
@@ -74,6 +75,7 @@ class MyApp extends StatelessWidget {
   final LiveEventApi liveEventApi;
   final EventInfoApi eventInfoApi;
   final PlaylistApi playlistApi;
+  final PlaylistEditorApi playlistEditorApi;
   final SongSearchApi songSearchApi;
   final GoRouter router;
 
@@ -88,6 +90,7 @@ class MyApp extends StatelessWidget {
     required this.liveEventApi,
     required this.eventInfoApi,
     required this.playlistApi,
+    required this.playlistEditorApi,
     required this.songSearchApi,
     required this.router,
   });
@@ -107,6 +110,7 @@ class MyApp extends StatelessWidget {
         Provider<LiveEventApi>.value(value: liveEventApi),
         Provider<EventInfoApi>.value(value: eventInfoApi),
         Provider<PlaylistApi>.value(value: playlistApi),
+        Provider<PlaylistEditorApi>.value(value: playlistEditorApi),
         Provider<SongSearchApi>.value(value: songSearchApi),
 
         // Later we will have to pass the State Class that can fetch friends for example.

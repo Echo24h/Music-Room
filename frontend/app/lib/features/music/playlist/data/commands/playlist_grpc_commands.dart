@@ -14,3 +14,48 @@ class CreatePlaylistCommand
   ) =>
       client.createPlaylist(request);
 }
+
+class GetPlaylistCommand
+    extends RpcCallCommand<GetPlaylistRequest, GetPlaylistResponse, PlaylistServiceClient> {
+  const GetPlaylistCommand(super.request);
+
+  @override
+  Future<GetPlaylistResponse> execute(PlaylistServiceClient client, GetPlaylistRequest request) =>
+      client.getPlaylist(request);
+}
+
+class AddSongToPlaylistCommand extends RpcCallCommand<AddSongToPlaylistRequest,
+    AddSongToPlaylistResponse, PlaylistServiceClient> {
+  const AddSongToPlaylistCommand(super.request);
+
+  @override
+  Future<AddSongToPlaylistResponse> execute(
+    PlaylistServiceClient client,
+    AddSongToPlaylistRequest request,
+  ) =>
+      client.addSongToPlaylist(request);
+}
+
+class RemoveSongFromPlaylistCommand extends RpcCallCommand<RemoveSongFromPlaylistRequest,
+    RemoveSongFromPlaylistResponse, PlaylistServiceClient> {
+  const RemoveSongFromPlaylistCommand(super.request);
+
+  @override
+  Future<RemoveSongFromPlaylistResponse> execute(
+    PlaylistServiceClient client,
+    RemoveSongFromPlaylistRequest request,
+  ) =>
+      client.removeSongFromPlaylist(request);
+}
+
+class MoveSongInPlaylistCommand extends RpcCallCommand<MoveSongInPlaylistRequest,
+    MoveSongInPlaylistResponse, PlaylistServiceClient> {
+  const MoveSongInPlaylistCommand(super.request);
+
+  @override
+  Future<MoveSongInPlaylistResponse> execute(
+    PlaylistServiceClient client,
+    MoveSongInPlaylistRequest request,
+  ) =>
+      client.moveSongInPlaylist(request);
+}

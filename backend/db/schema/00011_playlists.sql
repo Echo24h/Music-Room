@@ -89,9 +89,10 @@ CREATE INDEX playlist_invitations_invitee_pending_idx
 
 -- position is NUMERIC and set to the midpoint of its neighbours, so inserting or
 -- moving a song writes exactly one row and never renumbers the rest. Two users
--- moving different songs do not conflict at all. A background job rebalances
--- when the smallest gap gets too small (repeated midpoints exhaust precision
--- after ~50 inserts into the same slot).
+-- moving different songs do not conflict at all. Midpoints are computed as
+-- (a + b) * 0.5, which NUMERIC keeps exact (division rounds to a fixed
+-- scale), so no gap ever runs out and nothing rebalances. See
+-- MovePlaylistSong in db/query/playlists.sql.
 --
 -- No unique on (playlist_id, song_id): duplicates are legitimate in a DJ set.
 CREATE TABLE playlist_songs (

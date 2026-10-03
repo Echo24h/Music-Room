@@ -110,9 +110,9 @@ ON CONFLICT (playlist_id, user_id) DO NOTHING;
 
 -- Appends a song at the end (current max position + 1) in the "proper"
 -- concurrency pattern (BumpPlaylistRevision -> this -> AppendPlaylistOp).
--- position stays NUMERIC in storage (playlist_songs comment: gap-based, for a
--- future move-song op) but is cast to bigint here since nothing yet inserts
--- anywhere but the end.
+-- position stays NUMERIC in storage (gap-based, see MovePlaylistSong). The
+-- bigint in RETURNING is not read for ordering: the handler answers with the
+-- whole list, whose position is the row's index.
 -- name: AppendSongToPlaylist :one
 INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
 SELECT sqlc.arg('playlist_id'),
@@ -163,18 +163,70 @@ SELECT * FROM playlists
 WHERE id = $1
   AND deleted_at IS NULL;
 
+-- position comes back as the row's 1-based index, not the stored value: after
+-- a move the stored value is a midpoint such as 2.75, which a bigint cast
+-- would round onto its neighbour. id breaks ties, which MovePlaylistSong never
+-- creates, so the order is the same on every read regardless.
 -- name: GetPlaylistSongsByPlaylistID :many
 SELECT ps.id,
        ps.playlist_id,
        ps.song_id,
-       ps.position::bigint AS position,
+       ROW_NUMBER() OVER (ORDER BY ps.position, ps.id)::bigint AS position,
        ps.added_by_id,
        ps.created_at,
        sqlc.embed(s)
 FROM playlist_songs ps
 JOIN songs s ON s.id = ps.song_id
 WHERE ps.playlist_id = $1
-ORDER BY ps.position;
+ORDER BY ps.position, ps.id;
+
+-- Step 2 of a move: puts song `id` right after song `after_id`, or at the top
+-- when after_id is 0. Only the moved row is written.
+--
+--   between two songs  (anchor + next) * 0.5
+--   after the last one anchor + 1
+--   at the top         first - 1 (or unchanged when it is the only song)
+--
+-- `* 0.5`, never `/ 2`: NUMERIC division rounds its result to a fixed scale
+-- (20 digits here), so after ~65 moves into the same gap the midpoint rounds
+-- onto its neighbour and two positions are equal (measured:
+-- TestMovePlaylistSongMidpointsNeverCollide fails at move 69 with `/ 2`). Multiplication is exact -- the scale grows by one digit per
+-- halving -- so midpoints never collide and nothing has to rebalance.
+--
+-- Every lookup is scoped to playlist_id and excludes the moved row. No row is
+-- updated (0 affected) when the song or the anchor is not in this playlist,
+-- which the handler reports as NotFound: one of them was removed meanwhile.
+-- name: MovePlaylistSong :execrows
+WITH anchor AS (
+    SELECT position
+    FROM playlist_songs
+    WHERE id = sqlc.arg('after_id')
+      AND playlist_id = sqlc.arg('playlist_id')
+),
+next_after_anchor AS (
+    SELECT MIN(ps.position) AS position
+    FROM playlist_songs ps, anchor
+    WHERE ps.playlist_id = sqlc.arg('playlist_id')
+      AND ps.id <> sqlc.arg('id')
+      AND ps.position > anchor.position
+),
+first_song AS (
+    SELECT MIN(position) AS position
+    FROM playlist_songs
+    WHERE playlist_id = sqlc.arg('playlist_id')
+      AND id <> sqlc.arg('id')
+)
+UPDATE playlist_songs AS moved
+SET position = CASE
+    WHEN sqlc.arg('after_id')::bigint = 0 THEN
+        COALESCE((SELECT position FROM first_song) - 1, moved.position)
+    ELSE
+        COALESCE(((SELECT position FROM anchor) + (SELECT position FROM next_after_anchor)) * 0.5,
+                 (SELECT position FROM anchor) + 1)
+END
+WHERE moved.id = sqlc.arg('id')
+  AND moved.playlist_id = sqlc.arg('playlist_id')
+  AND (sqlc.arg('after_id')::bigint = 0 OR EXISTS (SELECT 1 FROM anchor));
 
 -- name: PlaylistSongExists :one
 SELECT EXISTS(

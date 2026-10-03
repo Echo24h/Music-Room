@@ -26,7 +26,7 @@ message PlaylistSongDTO {
   int64 id = 1;
   int64 playlist_id = 2;
   int64 song_id = 3;
-  int32 position = 4;
+  int32 position = 4; // 1-based index in the playlist as read; stored positions are sparse.
   int64 added_by_id = 5;
   int64 created_at = 6;
   SongDTO song = 7;

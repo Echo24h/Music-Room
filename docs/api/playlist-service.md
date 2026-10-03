@@ -21,6 +21,7 @@ visibilité/licence/upload de cover).
 | [`SetPlaylistVisibility`](#setplaylistvisibility) | `PATCH /v1/playlists/{playlist_public_id}/visibility` | Change public/privé |
 | [`AddSongToPlaylist`](#addsongtoplaylist) | `POST /v1/playlists/{playlist_public_id}/songs` | Ajoute un morceau |
 | [`RemoveSongFromPlaylist`](#removesongfromplaylist) | `DELETE /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Retire un morceau |
+| [`MoveSongInPlaylist`](#movesonginplaylist) | `PATCH /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}/position` | Déplace un morceau |
 | [`GetPlaylist`](#getplaylist) | `GET /v1/playlists/{playlist_public_id}` | Playlist + morceaux |
 | [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_public_id}/members` | Invite à une playlist privée/`invited_only` |
 | [`SetPlaylistCover`](#setplaylistcover) | `POST /v1/playlists/{playlist_public_id}/cover` | Pose/remplace la cover |
@@ -53,7 +54,7 @@ visibilité/licence/upload de cover).
 | `id` | `string` *(int64)* | Id de la ligne `playlist_songs` (pas l'id du morceau). |
 | `playlist_id` | `string` *(int64)* | |
 | `song_id` | `string` *(int64)* | Id interne du morceau (`songs.id`, pas `deezer_song_id`). |
-| `position` | `int32` | Ordre dans la playlist. |
+| `position` | `int32` | Rang dans la playlist **à cette lecture**, de 1 à n. Ce n'est pas la valeur stockée (un `NUMERIC` creux, qu'un déplacement met au milieu de ses voisines) : ne pas la renvoyer au serveur, qui nomme les places par voisin (`MoveSongInPlaylist`). |
 | `added_by_id` | `string` *(int64)* | `"0"` si non renseigné. |
 | `created_at` | `string` *(int64)* | |
 | `song` | [`SongDTO`](music-provider-service.md#songdto) | Détail complet du morceau. |
@@ -131,13 +132,14 @@ l'ajoute à la playlist.
 | `playlist_id` | `int64` (partie de l'URL) | |
 | `deezer_song_id` | `int64` | Id **Deezer** du morceau (pas `songs.id` interne). |
 | `user_id` | `int64` | L'appelant — doit pouvoir voir **et** éditer la playlist (voir [§Visibilité et licence](#visibilité-et-licence-v23)). |
+| `allow_duplicate` | `bool` | `false` (défaut) : refusé en `AlreadyExists` si le morceau est déjà dans la playlist, pour que l'app demande « l'ajouter quand même ? ». `true` : ajouté une fois de plus (le schéma accepte les doublons). |
 
 **Response** (`AddSongToPlaylistResponse`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
 | `playlist` | `PlaylistDTO` | `song_count`/`total_duration_seconds`/`revision` mis à jour. |
-| `songs` | `PlaylistSongDTO[]` | Un seul élément : la ligne qui vient d'être ajoutée. |
+| `songs` | `PlaylistSongDTO[]` | **Toute** la playlist après l'ajout, dans l'ordre (avant : la seule ligne ajoutée), comme `RemoveSongFromPlaylist` : le client remplace sa liste et voit du même coup les changements des autres. |
 
 **Erreurs**
 
@@ -146,7 +148,7 @@ l'ajoute à la playlist.
 | `InvalidArgument` | `playlist_id <= 0` ou `deezer_song_id <= 0`. |
 | `NotFound` | `playlist_id` inexistante. |
 | `PermissionDenied` | `user_id` ne peut pas éditer cette playlist (visibilité ou `edit_license`). |
-| `AlreadyExists` | Ce morceau est déjà dans la playlist (pas de doublon silencieux). |
+| `AlreadyExists` | Ce morceau est déjà dans la playlist et `allow_duplicate` est faux. Vérifié **après** le verrou de la playlist (`BumpPlaylistRevision`) : deux ajouts simultanés du même morceau sont sérialisés et le second reçoit cette erreur, plutôt que de créer un doublon que personne n'a demandé. |
 | `Internal` | Échec de récupération du morceau depuis Deezer. |
 
 ---
@@ -180,6 +182,50 @@ Même garde d'édition qu'`AddSongToPlaylist`.
 
 ---
 
+## `MoveSongInPlaylist`
+
+Place `playlist_song_id` juste après `after_playlist_song_id` (`0` = en tête).
+Même garde d'édition qu'`AddSongToPlaylist` ; même transaction en trois temps
+(`move_song` dans `playlist_ops`).
+
+La place est **relative**, sans revision de base : « après Y » garde son sens
+quand d'autres ont modifié la liste ailleurs entre-temps, alors qu'un contrôle
+de revision refuserait tout déplacement fait pendant qu'un autre édite. Le seul
+refus est `NotFound`, quand le morceau ou son voisin a été retiré. Deux
+déplacements du même morceau sont sérialisés par le verrou ; le second gagne.
+
+Seule la ligne déplacée est écrite : sa position devient
+`(voisin + suivant) * 0.5`, `voisin + 1` en fin de liste, `premier - 1` en
+tête. La multiplication garde le `NUMERIC` exact (une division l'arrondirait),
+donc deux positions ne se rejoignent jamais et rien n'a besoin d'être
+renuméroté.
+
+**Request** (`MoveSongInPlaylistRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_id` | `int64` (partie de l'URL) | |
+| `playlist_song_id` | `int64` (partie de l'URL) | La ligne à déplacer (`PlaylistSongDTO.id`). |
+| `after_playlist_song_id` | `int64` | La ligne qu'elle doit suivre, `0` pour la mettre en tête. |
+| `user_id` | `int64` | L'appelant. |
+
+**Response** (`MoveSongInPlaylistResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist` | `PlaylistDTO` | `revision` incrémentée. |
+| `songs` | `PlaylistSongDTO[]` | Toute la playlist après le déplacement, dans l'ordre. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `playlist_song_id <= 0`, `after_playlist_song_id < 0`, ou les deux égaux. |
+| `NotFound` | Le morceau ou son voisin n'est plus dans cette playlist (retiré entre-temps). |
+| `PermissionDenied` | L'appelant ne peut pas éditer cette playlist. |
+
+---
+
 ## `GetPlaylist`
 
 **Request** (`GetPlaylistRequest`)
@@ -195,6 +241,7 @@ Même garde d'édition qu'`AddSongToPlaylist`.
 | --- | --- | --- |
 | `playlist` | `PlaylistDTO` | |
 | `songs` | `PlaylistSongDTO[]` | Triés par position. |
+| `viewer_can_edit_songs` | `bool` | `playlist#can_edit_songs` pour l'appelant — la même question que l'intercepteur pose avant un ajout, un déplacement ou un retrait — pour que l'app n'affiche ces commandes qu'à qui peut s'en servir. `false` si OpenFGA ne répond pas (la lecture n'échoue pas pour autant). |
 
 **Erreurs**
 
@@ -315,7 +362,7 @@ ou `invited_only` (il faut être membre ou propriétaire) —
 ## Concurrence
 
 Exigence explicite du sujet. Chaque mutation (`AddSongToPlaylist`,
-`RemoveSongFromPlaylist`) verrouille d'abord la ligne `playlists`
+`RemoveSongFromPlaylist`, `MoveSongInPlaylist`) verrouille d'abord la ligne `playlists`
 (`BumpPlaylistRevision`, `UPDATE ... RETURNING revision`), ce qui sérialise
 les éditeurs concurrents et rend `revision` sans trou, puis journalise le
 changement dans `playlist_ops` (`AppendPlaylistOp`) à cette revision —
@@ -324,3 +371,8 @@ exactement le schéma documenté en tête de `db/query/playlists.sql`.
 rejouer la queue plutôt que de tout recharger ; pas encore exposé en RPC
 (pas demandé par le sujet, qui ne décrit pas de mode hors-ligne/reconnexion
 pour ce service).
+
+Les trois mutations répondent avec **toute** la playlist, et l'app la relit
+toutes les 5 s tant que sa page est ouverte (pas encore de flux, `docs/todo.md`
+§5). Une réponse plus ancienne que ce que l'app affiche (sa `revision` est
+plus petite) est ignorée, ce qui règle l'ordre d'arrivée des réponses.

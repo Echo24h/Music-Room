@@ -2,8 +2,8 @@
 
 The gap list against the subject (`en.subject.pdf`), checked against the code rather than
 against the other docs. Where [`project-state.md`](project-state.md) or [`api/`](api/README.md)
-disagree with this file, this file was checked more recently — both still claim song reordering
-and edit-licence switching exist, and neither has an RPC.
+disagree with this file, this file was checked more recently — both still claim edit-licence
+switching exists, and it has no RPC.
 
 Ordering matters more than usual here. The subject is explicit: *"the bonus part will only be
 assessed if the mandatory part is PERFECT."* Nothing in §11 is worth an hour until §0–§10 are
@@ -50,12 +50,23 @@ bonuses.
 
 ## 2. V.2.3 Playlist Editor
 
-- [ ] **`MoveSongInPlaylist` does not exist.** Moving tracks is the subject's own example of the
-  concurrency problem, so this is the RPC the evaluator will test first. It follows the fixed
-  three-step transaction (`BumpPlaylistRevision` → the move → `AppendPlaylistOp`); the op log's
-  payload already anticipates a move op (comment in `db/query/playlists.sql`). The request
-  carries the client's `base_revision`: a move computed against a stale list is rejected with
-  `ABORTED` (or rebased server-side — decide and write down which), never applied blind.
+- [x] **`MoveSongInPlaylist`**, in the three-step transaction (`BumpPlaylistRevision` →
+  `MovePlaylistSong` → `AppendPlaylistOp(move_song)`). **Decided: relative, no `base_revision`.**
+  The request says "after row Y" (0 = top), which still means the same thing after other
+  people's edits elsewhere, so it is applied on a newer list rather than rejected; a revision
+  check would refuse every move made while anyone else edits, which on a shared playlist is all
+  the time. The only refusal is `NOT_FOUND`, when the row or its anchor has been removed; the app
+  then reloads and says so. Positions are `(a + b) * 0.5` (exact in `NUMERIC`; `/ 2` rounds and
+  collides after ~65 moves into one gap, `internal/playlist/move_integration_test.go`), so there
+  is no rebalancing job. `PlaylistSongDTO.position` is now the row's index (1..n).
+- [x] **Duplicates** — the schema allows a song twice, but `AddSongToPlaylist` refused it, and
+  checked *before* taking the playlist lock, so two people adding the same song at once both got
+  through. The check now runs after `BumpPlaylistRevision`, and `allow_duplicate` skips it: the
+  app asks "Song already present in the playlist. Add it still?" on `ALREADY_EXISTS` and resends.
+  `AddSongToPlaylist` now answers with the whole list, like Remove and Move.
+- [x] **`viewer_can_edit_songs` on `GetPlaylistResponse`**, answered by the same OpenFGA check
+  as the interceptor's (`playlist#can_edit_songs`), so the app shows the edit controls only to
+  editors.
 - [ ] **`SetPlaylistEditLicense`** — the licence can only be chosen at creation. Owner-only;
   it rewrites the `editor` tuples like `SetPlaylistVisibility` rewrites `viewer`.
 - [ ] **`ListLibraryPlaylists(user_public_id)`** — feeds the app's Playlists tab
@@ -125,8 +136,9 @@ bonuses.
 playback: playing a playlist on your own outside an event would need its own state table, RPCs
 and permission path next to the event ones, and the time is not there. A licence is still
 granted on a **device**, as the subject requires, and still standing or scoped to one event —
-both now only ever take effect when an event plays through that device. The playlist page's
-Play / Shuffle buttons (`pages/playlist_page.dart`) go, or start an event from that playlist.
+both now only ever take effect when an event plays through that device. The playlist page has
+no Play / Shuffle buttons (the mock that had them is gone); starting an event from a playlist
+is the way to hear one.
 
 The model all of this assumes: **the server holds the playback state, one app plays the sound,
 every other app is a remote.** A remote never talks to the speaker; it sends a command to the
@@ -261,7 +273,8 @@ The Player tab is still a placeholder (`pages/player_page.dart`).
 - [ ] **Grant / revoke screen**, host-side, from the live event: pick a friend (`GetFriends`)
   and a scope (this event / always) — no capability toggles (D5); list the speaker's licences
   with a revoke action (`ListDeviceControlLicenses`, `RevokeDeviceControl`).
-- [ ] Remove or repurpose the playlist page's Play / Shuffle buttons (standalone is out).
+- [x] Remove or repurpose the playlist page's Play / Shuffle buttons (standalone is out): the
+  mock page that had them is deleted, and `PlaylistDetailPage` has none.
 
 ### 4.5 Still open
 
@@ -288,6 +301,9 @@ package.
   so the other guests' votes and the host's pause show up. Once the websocket work lands,
   subscribe to the queue and the playback instead and delete the poll timer (and the
   end-of-song timer, D6).
+- [ ] Optional: **the playlist page polls too.** `PlaylistEditorStore` reads `GetPlaylist` every
+  5 s while the page is open and drops any answer whose `revision` is older than what it shows.
+  `WatchPlaylist` (above) replaces the timer; the revision check stays.
 - [ ] **Stream authorization.** `Interceptor.Stream()` denies everything except reflection, on
   purpose. The first streaming RPC needs two things unary calls do not: a check at the
   handshake, and **dropping subscribers who lose the permission mid-stream** — otherwise a
@@ -425,9 +441,16 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
 - [ ] **Playlist Editor**: list, create, open, add / move / remove, invite, visibility and licence
   — replacing the hardcoded mock repository — with live updates (§5) and a visible conflict
   path when a move is rejected.
+  The playlist page is built (`/playlists/:id`, `PlaylistDetailPage`): the songs in order; for
+  editors (`viewer_can_edit_songs`) a + that opens the Deezer search sheet shared with the event
+  page (`SongSearchSheet`), a drag handle per row and swipe to remove. A song already there is
+  marked "In playlist" and asks "Add it still?" before going in twice, including when someone
+  else added it since the last read. A move under a row someone removed says so and reloads.
+  Polls every 5 s (§5). Still to do: invite, visibility / licence switches, rename, cover. The
+  old `/playlist` mock page is deleted, and so is Settings' "My Created Playlists" sample list
+  (the Playlists tab's Mine pill is where a user's playlists go).
   The Playlists tab (library with its pills and the Public search) is built and waits on
-  `ListLibraryPlaylists` / `SearchPublicPlaylists` (§2); it links to the playlist viewer
-  (`/playlists/:id`, placeholder). Its "Create playlist" button calls `CreatePlaylist`; until
+  `ListLibraryPlaylists` / `SearchPublicPlaylists` (§2); it links to the playlist page. Its "Create playlist" button calls `CreatePlaylist`; until
   `ListLibraryPlaylists` exists the new playlist is only added to the page's in-memory list, so a
   refresh drops it from view (it is still on the server).
 - [ ] **Track Vote**: discover/create an event, invite, suggest, vote, live queue; location

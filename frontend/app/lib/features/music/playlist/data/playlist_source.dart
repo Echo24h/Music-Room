@@ -1,10 +1,14 @@
+import 'package:fixnum/fixnum.dart';
+
 import 'package:app/core/mapping/playlist.mapping.dart';
 import 'package:app/core/models/playlist/library_playlist.dart';
+import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/models/playlist/playlist_summary.dart';
 import 'package:app/core/network/app_network.dart';
 import 'package:app/core/sources/grpc_source.dart';
 import 'package:app/features/music/playlist/data/commands/playlist_grpc_commands.dart';
+import 'package:app/gen/music_room/v1/dto/playlist.pb.dart';
 import 'package:app/gen/music_room/v1/services/playlist_service.pbgrpc.dart';
 
 /// What the app needs from PlaylistService. An interface so stores can be
@@ -35,9 +39,39 @@ abstract interface class PlaylistApi {
   });
 }
 
-/// Native gRPC implementation of [PlaylistApi]. Built with the network's
+/// What the playlist page needs from PlaylistService: one playlist, its
+/// songs, and the edits to them. Separate from [PlaylistApi] so the pages that
+/// only list playlists (and their fakes) do not grow with it.
+///
+/// Every edit answers with the whole playlist as it is after the edit,
+/// including what others changed meanwhile. Each throws the server's
+/// AppError.
+abstract interface class PlaylistEditorApi {
+  /// The playlist, its songs in order, and whether [viewerPublicId] (the
+  /// signed-in user) may add, move and remove songs.
+  Future<({PlaylistDetails details, List<PlaylistEntry> songs, bool canEdit})> openPlaylist(
+      String publicId, String viewerPublicId);
+
+  /// Appends the Deezer song [deezerId]. Throws ConflictError when it is
+  /// already in the playlist, unless [allowDuplicate]: the server checks it
+  /// under the playlist's lock, so this also catches someone else adding the
+  /// same song a moment earlier.
+  Future<PlaylistContents> addSong(String publicId, String userPublicId, int deezerId,
+      {bool allowDuplicate = false});
+
+  /// Removes the row [entryId]. NotFoundError when it is already gone.
+  Future<PlaylistContents> removeSong(String publicId, String userPublicId, int entryId);
+
+  /// Moves the row [entryId] to just after the row [afterEntryId], or to the
+  /// top when it is 0. NotFoundError when either row has been removed.
+  Future<PlaylistContents> moveSong(String publicId, String userPublicId, int entryId,
+      {required int afterEntryId});
+}
+
+/// Native gRPC implementation of [PlaylistApi] and [PlaylistEditorApi]. Built with the network's
 /// interceptors, so the session token is attached.
-class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient> implements PlaylistApi {
+class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient>
+    implements PlaylistApi, PlaylistEditorApi {
   @override
   final PlaylistServiceClient client;
 
@@ -81,4 +115,57 @@ class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient> impleme
     ))(client);
     return response.playlist.toSummary();
   }
+
+  @override
+  Future<({PlaylistDetails details, List<PlaylistEntry> songs, bool canEdit})> openPlaylist(
+      String publicId, String viewerPublicId) async {
+    final response = await GetPlaylistCommand(GetPlaylistRequest(
+      playlistPublicId: publicId,
+      viewerPublicId: viewerPublicId,
+    ))(client);
+    return (
+      details: response.playlist.toDetails(),
+      songs: [for (final song in response.songs) song.toEntry()],
+      canEdit: response.viewerCanEditSongs,
+    );
+  }
+
+  @override
+  Future<PlaylistContents> addSong(String publicId, String userPublicId, int deezerId,
+      {bool allowDuplicate = false}) async {
+    final response = await AddSongToPlaylistCommand(AddSongToPlaylistRequest(
+      playlistPublicId: publicId,
+      userPublicId: userPublicId,
+      deezerSongId: Int64(deezerId),
+      allowDuplicate: allowDuplicate,
+    ))(client);
+    return _contents(response.playlist, response.songs);
+  }
+
+  @override
+  Future<PlaylistContents> removeSong(String publicId, String userPublicId, int entryId) async {
+    final response = await RemoveSongFromPlaylistCommand(RemoveSongFromPlaylistRequest(
+      playlistPublicId: publicId,
+      userPublicId: userPublicId,
+      playlistSongId: Int64(entryId),
+    ))(client);
+    return _contents(response.playlist, response.songs);
+  }
+
+  @override
+  Future<PlaylistContents> moveSong(String publicId, String userPublicId, int entryId,
+      {required int afterEntryId}) async {
+    final response = await MoveSongInPlaylistCommand(MoveSongInPlaylistRequest(
+      playlistPublicId: publicId,
+      userPublicId: userPublicId,
+      playlistSongId: Int64(entryId),
+      afterPlaylistSongId: Int64(afterEntryId),
+    ))(client);
+    return _contents(response.playlist, response.songs);
+  }
+
+  static PlaylistContents _contents(PlaylistDTO playlist, List<PlaylistSongDTO> songs) => (
+        details: playlist.toDetails(),
+        songs: [for (final song in songs) song.toEntry()],
+      );
 }

@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
+	"time"
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/media"
 	"example.com/music-app/internal/music_provider"
 	songservice "example.com/music-app/internal/songs"
@@ -21,6 +24,13 @@ import (
 // (internal/user/service.go) -- rien dans le sujet ne demande plusieurs tailles.
 const coverSize = 512
 
+// permissionChecker est la partie d'authz.Client dont GetPlaylist a besoin :
+// répondre à viewer_can_edit_songs. Une interface pour ne pas exiger OpenFGA
+// dans les tests.
+type permissionChecker interface {
+	Check(ctx context.Context, req authz.CheckRequest) (bool, error)
+}
+
 type Service struct {
 	pb.UnimplementedPlaylistServiceServer
 	pool   *pgxpool.Pool
@@ -28,14 +38,15 @@ type Service struct {
 	deezer *music_provider.DeezerClient
 	images *media.Client
 	covers *media.Store
+	perms  permissionChecker
 }
 
 // NewService prend le pool ET un Repository : le pool pour les lectures et pour
 // les écritures que le graphe de permissions ignore (ajout/retrait de morceaux),
 // le repository pour celles qui doivent écrire des tuples. Voir repository.go
 // pour la raison de ce partage plutôt qu'un déplacement complet.
-func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, images *media.Client, covers *media.Store) *Service {
-	return &Service{pool: pool, repo: repo, deezer: deezer, images: images, covers: covers}
+func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, images *media.Client, covers *media.Store, perms permissionChecker) *Service {
+	return &Service{pool: pool, repo: repo, deezer: deezer, images: images, covers: covers, perms: perms}
 }
 
 // beginTx démarre une transaction et retourne un Queries qui y est lié.
@@ -241,17 +252,6 @@ func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlayli
 		}
 	}
 
-	// Vérifie si le song est déjà dans la playlist pour éviter les doublons.
-	exists, err := queries.PlaylistSongExists(ctx, db.PlaylistSongExistsParams{
-		PlaylistID: req.GetPlaylistId(), SongID: storedSong.ID,
-	})
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	if exists {
-		return nil, status.Error(codes.AlreadyExists, "song already exists in the playlist")
-	}
-
 	// Sérialise les éditeurs concurrents de cette playlist (prend le verrou de
 	// ligne) avant d'appliquer le changement, pour que revision reste sans
 	// trou et totalement ordonnée -- voir le commentaire en tête de
@@ -259,6 +259,27 @@ func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlayli
 	revision, err := queries.BumpPlaylistRevision(ctx, req.GetPlaylistId())
 	if err != nil {
 		return nil, databaseError(err)
+	}
+
+	// Doublon : le schéma l'autorise (un DJ set peut repasser un morceau),
+	// donc on ne refuse que si le client ne l'a pas demandé -- l'app pose
+	// alors la question "l'ajouter quand même ?" et renvoie allow_duplicate.
+	//
+	// APRÈS le verrou, pas avant : en READ COMMITTED chaque instruction lit un
+	// nouvel instantané, donc celle-ci voit la ligne qu'un ajout concurrent du
+	// même morceau vient de valider pendant qu'on attendait le verrou. Avant,
+	// les deux ajouts passaient le contrôle et la playlist avait le doublon
+	// sans que personne ne l'ait voulu.
+	if !req.GetAllowDuplicate() {
+		exists, err := queries.PlaylistSongExists(ctx, db.PlaylistSongExistsParams{
+			PlaylistID: req.GetPlaylistId(), SongID: storedSong.ID,
+		})
+		if err != nil {
+			return nil, databaseError(err)
+		}
+		if exists {
+			return nil, status.Error(codes.AlreadyExists, "song already exists in the playlist")
+		}
 	}
 
 	// Ajoute le song à la playlist.
@@ -281,18 +302,13 @@ func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlayli
 		return nil, err
 	}
 
-	freshQueries := db.New(s.pool)
-	playlist, err := freshQueries.GetPlaylistByID(ctx, req.GetPlaylistId())
+	// La liste entière, comme RemoveSongFromPlaylist : l'app remplace la
+	// sienne par la réponse, et voit du même coup les ajouts des autres.
+	playlistDto, songsDto, err := s.fetchPlaylistWithSongs(ctx, req.GetPlaylistId())
 	if err != nil {
-		return nil, databaseError(err)
+		return nil, err
 	}
-	return &pb.AddSongToPlaylistResponse{
-		Playlist: playlistDTO(ctx, freshQueries, playlist),
-		Songs: []*pb.PlaylistSongDTO{{
-			Id: song.ID, PlaylistId: song.PlaylistID, AddedById: song.AddedByID.Int64, SongId: song.SongID,
-			Position: int32(song.Position), CreatedAt: song.CreatedAt.Time.Unix(), Song: songDTO(storedSong),
-		}},
-	}, nil
+	return &pb.AddSongToPlaylistResponse{Playlist: playlistDto, Songs: songsDto}, nil
 }
 
 func (s *Service) RemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSongFromPlaylistRequest) (*pb.RemoveSongFromPlaylistResponse, error) {
@@ -344,6 +360,62 @@ func (s *Service) RemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSong
 	}, nil
 }
 
+// MoveSongInPlaylist place playlist_song_id juste après
+// after_playlist_song_id (0 = en tête), dans la transaction en trois temps.
+//
+// Le déplacement est relatif, sans base_revision (docs/todo.md §2 demandait
+// de trancher) : "après Y" garde son sens quand d'autres ont modifié la liste
+// ailleurs entre-temps, alors qu'un contrôle de revision refuserait tout
+// déplacement fait pendant qu'un autre édite -- c'est-à-dire tout le temps,
+// sur une playlist collaborative. Le seul cas refusé est celui où le morceau
+// ou son ancre a été retiré : NotFound, et l'app recharge.
+//
+// Deux personnes qui déplacent le même morceau en même temps sont sérialisées
+// par le verrou : le second déplacement l'emporte, sur la liste que le premier
+// a laissée.
+func (s *Service) MoveSongInPlaylist(ctx context.Context, req *pb.MoveSongInPlaylistRequest) (*pb.MoveSongInPlaylistResponse, error) {
+	if req.GetPlaylistId() <= 0 || req.GetPlaylistSongId() <= 0 || req.GetAfterPlaylistSongId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id and playlist_song_id are required")
+	}
+	if req.GetAfterPlaylistSongId() == req.GetPlaylistSongId() {
+		return nil, status.Error(codes.InvalidArgument, "a song cannot be moved after itself")
+	}
+	tx, queries, err := s.beginTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	revision, err := queries.BumpPlaylistRevision(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	moved, err := queries.MovePlaylistSong(ctx, db.MovePlaylistSongParams{
+		ID: req.GetPlaylistSongId(), AfterID: req.GetAfterPlaylistSongId(), PlaylistID: req.GetPlaylistId(),
+	})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if moved == 0 {
+		return nil, status.Error(codes.NotFound, "the song or the one it goes after is no longer in the playlist")
+	}
+	if err := appendPlaylistOp(ctx, queries, req.GetPlaylistId(), revision, req.GetUserId(),
+		db.PlaylistOpTypeMoveSong, map[string]any{
+			"playlist_song_id": req.GetPlaylistSongId(), "after_playlist_song_id": req.GetAfterPlaylistSongId(),
+		}); err != nil {
+		return nil, err
+	}
+	if err := commitTx(ctx, tx, "could not move playlist song"); err != nil {
+		return nil, err
+	}
+
+	playlistDto, songsDto, err := s.fetchPlaylistWithSongs(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, err
+	}
+	return &pb.MoveSongInPlaylistResponse{Playlist: playlistDto, Songs: songsDto}, nil
+}
+
 func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (*pb.GetPlaylistResponse, error) {
 	if req.GetPlaylistId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
@@ -360,7 +432,39 @@ func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	return &pb.GetPlaylistResponse{Playlist: playlistDTO(ctx, queries, found), Songs: playlistSongsDTO(songs)}, nil
+	return &pb.GetPlaylistResponse{
+		Playlist: playlistDTO(ctx, queries, found), Songs: playlistSongsDTO(songs),
+		ViewerCanEditSongs: s.canEditSongs(ctx, req.GetViewerPublicId(), req.GetPlaylistPublicId()),
+	}, nil
+}
+
+// canEditSongs répond à viewer_can_edit_songs avec la même question que
+// l'intercepteur pose avant AddSongToPlaylist / Move / Remove
+// (playlist#can_edit_songs), pour que l'app n'affiche pas des boutons qui
+// seraient refusés. Une erreur d'OpenFGA répond "non" sans faire échouer la
+// lecture : ce n'est qu'un affichage, et l'intercepteur garde les écritures.
+func (s *Service) canEditSongs(ctx context.Context, viewerPublicID, playlistPublicID string) bool {
+	if s.perms == nil || viewerPublicID == "" {
+		return false
+	}
+	// L'intercepteur a validé playlist_public_id mais ne le réécrit pas sous
+	// sa forme canonique (le viewer, lui, l'est) : même normalisation que la
+	// sienne, sinon l'objet demandé ne correspondrait à aucun tuple.
+	publicID, err := authz.NormalizePublicID(playlistPublicID)
+	if err != nil {
+		return false
+	}
+	allowed, err := s.perms.Check(ctx, authz.CheckRequest{
+		Subject:    authz.UserRef(viewerPublicID),
+		Permission: authz.PermPlaylistEditSongs,
+		Object:     authz.Object(authz.TypePlaylist, publicID),
+		Context:    map[string]any{"current_time": authz.RequestTime(time.Now())},
+	})
+	if err != nil {
+		log.Printf("playlist: viewer_can_edit_songs: %v", err)
+		return false
+	}
+	return allowed
 }
 
 // appendPlaylistOp journalise une mutation dans playlist_ops, à la revision
