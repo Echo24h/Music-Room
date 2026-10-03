@@ -10,14 +10,18 @@ import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_source.dart';
+import 'package:app/features/event/presentation/widgets/suggest_song_sheet.dart';
+import 'package:app/features/music/song/data/song_search_source.dart';
 import 'package:app/pages/live_event_page.dart';
 
 import '../auth/fake_auth_api.dart';
 import '../mocks/mock_flutter_secure_storage.dart';
+import '../music/fake_song_search_api.dart';
 import 'fake_live_event_api.dart';
 
 void main() {
   late FakeLiveEventApi api;
+  late FakeSongSearchApi search;
   late SessionStore session;
 
   final updatedAt = DateTime(2026, 10, 3, 21);
@@ -50,6 +54,12 @@ void main() {
         updatedAt: updatedAt,
       )
       ..queued = [entry('q1', votes: 4)];
+    search = FakeSongSearchApi()
+      ..catalogue = [
+        found(42, 'One More Time', artist: 'Daft Punk'),
+        found(43, 'Aerodynamic', artist: 'Daft Punk'),
+      ];
+    api.catalogue = search.catalogue;
   });
 
   // pump, not pumpAndSettle: the progress bar repaints on a timer while the
@@ -68,6 +78,7 @@ void main() {
       providers: [
         Provider<SessionStore>.value(value: session),
         Provider<LiveEventApi>.value(value: api),
+        Provider<SongSearchApi>.value(value: search),
       ],
       child: MaterialApp(
         home: LiveEventPage(
@@ -261,6 +272,152 @@ void main() {
     expect(api.queueReads, reads);
   });
 
+  // --- Suggesting. Paused, so the banner's bar does not tick and the sheet's
+  // --- animations can settle.
+
+  EventPlayback pausedOn(EventTrack playing) => EventPlayback(
+        currentEntryId: 1,
+        track: playing,
+        isPaused: true,
+        position: const Duration(seconds: 10),
+        updatedAt: updatedAt,
+      );
+
+  /// The sheet's search box, not the queue's.
+  Finder sheetField() =>
+      find.descendant(of: find.byType(SuggestSongSheet), matching: find.byType(TextField));
+
+  /// The + of the search result showing [title].
+  Finder plusOf(String title) => find.descendant(
+        of: find.ancestor(of: find.text(title), matching: find.byType(ListTile)),
+        matching: find.byTooltip('Suggest'),
+      );
+
+  Future<void> openSheetAndSearch(WidgetTester tester, String query) async {
+    await tester.tap(find.byTooltip('Suggest a song'));
+    await tester.pumpAndSettle();
+    await tester.enterText(sheetField(), query);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> closeSheet(WidgetTester tester) async {
+    // The barrier above the sheet, which takes 90% of the height.
+    await tester.tapAt(const Offset(400, 20));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('+ searches Deezer, and a suggestion joins the queue with no votes', (tester) async {
+    api.current = pausedOn(track('Midnight City'));
+    await pumpPage(tester);
+
+    await tester.tap(find.byTooltip('Suggest a song'));
+    await tester.pumpAndSettle();
+    expect(find.text('Search Deezer for a song to add to the queue.'), findsOneWidget);
+    expect(find.text('New songs start with no votes.'), findsOneWidget);
+
+    await tester.enterText(sheetField(), 'daft');
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(search.searches, isEmpty, reason: 'typing has not paused for 300 ms yet');
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pumpAndSettle();
+    expect(search.searches, ['daft']);
+    expect(find.text('One More Time'), findsOneWidget);
+    expect(find.text('Aerodynamic'), findsOneWidget);
+
+    await tester.tap(plusOf('One More Time'));
+    await tester.pumpAndSettle();
+    expect(api.suggested, [42]);
+    expect(find.text('In the queue'), findsOneWidget, reason: 'the sheet stays open');
+    expect(plusOf('One More Time'), findsNothing);
+    expect(plusOf('Aerodynamic'), findsOneWidget);
+
+    await closeSheet(tester);
+    expect(find.byType(SuggestSongSheet), findsNothing);
+    expect(find.text('One More Time'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Song q1')).dy,
+      lessThan(tester.getTopLeft(find.text('One More Time')).dy),
+      reason: 'no votes: after the voted song',
+    );
+    expect(find.text('0'), findsOneWidget);
+  });
+
+  testWidgets('a result already queued or playing has no +', (tester) async {
+    api
+      ..current = pausedOn(found(43, 'Aerodynamic', artist: 'Daft Punk'))
+      ..queued = [entry('q1', deezerId: 42)];
+    search.catalogue = [...search.catalogue, found(44, 'Digital Love', artist: 'Daft Punk')];
+    await pumpPage(tester);
+
+    await openSheetAndSearch(tester, 'daft');
+    expect(find.text('In the queue'), findsOneWidget);
+    expect(find.text('Playing now'), findsOneWidget);
+    expect(find.byTooltip('Suggest'), findsOneWidget);
+    expect(plusOf('Digital Love'), findsOneWidget);
+  });
+
+  testWidgets('a refused suggestion says why, in the sheet', (tester) async {
+    api.current = pausedOn(track('Midnight City'));
+    await pumpPage(tester);
+    await openSheetAndSearch(tester, 'daft');
+
+    // Meanwhile someone else suggested it.
+    api.queued = [...api.queued, entry('q9', deezerId: 42)];
+    await tester.tap(plusOf('One More Time'));
+    await tester.pumpAndSettle();
+    expect(find.text('That song is already in the queue.'), findsOneWidget);
+
+    // Typing clears it.
+    await tester.enterText(sheetField(), 'aero');
+    await tester.pump();
+    expect(find.text('That song is already in the queue.'), findsNothing);
+
+    api.suggestFailure = const UnauthorizedError('outside the vote window');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tester.tap(plusOf('Aerodynamic'));
+    await tester.pumpAndSettle();
+    expect(find.text("You can't suggest songs in this event."), findsOneWidget);
+  });
+
+  testWidgets('a queue search with no match offers to search Deezer', (tester) async {
+    api.current = pausedOn(track('Midnight City'));
+    await pumpPage(tester);
+
+    await tester.enterText(find.byType(TextField), 'one more');
+    await tester.pumpAndSettle();
+    expect(find.text('No song matches "one more".'), findsOneWidget);
+
+    await tester.tap(find.text('Search Deezer for "one more"'));
+    await tester.pumpAndSettle();
+    expect(search.searches, ['one more'], reason: 'already typed: no pause to wait for');
+    expect(tester.widget<TextField>(sheetField()).controller!.text, 'one more');
+    expect(find.text('One More Time'), findsOneWidget);
+  });
+
+  testWidgets('a suggestion into a silent event starts playing', (tester) async {
+    api
+      ..current = EventPlayback.idle(updatedAt)
+      ..queued = [];
+    await pumpPage(tester);
+    expect(find.text('Nothing queued yet. Add a song with +.'), findsOneWidget);
+
+    await openSheetAndSearch(tester, 'daft');
+    await tester.tap(plusOf('One More Time'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Playing now'), findsOneWidget);
+
+    // Not pumpAndSettle: the banner's bar now ticks.
+    await tester.tapAt(const Offset(400, 20));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SuggestSongSheet), findsNothing);
+    expect(find.text('One More Time'), findsOneWidget);
+    expect(find.text('Nothing is playing yet'), findsNothing);
+  });
+
   testWidgets('the person in control gets the player, and can switch to the vote page',
       (tester) async {
     api.canControl = true;
@@ -271,11 +428,14 @@ void main() {
     expect(find.text('Up next'), findsOneWidget);
     expect(find.text('Song q1'), findsOneWidget);
 
+    expect(find.byTooltip('Suggest a song'), findsNothing, reason: 'the player has no +');
+
     await tester.tap(find.text('Vote'));
     await tester.pump();
     expect(find.text('NOW PLAYING'), findsOneWidget);
     expect(find.byTooltip('Pause'), findsNothing);
     expect(ballotOf('Song q1'), findsOneWidget);
+    expect(find.byTooltip('Suggest a song'), findsOneWidget);
   });
 
   testWidgets('pause sends the live position', (tester) async {

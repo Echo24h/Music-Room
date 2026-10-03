@@ -72,6 +72,15 @@ class CastVoteCommand
       client.castVote(request);
 }
 
+class SuggestSongCommand
+    extends RpcCallCommand<SuggestSongRequest, SuggestSongResponse, EventServiceClient> {
+  const SuggestSongCommand(super.request);
+
+  @override
+  Future<SuggestSongResponse> execute(EventServiceClient client, SuggestSongRequest request) =>
+      client.suggestSong(request);
+}
+
 class PlayNextInEventQueueCommand extends RpcCallCommand<PlayNextInEventQueueRequest,
     PlayNextInEventQueueResponse, EventServiceClient> {
   const PlayNextInEventQueueCommand(super.request);

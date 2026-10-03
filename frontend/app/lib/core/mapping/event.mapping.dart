@@ -27,6 +27,7 @@ extension MusicEventDTOMapping on MusicEventDTO {
 
 extension SongDTOEventMapping on SongDTO {
   EventTrack toTrack() => EventTrack(
+        deezerId: deezerSongId.toInt(),
         title: title,
         artist: artistName,
         album: albumTitle,

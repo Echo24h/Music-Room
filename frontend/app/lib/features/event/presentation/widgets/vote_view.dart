@@ -27,6 +27,10 @@ import 'package:app/features/event/presentation/widgets/event_player.dart';
 ///
 /// The button never says "Vote": the ballot icon carries it, and screen
 /// readers get the words through its semantic label.
+///
+/// Adding a song is the page's floating + ([onSuggest] with no text); a
+/// search of the queue that finds nothing offers to look the same words up
+/// on Deezer ([onSuggest] with them).
 class VoteView extends StatefulWidget {
   final ValueListenable<ItemState<EventPlayback>> playback;
   final ValueListenable<ListState<QueueEntry>> queue;
@@ -35,6 +39,9 @@ class VoteView extends StatefulWidget {
   final bool busy;
   final ValueChanged<QueueEntry> onVote;
   final Future<void> Function() onRefresh;
+
+  /// Opens the suggest sheet, searching the given text.
+  final ValueChanged<String> onSuggest;
 
   /// A parameter for tests: the progress bar runs on it.
   final DateTime Function() now;
@@ -46,6 +53,7 @@ class VoteView extends StatefulWidget {
     required this.busy,
     required this.onVote,
     required this.onRefresh,
+    required this.onSuggest,
     this.now = DateTime.now,
   });
 
@@ -97,7 +105,9 @@ class _VoteViewState extends State<VoteView> {
                   valueListenable: widget.queue,
                   builder: (context, state, _) => _songs(context, state),
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                // Room for the page's floating +, so it never hides the last
+                // song's ballot.
+                const SliverToBoxAdapter(child: SizedBox(height: 88)),
               ],
             ),
           ),
@@ -122,13 +132,27 @@ class _VoteViewState extends State<VoteView> {
     }
     final shown = entries.where(_matches).toList();
     if (shown.isEmpty) {
+      final typed = _search.text.trim();
       return SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Text(
-            entries.isEmpty ? 'Nothing queued yet.' : 'No song matches "${_search.text.trim()}".',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          child: Column(
+            children: [
+              Text(
+                entries.isEmpty
+                    ? 'Nothing queued yet. Add a song with +.'
+                    : 'No song matches "$typed".',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+              if (entries.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => widget.onSuggest(typed),
+                  child: Text('Search Deezer for "$typed"'),
+                ),
+              ],
+            ],
           ),
         ),
       );

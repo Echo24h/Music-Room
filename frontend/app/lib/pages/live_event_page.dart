@@ -10,14 +10,17 @@ import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/live_event_error_messages.dart';
 import 'package:app/features/event/presentation/stores/live_event_store.dart';
 import 'package:app/features/event/presentation/widgets/event_player.dart';
+import 'package:app/features/event/presentation/widgets/suggest_song_sheet.dart';
 import 'package:app/features/event/presentation/widgets/up_next_list.dart';
 import 'package:app/features/event/presentation/widgets/vote_view.dart';
+import 'package:app/features/music/song/data/song_search_source.dart';
 
 /// The screen of a running event (`/events/:id/live`, which [eventPathFor]
 /// opens for an event in its current phase).
 ///
 /// Members see the vote page ([VoteView]): what plays, and the queue with a
-/// ballot button on each song. The person in control (the host, for now: docs/todo.md §4.3) can switch
+/// ballot button on each song, plus a floating + that opens a Deezer search
+/// to add songs to it ([showSuggestSongSheet]). The person in control (the host, for now: docs/todo.md §4.3) can switch
 /// between that and the player, whose buttons drive the event's playback; the
 /// music keeps playing from their app whichever view is shown, since the
 /// store, not the view, holds the speaker.
@@ -80,14 +83,29 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
 
   Future<void> _vote(QueueEntry entry) => run(() => _store.vote(entry), message: voteErrorMessage);
 
+  Future<void> _openSuggest([String query = '']) => showSuggestSongSheet(
+        context,
+        search: context.read<SongSearchApi>(),
+        suggest: _store.suggest,
+        queue: _store.queue,
+        playback: _store.playback,
+        initialQuery: query,
+      );
+
   Widget _voteView() => VoteView(
         playback: _store.playback,
         queue: _store.queue,
         busy: busy,
         onVote: _vote,
         onRefresh: _store.refresh,
+        onSuggest: _openSuggest,
         now: widget.now,
       );
+
+  /// Whether the vote page is what the screen shows: always for a member,
+  /// on the Vote tab for the person in control.
+  bool get _showsVoteView =>
+      _store.playback.value.hasData && (!_store.canControl.value || _view == _View.vote);
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +115,18 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           valueListenable: _store.event,
           builder: (context, state, _) => Text(state.data?.name ?? 'Live event'),
         ),
+      ),
+      // The suggest button belongs to the vote page; the player has no use
+      // for it.
+      floatingActionButton: ListenableBuilder(
+        listenable: Listenable.merge([_store.canControl, _store.playback]),
+        builder: (context, _) => _showsVoteView
+            ? FloatingActionButton(
+                tooltip: 'Suggest a song',
+                onPressed: _openSuggest,
+                child: const Icon(Icons.add),
+              )
+            : const SizedBox.shrink(),
       ),
       body: ListenableBuilder(
         listenable: Listenable.merge([_store.canControl, _store.playback]),

@@ -1,9 +1,15 @@
 import 'package:flutter/foundation.dart';
 
 /// A song as an event plays or queues it: what the player shows, plus the
-/// Deezer 30-second preview it plays.
+/// Deezer 30-second preview it plays. Also what the song search returns
+/// (SongSearchApi), so a result can be suggested by its [deezerId] and
+/// matched against the queue.
 @immutable
 class EventTrack {
+  /// The song's id in Deezer's catalogue, what SuggestSong takes. The same
+  /// song has the same id in a search result, the queue and the playback.
+  /// 0 when unknown.
+  final int deezerId;
   final String title;
   final String artist;
   final String album;
@@ -19,6 +25,7 @@ class EventTrack {
     required this.title,
     required this.artist,
     required this.duration,
+    this.deezerId = 0,
     this.album = '',
     this.coverUrl,
     this.previewUrl,
@@ -27,6 +34,7 @@ class EventTrack {
   @override
   bool operator ==(Object other) =>
       other is EventTrack &&
+      other.deezerId == deezerId &&
       other.title == title &&
       other.artist == artist &&
       other.album == album &&
@@ -35,7 +43,7 @@ class EventTrack {
       other.duration == duration;
 
   @override
-  int get hashCode => Object.hash(title, artist, album, coverUrl, previewUrl, duration);
+  int get hashCode => Object.hash(deezerId, title, artist, album, coverUrl, previewUrl, duration);
 }
 
 /// What an event is playing, as the server last said.

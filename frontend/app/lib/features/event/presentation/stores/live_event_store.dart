@@ -9,8 +9,8 @@ import 'package:app/core/sources/source_state.dart';
 import 'package:app/features/event/data/event_audio_output.dart';
 import 'package:app/features/event/data/event_source.dart';
 
-/// The live event screen: the event, what it plays, its queue, the votes,
-/// and the playback buttons for the person in control.
+/// The live event screen: the event, what it plays, its queue, the votes and
+/// suggestions, and the playback buttons for the person in control.
 ///
 /// Page-level (built and stopped by LiveEventPage, see the note in
 /// globals/app_router.dart).
@@ -56,13 +56,14 @@ class LiveEventStore {
   /// than stacking reads on a slow connection.
   bool _polling = false;
 
-  /// Votes sent and not answered yet. A tick is skipped meanwhile: the vote's
-  /// own answer carries the queue.
-  int _votesInFlight = 0;
+  /// Votes and suggestions sent and not answered yet. A tick is skipped
+  /// meanwhile: their own answer carries the queue.
+  int _writesInFlight = 0;
 
   /// Bumped by every write to [queue]. A read answers with the queue as it
-  /// was when it started, so one that started before a vote's answer arrived
-  /// is dropped: it would hide the vote just cast.
+  /// was when it started, so one that started before a vote's or a
+  /// suggestion's answer arrived is dropped: it would hide what was just
+  /// sent.
   int _queueGeneration = 0;
 
   /// Set by [stop]. A request can outlive the page, and writing to a disposed
@@ -155,7 +156,7 @@ class LiveEventStore {
   /// Throws the server's [AppError], or [NotFoundError] when the song has
   /// left the queue (it started playing meanwhile).
   Future<void> vote(QueueEntry entry) async {
-    _votesInFlight++;
+    _writesInFlight++;
     try {
       final ({bool accepted, List<QueueEntry> queue}) result;
       try {
@@ -173,14 +174,33 @@ class LiveEventStore {
         throw const NotFoundError('the song left the queue');
       }
     } finally {
-      _votesInFlight--;
+      _writesInFlight--;
+    }
+  }
+
+  /// Adds [track] (a search result) to the queue and shows the queue the
+  /// server answers with; it comes with no votes, so at the bottom of it. If
+  /// nothing was playing, the server starts it at once, and the screen shows
+  /// that too. Throws the server's [AppError]: [ConflictError] when the song
+  /// is already queued or playing.
+  Future<void> suggest(EventTrack track) async {
+    _writesInFlight++;
+    try {
+      final result = await _api.suggestSong(_eventPublicId, _userPublicId, track.deezerId);
+      _showQueue(result.queue);
+      final started = result.playback;
+      if (started != null) {
+        _showPlayback(started);
+      }
+    } finally {
+      _writesInFlight--;
     }
   }
 
   // --- Loading.
 
   Future<void> _pollOnce() async {
-    if (_stopped || _polling || _votesInFlight > 0) {
+    if (_stopped || _polling || _writesInFlight > 0) {
       return;
     }
     _polling = true;

@@ -11,11 +11,16 @@ class SearchField extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final String hintText;
 
+  /// Opens the keyboard on the field as soon as it shows: for a sheet opened
+  /// only to search.
+  final bool autofocus;
+
   const SearchField({
     super.key,
     required this.controller,
     required this.onChanged,
     required this.hintText,
+    this.autofocus = false,
   });
 
   @override
@@ -25,6 +30,7 @@ class SearchField extends StatelessWidget {
       child: TextField(
         controller: controller,
         onChanged: onChanged,
+        autofocus: autofocus,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
           hintText: hintText,

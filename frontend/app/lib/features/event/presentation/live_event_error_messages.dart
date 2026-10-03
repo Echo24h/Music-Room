@@ -29,3 +29,16 @@ String voteErrorMessage(AppError error) {
     _ => 'Something went wrong. Please try again.',
   };
 }
+
+/// User-facing text for a suggestion that failed.
+String suggestErrorMessage(AppError error) {
+  return switch (error) {
+    // ALREADY_EXISTS: queued or playing right now. It can come back once it
+    // has played.
+    ConflictError() => 'That song is already in the queue.',
+    // Suggesting follows the vote licence (docs/permissions.md §11).
+    UnauthorizedError() => "You can't suggest songs in this event.",
+    NetworkError() => 'Cannot reach the server. Check your connection.',
+    _ => 'Something went wrong. Please try again.',
+  };
+}

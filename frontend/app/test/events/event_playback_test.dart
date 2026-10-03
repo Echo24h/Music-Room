@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app/core/mapping/event.mapping.dart';
 import 'package:app/core/models/event/event_playback.dart';
+import 'package:app/gen/music_room/v1/dto/song.pb.dart';
+import 'package:fixnum/fixnum.dart';
 
 import 'fake_live_event_api.dart';
 
@@ -48,5 +51,17 @@ void main() {
     final idle = EventPlayback.idle(updatedAt);
     expect(idle.positionAt(updatedAt.add(const Duration(seconds: 5))), Duration.zero);
     expect(idle.isPlaying, isFalse);
+  });
+
+  test("a song keeps its Deezer id: it is what a suggestion sends", () {
+    final song = SongDTO(
+      id: Int64(-1), // a search result: not stored yet
+      deezerSongId: Int64(3135556),
+      title: 'Harder, Better, Faster, Stronger',
+      artistName: 'Daft Punk',
+      durationSeconds: Int64(30),
+    ).toTrack();
+    expect(song.deezerId, 3135556);
+    expect(song.coverUrl, isNull);
   });
 }

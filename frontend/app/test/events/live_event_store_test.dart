@@ -195,6 +195,60 @@ void main() {
     expect(store.queue.value.data!.single.voteCount, 3);
   });
 
+  test('a suggestion joins the queue with no votes, after the voted songs', () async {
+    api.current = playing(const Duration(seconds: 10));
+    await store.start();
+    await store.suggest(const EventTrack(
+      deezerId: 42,
+      title: 'Around the World',
+      artist: 'Daft Punk',
+      duration: Duration(seconds: 30),
+    ));
+
+    expect(api.suggested, [42]);
+    expect(store.queue.value.data!.map((e) => (e.publicId, e.voteCount)), [
+      ('q1', 3),
+      ('q2', 0),
+      ('s42', 0),
+    ]);
+    expect(store.playback.value.data!.track!.title, 'a', reason: 'something was playing');
+  });
+
+  test('a suggestion into a silent event shows it playing', () async {
+    await store.start();
+    expect(store.playback.value.data!.track, isNull);
+
+    await store
+        .suggest(const EventTrack(title: 'x', artist: 'y', duration: Duration.zero, deezerId: 7));
+    expect(store.playback.value.data!.track!.deezerId, 7);
+    expect(store.playback.value.data!.isPlaying, isTrue);
+  });
+
+  test('a song already queued is refused with ConflictError', () async {
+    api.queued = [entry('q1', deezerId: 42)];
+    await store.start();
+
+    await expectLater(
+      store.suggest(
+          const EventTrack(title: 'x', artist: 'y', duration: Duration.zero, deezerId: 42)),
+      throwsA(isA<ConflictError>()),
+    );
+    expect(store.queue.value.data!.map((e) => e.publicId), ['q1']);
+  });
+
+  test('a read that started before a suggestion does not hide it', () async {
+    api.current = playing(const Duration(seconds: 10));
+    await store.start();
+    api.holdQueue = Completer();
+    final slowRead = store.refresh();
+    await store
+        .suggest(const EventTrack(title: 'x', artist: 'y', duration: Duration.zero, deezerId: 5));
+    api.holdQueue!.complete();
+    await slowRead;
+
+    expect(store.queue.value.data!.map((e) => e.publicId), contains('s5'));
+  });
+
   test('nothing is written after stop', () async {
     final loading = store.start();
     store.stop();

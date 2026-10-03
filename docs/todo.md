@@ -111,6 +111,13 @@ bonuses.
 - [ ] **`RemoveQueueEntry`** — `queue_entry#can_remove` (the suggester, or the host) has been in
   the model from the start with no RPC.
 - [ ] `DeleteEvent` / end-of-event cleanup — `can_delete` has no caller.
+- [ ] Optional: **suggest from the event's source playlist.** The app's suggest sheet searches
+  all of Deezer. A "from this event's playlist" tab would need `source_playlist_public_id` (above),
+  a read of that playlist's songs checked on `event#can_view` rather than `playlist#can_view` (a
+  public event seeded from a private playlist must not open the playlist to every guest), and
+  seeding in the app's create form. Until the form seeds, app-made events have no playlist; and
+  a seeded playlist's songs are already in the queue, so the tab would only bring back the ones
+  already played.
 
 ## 4. V.2.2 Music Control Delegation — the event player
 
@@ -432,9 +439,13 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
   (`eventPathFor` in `app_router.dart`, used by the carousel too), all built:
   - the live screen (`/events/:id/live`): the player for the person in control, the vote page
     for everyone else (and a tab for the person in control). Voting is one upvote per song and
-    cannot be taken back (the server has no un-vote). No location is sent, so a
-    `location_time` event refuses every vote until `geolocator` is in. Suggesting a song from
-    this page is not built;
+    cannot be taken back (the server has no un-vote). The vote page's + opens a search of all
+    of Deezer (`SearchSongs`, `pages/live_event_page.dart` → `suggest_song_sheet.dart`) to
+    suggest songs (`SuggestSong`); a suggestion starts with no votes, so only votes move it up,
+    and a result already queued or playing is marked instead of offered. A song suggested into
+    a silent event starts playing at once (the server's `autoStartIfIdle`, kept on purpose). No
+    location is sent, so a `location_time` event refuses every vote and every suggestion until
+    `geolocator` is in;
   - the info page of an upcoming event (`/events/:id`, `UpcomingEventPage`): countdown, host,
     guests, songs lined up, all read-only from `GetMusicEvent` / `ListEventMembers` /
     `ListEventQueue`;

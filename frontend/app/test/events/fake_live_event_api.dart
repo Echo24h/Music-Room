@@ -12,20 +12,27 @@ import '../home/fake_home_apis.dart' as home;
 EventTrack track(String title) =>
     EventTrack(title: title, artist: 'Artist of $title', duration: const Duration(seconds: 30));
 
-QueueEntry entry(String id, {int votes = 0, bool voted = false, String? artist}) => QueueEntry(
+QueueEntry entry(String id,
+        {int votes = 0, bool voted = false, String? artist, int deezerId = 0}) =>
+    QueueEntry(
       publicId: id,
       voteCount: votes,
-      track: artist == null
-          ? track('Song $id')
-          : EventTrack(title: 'Song $id', artist: artist, duration: const Duration(seconds: 30)),
+      track: EventTrack(
+        deezerId: deezerId,
+        title: 'Song $id',
+        artist: artist ?? 'Artist of Song $id',
+        duration: const Duration(seconds: 30),
+      ),
       viewerHasVoted: voted,
     );
 
 /// In-memory [LiveEventApi]. Answers with [eventSummary], [current],
 /// [canControl] and [queued]; throws [failure] from every call, or
-/// [nextFailure] from playNext only, or [voteFailure] from castVote only.
-/// Records what the buttons sent. A vote counts once, like the server's, and
-/// re-sorts [queued].
+/// [nextFailure] from playNext only, or [voteFailure] from castVote only, or
+/// [suggestFailure] from suggestSong only. Records what the buttons sent. A
+/// vote counts once, like the server's, and re-sorts [queued]. A suggestion
+/// joins [queued] with no votes, is refused like the server's when the song
+/// is queued or playing, and starts playing when nothing is.
 class FakeLiveEventApi implements LiveEventApi {
   EventSummary eventSummary = home.event('e1');
   EventPlayback current = EventPlayback.idle(DateTime(2026, 10, 3, 21));
@@ -37,6 +44,7 @@ class FakeLiveEventApi implements LiveEventApi {
   AppError? failure;
   AppError? nextFailure;
   AppError? voteFailure;
+  AppError? suggestFailure;
 
   int playbackReads = 0;
   int queueReads = 0;
@@ -45,6 +53,11 @@ class FakeLiveEventApi implements LiveEventApi {
   /// was when they were asked: a slow read.
   Completer<void>? holdQueue;
   final List<String> votes = [];
+  final List<int> suggested = [];
+
+  /// The songs a suggestion can name, as Deezer has them; any other id gets
+  /// a made-up song.
+  List<EventTrack> catalogue = const [];
   int nextCalls = 0;
   final List<({bool isPaused, Duration position})> sent = [];
 
@@ -138,6 +151,47 @@ class FakeLiveEventApi implements LiveEventApi {
           e,
     ]);
     return (accepted: accepted, queue: queued);
+  }
+
+  @override
+  Future<({List<QueueEntry> queue, EventPlayback? playback})> suggestSong(
+    String eventPublicId,
+    String userPublicId,
+    int deezerSongId,
+  ) async {
+    _fail();
+    suggested.add(deezerSongId);
+    if (suggestFailure != null) {
+      throw suggestFailure!;
+    }
+    if (current.track?.deezerId == deezerSongId ||
+        queued.any((e) => e.track.deezerId == deezerSongId)) {
+      throw const ConflictError('song already queued for this event');
+    }
+    final added = QueueEntry(
+      publicId: 's$deezerSongId',
+      voteCount: 0,
+      track: catalogue.where((t) => t.deezerId == deezerSongId).firstOrNull ??
+          EventTrack(
+            deezerId: deezerSongId,
+            title: 'Suggested $deezerSongId',
+            artist: 'Someone',
+            duration: const Duration(seconds: 30),
+          ),
+    );
+    // The server's autostart: a silent event plays the suggestion at once.
+    if (current.track == null) {
+      current = EventPlayback(
+        currentEntryId: 99,
+        track: added.track,
+        isPaused: false,
+        position: Duration.zero,
+        updatedAt: current.updatedAt,
+      );
+      return (queue: queued, playback: current);
+    }
+    queued = _sorted([...queued, added]);
+    return (queue: queued, playback: null);
   }
 }
 

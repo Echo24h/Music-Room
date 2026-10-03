@@ -6,6 +6,7 @@ import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
+import 'package:app/features/music/song/data/song_search_source.dart';
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/features/user/presentation/stores/current_user_store.dart';
 import 'package:go_router/go_router.dart';
@@ -26,6 +27,7 @@ Future<void> main() async {
   final userApi = UserGrpcSource.from(appNetwork);
   final eventApi = EventGrpcSource.from(appNetwork);
   final playlistApi = PlaylistGrpcSource.from(appNetwork);
+  final songSearchApi = MusicProviderGrpcSource.from(appNetwork);
 
   // 3. Restore the session before the router exists, so its first redirect
   //    already knows whether someone is signed in (no flash of the login page).
@@ -56,6 +58,7 @@ Future<void> main() async {
     liveEventApi: eventApi,
     eventInfoApi: eventApi,
     playlistApi: playlistApi,
+    songSearchApi: songSearchApi,
     router: createAppRouter(sessionStore),
   ));
 }
@@ -71,6 +74,7 @@ class MyApp extends StatelessWidget {
   final LiveEventApi liveEventApi;
   final EventInfoApi eventInfoApi;
   final PlaylistApi playlistApi;
+  final SongSearchApi songSearchApi;
   final GoRouter router;
 
   const MyApp({
@@ -84,6 +88,7 @@ class MyApp extends StatelessWidget {
     required this.liveEventApi,
     required this.eventInfoApi,
     required this.playlistApi,
+    required this.songSearchApi,
     required this.router,
   });
 
@@ -102,6 +107,7 @@ class MyApp extends StatelessWidget {
         Provider<LiveEventApi>.value(value: liveEventApi),
         Provider<EventInfoApi>.value(value: eventInfoApi),
         Provider<PlaylistApi>.value(value: playlistApi),
+        Provider<SongSearchApi>.value(value: songSearchApi),
 
         // Later we will have to pass the State Class that can fetch friends for example.
         // For now I will just use FutureBuilder to test the frontend backend connection.

@@ -274,7 +274,7 @@ Ajoute un morceau à la file de vote. Résout `deezer_song_id` via
 | --- | --- | --- |
 | `event_id` | `int64` (partie de l'URL) | |
 | `deezer_song_id` | `int64` | Id **Deezer** du morceau. |
-| `user_id` | `int64` | Doit pouvoir voir l'événement (visibilité seule — pas la licence de vote, qui ne restreint que le vote). |
+| `user_id` | `int64` | Rempli par le serveur (session). Suggérer suit la même licence que voter (`event#can_suggest_song`, `docs/permissions.md` §11) : visibilité, puis `invited_only` / `location_time`. |
 
 **Response** (`SuggestSongResponse`)
 

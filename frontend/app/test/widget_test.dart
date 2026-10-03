@@ -33,6 +33,7 @@ import 'events/fake_event_info_api.dart';
 import 'events/fake_live_event_api.dart';
 import 'home/fake_home_apis.dart';
 import 'mocks/mock_flutter_secure_storage.dart';
+import 'music/fake_song_search_api.dart';
 import 'user/fake_social_api.dart';
 
 void main() {
@@ -101,6 +102,7 @@ void main() {
         liveEventApi: FakeLiveEventApi(),
         eventInfoApi: FakeEventInfoApi(),
         playlistApi: playlists,
+        songSearchApi: FakeSongSearchApi(),
         router: createAppRouter(store),
       ),
     );
