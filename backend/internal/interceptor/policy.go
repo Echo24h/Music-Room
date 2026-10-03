@@ -209,6 +209,26 @@ var policies = map[string]Policy{
 		},
 	},
 
+	// No permission, like blocking: the answer is about the caller's own rows
+	// (their block, their friendship, their requests), and it must still
+	// answer once a block exists -- user#can_view_profile refuses then, and
+	// this is how a profile page learns it can offer Unblock. A block BY the
+	// target is not disclosed: the query reads user_blocks one way only.
+	"/music_room.v1.UserService/GetUserRelationship": {
+		CallerPublicIDField: "viewer_public_id",
+		Require: []Requirement{
+			{Type: authz.TypeUser, IDField: "target_public_id", Resolve: true, NotFound: true},
+		},
+	},
+	// Row-owned like the rest: the friendships row names both parties, and the
+	// caller's id is stamped from the session.
+	"/music_room.v1.UserService/RemoveFriend": {
+		CallerPublicIDField: "user_public_id",
+		Require: []Requirement{
+			{Type: authz.TypeUser, IDField: "friend_public_id", Resolve: true, NotFound: true},
+		},
+	},
+
 	// --- PlaylistService ----------------------------------------------------
 	"/music_room.v1.PlaylistService/CreatePlaylist": {CallerPublicIDField: "owner_public_id"},
 	"/music_room.v1.PlaylistService/GetPlaylist": {

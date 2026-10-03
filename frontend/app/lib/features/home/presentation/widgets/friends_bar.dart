@@ -13,10 +13,14 @@ import 'package:app/globals/app_router.dart';
 class FriendsBar extends StatelessWidget {
   final List<FriendSummary> friends;
 
+  /// Called when the user comes back from a friend's profile, where they may
+  /// have removed or blocked them: the row should not keep showing them.
+  final VoidCallback? onReturn;
+
   static const maxShown = 20;
   static const height = 92.0;
 
-  const FriendsBar({super.key, required this.friends});
+  const FriendsBar({super.key, required this.friends, this.onReturn});
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +32,7 @@ class FriendsBar extends StatelessWidget {
         semanticsLabel: 'Manage friends',
         onTap: () => context.push(friendsRoute),
       ),
-      for (final friend in shown) _FriendCircle(friend: friend),
+      for (final friend in shown) _FriendCircle(friend: friend, onReturn: onReturn),
       if (friends.length > maxShown)
         _ActionCircle(
           icon: Icons.arrow_forward,
@@ -99,8 +103,9 @@ class _Labelled extends StatelessWidget {
 
 class _FriendCircle extends StatelessWidget {
   final FriendSummary friend;
+  final VoidCallback? onReturn;
 
-  const _FriendCircle({required this.friend});
+  const _FriendCircle({required this.friend, this.onReturn});
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +113,10 @@ class _FriendCircle extends StatelessWidget {
       circle: UserAvatar(url: friend.avatarUrl, name: friend.displayName, radius: _circleRadius),
       label: friend.displayName,
       semanticsLabel: friend.displayName,
-      onTap: () => context.push(userPath(friend.publicId)),
+      onTap: () async {
+        await context.push(userPath(friend.publicId));
+        onReturn?.call();
+      },
     );
   }
 }

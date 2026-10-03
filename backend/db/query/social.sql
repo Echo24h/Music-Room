@@ -78,6 +78,35 @@ SELECT EXISTS(
        OR (blocker_id = sqlc.arg('other_user_id') AND blocked_id = sqlc.arg('user_id'))
 );
 
+-- Everything a profile page needs to pick its buttons, in one round trip.
+--
+-- blocked_by_viewer is DIRECTIONAL on purpose, unlike IsBlocked: the caller
+-- may learn that they blocked someone (it is their own row, and they need it to
+-- offer Unblock), never that someone blocked them -- that would disclose the
+-- block (docs/permissions.md §5). A block by the target therefore leaves this
+-- row reading "nothing", and GetUser's NotFound is the only sign.
+--
+-- At most one pending request exists per pair (friend_requests_one_open_per_pair),
+-- so at most one of the two request ids is non-zero (0 = none: COALESCE,
+-- because sqlc reads a scalar subquery as a non-null int64).
+-- name: GetRelationship :one
+SELECT
+    EXISTS(
+        SELECT 1 FROM user_blocks
+        WHERE blocker_id = sqlc.arg('viewer_id') AND blocked_id = sqlc.arg('target_id')
+    ) AS blocked_by_viewer,
+    EXISTS(
+        SELECT 1 FROM friendships
+        WHERE user_a_id = LEAST(sqlc.arg('viewer_id')::bigint, sqlc.arg('target_id')::bigint)
+          AND user_b_id = GREATEST(sqlc.arg('viewer_id')::bigint, sqlc.arg('target_id')::bigint)
+    ) AS friends,
+    COALESCE((SELECT id FROM friend_requests
+              WHERE requester_id = sqlc.arg('viewer_id') AND addressee_id = sqlc.arg('target_id')
+                AND status = 'pending'), 0)::bigint AS outgoing_request_id,
+    COALESCE((SELECT id FROM friend_requests
+              WHERE requester_id = sqlc.arg('target_id') AND addressee_id = sqlc.arg('viewer_id')
+                AND status = 'pending'), 0)::bigint AS incoming_request_id;
+
 -- One friend's detail, scoped to the viewer's own friendships: joining on
 -- friendships rather than a plain users lookup means "not my friend" and
 -- "doesn't exist" both come back as zero rows, exactly like GetPlaylistForUser

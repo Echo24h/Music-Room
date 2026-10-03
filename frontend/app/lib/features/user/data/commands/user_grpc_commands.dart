@@ -50,3 +50,70 @@ class GetFriendsCommand
   Future<GetFriendsResponse> execute(UserServiceClient client, GetFriendsRequest request) =>
       client.getFriends(request);
 }
+
+class GetUserRelationshipCommand extends RpcCallCommand<GetUserRelationshipRequest,
+    GetUserRelationshipResponse, UserServiceClient> {
+  const GetUserRelationshipCommand(super.request);
+
+  @override
+  Future<GetUserRelationshipResponse> execute(
+          UserServiceClient client, GetUserRelationshipRequest request) =>
+      client.getUserRelationship(request);
+}
+
+class SendFriendRequestCommand
+    extends RpcCallCommand<SendFriendRequestRequest, SendFriendRequestResponse, UserServiceClient> {
+  const SendFriendRequestCommand(super.request);
+
+  @override
+  Future<SendFriendRequestResponse> execute(
+          UserServiceClient client, SendFriendRequestRequest request) =>
+      client.sendFriendRequest(request);
+}
+
+class AcceptFriendRequestCommand extends RpcCallCommand<AcceptFriendRequestRequest,
+    AcceptFriendRequestResponse, UserServiceClient> {
+  const AcceptFriendRequestCommand(super.request);
+
+  @override
+  Future<AcceptFriendRequestResponse> execute(
+          UserServiceClient client, AcceptFriendRequestRequest request) =>
+      client.acceptFriendRequest(request);
+}
+
+class DeclineFriendRequestCommand extends RpcCallCommand<DeclineFriendRequestRequest,
+    DeclineFriendRequestResponse, UserServiceClient> {
+  const DeclineFriendRequestCommand(super.request);
+
+  @override
+  Future<DeclineFriendRequestResponse> execute(
+          UserServiceClient client, DeclineFriendRequestRequest request) =>
+      client.declineFriendRequest(request);
+}
+
+class RemoveFriendCommand
+    extends RpcCallCommand<RemoveFriendRequest, RemoveFriendResponse, UserServiceClient> {
+  const RemoveFriendCommand(super.request);
+
+  @override
+  Future<RemoveFriendResponse> execute(UserServiceClient client, RemoveFriendRequest request) =>
+      client.removeFriend(request);
+}
+
+class BlockUserCommand
+    extends RpcCallCommand<BlockUserRequest, BlockUserResponse, UserServiceClient> {
+  const BlockUserCommand(super.request);
+
+  @override
+  Future<BlockUserResponse> execute(UserServiceClient client, BlockUserRequest request) =>
+      client.blockUser(request);
+}
+
+class UnblockUserCommand
+    extends RpcCallCommand<UnblockUserRequest, UnblockUserResponse, UserServiceClient> {
+  const UnblockUserCommand(super.request);
+
+  @override
+  Future<UnblockUserResponse> execute(UserServiceClient client, UnblockUserRequest request) =>
+      client.unblockUser(request);
+}

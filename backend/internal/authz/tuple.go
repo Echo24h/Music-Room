@@ -163,6 +163,7 @@ const (
 	OriginRegister      = "register"
 	OriginProfileUpdate = "profile_update"
 	OriginFriendAccept  = "friend_accept"
+	OriginUnfriend      = "unfriend"
 	OriginBlock         = "block"
 	OriginUnblock       = "unblock"
 	OriginAvatarUpload  = "avatar_upload"

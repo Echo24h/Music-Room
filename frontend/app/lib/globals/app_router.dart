@@ -18,6 +18,7 @@ import 'package:app/pages/player_page.dart';
 import 'package:app/pages/playlists_page.dart';
 import 'package:app/pages/profile_page.dart';
 import 'package:app/pages/upcoming_event_page.dart';
+import 'package:app/pages/user_page.dart';
 import 'package:app/pages/settings_page.dart';
 import 'package:app/pages/playlist_page.dart';
 import 'package:app/pages/permissions_page.dart';
@@ -55,8 +56,8 @@ const eventsRoute = '/events';
 const playerRoute = '/player';
 
 // Pages the Home tab links to. An event's three screens are built
-// (UpcomingEventPage, LiveEventPage, EventRecapPage); the rest open a
-// ComingSoonPage. Top-level,
+// (UpcomingEventPage, LiveEventPage, EventRecapPage), and so is someone's
+// profile (UserPage); the rest open a ComingSoonPage. Top-level,
 // so full screen over the tabs like the profile; a page can move under its
 // tab's branch later, same URL.
 const friendsRoute = '/friends';
@@ -197,7 +198,7 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     ),
     GoRoute(
       path: '/users/:id',
-      builder: (context, state) => const ComingSoonPage(title: 'Profile', icon: Icons.person),
+      builder: (context, state) => UserPage(publicId: state.pathParameters['id']!),
     ),
     GoRoute(
       path: '/playlist',

@@ -1,5 +1,6 @@
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/profile_update.dart';
+import 'package:app/core/models/user/relationship.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/gen/music_room/v1/dto/user.pb.dart';
 import 'package:app/gen/music_room/v1/services/user_service.pb.dart';
@@ -46,6 +47,23 @@ extension FriendDTOMapping on FriendDTO {
         publicId: publicId,
         displayName: displayName,
         avatarUrl: avatarStorageKey.isEmpty ? null : mediaUrl(avatarStorageKey),
+      );
+}
+
+extension GetUserRelationshipResponseMapping on GetUserRelationshipResponse {
+  /// An unknown status reads as [FriendStatus.none]: offering "Add as friend"
+  /// is the safe default, and the server says if it does not apply.
+  Relationship toRelationship() => Relationship(
+        status: switch (status) {
+          'self' => FriendStatus.self,
+          'friends' => FriendStatus.friends,
+          'request_sent' => FriendStatus.requestSent,
+          'request_received' => FriendStatus.requestReceived,
+          _ => FriendStatus.none,
+        },
+        incomingRequestId: incomingRequestId == 0 ? null : incomingRequestId.toInt(),
+        blockedByMe: blocked,
+        displayName: displayName.isEmpty ? null : displayName,
       );
 }
 

@@ -531,8 +531,68 @@ func (r *Repository) Unblock(ctx context.Context, blockerID, blockedID int64) er
 				return struct{}{}, nil, err
 			}
 
+			// The graph's block is symmetric and one tuple pair serves both rows:
+			// if the other user still blocks back, the pair must stay. Deleting
+			// it would let one unblock lift a mutual block. IsBlocked checks both
+			// directions, and ours is gone, so true means theirs remains.
+			stillBlocked, err := queries.IsBlocked(ctx, sqlc.IsBlockedParams{
+				UserID: blockerID, OtherUserID: blockedID,
+			})
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+			if stillBlocked {
+				return struct{}{}, nil, nil
+			}
+
 			change := authz.Unblock(blocker.String(), blocked.String())
 			return struct{}{}, []authz.Change{change}, nil
+		})
+	return err
+}
+
+// Unfriend ends a friendship and revokes every device grant between the two.
+//
+// The grants for the same reason as Block: delegation is friends-only at grant
+// time, and nothing re-checks the friendship afterwards, so a grant to an
+// ex-friend would stay live (docs/permissions.md §11). Idempotent: with no
+// friendship there is nothing to delete, and the friend tuples are deleted
+// anyway, which is free.
+func (r *Repository) Unfriend(ctx context.Context, userID, friendID int64) error {
+	_, err := outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (struct{}, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			user, err := queries.GetUserPublicID(ctx, userID)
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+			friend, err := queries.GetUserPublicID(ctx, friendID)
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+
+			if err := queries.DeleteFriendship(ctx, sqlc.DeleteFriendshipParams{
+				UserID: userID, OtherUserID: friendID,
+			}); err != nil {
+				return struct{}{}, nil, err
+			}
+			revoked, err := queries.RevokeDeviceGrantsBetween(ctx, sqlc.RevokeDeviceGrantsBetweenParams{
+				UserID: userID, OtherUserID: friendID,
+			})
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+
+			changes := []authz.Change{authz.Unfriend(user.String(), friend.String())}
+			for _, grant := range revoked {
+				changes = append(changes, authz.RevokeDeviceControl(
+					grant.DevicePublicID.String(),
+					grant.GranteePublicID.String(),
+					authz.OriginUnfriend,
+				))
+			}
+			return struct{}{}, changes, nil
 		})
 	return err
 }

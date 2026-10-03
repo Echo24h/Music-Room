@@ -82,7 +82,7 @@ class _HomePageState extends State<HomePage> {
                   const height = FriendsBar.height;
                   final friends = state.data;
                   if (friends != null) {
-                    return FriendsBar(friends: friends);
+                    return FriendsBar(friends: friends, onReturn: _store.reloadFriends);
                   }
                   if (state.error case final error?) {
                     return SectionPlaceholder.error(error,

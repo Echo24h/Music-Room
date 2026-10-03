@@ -43,6 +43,7 @@ func allConstructors() map[string]Change {
 		"Friendship":         Friendship(ownerID, memberID),
 		"Block":              Block(ownerID, memberID),
 		"Unblock":            Unblock(ownerID, memberID),
+		"Unfriend":           Unfriend(ownerID, memberID),
 		"NewPlaylist":        NewPlaylist(objectID, ownerID, VisibilityPublic, EditLicenseEveryone),
 		"PlaylistVisibility": PlaylistVisibility(objectID, VisibilityPrivate),
 		"PlaylistMember":     PlaylistMember(objectID, memberID, RoleEditor),
@@ -358,6 +359,28 @@ func TestPairChangesShareAStableObjectKey(t *testing.T) {
 	}
 	if Block(ownerID, memberID).ObjectKey != Unblock(memberID, ownerID).ObjectKey {
 		t.Error("block and unblock of the same pair must share an ObjectKey, or they can be reordered")
+	}
+	if forward.ObjectKey != Unfriend(memberID, ownerID).ObjectKey {
+		t.Error("accept and unfriend of the same pair must share an ObjectKey, or they can be reordered")
+	}
+}
+
+// RemoveFriend deletes the friendships row, so the graph must lose `friend` in
+// both directions -- one would leave half the pair reading the other's
+// friends-only fields.
+func TestUnfriendDeletesBothDirections(t *testing.T) {
+	change := Unfriend(ownerID, memberID)
+
+	if len(change.Writes) != 0 {
+		t.Errorf("unfriend writes nothing, got %#v", change.Writes)
+	}
+	if len(change.Deletes) != 2 {
+		t.Fatalf("want friend deleted in both directions, got %#v", change.Deletes)
+	}
+	for _, tuple := range change.Deletes {
+		if tuple.Relation != RelFriend {
+			t.Errorf("delete of %q, want friend", tuple.Relation)
+		}
 	}
 }
 

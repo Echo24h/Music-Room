@@ -33,6 +33,7 @@ import 'events/fake_event_info_api.dart';
 import 'events/fake_live_event_api.dart';
 import 'home/fake_home_apis.dart';
 import 'mocks/mock_flutter_secure_storage.dart';
+import 'user/fake_social_api.dart';
 
 void main() {
   late FakeAuthApi api;
@@ -95,6 +96,7 @@ void main() {
         sessionStore: store,
         currentUserStore: currentUser,
         userApi: users,
+        socialApi: FakeSocialApi(),
         eventApi: FakeEventApi(),
         liveEventApi: FakeLiveEventApi(),
         eventInfoApi: FakeEventInfoApi(),

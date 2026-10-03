@@ -51,6 +51,7 @@ Future<void> main() async {
     sessionStore: sessionStore,
     currentUserStore: currentUserStore,
     userApi: userApi,
+    socialApi: userApi,
     eventApi: eventApi,
     liveEventApi: eventApi,
     eventInfoApi: eventApi,
@@ -65,6 +66,7 @@ class MyApp extends StatelessWidget {
   final SessionStore sessionStore;
   final CurrentUserStore currentUserStore;
   final UserApi userApi;
+  final SocialApi socialApi;
   final EventApi eventApi;
   final LiveEventApi liveEventApi;
   final EventInfoApi eventInfoApi;
@@ -77,6 +79,7 @@ class MyApp extends StatelessWidget {
     required this.sessionStore,
     required this.currentUserStore,
     required this.userApi,
+    required this.socialApi,
     required this.eventApi,
     required this.liveEventApi,
     required this.eventInfoApi,
@@ -94,6 +97,7 @@ class MyApp extends StatelessWidget {
         Provider<CurrentUserStore>.value(value: currentUserStore),
         // Transports, not state: page-level stores (ProfileStore, HomeStore) take them.
         Provider<UserApi>.value(value: userApi),
+        Provider<SocialApi>.value(value: socialApi),
         Provider<EventApi>.value(value: eventApi),
         Provider<LiveEventApi>.value(value: liveEventApi),
         Provider<EventInfoApi>.value(value: eventInfoApi),

@@ -295,6 +295,19 @@ package.
 - [ ] **Brute-force protection** — `login_attempts` exists; nothing under `internal/` reads it.
   Per-account and per-IP backoff on `Login`, the same on `VerifyEmail` and password reset (a
   6-digit code is 10⁶ guesses), plus a coarse rate limit on the HTTP gateway.
+- [ ] **Social rate limiting.** Nothing limits `SendFriendRequest`, `RemoveFriend`, `BlockUser`
+  or `UnblockUser` today, so a client can loop add → remove → add, or block → unblock → block,
+  as fast as it likes. Two layers:
+  - a **per-user rate limit** on the four RPCs (N calls per minute, then `RESOURCE_EXHAUSTED`);
+  - a **minimum delay per pair**: no new request to someone right after they declined one or
+    after an unfriend (days, not seconds), and no unblock within a short window of the block
+    (and the reverse), so a block cannot be flapped to re-trigger notifications or wipe state.
+
+  Where the timestamps live: `friend_requests.created_at` / `responded_at` cover send and
+  decline, `user_blocks.created_at` covers block. **Unfriend and unblock delete their row**, so
+  their time has nowhere to go yet: a Redis key with a TTL per pair (`docs/data-model.md` §5
+  already lists what would move there), or `activity_logs` once something writes it (above).
+  Checked in the handler, after the interceptor; the app shows the refusal as "try again later".
 - [ ] **`ListObjects`** in `internal/authz` — needed by §2 and §3:
 
   ```go
@@ -368,9 +381,22 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
 - [ ] **Client metadata** on every call: platform, device model, app version (§6). A second
   client interceptor next to `AuthInterceptor`.
 - [ ] **Profile**: public / friends-only / private fields, music preferences, avatar.
-- [ ] **Friends**: search, requests, accept/decline, block. The Home friends row is done; it links
-  to two placeholder pages still to build: the friends list (`/friends`: search, remove, block)
-  and a friend's profile (`/users/:id`).
+- [ ] **Friends**: search, requests, accept/decline, block. The Home friends row is done, and so is
+  **someone's profile** (`/users/:id`, `pages/user_page.dart`). That page is one page for every
+  relationship, so any list of people can link to it: Add as friend → "Request sent"
+  (disabled) / Accept + Decline / Remove friend (confirmed) / Unblock, and Block (confirmed)
+  on every profile but your own; a profile refused with no block of yours reads "isn't
+  available" and does not say why. Backend for it: `GetUserRelationship` (answers even once a
+  block exists, never discloses a block by the other user) and `RemoveFriend` (also revokes
+  device grants, `docs/permissions.md` §11); `Repository.Unblock` no longer lifts a mutual
+  block in the graph. Still open:
+  - the friends list (`/friends`: search, remove, block) and finding someone who is not yet a
+    friend: today only the Home row links to a profile, and event members carry no public id;
+  - **cancelling a sent request**: `docs/permissions.md` §5 lists it, left out on purpose for
+    now, so "Request sent" waits for an answer;
+  - **music preferences** on the profile: `UserDTO` carries them, `UserProfile` does not map
+    them yet;
+  - rate limiting and delays between these actions (§6).
 - [ ] **Playlist Editor**: list, create, open, add / move / remove, invite, visibility and licence
   — replacing the hardcoded mock repository — with live updates (§5) and a visible conflict
   path when a move is rejected.

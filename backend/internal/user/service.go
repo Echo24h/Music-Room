@@ -628,6 +628,81 @@ func (s *Service) ListBlockedUsers(ctx context.Context, req *pb.ListBlockedUsers
 	return &pb.ListBlockedUsersResponse{BlockedUsers: blocked}, nil
 }
 
+// Les valeurs de GetUserRelationshipResponse.status.
+const (
+	relationshipSelf            = "self"
+	relationshipNone            = "none"
+	relationshipFriends         = "friends"
+	relationshipRequestSent     = "request_sent"
+	relationshipRequestReceived = "request_received"
+)
+
+// GetUserRelationship dit où en est l'appelant avec un autre compte, pour
+// qu'une page de profil choisisse ses boutons. Aucune permission n'est
+// vérifiée en amont (comme BlockUser) : la réponse ne porte que sur les
+// propres lignes de l'appelant, et elle doit répondre même quand un blocage
+// existe -- GetUser est alors refusé, et c'est ici que la page apprend
+// qu'elle peut proposer "Débloquer".
+//
+// Un blocage par l'AUTRE compte n'est jamais révélé : GetRelationship ne
+// lit user_blocks que dans le sens appelant -> cible, et le blocage a déjà
+// supprimé l'amitié et annulé les demandes, donc la réponse est "none".
+func (s *Service) GetUserRelationship(ctx context.Context, req *pb.GetUserRelationshipRequest) (*pb.GetUserRelationshipResponse, error) {
+	if req.GetViewerId() <= 0 || req.GetTargetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "viewer_id and target_id are required")
+	}
+	if req.GetViewerId() == req.GetTargetId() {
+		return &pb.GetUserRelationshipResponse{Status: relationshipSelf}, nil
+	}
+	queries := db.New(s.pool)
+
+	row, err := queries.GetRelationship(ctx, db.GetRelationshipParams{
+		ViewerID: req.GetViewerId(), TargetID: req.GetTargetId(),
+	})
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not load relationship")
+	}
+
+	resp := &pb.GetUserRelationshipResponse{Status: relationshipNone, Blocked: row.BlockedByViewer}
+	switch {
+	case row.Friends:
+		resp.Status = relationshipFriends
+	case row.OutgoingRequestID != 0:
+		resp.Status = relationshipRequestSent
+	case row.IncomingRequestID != 0:
+		resp.Status = relationshipRequestReceived
+		resp.IncomingRequestId = row.IncomingRequestID
+	}
+
+	// GetUser refuse la carte de base dès qu'un blocage existe ; l'appelant a
+	// besoin du nom pour savoir qui il débloque, et le voit déjà dans
+	// ListBlockedUsers.
+	if row.BlockedByViewer {
+		target, err := queries.GetUserByID(ctx, req.GetTargetId())
+		if err != nil {
+			return nil, databaseError(err, "user not found")
+		}
+		resp.DisplayName = target.DisplayName
+	}
+	return resp, nil
+}
+
+// RemoveFriend rompt une amitié et retire toutes les délégations entre les
+// deux comptes (voir Repository.Unfriend). Idempotent : retirer quelqu'un qui
+// n'est pas un ami n'est pas une erreur, c'est l'état voulu.
+func (s *Service) RemoveFriend(ctx context.Context, req *pb.RemoveFriendRequest) (*pb.RemoveFriendResponse, error) {
+	if req.GetUserId() <= 0 || req.GetFriendId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "user_id and friend_id are required")
+	}
+	if req.GetUserId() == req.GetFriendId() {
+		return nil, status.Error(codes.InvalidArgument, "cannot unfriend yourself")
+	}
+	if err := s.repo.Unfriend(ctx, req.GetUserId(), req.GetFriendId()); err != nil {
+		return nil, status.Error(codes.Internal, "could not remove friend")
+	}
+	return &pb.RemoveFriendResponse{}, nil
+}
+
 func friendRequestDTO(id, requesterID, addresseeID int64, requestStatus string, message pgtype.Text, createdAt pgtype.Timestamptz) *pb.FriendRequestDTO {
 	return &pb.FriendRequestDTO{
 		Id: id, RequesterId: requesterID, AddresseeId: addresseeID, Status: requestStatus,

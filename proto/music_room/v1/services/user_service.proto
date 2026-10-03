@@ -97,6 +97,20 @@ service UserService {
   rpc ListBlockedUsers(ListBlockedUsersRequest) returns (ListBlockedUsersResponse) {
     option (google.api.http) = {get: "/v1/users/{blocker_public_id}/blocks"};
   }
+
+  // Where the caller stands with one user: friends, a pending request either
+  // way, or blocked by the caller. Answers even when a block exists, unlike
+  // GetUser, so a profile page can still offer Unblock. A block by the OTHER
+  // user is never reported: it reads as `none` (docs/permissions.md §5).
+  rpc GetUserRelationship(GetUserRelationshipRequest) returns (GetUserRelationshipResponse) {
+    option (google.api.http) = {get: "/v1/users/{target_public_id}/relationship"};
+  }
+  // Ends a friendship, and takes back every device grant between the two:
+  // delegation is friends-only at grant time, so nothing else would
+  // (docs/permissions.md §11). Succeeds when they were not friends.
+  rpc RemoveFriend(RemoveFriendRequest) returns (RemoveFriendResponse) {
+    option (google.api.http) = {delete: "/v1/users/{user_public_id}/friends/{friend_public_id}"};
+  }
 }
 
 // Get user for a specific user ID
@@ -258,3 +272,28 @@ message ListBlockedUsersRequest {
 message ListBlockedUsersResponse {
   repeated BlockedUserDTO blocked_users = 1;
 }
+
+message GetUserRelationshipRequest {
+  int64 viewer_id = 1;
+  int64 target_id = 2;
+  string viewer_public_id = 3; // the caller; must match the session.
+  string target_public_id = 4;
+}
+
+message GetUserRelationshipResponse {
+  string status = 1; // self | none | friends | request_sent | request_received
+  int64 incoming_request_id = 2; // set for request_received: the id Accept/Decline take
+  bool blocked = 3; // the caller blocked the target
+  // Only when `blocked`: GetUser is refused then, and the caller already sees
+  // this name in ListBlockedUsers.
+  string display_name = 4;
+}
+
+message RemoveFriendRequest {
+  int64 user_id = 1;
+  int64 friend_id = 2;
+  string user_public_id = 3; // the caller; must match the session.
+  string friend_public_id = 4;
+}
+
+message RemoveFriendResponse {}
