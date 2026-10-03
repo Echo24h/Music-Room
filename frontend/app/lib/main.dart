@@ -4,7 +4,10 @@ import 'package:app/features/auth/data/auth_source.dart';
 import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/event/data/event_source.dart';
+import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/user/data/user_source.dart';
+import 'package:app/features/user/presentation/stores/current_user_store.dart';
 import 'package:go_router/go_router.dart';
 import 'package:app/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +24,8 @@ Future<void> main() async {
   final appNetwork = await AppNetwork.connect();
 
   final userApi = UserGrpcSource.from(appNetwork);
+  final eventApi = EventGrpcSource.from(appNetwork);
+  final playlistApi = PlaylistGrpcSource.from(appNetwork);
 
   // 3. Restore the session before the router exists, so its first redirect
   //    already knows whether someone is signed in (no flash of the login page).
@@ -36,11 +41,18 @@ Future<void> main() async {
   );
   await sessionStore.start();
 
-  // 4. Pass instances into MyApp
+  // 4. The signed-in user's profile, for the picture in every tab's top bar.
+  //    Follows the session: loads on sign-in, clears on sign-out.
+  final currentUserStore = CurrentUserStore(userApi, sessionStore)..start();
+
+  // 5. Pass instances into MyApp
   runApp(MyApp(
     appNetwork: appNetwork,
     sessionStore: sessionStore,
+    currentUserStore: currentUserStore,
     userApi: userApi,
+    eventApi: eventApi,
+    playlistApi: playlistApi,
     router: createAppRouter(sessionStore),
   ));
 }
@@ -49,14 +61,20 @@ class MyApp extends StatelessWidget {
 
   final AppNetwork appNetwork;
   final SessionStore sessionStore;
+  final CurrentUserStore currentUserStore;
   final UserApi userApi;
+  final EventApi eventApi;
+  final PlaylistApi playlistApi;
   final GoRouter router;
 
   const MyApp({
     super.key,
     required this.appNetwork,
     required this.sessionStore,
+    required this.currentUserStore,
     required this.userApi,
+    required this.eventApi,
+    required this.playlistApi,
     required this.router,
   });
 
@@ -67,8 +85,11 @@ class MyApp extends StatelessWidget {
         // Provide AppNetwork to the rest of the widget tree
         Provider<AppNetwork>.value(value: appNetwork),
         Provider<SessionStore>.value(value: sessionStore),
-        // A transport, not state: page-level stores (ProfileStore) take it.
+        Provider<CurrentUserStore>.value(value: currentUserStore),
+        // Transports, not state: page-level stores (ProfileStore, HomeStore) take them.
         Provider<UserApi>.value(value: userApi),
+        Provider<EventApi>.value(value: eventApi),
+        Provider<PlaylistApi>.value(value: playlistApi),
 
         // Later we will have to pass the State Class that can fetch friends for example.
         // For now I will just use FutureBuilder to test the frontend backend connection.

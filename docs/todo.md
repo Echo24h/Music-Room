@@ -58,9 +58,31 @@ bonuses.
   `ABORTED` (or rebased server-side — decide and write down which), never applied blind.
 - [ ] **`SetPlaylistEditLicense`** — the licence can only be chosen at creation. Owner-only;
   it rewrites the `editor` tuples like `SetPlaylistVisibility` rewrites `viewer`.
-- [ ] **`ListPlaylists`** — mine, public, invited-to. Needs `ListObjects` (§6), not a `SELECT`
-  filtered in Go: that is exactly how a private playlist leaks into a listing
+- [ ] **`ListLibraryPlaylists(user_public_id)`** — feeds the app's Playlists tab
+  (`PlaylistApi.library` in `features/music/playlist/data/playlist_source.dart` returns an empty
+  list until it exists). The caller's library in one response, so the app's pills (All, Mine,
+  Shared with me, Friends') filter it locally: the playlists they own, those they are a member
+  of, and the **public** playlists owned by their friends; owners blocked in either direction
+  left out; `updated_at` desc. Needs `ListObjects` (§6) for anything not owned by the caller, not
+  a `SELECT` filtered in Go: that is exactly how a private playlist leaks into a listing
   (`docs/permissions.md` §10).
+- [ ] **`SearchPublicPlaylists(query, page_size, page_token)`** — the tab's Public pill
+  (`PlaylistApi.publicPlaylists`, empty until then). Public, not deleted, name matched
+  case-insensitively; newest first when `query` is empty; `next_page_token` empty on the last
+  page. Same blocked-owner rule.
+- [ ] **`PlaylistListItemDTO`**, returned by both: the playlist's `public_id`, `name`,
+  `song_count`; `owner { public_id, display_name }`; `editor_count` (owner + admins + editors in
+  `playlist_members`); `first_song_cover_url` (the album art of the song at the lowest
+  `position`, empty for an empty playlist); `relation` — `mine` / `shared` (member, not owner) /
+  `friend` (a friend owns it, caller not a member) / `public`, first match wins — and
+  `owner_is_friend`, separate so a friend's playlist the caller edits shows under both Shared and
+  Friends'. The app's model is `core/models/playlist/library_playlist.dart`.
+- [ ] **`ListRecentPlaylists(user_public_id, limit)`** — feeds the app's Home "recent playlists"
+  row (`features/music/playlist/data/playlist_source.dart` returns an empty list until it exists).
+  First the source playlists of events the caller hosted or joined, most recent event first; then
+  topped up with playlists they own or are a member of, by `updated_at`; at most `limit`, no
+  duplicates. The ordering is the server's, so the app shows the list as it comes. Same
+  `ListObjects` caveat as above for anything not owned by the caller.
 - [ ] **`ListPlaylistOpsSince`** as an RPC — the query exists and is the whole reason revisions
   are gapless; without an RPC a reconnecting client has to refetch.
 - [ ] `DeletePlaylist`, change a member's role, transfer ownership — `can_delete`,
@@ -72,6 +94,14 @@ bonuses.
   hosts (the interceptor overwrites `user_id` with the session's, which closed a leak and removed
   discovery with it). The subject requires that everyone can find a public event and invited
   users can find a private one. Needs `ListObjects(user, can_view, event)` (§6).
+  The app's Home carousel (past / live / upcoming) calls `GetMusicEvents`, so it also only shows
+  hosted events until this lists the events the caller joined (`event_members`) or was invited to.
+- [ ] **No RPC changes an event's `starts_at` / `ends_at`.** `CreateEvent` sets them (validated
+  in `eventWindow`, `internal/event/dto.go`) and the app sorts its Events tab by them, but a
+  host cannot move an event once created. Events created before that have neither, and the app
+  shows them as "No date set".
+- [ ] **`MusicEventDTO.source_playlist_id` is the internal int64.** A client can only open a
+  playlist by its public UUID: add `source_playlist_public_id`.
 - [ ] **Event lifecycle.** `events.status` is neither transitioned nor checked. Needs RPCs (or
   scheduler transitions) for `scheduled → live → paused → ended`, `scheduler.go` wired to them,
   and the check at the PLACEHOLDER in `requireVoteResiduals` (`internal/event/access.go`):
@@ -219,12 +249,27 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
 - [ ] **Client metadata** on every call: platform, device model, app version (§6). A second
   client interceptor next to `AuthInterceptor`.
 - [ ] **Profile**: public / friends-only / private fields, music preferences, avatar.
-- [ ] **Friends**: search, requests, accept/decline, block.
+- [ ] **Friends**: search, requests, accept/decline, block. The Home friends row is done; it links
+  to two placeholder pages still to build: the friends list (`/friends`: search, remove, block)
+  and a friend's profile (`/users/:id`).
 - [ ] **Playlist Editor**: list, create, open, add / move / remove, invite, visibility and licence
   — replacing the hardcoded mock repository — with live updates (§5) and a visible conflict
   path when a move is rejected.
+  The Playlists tab (library with its pills and the Public search) is built and waits on
+  `ListLibraryPlaylists` / `SearchPublicPlaylists` (§2); it links to the playlist viewer
+  (`/playlists/:id`, placeholder). Its "Create playlist" button calls `CreatePlaylist`; until
+  `ListLibraryPlaylists` exists the new playlist is only added to the page's in-memory list, so a
+  refresh drops it from view (it is still on the server).
 - [ ] **Track Vote**: discover/create an event, invite, suggest, vote, live queue; location
   permission (`geolocator`) for `location_time` events.
+  The Home carousel is done; the Home playlists row links to the playlist viewer
+  (`/playlists/:id`, placeholder). The Events tab is built: Current / Upcoming / Previous pills
+  over the user's events (hosted only until §3's discovery item), and "Create event" calls
+  `CreateEvent` with the planned times. An event opens one of three placeholders by phase
+  (`eventPathFor` in `app_router.dart`, used by the carousel too): the live collaboration
+  screen (`/events/:id/live`), the info page (`/events/:id`) or the recap
+  (`/events/:id/recap`). The create form leaves out `location_time` (venue, radius, vote
+  window: needs a map and `geolocator`) and seeding from a playlist.
 - [ ] **Control Delegation**: register this device on first launch, grant/revoke control to
   friends, a remote-control screen.
 - [ ] **Audio playback** — there is no player dependency. Deezer's 30-second previews through

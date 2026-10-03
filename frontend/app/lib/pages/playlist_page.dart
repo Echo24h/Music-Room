@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/widget_previews.dart';
 import 'package:go_router/go_router.dart';
+import 'package:app/globals/app_router.dart';
 
 import 'package:app/core/models/models.dart';
 import 'package:app/core/network/app_network.dart';
@@ -148,7 +149,7 @@ class _PlaylistPageState2 extends State<PlaylistPage> {
                 if (context.canPop()) {
                   context.pop();
                 } else {
-                  context.go('/home-page');
+                  context.go(homeRoute);
                 }
               },
             ),
@@ -967,7 +968,7 @@ class SongCardTile extends StatelessWidget {
 //             if (context.canPop()) {
 //               context.pop();
 //             } else {
-//               context.go('/home-page');
+//               context.go(homeRoute);
 //             }
 //           },
 //         ),

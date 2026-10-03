@@ -41,3 +41,12 @@ class DeleteAvatarCommand
   Future<DeleteAvatarResponse> execute(UserServiceClient client, DeleteAvatarRequest request) =>
       client.deleteAvatar(request);
 }
+
+class GetFriendsCommand
+    extends RpcCallCommand<GetFriendsRequest, GetFriendsResponse, UserServiceClient> {
+  const GetFriendsCommand(super.request);
+
+  @override
+  Future<GetFriendsResponse> execute(UserServiceClient client, GetFriendsRequest request) =>
+      client.getFriends(request);
+}

@@ -178,6 +178,13 @@ message CreateEventRequest {
   string vote_window_timezone = 12; // IANA zone, e.g. "Europe/Paris".
   string host_public_id = 13; // the caller; must match the session.
   string source_playlist_public_id = 14; // empty = start with an empty queue.
+
+  // When the event is planned to run, unix seconds; 0 = not set. Set both or
+  // neither: ends_at must be after starts_at and not already past. A start in
+  // the past is accepted, so an event can start right away. Clients sort
+  // events into past / now / upcoming with these (MusicEventDTO.starts_at).
+  int64 starts_at = 15;
+  int64 ends_at = 16;
 }
 message CreateEventResponse {
   MusicEventDTO event = 1;

@@ -29,6 +29,7 @@ func eventDTO(e db.Event) *pb.MusicEventDTO {
 		SourcePlaylistId: e.SourcePlaylistID.Int64, Name: e.Name, Description: e.Description.String,
 		Visibility: string(e.Visibility), VoteLicense: string(e.VoteLicense), Status: string(e.Status),
 		Revision: e.Revision, CreatedAt: e.CreatedAt.Time.Unix(), UpdatedAt: e.UpdatedAt.Time.Unix(),
+		StartsAt: unixOrZero(e.StartsAt), EndsAt: unixOrZero(e.EndsAt),
 	}
 }
 
@@ -76,6 +77,33 @@ func parseVoteWindowTime(value string) (pgtype.Time, error) {
 	}
 	micros := (time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute).Microseconds()
 	return pgtype.Time{Microseconds: micros, Valid: true}, nil
+}
+
+// eventWindow valide et convertit les horaires prévus d'un événement
+// (starts_at/ends_at, secondes unix, 0 = non fourni). Les deux ou aucun : un
+// seul ne permet pas de classer l'événement en passé / en cours / à venir.
+// La fin doit suivre le début -- vérifié ici plutôt que de laisser la
+// contrainte events_window_check remonter en Internal -- et ne pas être déjà
+// passée. Un début dans le passé est accepté, pour un événement qui commence
+// tout de suite.
+func eventWindow(startsAt, endsAt int64, now time.Time) (pgtype.Timestamptz, pgtype.Timestamptz, error) {
+	if startsAt == 0 && endsAt == 0 {
+		return pgtype.Timestamptz{}, pgtype.Timestamptz{}, nil
+	}
+	if startsAt == 0 || endsAt == 0 {
+		return pgtype.Timestamptz{}, pgtype.Timestamptz{},
+			status.Error(codes.InvalidArgument, "starts_at and ends_at must be set together")
+	}
+	if endsAt <= startsAt {
+		return pgtype.Timestamptz{}, pgtype.Timestamptz{},
+			status.Error(codes.InvalidArgument, "ends_at must be after starts_at")
+	}
+	if endsAt <= now.Unix() {
+		return pgtype.Timestamptz{}, pgtype.Timestamptz{},
+			status.Error(codes.InvalidArgument, "ends_at must be in the future")
+	}
+	return pgtype.Timestamptz{Time: time.Unix(startsAt, 0).UTC(), Valid: true},
+		pgtype.Timestamptz{Time: time.Unix(endsAt, 0).UTC(), Valid: true}, nil
 }
 
 func databaseError(err error) error {

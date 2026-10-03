@@ -11,15 +11,25 @@ import 'package:app/core/network/app_network.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/data/session_repository.dart';
+import 'package:app/core/models/user/user_profile.dart';
+import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/user/presentation/stores/current_user_store.dart';
+import 'package:app/features/user/presentation/widgets/profile_button.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/main.dart';
+import 'package:app/pages/events_page.dart';
 import 'package:app/pages/forgot_password_page.dart';
+import 'package:app/pages/home_page.dart';
 import 'package:app/pages/login_page.dart';
+import 'package:app/pages/player_page.dart';
+import 'package:app/pages/playlists_page.dart';
+import 'package:app/pages/profile_page.dart';
 import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
 
 import 'auth/fake_auth_api.dart';
+import 'home/fake_home_apis.dart';
 import 'mocks/mock_flutter_secure_storage.dart';
 
 void main() {
@@ -27,6 +37,7 @@ void main() {
   late AppNetwork appNetwork;
   late FakeUserApi users;
   late SessionStore store;
+  late FakePlaylistApi playlists;
 
   // Connected once, in a zone that swallows its errors: AppNetwork.connect
   // also opens a WebSocket to localhost:8080, and with no backend that fails
@@ -72,11 +83,18 @@ void main() {
   });
 
   Future<void> pumpApp(WidgetTester tester) async {
+    playlists = FakePlaylistApi()..libraryPlaylists = [libraryPlaylist('mine')];
+    // Built here, not in setUp: some tests replace [store].
+    final currentUser = CurrentUserStore(users, store)..start();
+    addTearDown(currentUser.stop);
     await tester.pumpWidget(
       MyApp(
         appNetwork: appNetwork,
         sessionStore: store,
+        currentUserStore: currentUser,
         userApi: users,
+        eventApi: FakeEventApi(),
+        playlistApi: playlists,
         router: createAppRouter(store),
       ),
     );
@@ -89,8 +107,6 @@ void main() {
     expect(find.byType(LoginPage), findsOneWidget);
   });
 
-  // Where a verified login lands is covered by test/auth/auth_redirect_test.dart:
-  // the home page loads network images, which widget tests cannot fetch.
   testWidgets('logging in with an unverified email opens the verification page',
       (tester) async {
     await pumpApp(tester);
@@ -102,6 +118,135 @@ void main() {
 
     expect(api.calls, ['login']);
     expect(find.byType(VerifyEmailPage), findsOneWidget);
+  });
+
+  Future<void> signIn(WidgetTester tester) async {
+    await tester.enterText(find.byType(TextFormField).at(0), 'neo@example.test');
+    await tester.enterText(find.byType(TextFormField).at(1), 'password1234');
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+  }
+
+  group('signed in, the tabs', () {
+    setUp(() => api.emailVerified = true);
+
+    Finder profileButton() => find.byType(ProfileButton);
+
+    testWidgets('a verified login lands on Home, with the user in the top bar', (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.descendant(of: profileButton(), matching: find.text('neo')), findsOneWidget);
+      // getProfile: the top bar's picture. getFriends: the Home friends row.
+      expect(api.calls, containsAll(['login', 'getProfile', 'getFriends']));
+    });
+
+    testWidgets('each tab shows its page', (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+
+      for (final (label, page) in [
+        ('Playlists', PlaylistsPage),
+        ('Events', EventsPage),
+        ('Player', PlayerPage),
+        ('Home', HomePage),
+      ]) {
+        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+        await tester.pumpAndSettle();
+        expect(find.byType(page), findsOneWidget, reason: label);
+        expect(profileButton(), findsOneWidget, reason: label);
+      }
+      expect(find.byType(PlaylistsPage), findsNothing); // kept alive, but offstage
+    });
+
+    testWidgets('the Playlists tab always opens on All, keeping what it loaded', (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+      Future<void> tapTab(String label) async {
+        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+        await tester.pumpAndSettle();
+      }
+
+      bool selected(String label) =>
+          tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label)).selected;
+
+      await tapTab('Playlists');
+      expect(selected('All'), isTrue);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Mine'));
+      await tester.pumpAndSettle();
+      expect(selected('Mine'), isTrue);
+
+      await tapTab('Home');
+      await tapTab('Playlists');
+      expect(selected('All'), isTrue);
+      expect(playlists.calls.where((c) => c == 'library'), hasLength(1));
+    });
+
+    testWidgets('the Events tab always opens on Current', (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+      Future<void> tapTab(String label) async {
+        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+        await tester.pumpAndSettle();
+      }
+
+      bool selected(String label) =>
+          tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label)).selected;
+
+      await tapTab('Events');
+      expect(selected('Current'), isTrue);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Upcoming'));
+      await tester.pumpAndSettle();
+      expect(selected('Upcoming'), isTrue);
+
+      await tapTab('Home');
+      await tapTab('Events');
+      expect(selected('Current'), isTrue);
+    });
+
+    testWidgets('the profile button opens the profile full screen; back returns to the tab',
+        (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Events')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(profileButton());
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(EventsPage), findsOneWidget);
+    });
+
+    testWidgets('a picture changed since sign-in shows once the profile page has loaded it',
+        (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+      String? avatarUrl() => tester
+          .widget<UserAvatar>(find.descendant(of: profileButton(), matching: find.byType(UserAvatar)))
+          .url;
+      expect(avatarUrl(), isNull);
+
+      users.profile = const UserProfile(
+        publicId: 'u-1',
+        displayName: 'neo',
+        avatarUrl: 'http://media.test/avatars/1.png',
+        visibility: {},
+      );
+      await tester.tap(profileButton());
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(avatarUrl(), 'http://media.test/avatars/1.png');
+    });
   });
 
   Future<void> tapText(WidgetTester tester, String text) async {

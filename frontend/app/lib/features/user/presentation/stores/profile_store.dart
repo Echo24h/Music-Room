@@ -27,7 +27,11 @@ class ProfileStore {
   /// save), and writing to a disposed notifier throws.
   bool _stopped = false;
 
-  ProfileStore(this._users, this._userPublicId);
+  /// Called with every profile loaded or saved here, so the rest of the app
+  /// (CurrentUserStore, the top bar) sees a new picture without refetching.
+  final void Function(UserProfile profile)? onChanged;
+
+  ProfileStore(this._users, this._userPublicId, {this.onChanged});
 
   UserProfile? get profile => state.value.data;
 
@@ -41,6 +45,12 @@ class ProfileStore {
   void _set(ItemState<UserProfile> next) {
     if (!_stopped) {
       state.value = next;
+    }
+    // Even after stop: a save that finishes once the page is closed still
+    // happened on the server.
+    final loaded = next.data;
+    if (!next.isLoading && !next.hasError && loaded != null) {
+      onChanged?.call(loaded);
     }
   }
 

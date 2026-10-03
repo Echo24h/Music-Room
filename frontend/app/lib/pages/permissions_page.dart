@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:go_router/go_router.dart';
+import 'package:app/globals/app_router.dart';
 
 
 class PermissionsPage extends StatefulWidget {
@@ -112,7 +113,7 @@ class _PermissionsPageState extends State<PermissionsPage>
             if (context.canPop()) {
               context.pop();
             } else {
-              context.go('/settings');
+              context.go(settingsRoute);
             }
           },
         ),

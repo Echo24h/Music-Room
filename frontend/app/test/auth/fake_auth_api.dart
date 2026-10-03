@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/auth/auth_user.dart';
 import 'package:app/core/models/auth/oauth_provider.dart';
+import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/features/auth/data/auth_source.dart';
@@ -93,6 +94,8 @@ class FakeUserApi implements UserApi {
   final List<(String, ProfileUpdate)> updates = [];
   final List<(Uint8List, String)> avatars = [];
 
+  List<FriendSummary> friends = const [];
+
   UserProfile profile = const UserProfile(
     publicId: 'u-1',
     displayName: 'neo',
@@ -148,7 +151,13 @@ class FakeUserApi implements UserApi {
     return profile = _withAvatar(null);
   }
 
-  UserProfile _withAvatar(String? url) => UserProfile(
+  @override
+  Future<List<FriendSummary>> getFriends(String userPublicId) async {
+    _call('getFriends');
+    return friends;
+  }
+
+    UserProfile _withAvatar(String? url) => UserProfile(
         publicId: profile.publicId,
         displayName: profile.displayName,
         avatarUrl: url,

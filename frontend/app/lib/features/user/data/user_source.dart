@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:app/core/mapping/user.mapping.dart';
+import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/network/app_network.dart';
@@ -26,6 +27,9 @@ abstract interface class UserApi {
 
   /// Removes the avatar; succeeds when there was none.
   Future<UserProfile> deleteAvatar(String userPublicId);
+
+  /// Everyone [userPublicId] is friends with, by display name.
+  Future<List<FriendSummary>> getFriends(String userPublicId);
 }
 
 /// Native gRPC implementation of [UserApi]. Built with the network's
@@ -75,5 +79,12 @@ class UserGrpcSource extends GrpcSource<void, UserServiceClient> implements User
     final response =
         await DeleteAvatarCommand(DeleteAvatarRequest(userPublicId: userPublicId))(client);
     return response.user.toDomain();
+  }
+
+  @override
+  Future<List<FriendSummary>> getFriends(String userPublicId) async {
+    final response =
+        await GetFriendsCommand(GetFriendsRequest(userPublicId: userPublicId))(client);
+    return [for (final friend in response.friends) friend.toSummary()];
   }
 }

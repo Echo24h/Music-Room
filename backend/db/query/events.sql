@@ -7,7 +7,8 @@
 INSERT INTO events (
     host_id, source_playlist_id, name, description, visibility, vote_license,
     venue_latitude, venue_longitude, venue_radius_meters,
-    vote_window_start, vote_window_end, vote_window_timezone
+    vote_window_start, vote_window_end, vote_window_timezone,
+    starts_at, ends_at
 )
 VALUES (
     sqlc.arg('host_id'),
@@ -21,7 +22,9 @@ VALUES (
     NULLIF(sqlc.arg('venue_radius_meters')::int, 0),
     sqlc.narg('vote_window_start'),
     sqlc.narg('vote_window_end'),
-    NULLIF(sqlc.arg('vote_window_timezone')::text, '')
+    NULLIF(sqlc.arg('vote_window_timezone')::text, ''),
+    sqlc.narg('starts_at'),
+    sqlc.narg('ends_at')
 )
 RETURNING *;
 

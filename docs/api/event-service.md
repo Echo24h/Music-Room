@@ -49,6 +49,8 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 | `revision` | `string` *(int64)* | |
 | `created_at` | `string` *(int64)* | |
 | `updated_at` | `string` *(int64)* | |
+| `starts_at` | `string` *(int64)* | Début prévu, en secondes unix ; `"0"` = non renseigné (événement créé sans horaires). Fixé par `CreateEvent`. |
+| `ends_at` | `string` *(int64)* | Fin prévue, en secondes unix ; `"0"` = non renseigné. |
 
 ### `EventMemberDTO`
 
@@ -110,6 +112,8 @@ radio démarre immédiatement si au moins un morceau a été chargé).
 | `vote_window_start` | `string` (`HH:MM`) | avec `location_time` | Début du créneau quotidien, heure locale du lieu. |
 | `vote_window_end` | `string` (`HH:MM`) | avec `location_time` | Fin du créneau. |
 | `vote_window_timezone` | `string` (zone IANA, ex. `Europe/Paris`) | avec `location_time` | |
+| `starts_at` | `int64` | non | Début prévu, secondes unix ; `0` = non renseigné. Peut être passé (l'événement commence tout de suite). |
+| `ends_at` | `int64` | avec `starts_at` | Fin prévue, secondes unix ; `0` = non renseigné. Après `starts_at` et pas déjà passée. |
 
 **Response** (`CreateEventResponse`)
 
@@ -123,7 +127,7 @@ radio démarre immédiatement si au moins un morceau a été chargé).
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `host_id <= 0` ou `name` vide ; `visibility`/`vote_license` hors valeurs listées ; `vote_window_start`/`end` mal formés (pas `HH:MM`) ; `vote_license = location_time` sans **tous** les champs `venue_*`/`vote_window_*` renseignés ensemble (tout ou rien). |
+| `InvalidArgument` | `host_id <= 0` ou `name` vide ; `visibility`/`vote_license` hors valeurs listées ; `vote_window_start`/`end` mal formés (pas `HH:MM`) ; `vote_license = location_time` sans **tous** les champs `venue_*`/`vote_window_*` renseignés ensemble (tout ou rien) ; un seul de `starts_at`/`ends_at` fourni, `ends_at <= starts_at`, ou `ends_at` déjà passé. |
 | `NotFound` | `host_id` inexistant ; `source_playlist_id` fourni mais inexistant. |
 
 ---

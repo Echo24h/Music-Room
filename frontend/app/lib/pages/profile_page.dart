@@ -16,6 +16,7 @@ import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/features/user/presentation/profile_error_messages.dart';
+import 'package:app/features/user/presentation/stores/current_user_store.dart';
 import 'package:app/features/user/presentation/stores/profile_store.dart';
 
 /// The signed-in user's own profile: picture, details, and who may see each
@@ -57,7 +58,11 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
     // The router only lets a signed-in user reach this page.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
     _email = user.email;
-    _store = ProfileStore(context.read<UserApi>(), user.publicId);
+    _store = ProfileStore(
+      context.read<UserApi>(),
+      user.publicId,
+      onChanged: context.read<CurrentUserStore>().update,
+    );
     _store.state.addListener(_fillOnFirstLoad);
     _store.start();
   }

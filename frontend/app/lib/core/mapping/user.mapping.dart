@@ -1,3 +1,4 @@
+import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/gen/music_room/v1/dto/user.pb.dart';
@@ -37,6 +38,15 @@ extension UserDTOMapping on UserDTO {
       },
     );
   }
+}
+
+extension FriendDTOMapping on FriendDTO {
+  FriendSummary toSummary({String Function(String storageKey) mediaUrl = AppConstants.mediaUrl}) =>
+      FriendSummary(
+        publicId: publicId,
+        displayName: displayName,
+        avatarUrl: avatarStorageKey.isEmpty ? null : mediaUrl(avatarStorageKey),
+      );
 }
 
 // Domain -> request, the opposite direction from the other mapping files.

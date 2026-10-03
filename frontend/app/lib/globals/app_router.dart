@@ -1,11 +1,19 @@
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/pages/forgot_password_page.dart';
 import 'package:app/pages/login_page.dart';
 import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
+import 'package:app/pages/coming_soon_page.dart';
+import 'package:app/pages/events_page.dart';
 import 'package:app/pages/home_page.dart';
+import 'package:app/pages/main_shell.dart';
+import 'package:app/pages/player_page.dart';
+import 'package:app/pages/playlists_page.dart';
 import 'package:app/pages/profile_page.dart';
 import 'package:app/pages/settings_page.dart';
 import 'package:app/pages/playlist_page.dart';
@@ -24,13 +32,44 @@ import 'package:app/pages/permissions_page.dart';
 // If you initialize a PlaylistStore globally, it will stay in memory forever, and the next time 
 // the user opens the playlist, they will see the old state! If you 
 // initialize it at the page level, it gets properly garbage-collected when the user navigates away.
+//
+// The tab pages (Home, Playlists, Events, Player) are page-level too: each builds its own stores.
+// The one exception is the signed-in user's own profile (CurrentUserStore): every tab's top bar
+// shows its picture, so it is global, built in main.dart next to SessionStore.
 
 const loginRoute = '/login';
 const registerRoute = '/register';
 const forgotPasswordRoute = '/forgot-password';
 const verifyEmailRoute = '/verify-email';
-const homeRoute = '/home-page';
 const profileRoute = '/profile';
+const settingsRoute = '/settings';
+
+// The four tabs of MainShell, in bottom-bar order. homeRoute is where the app
+// lands at launch and after signing in.
+const homeRoute = '/home';
+const playlistsRoute = '/playlists';
+const eventsRoute = '/events';
+const playerRoute = '/player';
+
+// Pages the Home tab links to that are not built yet: each opens a
+// ComingSoonPage. Top-level, so full screen over the tabs like the profile;
+// when a real page exists it can move under its tab's branch, same URL.
+const friendsRoute = '/friends';
+String eventPath(String publicId) => '/events/$publicId';
+String eventLivePath(String publicId) => '/events/$publicId/live';
+String eventRecapPath(String publicId) => '/events/$publicId/recap';
+
+/// Where tapping [event] goes, as of [now]: the live collaboration screen
+/// while it runs, its recap once over, its info page ([eventPath]) before.
+/// The Events tab and the Home carousel both use it, so an event opens the
+/// same screen from either.
+String eventPathFor(EventSummary event, DateTime now) => switch (event.phaseAt(now)) {
+      EventPhase.current => eventLivePath(event.publicId),
+      EventPhase.past => eventRecapPath(event.publicId),
+      EventPhase.upcoming => eventPath(event.publicId),
+    };
+String playlistPath(String publicId) => '/playlists/$publicId';
+String userPath(String publicId) => '/users/$publicId';
 
 /// The pages a signed-out user may see.
 const _signedOutRoutes = {loginRoute, registerRoute, forgotPasswordRoute};
@@ -68,6 +107,42 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
   refreshListenable: sessionStore.state,
   redirect: (context, state) => authRedirect(sessionStore.state.value, state.matchedLocation),
   routes: [
+    // A bare '/' (web, a stale deep link) would otherwise hit go_router's error page.
+    GoRoute(path: '/', redirect: (context, state) => homeRoute),
+    // The bottom tabs. Each branch has its own navigation stack, and
+    // indexedStack keeps all four alive, so switching tabs keeps their state.
+    // A page pushed inside a branch (later: /playlists/:id) keeps the tabs.
+    // The routes below the shell are full screen over the tabs (profile,
+    // settings): back returns to the tab the user came from.
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) => MainShell(navigationShell: navigationShell),
+      branches: [
+        StatefulShellBranch(routes: [
+          GoRoute(path: homeRoute, builder: (context, state) => const HomePage()),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: playlistsRoute,
+            // The selected pill: /playlists?filter=mine. See PlaylistsPage.
+            builder: (context, state) => PlaylistsPage(
+              filter: LibraryFilter.fromQuery(state.uri.queryParameters['filter']),
+            ),
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: eventsRoute,
+            // The selected pill: /events?filter=upcoming. See EventsPage.
+            builder: (context, state) => EventsPage(
+              filter: EventFilter.fromQuery(state.uri.queryParameters['filter']),
+            ),
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(path: playerRoute, builder: (context, state) => const PlayerPage()),
+        ]),
+      ],
+    ),
     GoRoute(
       path: loginRoute,
       builder: (context, state) => const LoginPage(),
@@ -85,16 +160,40 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
       builder: (context, state) => const VerifyEmailPage(),
     ),
     GoRoute(
-      path: homeRoute,
-      builder: (context, state) => const HomePage(),
-    ),
-    GoRoute(
-      path: '/settings',
+      path: settingsRoute,
       builder: (context, state) => const SettingsPage(),
     ),
     GoRoute(
       path: profileRoute,
       builder: (context, state) => const ProfilePage(),
+    ),
+    // An event's three screens, by phase (eventPathFor). Siblings, not nested:
+    // back from the live screen returns to the list, not to the info page.
+    GoRoute(
+      path: '/events/:id',
+      builder: (context, state) => const ComingSoonPage(title: 'Event', icon: Icons.event),
+    ),
+    GoRoute(
+      path: '/events/:id/live',
+      builder: (context, state) =>
+          const ComingSoonPage(title: 'Live event', icon: Icons.how_to_vote),
+    ),
+    GoRoute(
+      path: '/events/:id/recap',
+      builder: (context, state) => const ComingSoonPage(title: 'Event recap', icon: Icons.history),
+    ),
+    GoRoute(
+      path: '/playlists/:id',
+      builder: (context, state) =>
+          const ComingSoonPage(title: 'Playlist', icon: Icons.queue_music),
+    ),
+    GoRoute(
+      path: friendsRoute,
+      builder: (context, state) => const ComingSoonPage(title: 'Friends', icon: Icons.group),
+    ),
+    GoRoute(
+      path: '/users/:id',
+      builder: (context, state) => const ComingSoonPage(title: 'Profile', icon: Icons.person),
     ),
     GoRoute(
       path: '/playlist',

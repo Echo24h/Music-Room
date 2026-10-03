@@ -10,17 +10,19 @@ import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/user/data/user_source.dart';
+import 'package:app/features/user/presentation/stores/current_user_store.dart';
 import 'package:app/pages/profile_page.dart';
 
 import '../auth/fake_auth_api.dart';
 import '../mocks/mock_flutter_secure_storage.dart';
 
-// The page alone, not through the router: reaching it that way goes through
-// the home page, which loads network images widget tests cannot fetch.
+// The page alone, not through the router: reaching it from the tabs is
+// covered in test/widget_test.dart.
 void main() {
   late FakeAuthApi api;
   late FakeUserApi users;
   late SessionStore session;
+  late CurrentUserStore currentUser;
 
   setUp(() async {
     FlutterSecureStoragePlatform.instance = FakeFlutterSecureStoragePlatform();
@@ -46,6 +48,9 @@ void main() {
     );
     await session.start();
     await session.login(email: 'neo@example.test', password: 'password1234');
+    // Not started: it would load the profile itself, and these tests count
+    // the page's calls. The page only pushes into it.
+    currentUser = CurrentUserStore(users, session);
   });
 
   Future<void> pumpPage(WidgetTester tester) async {
@@ -53,6 +58,7 @@ void main() {
       providers: [
         Provider<SessionStore>.value(value: session),
         Provider<UserApi>.value(value: users),
+        Provider<CurrentUserStore>.value(value: currentUser),
       ],
       child: const MaterialApp(home: ProfilePage()),
     ));
@@ -69,6 +75,22 @@ void main() {
     expect(find.text('neo@example.test'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, 'Thomas'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, 'Zion'), findsOneWidget);
+  });
+
+  testWidgets('what the page loads and saves reaches the top bar', (tester) async {
+    await pumpPage(tester);
+    expect(currentUser.profile.value?.city, 'Zion');
+
+    await tester.enterText(field('City'), 'Mega City');
+    await tester.pumpAndSettle(); // the focused field scrolls itself back into view
+    final save = find.text('Save changes');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(users.updates, hasLength(1));
+    expect(currentUser.profile.value?.city, 'Mega City');
   });
 
   testWidgets('saving sends the edited details and every visibility scope', (tester) async {

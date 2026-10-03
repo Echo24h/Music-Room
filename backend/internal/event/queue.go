@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"errors"
+	"time"
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
@@ -25,6 +26,10 @@ func (s *Service) CreateEvent(ctx context.Context, req *pb.CreateEventRequest) (
 		return nil, err
 	}
 	voteLicense, err := validVoteLicense(req.GetVoteLicense())
+	if err != nil {
+		return nil, err
+	}
+	startsAt, endsAt, err := eventWindow(req.GetStartsAt(), req.GetEndsAt(), time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -75,6 +80,7 @@ func (s *Service) CreateEvent(ctx context.Context, req *pb.CreateEventRequest) (
 			Visibility: db.ResourceVisibility(visibility), VoteLicense: db.VoteLicense(voteLicense),
 			VenueLatitude: venueLatitude, VenueLongitude: venueLongitude, VenueRadiusMeters: req.GetVenueRadiusMeters(),
 			VoteWindowStart: windowStart, VoteWindowEnd: windowEnd, VoteWindowTimezone: req.GetVoteWindowTimezone(),
+			StartsAt: startsAt, EndsAt: endsAt,
 		},
 		SourceSongIDs: sourceSongIDs,
 	})
