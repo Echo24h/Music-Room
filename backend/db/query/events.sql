@@ -256,6 +256,54 @@ SET current_entry_id = NULL,
 WHERE event_id = sqlc.arg('event_id')
 RETURNING *;
 
+-- The recap's song list: what the event played, in the order it played it.
+-- played_at is set when a song is marked played, so it IS the play order;
+-- NULLS LAST and the id keep a row without one (a skip, should skipping ever
+-- stop setting it) in a stable place instead of first. LEFT JOIN on users:
+-- suggested_by_id is SET NULL when the account goes, and the song still played.
+-- vote_count is the entry's final count -- votes are refused once an entry
+-- leaves 'queued', so it is what the song had when it played.
+-- name: ListEventPlayedEntries :many
+SELECT e.vote_count,
+       e.played_at,
+       e.status,
+       sqlc.embed(s),
+       COALESCE(u.display_name, '')::text AS suggested_by_name
+FROM event_queue_entries e
+JOIN songs s ON s.id = e.song_id
+LEFT JOIN users u ON u.id = e.suggested_by_id
+WHERE e.event_id = sqlc.arg('event_id')
+  AND e.status IN ('played', 'skipped')
+ORDER BY e.played_at NULLS LAST, e.id;
+
+-- The recap's totals, one round trip. Scalar subqueries rather than joins: the
+-- four counts are over different tables, and joining them would multiply rows
+-- (every vote times every member) before counting. participants is everyone
+-- who did something -- suggested a song or voted -- whether or not they were
+-- invited: on a public event most people taking part are not members.
+-- name: GetEventRecapTotals :one
+SELECT
+    (SELECT COUNT(*)
+       FROM event_queue_entries e
+      WHERE e.event_id = sqlc.arg('event_id'))::bigint AS songs_suggested,
+    (SELECT COUNT(*)
+       FROM event_queue_votes v
+       JOIN event_queue_entries e ON e.id = v.queue_entry_id
+      WHERE e.event_id = sqlc.arg('event_id'))::bigint AS votes_cast,
+    (SELECT COUNT(DISTINCT p.user_id)
+       FROM (SELECT e.suggested_by_id AS user_id
+               FROM event_queue_entries e
+              WHERE e.event_id = sqlc.arg('event_id')
+                AND e.suggested_by_id IS NOT NULL
+             UNION
+             SELECT v.user_id
+               FROM event_queue_votes v
+               JOIN event_queue_entries e ON e.id = v.queue_entry_id
+              WHERE e.event_id = sqlc.arg('event_id')) p)::bigint AS participants,
+    (SELECT COUNT(*)
+       FROM event_members m
+      WHERE m.event_id = sqlc.arg('event_id'))::bigint AS members;
+
 -- Resolution for the authorization interceptor. See GetPlaylistIDByPublicID for
 -- why deleted_at is filtered here.
 -- name: GetEventIDByPublicID :one

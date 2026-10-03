@@ -30,3 +30,12 @@ enum VoteLicense {
 
   const VoteLicense(this.wire, this.label);
 }
+
+/// Who can vote, in words, for any licence the server sends ([VoteLicense]
+/// only lists the ones the create form offers). An unknown value reads as the
+/// server's default.
+String voteLicenseLabel(String wire) => switch (wire) {
+      'invited_only' => 'Only invited people can vote',
+      'location_time' => 'Only at the venue, during the vote window',
+      _ => 'Anyone who can see it can vote',
+    };

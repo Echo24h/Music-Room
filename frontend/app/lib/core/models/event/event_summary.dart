@@ -26,6 +26,11 @@ class EventSummary {
 
   final EventVisibility visibility;
 
+  /// Who can suggest and vote: everyone | invited_only | location_time, as
+  /// the server sends it ([voteLicenseLabel] words it). A string rather than
+  /// [VoteLicense], which leaves out location_time on purpose.
+  final String voteLicense;
+
   const EventSummary({
     required this.publicId,
     required this.name,
@@ -35,6 +40,7 @@ class EventSummary {
     this.startsAt,
     this.endsAt,
     this.visibility = EventVisibility.public,
+    this.voteLicense = 'everyone',
   });
 
   /// The status wins when it is decisive (live or paused is happening, ended
@@ -69,11 +75,12 @@ class EventSummary {
       other.startsAt == startsAt &&
       other.endsAt == endsAt &&
       other.createdAt == createdAt &&
-      other.visibility == visibility;
+      other.visibility == visibility &&
+      other.voteLicense == voteLicense;
 
   @override
-  int get hashCode =>
-      Object.hash(publicId, name, description, status, startsAt, endsAt, createdAt, visibility);
+  int get hashCode => Object.hash(
+      publicId, name, description, status, startsAt, endsAt, createdAt, visibility, voteLicense);
 }
 
 /// Events in carousel order: [past] (oldest first), [current], [upcoming]

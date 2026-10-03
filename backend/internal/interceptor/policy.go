@@ -311,6 +311,13 @@ var policies = map[string]Policy{
 				Permission: authz.PermEventView, Resolve: true, NotFound: true},
 		},
 	},
+	"/music_room.v1.EventService/GetEventRecap": {
+		CallerPublicIDField: "viewer_public_id",
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventView, Resolve: true, NotFound: true},
+		},
+	},
 	"/music_room.v1.EventService/GetEventPlayback": {
 		CallerPublicIDField: "viewer_public_id",
 		Require: []Requirement{

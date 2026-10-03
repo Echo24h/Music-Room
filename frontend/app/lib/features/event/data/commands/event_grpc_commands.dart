@@ -86,3 +86,27 @@ class SetEventPlaybackCommand
   ) =>
       client.setEventPlayback(request);
 }
+
+class ListEventMembersCommand
+    extends RpcCallCommand<ListEventMembersRequest, ListEventMembersResponse, EventServiceClient> {
+  const ListEventMembersCommand(super.request);
+
+  @override
+  Future<ListEventMembersResponse> execute(
+    EventServiceClient client,
+    ListEventMembersRequest request,
+  ) =>
+      client.listEventMembers(request);
+}
+
+class GetEventRecapCommand
+    extends RpcCallCommand<GetEventRecapRequest, GetEventRecapResponse, EventServiceClient> {
+  const GetEventRecapCommand(super.request);
+
+  @override
+  Future<GetEventRecapResponse> execute(
+    EventServiceClient client,
+    GetEventRecapRequest request,
+  ) =>
+      client.getEventRecap(request);
+}

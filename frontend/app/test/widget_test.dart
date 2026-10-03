@@ -29,6 +29,7 @@ import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
 
 import 'auth/fake_auth_api.dart';
+import 'events/fake_event_info_api.dart';
 import 'events/fake_live_event_api.dart';
 import 'home/fake_home_apis.dart';
 import 'mocks/mock_flutter_secure_storage.dart';
@@ -96,6 +97,7 @@ void main() {
         userApi: users,
         eventApi: FakeEventApi(),
         liveEventApi: FakeLiveEventApi(),
+        eventInfoApi: FakeEventInfoApi(),
         playlistApi: playlists,
         router: createAppRouter(store),
       ),

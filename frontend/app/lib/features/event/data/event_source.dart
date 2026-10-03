@@ -1,6 +1,7 @@
 import 'package:fixnum/fixnum.dart';
 
 import 'package:app/core/mapping/event.mapping.dart';
+import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
@@ -69,10 +70,29 @@ abstract interface class LiveEventApi {
   });
 }
 
+/// What the info page of an upcoming event and the recap of a past one need
+/// from EventService. Read-only.
+///
+/// [event] and [queue] are the same calls as on [LiveEventApi]; one source
+/// implements both, and the separate interface keeps each page's fake to what
+/// that page calls.
+abstract interface class EventInfoApi {
+  Future<EventSummary> event(String eventPublicId, String viewerPublicId);
+
+  /// The songs waiting, in play order.
+  Future<List<QueueEntry>> queue(String eventPublicId, String viewerPublicId);
+
+  /// The host and everyone invited, in the order they joined.
+  Future<List<EventMember>> members(String eventPublicId, String viewerPublicId);
+
+  /// What the event played and its totals, so far if it is not over.
+  Future<EventRecap> recap(String eventPublicId, String viewerPublicId);
+}
+
 /// Native gRPC implementation of [EventApi]. Built with the network's
 /// interceptors, so the session token is attached.
 class EventGrpcSource extends GrpcSource<void, EventServiceClient>
-    implements EventApi, LiveEventApi {
+    implements EventApi, LiveEventApi, EventInfoApi {
   @override
   final EventServiceClient client;
 
@@ -166,6 +186,22 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
       positionMs: position.inMilliseconds,
     ))(client);
     return response.playback.toPlayback();
+  }
+
+  @override
+  Future<List<EventMember>> members(String eventPublicId, String viewerPublicId) async {
+    final response = await ListEventMembersCommand(
+      ListEventMembersRequest(eventPublicId: eventPublicId, viewerPublicId: viewerPublicId),
+    )(client);
+    return [for (final member in response.members) member.toMember()];
+  }
+
+  @override
+  Future<EventRecap> recap(String eventPublicId, String viewerPublicId) async {
+    final response = await GetEventRecapCommand(
+      GetEventRecapRequest(eventPublicId: eventPublicId, viewerPublicId: viewerPublicId),
+    )(client);
+    return response.toRecap();
   }
 }
 

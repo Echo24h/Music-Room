@@ -384,11 +384,21 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
   The Home carousel is done; the Home playlists row links to the playlist viewer
   (`/playlists/:id`, placeholder). The Events tab is built: Current / Upcoming / Previous pills
   over the user's events (hosted only until §3's discovery item), and "Create event" calls
-  `CreateEvent` with the planned times. An event opens one of three placeholders by phase
-  (`eventPathFor` in `app_router.dart`, used by the carousel too): the live collaboration
-  screen (`/events/:id/live`), the info page (`/events/:id`) or the recap
-  (`/events/:id/recap`). The create form leaves out `location_time` (venue, radius, vote
-  window: needs a map and `geolocator`) and seeding from a playlist.
+  `CreateEvent` with the planned times. An event opens one of three screens by phase
+  (`eventPathFor` in `app_router.dart`, used by the carousel too), all built:
+  - the live screen (`/events/:id/live`): the player for the person in control, the vote page
+    (placeholder) for everyone else;
+  - the info page of an upcoming event (`/events/:id`, `UpcomingEventPage`): countdown, host,
+    guests, songs lined up, all read-only from `GetMusicEvent` / `ListEventMembers` /
+    `ListEventQueue`;
+  - the recap of a past event (`/events/:id/recap`, `EventRecapPage`): songs played, listening
+    time, votes, people who took part, most-voted song and top suggester, and the played list,
+    from the `GetEventRecap` RPC.
+
+  Neither info page has host actions (edit, invite, change the licence). `EventMemberDTO`
+  carries no public id or avatar, so guests show as initials and do not link to a profile.
+  The create form leaves out `location_time` (venue, radius, vote window: needs a map and
+  `geolocator`) and seeding from a playlist.
 - [ ] **Control Delegation and audio playback** — the event player, broken down in §4.4:
   device registration, the playback slice, `just_audio` on the speaker, the player UI, the
   grant / revoke screen. Event-only; there is no standalone player.

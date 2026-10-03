@@ -9,6 +9,7 @@ import 'package:app/pages/login_page.dart';
 import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
 import 'package:app/pages/coming_soon_page.dart';
+import 'package:app/pages/event_recap_page.dart';
 import 'package:app/pages/events_page.dart';
 import 'package:app/pages/home_page.dart';
 import 'package:app/pages/live_event_page.dart';
@@ -16,6 +17,7 @@ import 'package:app/pages/main_shell.dart';
 import 'package:app/pages/player_page.dart';
 import 'package:app/pages/playlists_page.dart';
 import 'package:app/pages/profile_page.dart';
+import 'package:app/pages/upcoming_event_page.dart';
 import 'package:app/pages/settings_page.dart';
 import 'package:app/pages/playlist_page.dart';
 import 'package:app/pages/permissions_page.dart';
@@ -52,8 +54,9 @@ const playlistsRoute = '/playlists';
 const eventsRoute = '/events';
 const playerRoute = '/player';
 
-// Pages the Home tab links to, most not built yet: each of those opens a
-// ComingSoonPage. The live event screen is built (LiveEventPage). Top-level,
+// Pages the Home tab links to. An event's three screens are built
+// (UpcomingEventPage, LiveEventPage, EventRecapPage); the rest open a
+// ComingSoonPage. Top-level,
 // so full screen over the tabs like the profile; a page can move under its
 // tab's branch later, same URL.
 const friendsRoute = '/friends';
@@ -173,7 +176,7 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     // back from the live screen returns to the list, not to the info page.
     GoRoute(
       path: '/events/:id',
-      builder: (context, state) => const ComingSoonPage(title: 'Event', icon: Icons.event),
+      builder: (context, state) => UpcomingEventPage(publicId: state.pathParameters['id']!),
     ),
     GoRoute(
       path: '/events/:id/live',
@@ -181,7 +184,7 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     ),
     GoRoute(
       path: '/events/:id/recap',
-      builder: (context, state) => const ComingSoonPage(title: 'Event recap', icon: Icons.history),
+      builder: (context, state) => EventRecapPage(publicId: state.pathParameters['id']!),
     ),
     GoRoute(
       path: '/playlists/:id',

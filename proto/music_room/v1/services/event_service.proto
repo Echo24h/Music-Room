@@ -98,6 +98,12 @@ service EventService {
       body: "*"
     };
   }
+
+  // What an event has been so far: the songs it played, in order, and its
+  // totals. The recap screen of a past event; works in any phase.
+  rpc GetEventRecap(GetEventRecapRequest) returns (GetEventRecapResponse) {
+    option (google.api.http) = {get: "/v1/events/{event_public_id}/recap"};
+  }
 }
 
 message GetMusicEventRequest {
@@ -281,4 +287,18 @@ message SetEventPlaybackRequest {
 }
 message SetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
+}
+
+message GetEventRecapRequest {
+  int64 event_id = 1;
+  int64 viewer_id = 2; // must be able to view the event.
+  string event_public_id = 3;
+  string viewer_public_id = 4; // the caller; must match the session.
+}
+message GetEventRecapResponse {
+  repeated EventPlayedSongDTO played = 1; // in play order.
+  int64 votes_cast = 2;
+  int64 songs_suggested = 3; // every entry, played or not.
+  int64 participants = 4; // distinct users who suggested a song or voted.
+  int64 members = 5; // the host plus everyone invited.
 }

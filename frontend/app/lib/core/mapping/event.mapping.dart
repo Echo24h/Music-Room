@@ -1,10 +1,12 @@
 import 'package:fixnum/fixnum.dart';
 
+import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/gen/music_room/v1/dto/event.pb.dart';
 import 'package:app/gen/music_room/v1/dto/song.pb.dart';
+import 'package:app/gen/music_room/v1/services/event_service.pb.dart';
 
 // gRPC only for now: EventService is called natively, so there is no
 // V1MusicEventDTO (OpenAPI) mapper yet. Add one with the web source.
@@ -19,6 +21,7 @@ extension MusicEventDTOMapping on MusicEventDTO {
         endsAt: _time(endsAt),
         createdAt: _time(createdAt) ?? DateTime.fromMillisecondsSinceEpoch(0),
         visibility: EventVisibility.fromWire(visibility),
+        voteLicense: voteLicense.isEmpty ? 'everyone' : voteLicense,
       );
 }
 
@@ -55,6 +58,34 @@ extension EventPlaybackDTOMapping on EventPlaybackDTO {
 extension EventQueueEntryDTOMapping on EventQueueEntryDTO {
   QueueEntry toQueueEntry() =>
       QueueEntry(publicId: publicId, voteCount: voteCount.toInt(), track: song.toTrack());
+}
+
+extension EventMemberDTOMapping on EventMemberDTO {
+  EventMember toMember() => EventMember(
+        displayName: displayName,
+        role: role,
+        joinedAt: _time(joinedAt),
+      );
+}
+
+extension EventPlayedSongDTOMapping on EventPlayedSongDTO {
+  PlayedSong toPlayedSong() => PlayedSong(
+        track: song.toTrack(),
+        voteCount: voteCount.toInt(),
+        playedAt: _time(playedAt),
+        skipped: skipped,
+        suggestedBy: suggestedByName.isEmpty ? null : suggestedByName,
+      );
+}
+
+extension GetEventRecapResponseMapping on GetEventRecapResponse {
+  EventRecap toRecap() => EventRecap(
+        played: [for (final song in played) song.toPlayedSong()],
+        votesCast: votesCast.toInt(),
+        songsSuggested: songsSuggested.toInt(),
+        participants: participants.toInt(),
+        members: members.toInt(),
+      );
 }
 
 /// Unix seconds, where 0 means not set.
