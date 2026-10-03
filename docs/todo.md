@@ -279,9 +279,11 @@ The Player tab is still a placeholder (`pages/player_page.dart`).
 ### 4.5 Still open
 
 - **D6**, above — waiting on the WebSocket work.
-- **To verify, not decide:** Deezer preview URLs may carry a signed expiry (`hdnea=exp=…`),
-  and `songs.preview_url` is cached. Play a song cached a day earlier; if it 403s, refetch the
-  track by `deezer_song_id` when it becomes current.
+- **Measured 2026-10-03:** a Deezer preview URL is signed for 15 minutes (`hdnea=exp=` is the
+  fetch time + 900 s), and `songs.preview_url` is cached and never refreshed. So any song cached
+  more than 15 minutes ago, seeded ones included (`make seed`), most likely no longer plays.
+  Not yet checked: that the CDN really answers 403 after `exp`. Fix: refetch the track by
+  `deezer_song_id` when it becomes current, or when its `exp` has passed.
 
 ## 5. Realtime
 
@@ -390,6 +392,9 @@ package.
   `buf lint`, `flutter analyze`, `flutter test`, and the API suite against `docker compose`.
 - [ ] Go tests beyond auth/authz: the playlist move/concurrency path at minimum, since it is the
   one the subject singles out.
+- [x] Demo data: `make seed` fills the stack with 122 accounts, 48 playlists, 40 events and their
+  history, with every OpenFGA tuple (`backend/cmd/seed`). `docs/init_script_doc.md` lists every
+  login and resource, and a test fails when it falls out of date.
 
 ## 9. V.7 Ramp-up
 

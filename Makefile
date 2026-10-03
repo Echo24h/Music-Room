@@ -58,6 +58,7 @@ FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
         generate-openapi build-runner build-runner-clean rebuild-runner generate \
 		setup-local-configs provision-macos provision-ios provision-all run-macos run-ios \
 		api-test-up api-test-down api-test-deps api-test \
+		seed seed-reset seed-local seed-doc \
 		docker-backend-build docker-backend-test docker-backend-test-integration \
 		docker-backend-lint docker-generate openfga fga-validate fga-model
 
@@ -86,6 +87,10 @@ help:
 	@echo "  openfga               Start the OpenFGA server and its database"
 	@echo "  fga-validate          Validate authz/model.fga locally (requires the fga CLI)"
 	@echo "  fga-model             Push authz/model.fga into the running OpenFGA store"
+	@echo "  seed                  Fill the stack with the demo world (docs/init_script_doc.md)"
+	@echo "  seed-reset            DESTRUCTIVE: wipe the database, OpenFGA and images, then seed"
+	@echo "  seed-local            Seed for a backend run on the host (make backend)"
+	@echo "  seed-doc              Rewrite docs/init_script_doc.md from the seeder"
 	@echo "  clean                 Stop Docker containers and remove build/test artifacts"
 	@echo "  fclean                Full Docker clean (containers, volumes, images, generated code)"
 	@echo "  re                    Rebuild and restart the Docker environment"
@@ -209,6 +214,46 @@ fga-model: openfga
 	docker run --rm --network music-room_default -v "$(CURDIR)/authz:/authz" \
 		openfga/cli:latest --api-url http://openfga:8080 \
 		model write --store-id $(FGA_STORE_ID) --file /authz/model.fga
+
+# ==============================================================================
+# Demo data (backend/cmd/seed) -- docs/init_script_doc.md lists what it creates
+# ==============================================================================
+
+# DOCKER_GO_NET plus the image volume the backend serves /media from, so the
+# seeded avatars and covers land where the backend container reads them.
+DOCKER_GO_SEED = docker run --rm \
+	--network music-room_default \
+	-v "$(CURDIR):/work" \
+	-v $(GO_MOD_VOLUME):/go/pkg/mod \
+	-v $(GO_BUILD_CACHE):/root/.cache/go-build \
+	-v music-room_image_data:/data/images \
+	-e APP_DATABASE_URL=postgres://postgres:secret@postgres:5432/music_room?sslmode=disable \
+	-e APP_OPENFGA_API_URL=http://openfga:8080 \
+	-e APP_IMAGE_STORAGE_DIR=/data/images \
+	-w /work/$(BACKEND_DIR) $(GO_IMAGE)
+
+## Fill the database, OpenFGA and the image volume with the demo world.
+## Refuses if it is already there. SEED_ARGS=-offline skips Deezer.
+seed: openfga
+	docker compose up -d --wait postgres
+	$(DOCKER_GO_SEED) go run ./cmd/seed $(SEED_ARGS)
+
+## DESTRUCTIVE: empty every table, every OpenFGA tuple and the image folders,
+## then seed again. Accounts made by hand go too.
+seed-reset: openfga
+	docker compose up -d --wait postgres
+	$(DOCKER_GO_SEED) go run ./cmd/seed -reset $(SEED_ARGS)
+
+## The same as `seed`, for a backend run on the host with `make backend`
+## (localhost URLs, images in backend/data/images). Add SEED_ARGS=-reset to wipe.
+seed-local:
+	docker compose up -d --wait postgres
+	docker compose up -d openfga-init
+	cd $(BACKEND_DIR) && APP_OPENFGA_API_URL=http://localhost:8082 go run ./cmd/seed $(SEED_ARGS)
+
+## Rewrite docs/init_script_doc.md from the seeder (no database needed)
+seed-doc:
+	$(DOCKER_GO) go run ./cmd/seed -doc ../docs/init_script_doc.md
 
 # ==============================================================================
 # Python API integration tests (tests/) -- black-box, over the REST gateway
