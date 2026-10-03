@@ -11,6 +11,7 @@ import 'package:app/pages/verify_email_page.dart';
 import 'package:app/pages/coming_soon_page.dart';
 import 'package:app/pages/events_page.dart';
 import 'package:app/pages/home_page.dart';
+import 'package:app/pages/live_event_page.dart';
 import 'package:app/pages/main_shell.dart';
 import 'package:app/pages/player_page.dart';
 import 'package:app/pages/playlists_page.dart';
@@ -51,9 +52,10 @@ const playlistsRoute = '/playlists';
 const eventsRoute = '/events';
 const playerRoute = '/player';
 
-// Pages the Home tab links to that are not built yet: each opens a
-// ComingSoonPage. Top-level, so full screen over the tabs like the profile;
-// when a real page exists it can move under its tab's branch, same URL.
+// Pages the Home tab links to, most not built yet: each of those opens a
+// ComingSoonPage. The live event screen is built (LiveEventPage). Top-level,
+// so full screen over the tabs like the profile; a page can move under its
+// tab's branch later, same URL.
 const friendsRoute = '/friends';
 String eventPath(String publicId) => '/events/$publicId';
 String eventLivePath(String publicId) => '/events/$publicId/live';
@@ -175,8 +177,7 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     ),
     GoRoute(
       path: '/events/:id/live',
-      builder: (context, state) =>
-          const ComingSoonPage(title: 'Live event', icon: Icons.how_to_vote),
+      builder: (context, state) => LiveEventPage(publicId: state.pathParameters['id']!),
     ),
     GoRoute(
       path: '/events/:id/recap',

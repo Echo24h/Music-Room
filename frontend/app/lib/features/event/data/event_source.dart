@@ -1,6 +1,7 @@
 import 'package:fixnum/fixnum.dart';
 
 import 'package:app/core/mapping/event.mapping.dart';
+import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/network/app_network.dart';
@@ -32,9 +33,46 @@ abstract interface class EventApi {
   });
 }
 
+/// What the live event screen needs from EventService: the event, what it is
+/// playing, its queue, and the playback buttons.
+///
+/// Apart from [EventApi] so the Home and Events fakes do not have to grow
+/// with it. Every id is a public id; [viewerPublicId] / [userPublicId] is the
+/// signed-in user, checked against the session by the server.
+abstract interface class LiveEventApi {
+  Future<EventSummary> event(String eventPublicId, String viewerPublicId);
+
+  /// What is playing, and whether the viewer may press the buttons
+  /// (host-only for now, see docs/todo.md §4.3).
+  Future<({EventPlayback playback, bool canControl})> playback(
+    String eventPublicId,
+    String viewerPublicId,
+  );
+
+  /// The songs waiting, in play order.
+  Future<List<QueueEntry>> queue(String eventPublicId, String viewerPublicId);
+
+  /// Ends the current song and plays the most-voted one. Throws
+  /// [PreconditionFailedError] when the queue is empty.
+  Future<({EventPlayback playback, List<QueueEntry> queue})> playNext(
+    String eventPublicId,
+    String userPublicId,
+  );
+
+  /// Pauses or resumes at [position]: pause, resume, seek and restart are all
+  /// this one call today.
+  Future<EventPlayback> setPlayback(
+    String eventPublicId,
+    String userPublicId, {
+    required bool isPaused,
+    required Duration position,
+  });
+}
+
 /// Native gRPC implementation of [EventApi]. Built with the network's
 /// interceptors, so the session token is attached.
-class EventGrpcSource extends GrpcSource<void, EventServiceClient> implements EventApi {
+class EventGrpcSource extends GrpcSource<void, EventServiceClient>
+    implements EventApi, LiveEventApi {
   @override
   final EventServiceClient client;
 
@@ -71,6 +109,63 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient> implements Ev
       endsAt: _seconds(endsAt),
     ))(client);
     return response.event.toSummary();
+  }
+
+  @override
+  Future<EventSummary> event(String eventPublicId, String viewerPublicId) async {
+    final response = await GetMusicEventCommand(
+      GetMusicEventRequest(publicId: eventPublicId, viewerPublicId: viewerPublicId),
+    )(client);
+    return response.event.toSummary();
+  }
+
+  @override
+  Future<({EventPlayback playback, bool canControl})> playback(
+    String eventPublicId,
+    String viewerPublicId,
+  ) async {
+    final response = await GetEventPlaybackCommand(
+      GetEventPlaybackRequest(eventPublicId: eventPublicId, viewerPublicId: viewerPublicId),
+    )(client);
+    return (playback: response.playback.toPlayback(), canControl: response.viewerCanControl);
+  }
+
+  @override
+  Future<List<QueueEntry>> queue(String eventPublicId, String viewerPublicId) async {
+    final response = await ListEventQueueCommand(
+      ListEventQueueRequest(eventPublicId: eventPublicId, viewerPublicId: viewerPublicId),
+    )(client);
+    return [for (final entry in response.queue) entry.toQueueEntry()];
+  }
+
+  @override
+  Future<({EventPlayback playback, List<QueueEntry> queue})> playNext(
+    String eventPublicId,
+    String userPublicId,
+  ) async {
+    final response = await PlayNextInEventQueueCommand(
+      PlayNextInEventQueueRequest(eventPublicId: eventPublicId, userPublicId: userPublicId),
+    )(client);
+    return (
+      playback: response.playback.toPlayback(),
+      queue: [for (final entry in response.queue) entry.toQueueEntry()],
+    );
+  }
+
+  @override
+  Future<EventPlayback> setPlayback(
+    String eventPublicId,
+    String userPublicId, {
+    required bool isPaused,
+    required Duration position,
+  }) async {
+    final response = await SetEventPlaybackCommand(SetEventPlaybackRequest(
+      eventPublicId: eventPublicId,
+      userPublicId: userPublicId,
+      isPaused: isPaused,
+      positionMs: position.inMilliseconds,
+    ))(client);
+    return response.playback.toPlayback();
   }
 }
 

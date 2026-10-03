@@ -1,0 +1,229 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'package:app/core/models/event/event_playback.dart';
+import 'package:app/core/sources/source_state.dart';
+import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/coming_soon.dart';
+import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/event/data/event_audio_output.dart';
+import 'package:app/features/event/data/event_source.dart';
+import 'package:app/features/event/presentation/live_event_error_messages.dart';
+import 'package:app/features/event/presentation/stores/live_event_store.dart';
+import 'package:app/features/event/presentation/widgets/event_player.dart';
+import 'package:app/features/event/presentation/widgets/up_next_list.dart';
+
+/// The screen of a running event (`/events/:id/live`, which [eventPathFor]
+/// opens for an event in its current phase).
+///
+/// Members see the vote page — where they pick the next song, not built yet.
+/// The person in control (the host, for now: docs/todo.md §4.3) can switch
+/// between that and the player, whose buttons drive the event's playback; the
+/// music keeps playing from their app whichever view is shown, since the
+/// store, not the view, holds the speaker.
+class LiveEventPage extends StatefulWidget {
+  final String publicId;
+
+  /// A parameter for tests: the playhead and the progress bar run on it.
+  final DateTime Function() now;
+
+  /// A parameter for tests, which have no audio plugin. Defaults to just_audio.
+  final AudioOutput Function()? audio;
+
+  const LiveEventPage({
+    super.key,
+    required this.publicId,
+    this.now = DateTime.now,
+    this.audio,
+  });
+
+  @override
+  State<LiveEventPage> createState() => _LiveEventPageState();
+}
+
+enum _View { vote, player }
+
+class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventPage> {
+  late final LiveEventStore _store;
+
+  /// The person in control lands on the player: that is what they came for.
+  _View _view = _View.player;
+
+  @override
+  void initState() {
+    super.initState();
+    // The router only lets a signed-in user reach this page.
+    final user = (context.read<SessionStore>().state.value as SignedIn).user;
+    _store = LiveEventStore(
+      context.read<LiveEventApi>(),
+      widget.publicId,
+      user.publicId,
+      audio: widget.audio,
+      now: widget.now,
+    )..start();
+  }
+
+  @override
+  void dispose() {
+    _store.stop();
+    super.dispose();
+  }
+
+  Future<void> _press(Future<void> Function() action, PlaybackAction kind) =>
+      run(action, message: (error) => playbackErrorMessage(error, kind));
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: ValueListenableBuilder(
+          valueListenable: _store.event,
+          builder: (context, state, _) => Text(state.data?.name ?? 'Live event'),
+        ),
+      ),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([_store.canControl, _store.playback]),
+        builder: (context, _) {
+          final playback = _store.playback.value;
+          // Until the first answer, it is not known whether this user sees the
+          // player at all.
+          if (!playback.hasData) {
+            return playback.hasError
+                ? _LoadFailed(onRetry: _store.refresh)
+                : const Center(child: CircularProgressIndicator());
+          }
+          if (!_store.canControl.value) {
+            return const _VoteView();
+          }
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: SegmentedButton<_View>(
+                  segments: const [
+                    ButtonSegment(
+                      value: _View.vote,
+                      icon: Icon(Icons.how_to_vote_outlined),
+                      label: Text('Vote'),
+                    ),
+                    ButtonSegment(
+                      value: _View.player,
+                      icon: Icon(Icons.play_circle_outline),
+                      label: Text('Player'),
+                    ),
+                  ],
+                  selected: {_view},
+                  onSelectionChanged: (picked) => setState(() => _view = picked.single),
+                ),
+              ),
+              Expanded(
+                child: switch (_view) {
+                  _View.vote => const _VoteView(),
+                  _View.player => _playerView(playback.data!),
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _playerView(EventPlayback playback) {
+    final hasTrack = playback.track != null;
+    // One command at a time; the restart and seek need a song to act on.
+    return RefreshIndicator(
+      onRefresh: _store.refresh,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+        children: [
+          PlayingTrackCard(track: playback.track),
+          const SizedBox(height: 16),
+          PlaybackProgress(
+            playback: playback,
+            now: widget.now,
+            onSeek: busy || !hasTrack
+                ? null
+                : (to) => _press(() => _store.seek(to), PlaybackAction.seek),
+          ),
+          const SizedBox(height: 8),
+          PlaybackControls(
+            isPlaying: playback.isPlaying,
+            onPrevious:
+                busy || !hasTrack ? null : () => _press(_store.previous, PlaybackAction.seek),
+            onPlayPause: busy ? null : () => _press(_store.togglePlay, PlaybackAction.playPause),
+            onNext: busy ? null : () => _press(_store.next, PlaybackAction.next),
+          ),
+          const SizedBox(height: 24),
+          Text('Up next', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          ValueListenableBuilder(
+            valueListenable: _store.queue,
+            builder: (context, state, _) => _UpNext(state: state),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The queue under the player, or why it is not there.
+class _UpNext extends StatelessWidget {
+  final ListState<QueueEntry> state;
+
+  const _UpNext({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = state.data;
+    if (entries == null) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: state.hasError
+              ? const Text('The queue could not be loaded. Pull to retry.')
+              : const CircularProgressIndicator(),
+        ),
+      );
+    }
+    if (entries.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Text(
+          'Nothing queued. Songs suggested by the guests show up here.',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      );
+    }
+    return Column(children: [for (final entry in entries) UpNextTile(entry: entry)]);
+  }
+}
+
+/// Where members pick the next song. Not built yet.
+class _VoteView extends StatelessWidget {
+  const _VoteView();
+
+  @override
+  Widget build(BuildContext context) =>
+      const ComingSoon(icon: Icons.how_to_vote, title: 'Vote for the next song');
+}
+
+class _LoadFailed extends StatelessWidget {
+  final Future<void> Function() onRetry;
+
+  const _LoadFailed({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('This event could not be loaded.'),
+          const SizedBox(height: 12),
+          FilledButton.tonal(onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
+    );
+  }
+}

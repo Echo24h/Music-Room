@@ -52,6 +52,7 @@ Future<void> main() async {
     currentUserStore: currentUserStore,
     userApi: userApi,
     eventApi: eventApi,
+    liveEventApi: eventApi,
     playlistApi: playlistApi,
     router: createAppRouter(sessionStore),
   ));
@@ -64,6 +65,7 @@ class MyApp extends StatelessWidget {
   final CurrentUserStore currentUserStore;
   final UserApi userApi;
   final EventApi eventApi;
+  final LiveEventApi liveEventApi;
   final PlaylistApi playlistApi;
   final GoRouter router;
 
@@ -74,6 +76,7 @@ class MyApp extends StatelessWidget {
     required this.currentUserStore,
     required this.userApi,
     required this.eventApi,
+    required this.liveEventApi,
     required this.playlistApi,
     required this.router,
   });
@@ -89,6 +92,7 @@ class MyApp extends StatelessWidget {
         // Transports, not state: page-level stores (ProfileStore, HomeStore) take them.
         Provider<UserApi>.value(value: userApi),
         Provider<EventApi>.value(value: eventApi),
+        Provider<LiveEventApi>.value(value: liveEventApi),
         Provider<PlaylistApi>.value(value: playlistApi),
 
         // Later we will have to pass the State Class that can fetch friends for example.

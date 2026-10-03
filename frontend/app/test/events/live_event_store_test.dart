@@ -1,0 +1,161 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/models/event/event_playback.dart';
+import 'package:app/features/event/presentation/stores/live_event_store.dart';
+
+import 'fake_live_event_api.dart';
+
+void main() {
+  late FakeLiveEventApi api;
+  late FakeAudioOutput audio;
+  late int audiosCreated;
+  late LiveEventStore store;
+
+  final updatedAt = DateTime(2026, 10, 3, 21);
+  // Five seconds after the server's last answer.
+  final now = updatedAt.add(const Duration(seconds: 5));
+
+  EventPlayback playing(Duration position, {bool paused = false, String title = 'a'}) =>
+      EventPlayback(
+        currentEntryId: 1,
+        track: track(title),
+        isPaused: paused,
+        position: position,
+        updatedAt: updatedAt,
+      );
+
+  setUp(() {
+    api = FakeLiveEventApi()..queued = [entry('q1', votes: 3), entry('q2')];
+    audio = FakeAudioOutput();
+    audiosCreated = 0;
+    store = LiveEventStore(api, 'e1', 'u1',
+        audio: () {
+          audiosCreated++;
+          return audio;
+        },
+        now: () => now);
+  });
+
+  tearDown(() => store.stop());
+
+  test('start loads the event, what plays, who controls it and the queue', () async {
+    api
+      ..current = playing(const Duration(seconds: 10))
+      ..canControl = true;
+    await store.start();
+
+    expect(store.event.value.data!.publicId, 'e1');
+    expect(store.playback.value.data!.track!.title, 'a');
+    expect(store.canControl.value, isTrue);
+    expect(store.queue.value.data!.map((e) => e.publicId), ['q1', 'q2']);
+  });
+
+  test('pause sends where the song is now, not where it was last read', () async {
+    api
+      ..current = playing(const Duration(seconds: 10))
+      ..canControl = true;
+    await store.start();
+    await store.togglePlay();
+
+    expect(api.sent.single, (isPaused: true, position: const Duration(seconds: 15)));
+    expect(store.playback.value.data!.isPaused, isTrue);
+  });
+
+  test('resume starts from where it was paused', () async {
+    api
+      ..current = playing(const Duration(seconds: 12), paused: true)
+      ..canControl = true;
+    await store.start();
+    await store.togglePlay();
+
+    expect(api.sent.single, (isPaused: false, position: const Duration(seconds: 12)));
+  });
+
+  test('play with nothing playing starts the most-voted song', () async {
+    api
+      ..canControl = true
+      ..afterNext = playing(Duration.zero, title: 'Song q1');
+    await store.start();
+    await store.togglePlay();
+
+    expect(api.nextCalls, 1);
+    expect(api.sent, isEmpty);
+    expect(store.playback.value.data!.track!.title, 'Song q1');
+    expect(store.queue.value.data!.map((e) => e.publicId), ['q2']);
+  });
+
+  test('previous restarts the song, keeping it paused or playing', () async {
+    api
+      ..current = playing(const Duration(seconds: 20), paused: true)
+      ..canControl = true;
+    await store.start();
+    await store.previous();
+
+    expect(api.sent.single, (isPaused: true, position: Duration.zero));
+  });
+
+  test('seek moves the playhead', () async {
+    api
+      ..current = playing(const Duration(seconds: 3))
+      ..canControl = true;
+    await store.start();
+    await store.seek(const Duration(seconds: 22));
+
+    expect(api.sent.single, (isPaused: false, position: const Duration(seconds: 22)));
+  });
+
+  test('next on an empty queue throws and reads the playback back', () async {
+    api
+      ..current = playing(const Duration(seconds: 3))
+      ..canControl = true
+      ..nextFailure = const PreconditionFailedError('the queue is empty');
+    await store.start();
+    final readsBefore = api.playbackReads;
+
+    await expectLater(store.next(), throwsA(isA<PreconditionFailedError>()));
+    await pumpEventQueue();
+    expect(api.playbackReads, readsBefore + 1);
+  });
+
+  test('the person in control plays the sound', () async {
+    api
+      ..current = playing(const Duration(seconds: 10))
+      ..canControl = true;
+    await store.start();
+    await store.togglePlay();
+
+    expect(audiosCreated, 1);
+    expect(audio.followed.map((p) => p.isPaused), [false, true]);
+
+    store.stop();
+    expect(audio.disposed, isTrue);
+    store = LiveEventStore(api, 'e1', 'u1', audio: () => FakeAudioOutput()); // for tearDown
+  });
+
+  test('everyone else stays silent', () async {
+    api.current = playing(const Duration(seconds: 10));
+    await store.start();
+
+    expect(store.canControl.value, isFalse);
+    expect(audiosCreated, 0);
+  });
+
+  test('a failed load is reported, and refresh recovers', () async {
+    api.failure = const NetworkError('offline');
+    await store.start();
+    expect(store.playback.value.error, isA<NetworkError>());
+
+    api.failure = null;
+    await store.refresh();
+    expect(store.playback.value.error, isNull);
+    expect(store.playback.value.data, isNotNull);
+  });
+
+  test('nothing is written after stop', () async {
+    final loading = store.start();
+    store.stop();
+    await loading; // would throw if it wrote to a disposed notifier
+    store = LiveEventStore(api, 'e1', 'u1', audio: () => FakeAudioOutput()); // for tearDown
+  });
+}

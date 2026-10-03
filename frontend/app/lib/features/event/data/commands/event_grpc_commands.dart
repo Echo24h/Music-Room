@@ -26,3 +26,63 @@ class CreateEventCommand
   ) =>
       client.createEvent(request);
 }
+
+class GetMusicEventCommand
+    extends RpcCallCommand<GetMusicEventRequest, GetMusicEventResponse, EventServiceClient> {
+  const GetMusicEventCommand(super.request);
+
+  @override
+  Future<GetMusicEventResponse> execute(
+    EventServiceClient client,
+    GetMusicEventRequest request,
+  ) =>
+      client.getMusicEvent(request);
+}
+
+class GetEventPlaybackCommand
+    extends RpcCallCommand<GetEventPlaybackRequest, GetEventPlaybackResponse, EventServiceClient> {
+  const GetEventPlaybackCommand(super.request);
+
+  @override
+  Future<GetEventPlaybackResponse> execute(
+    EventServiceClient client,
+    GetEventPlaybackRequest request,
+  ) =>
+      client.getEventPlayback(request);
+}
+
+class ListEventQueueCommand
+    extends RpcCallCommand<ListEventQueueRequest, ListEventQueueResponse, EventServiceClient> {
+  const ListEventQueueCommand(super.request);
+
+  @override
+  Future<ListEventQueueResponse> execute(
+    EventServiceClient client,
+    ListEventQueueRequest request,
+  ) =>
+      client.listEventQueue(request);
+}
+
+class PlayNextInEventQueueCommand extends RpcCallCommand<PlayNextInEventQueueRequest,
+    PlayNextInEventQueueResponse, EventServiceClient> {
+  const PlayNextInEventQueueCommand(super.request);
+
+  @override
+  Future<PlayNextInEventQueueResponse> execute(
+    EventServiceClient client,
+    PlayNextInEventQueueRequest request,
+  ) =>
+      client.playNextInEventQueue(request);
+}
+
+class SetEventPlaybackCommand
+    extends RpcCallCommand<SetEventPlaybackRequest, SetEventPlaybackResponse, EventServiceClient> {
+  const SetEventPlaybackCommand(super.request);
+
+  @override
+  Future<SetEventPlaybackResponse> execute(
+    EventServiceClient client,
+    SetEventPlaybackRequest request,
+  ) =>
+      client.setEventPlayback(request);
+}

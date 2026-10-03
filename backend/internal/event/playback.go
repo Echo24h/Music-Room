@@ -20,13 +20,25 @@ func (s *Service) GetEventPlayback(ctx context.Context, req *pb.GetEventPlayback
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
 	// event#can_view a déjà répondu, et l'événement existe : son UUID vient
-	// d'être résolu. Plus besoin de relire la ligne pour décider.
+	// d'être résolu.
 	queries := db.New(s.pool)
 	dto, err := s.loadPlaybackDTO(ctx, queries, req.GetEventId())
 	if err != nil {
 		return nil, err
 	}
-	return &pb.GetEventPlaybackResponse{Playback: dto}, nil
+	// viewer_can_control : l'app n'affiche les commandes qu'à qui peut s'en
+	// servir. Appareil 0 : seul l'hôte répond oui pour l'instant -- un délégué
+	// tient sa licence sur un appareil, et l'appareil par lequel l'événement
+	// joue n'est pas encore enregistré (docs/todo.md §4.3).
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	canControl, err := s.canControlPlayback(ctx, queries, event, req.GetViewerId(), 0)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.GetEventPlaybackResponse{Playback: dto, ViewerCanControl: canControl}, nil
 }
 
 // PlayNextInEventQueue termine le morceau en cours (s'il y en a un) et lance

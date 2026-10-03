@@ -112,13 +112,73 @@ bonuses.
   the model from the start with no RPC.
 - [ ] `DeleteEvent` / end-of-event cleanup — `can_delete` has no caller.
 
-## 4. V.2.2 Music Control Delegation
+## 4. V.2.2 Music Control Delegation — the event player
 
-The backend is the most complete of the three services. What remains:
+**Scope (decided 2026-10-03): the player exists only inside an event.** There is no standalone
+playback: playing a playlist on your own outside an event would need its own state table, RPCs
+and permission path next to the event ones, and the time is not there. A licence is still
+granted on a **device**, as the subject requires, and still standing or scoped to one event —
+both now only ever take effect when an event plays through that device. The playlist page's
+Play / Shuffle buttons (`pages/playlist_page.dart`) go, or start an event from that playlist.
 
+The model all of this assumes: **the server holds the playback state, one app plays the sound,
+every other app is a remote.** A remote never talks to the speaker; it sends a command to the
+server, and the speaker picks up the new state on its next read. That is what V.5 asks for
+("applications must only be remote control to the back-end") and what `EventPlaybackDTO`
+already describes (`position_ms` as of `updated_at`, so a client computes the playhead).
+
+### 4.1 What already works
+
+- `event_playback_states` + `GetEventPlayback` / `PlayNextInEventQueue` / `SetEventPlayback`
+  (`internal/event/playback.go`); auto-advance on an in-memory timer (`scheduler.go`); the
+  silent radio starts itself when a song becomes available (`autoStartIfIdle`).
+- `DelegationService` end to end: register / list devices, grant (friends-only, standing or
+  event-scoped), revoke, list a device's licences. Registered on gRPC and the gateway.
+- The graph side of delegation: `device#can_play_pause` / `can_skip` / `can_seek` /
+  `can_change_song` / `can_set_volume` in `authz/model.fga`, and `Repository.Grant` already
+  writes one tuple per capability boolean with the `license_active` condition.
+- Songs carry `preview_url` (Deezer 30 s preview) and `duration_seconds` (fixed to 30).
+
+### 4.2 Decisions (2026-10-03)
+
+- **D1 — One speaker per event.** Only the speaker device plays the sound; every other app,
+  delegates and the host's other devices included, is a remote. It is the device the host
+  first presses play from (D3), recorded on the playback row. A licence therefore means
+  "you may drive the event playing through *this* device", which is what makes it per-device
+  (V.2.2). Moving the speaker to another device mid-event is out of scope.
+- **D2 — Previous restarts the current song.** `SetEventPlayback` with `SEEK` to 0, no new
+  RPC. Played entries leave the vote queue, so a real "previous song" would need new state and
+  an answer to what it does to vote counts.
+- **D3 — The radio starts when the host presses play.** Not on `CreateEvent`, not on
+  `SuggestSong`. Nothing plays to an empty room.
+- **D4 — `SetEventPlayback` gets an `action` field** (`PAUSE` / `RESUME` / `SEEK`). Under D5
+  it no longer picks the permission, but it makes the call say what it means: a resume and a
+  seek both carry a position, and the handler should not guess which one it got.
+- **D5 — A licence is all or nothing.** Granting control grants every playback button
+  (play / pause, next, seek, so Previous too); there is no per-capability choice in the API or
+  the UI. The capability booleans and per-capability tuples stay, all written as granted —
+  cheaper than a migration that removes them, and it keeps the door open.
+- **D6 — Transport: on hold.** The WebSocket work (§5) is being done by someone else; the
+  speaker learns of a remote's command through whatever that delivers. The app's repository
+  exposes a `Stream` of playback states either way, so the player is built now and plugged in
+  later. **Until then, delegated control cannot be demonstrated**: a remote's command reaches
+  the server, but the speaker does not hear about it.
+- **D7 — Volume: out of scope.** `can_set_volume` keeps its tuple and gets no RPC; the
+  speaker's own volume buttons do the job.
+
+### 4.3 Backend work
+
+- [ ] **The speaker device.** No query writes `event_playback_states.controller_device_id`.
+  Add `speaker_device_id` (migration) rather than reusing it: `controller_*` pairs with
+  `controller_user_id`, which means *who pressed last*, not *where it plays*. Set it when the
+  host presses play while nothing is playing (D3; the host's request must then carry its
+  `device_public_id`); return its public id in `EventPlaybackDTO`. A delegate's command is then
+  checked against **that** device, read from the row — not against a device the request names,
+  which today lets a licence on any of the host's devices drive every event.
 - [ ] **`canControlPlayback` still decides in SQL** (`internal/event/access.go`), the last access
-  decision not made by the graph. The rule is an OR across two object types, and the device
-  relation depends on the button pressed — which is why the policy table cannot express it:
+  decision not made by the graph — and it ignores the capability booleans. Under D5 every
+  licence holds all of them, so that is harmless now, but the move to the graph is still owed.
+  The rule is an OR across two object types, which is why the policy table cannot express it:
 
   ```go
   // PlayNextInEventQueue / SetEventPlayback
@@ -126,11 +186,10 @@ The backend is the most complete of the three services. What remains:
       Subject: authz.UserRef(caller), Permission: authz.PermEventControlPlayback,
       Object:  authz.Object(authz.TypeEvent, eventPublicID),
   })
-  if !allowed && devicePublicID != "" {
-      // can_play_pause, can_seek, can_change_song... depending on the action
+  if !allowed && speakerDevicePublicID != "" {
       allowed, _ = checker.Check(ctx, authz.CheckRequest{
           Subject: authz.UserRef(caller), Permission: permissionFor(action),
-          Object:  authz.Object(authz.TypeDevice, devicePublicID),
+          Object:  authz.Object(authz.TypeDevice, speakerDevicePublicID),
           Context: map[string]any{
               "current_time":     authz.RequestTime(time.Now()),
               "request_event_id": eventPublicID, // license_active, for an event-scoped grant
@@ -139,8 +198,67 @@ The backend is the most complete of the three services. What remains:
   }
   ```
 
-  `PermEventControlPlayback` and the five `PermDevice*` constants do not exist yet; they are
-  created with their first caller.
+  `PermEventControlPlayback` and the `PermDevice*` constants do not exist yet; they are created
+  with their first caller. Action → relation: Next → `can_skip` (the policy `Residual` on
+  `PlayNextInEventQueue` says `can_change_song`, which is wrong: nobody picks the song in a vote
+  queue), `PAUSE` / `RESUME` → `can_play_pause`, `SEEK` → `can_seek`. Under D5 they all answer
+  alike; checking the matching one costs the same single `Check` and stays right if D5 changes.
+- [ ] **`action` on `SetEventPlaybackRequest`** (D4): proto enum, handler switches on it,
+  `position_ms` only read for `SEEK`.
+- [ ] **Grants write every playback capability** (D5). `GrantDeviceControl` inserts the column
+  defaults today (play / pause + skip, no seek), so a delegate could not seek or restart. Set
+  `can_play_pause`, `can_skip`, `can_seek` explicitly in the `INSERT`; `Repository.Grant`
+  already turns each into a tuple.
+- [x] **`viewer_can_control` on `GetEventPlaybackResponse`** (one bool, D5), so the app shows
+  the player only to whoever may press its buttons. **Host-only for now**: filled by
+  `canControlPlayback` with device 0. Still to do: answer it for delegates too, once the speaker
+  device exists, with the same check as above.
+- [ ] **Stop autostarting** (D3). Remove the `autoStartIfIdle` calls from `CreateEvent` and
+  `SuggestSong` (`internal/event/queue.go`): today they start the radio and the timer marks a
+  seeded queue `played`, 30 s a song, before anyone joins. Keep auto-advance from one song to
+  the next once the host has started. Pressing play is also the natural `scheduled → live`
+  transition from §3, if that lands.
+- [ ] **Timers are not re-armed at boot.** `scheduler.go` keeps them in memory; after a backend
+  restart a playing event stays "playing" with a playhead drifting past the song's end until
+  someone presses Next. On boot, scan `event_playback_states` where `current_entry_id IS NOT
+  NULL AND NOT is_paused` and schedule each (or advance it if already past the end).
+- [ ] Optional, §3: `events.status` checked before a playback command (`live` / `paused`).
+
+### 4.4 Frontend work
+
+The live event screen exists (`pages/live_event_page.dart`, at `/events/:id/live`, which a
+running event opens). Members see the vote page — still a placeholder. The person in control
+(`viewer_can_control`) can switch between it and the player. **Interim speaker:** the app of
+whoever is in control plays the sound. That is the host today, and it is right only while
+`viewer_can_control` is host-only. The comment in `LiveEventStore._showPlayback` marks the line
+that must become "this device is the event's speaker" when delegates get control. Leaving the
+screen stops the music; a player that survives navigation is not planned.
+The Player tab is still a placeholder (`pages/player_page.dart`).
+
+- [ ] **Device registration on first launch.** Generate a stable id once, keep it in secure
+  storage, call `RegisterDevice`, remember the returned `device_public_id`. The host's app
+  sends it when pressing play, which is how its device becomes the speaker.
+- [x] **Event playback slice**: `LiveEventApi` (`features/event/data/event_source.dart`),
+  `LiveEventStore`. State is read on open, taken from each button's answer, and read again
+  when the song should have ended (the server advances on its own). D6 replaces that
+  end-of-song timer with a subscription.
+- [x] **Audio output** — `just_audio`, `JustAudioOutput`
+  (`features/event/data/event_audio_output.dart`): loads `preview_url`, seeks to the computed
+  playhead, follows pause / resume / song changes. Not yet keyed on the speaker device (above).
+- [x] **The player UI**: cover, title / artist, seek bar, restart (D2) / play-pause / next,
+  read-only "Up next" with vote counts. Still to do: the vote page itself (§10 Track Vote), and
+  the Player tab.
+- [ ] **Grant / revoke screen**, host-side, from the live event: pick a friend (`GetFriends`)
+  and a scope (this event / always) — no capability toggles (D5); list the speaker's licences
+  with a revoke action (`ListDeviceControlLicenses`, `RevokeDeviceControl`).
+- [ ] Remove or repurpose the playlist page's Play / Shuffle buttons (standalone is out).
+
+### 4.5 Still open
+
+- **D6**, above — waiting on the WebSocket work.
+- **To verify, not decide:** Deezer preview URLs may carry a signed expiry (`hdnea=exp=…`),
+  and `songs.preview_url` is cached. Play a song cached a day earlier; if it 403s, refetch the
+  track by `deezer_song_id` when it becomes current.
 
 ## 5. Realtime
 
@@ -153,7 +271,8 @@ package.
   carry streams to web) or `/ws` for everyone. Leaving both half-built is the current state.
 - [ ] Streaming RPCs: playlist ops (`WatchPlaylist`, resuming from a revision), event queue and
   vote counts (`WatchEventQueue`), playback state (`WatchEventPlayback`) — the last one is what
-  makes delegated remote control feel like a remote.
+  makes delegated remote control feel like a remote. The event player (§4, D6) waits on
+  this: until the speaker receives playback changes, a delegate's command does not reach it.
 - [ ] **Stream authorization.** `Interceptor.Stream()` denies everything except reflection, on
   purpose. The first streaming RPC needs two things unary calls do not: a check at the
   handshake, and **dropping subscribers who lose the permission mid-stream** — otherwise a
@@ -270,10 +389,9 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
   screen (`/events/:id/live`), the info page (`/events/:id`) or the recap
   (`/events/:id/recap`). The create form leaves out `location_time` (venue, radius, vote
   window: needs a map and `geolocator`) and seeding from a playlist.
-- [ ] **Control Delegation**: register this device on first launch, grant/revoke control to
-  friends, a remote-control screen.
-- [ ] **Audio playback** — there is no player dependency. Deezer's 30-second previews through
-  `just_audio` are enough.
+- [ ] **Control Delegation and audio playback** — the event player, broken down in §4.4:
+  device registration, the playback slice, `just_audio` on the speaker, the player UI, the
+  grant / revoke screen. Event-only; there is no standalone player.
 - [ ] **The permissions page** (≈1,000 lines of toggles holding local state) wired to the real
   RPCs.
 - [x] Remove `frontend/flutter_app/` (dead stub), along with the stale `backend/buf.*` and

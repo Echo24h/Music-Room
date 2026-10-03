@@ -249,6 +249,11 @@ message GetEventPlaybackRequest {
 }
 message GetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
+  // Whether the caller may press play / pause / next / seek for this event,
+  // so the app shows the controls only to the person in control. Host-only
+  // for now: a delegate's licence names a device, and which device the event
+  // plays through is not recorded yet (docs/todo.md §4.3).
+  bool viewer_can_control = 2;
 }
 
 message PlayNextInEventQueueRequest {

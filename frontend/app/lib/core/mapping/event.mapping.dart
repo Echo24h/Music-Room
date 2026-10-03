@@ -1,8 +1,10 @@
 import 'package:fixnum/fixnum.dart';
 
+import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/gen/music_room/v1/dto/event.pb.dart';
+import 'package:app/gen/music_room/v1/dto/song.pb.dart';
 
 // gRPC only for now: EventService is called natively, so there is no
 // V1MusicEventDTO (OpenAPI) mapper yet. Add one with the web source.
@@ -18,6 +20,41 @@ extension MusicEventDTOMapping on MusicEventDTO {
         createdAt: _time(createdAt) ?? DateTime.fromMillisecondsSinceEpoch(0),
         visibility: EventVisibility.fromWire(visibility),
       );
+}
+
+extension SongDTOEventMapping on SongDTO {
+  EventTrack toTrack() => EventTrack(
+        title: title,
+        artist: artistName,
+        album: albumTitle,
+        coverUrl: coverUrl.isEmpty ? null : coverUrl,
+        previewUrl: previewUrl.isEmpty ? null : previewUrl,
+        duration: Duration(seconds: durationSeconds.toInt()),
+      );
+}
+
+extension EventPlaybackDTOMapping on EventPlaybackDTO {
+  /// `updated_at` comes in whole seconds, so the playhead worked out from it
+  /// ([EventPlayback.positionAt]) can run up to a second ahead. Fine for a
+  /// 30-second preview; a millisecond field is the fix if it ever matters.
+  EventPlayback toPlayback() {
+    final updatedAt = _time(this.updatedAt) ?? DateTime.now();
+    if (currentQueueEntryId == 0 || !hasCurrentSong()) {
+      return EventPlayback.idle(updatedAt);
+    }
+    return EventPlayback(
+      currentEntryId: currentQueueEntryId.toInt(),
+      track: currentSong.toTrack(),
+      isPaused: isPaused,
+      position: Duration(milliseconds: positionMs),
+      updatedAt: updatedAt,
+    );
+  }
+}
+
+extension EventQueueEntryDTOMapping on EventQueueEntryDTO {
+  QueueEntry toQueueEntry() =>
+      QueueEntry(publicId: publicId, voteCount: voteCount.toInt(), track: song.toTrack());
 }
 
 /// Unix seconds, where 0 means not set.
