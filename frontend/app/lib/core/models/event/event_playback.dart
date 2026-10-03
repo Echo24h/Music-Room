@@ -112,15 +112,26 @@ class QueueEntry {
   final int voteCount;
   final EventTrack track;
 
-  const QueueEntry({required this.publicId, required this.voteCount, required this.track});
+  /// Whether the signed-in user has voted for it. A vote cannot be taken
+  /// back (CastVote is upvote-only), so this only ever goes from false to
+  /// true.
+  final bool viewerHasVoted;
+
+  const QueueEntry({
+    required this.publicId,
+    required this.voteCount,
+    required this.track,
+    this.viewerHasVoted = false,
+  });
 
   @override
   bool operator ==(Object other) =>
       other is QueueEntry &&
       other.publicId == publicId &&
       other.voteCount == voteCount &&
-      other.track == track;
+      other.track == track &&
+      other.viewerHasVoted == viewerHasVoted;
 
   @override
-  int get hashCode => Object.hash(publicId, voteCount, track);
+  int get hashCode => Object.hash(publicId, voteCount, track, viewerHasVoted);
 }

@@ -9,23 +9,30 @@ import 'package:app/core/sources/source_state.dart';
 import 'package:app/features/event/data/event_audio_output.dart';
 import 'package:app/features/event/data/event_source.dart';
 
-/// The live event screen: the event, what it plays, its queue, and the
-/// playback buttons for the person in control.
+/// The live event screen: the event, what it plays, its queue, the votes,
+/// and the playback buttons for the person in control.
 ///
 /// Page-level (built and stopped by LiveEventPage, see the note in
 /// globals/app_router.dart).
 ///
 /// Nothing is pushed by the server yet (docs/todo.md §4, D6), so the state is
-/// read on [start], taken from the answer to each button, and read again when
-/// the song should have ended — the server moves to the next one on its own
-/// then. When the realtime transport lands, a subscription replaces that
-/// end-of-song timer and nothing else here changes.
+/// read on [start], taken from the answer to each button, read again when the
+/// song should have ended — the server moves to the next one on its own then
+/// — and read every [pollEvery] while the screen is open, so the other
+/// guests' votes and the host's pause show up. When the realtime transport
+/// lands, a subscription replaces both timers and nothing else here changes
+/// (docs/todo.md §5).
 class LiveEventStore {
   final LiveEventApi _api;
   final String _eventPublicId;
   final String _userPublicId;
   final AudioOutput Function() _newAudio;
   final DateTime Function() _now;
+
+  /// How often the playback and the queue are read again while the screen is
+  /// open. A stand-in for the realtime subscription: 5 s keeps the vote counts
+  /// close enough to live for one cheap indexed read per guest.
+  final Duration pollEvery;
 
   final ValueNotifier<ItemState<EventSummary>> event = ValueNotifier(ItemState.initial());
   final ValueNotifier<ItemState<EventPlayback>> playback = ValueNotifier(ItemState.initial());
@@ -42,6 +49,22 @@ class LiveEventStore {
   /// Fires a [refresh] once the current song should be over.
   Timer? _songEnd;
 
+  /// Fires a [refresh] every [pollEvery].
+  Timer? _poll;
+
+  /// A poll is still waiting for its answers: the next tick is skipped rather
+  /// than stacking reads on a slow connection.
+  bool _polling = false;
+
+  /// Votes sent and not answered yet. A tick is skipped meanwhile: the vote's
+  /// own answer carries the queue.
+  int _votesInFlight = 0;
+
+  /// Bumped by every write to [queue]. A read answers with the queue as it
+  /// was when it started, so one that started before a vote's answer arrived
+  /// is dropped: it would hide the vote just cast.
+  int _queueGeneration = 0;
+
   /// Set by [stop]. A request can outlive the page, and writing to a disposed
   /// notifier throws.
   bool _stopped = false;
@@ -52,16 +75,19 @@ class LiveEventStore {
     this._userPublicId, {
     AudioOutput Function()? audio,
     DateTime Function() now = DateTime.now,
+    this.pollEvery = const Duration(seconds: 5),
   })  : _newAudio = audio ?? (() => JustAudioOutput(now: now)),
         _now = now;
 
   Future<void> start() async {
+    _poll = Timer.periodic(pollEvery, (_) => _pollOnce());
     await Future.wait([_loadEvent(), refresh()]);
   }
 
   void stop() {
     _stopped = true;
     _songEnd?.cancel();
+    _poll?.cancel();
     _audio?.dispose();
     event.dispose();
     playback.dispose();
@@ -98,7 +124,7 @@ class LiveEventStore {
     try {
       final result = await _api.playNext(_eventPublicId, _userPublicId);
       _showPlayback(result.playback);
-      _set(queue, ListState.success(result.queue, hasReachedEnd: true));
+      _showQueue(result.queue);
     } on PreconditionFailedError {
       // The queue was empty. The server has also stopped the song that was
       // playing, if any: read it back so the screen does not keep showing it.
@@ -125,7 +151,45 @@ class LiveEventStore {
     ));
   }
 
+  /// Upvotes [entry] and shows the queue the server answers with, re-sorted.
+  /// Throws the server's [AppError], or [NotFoundError] when the song has
+  /// left the queue (it started playing meanwhile).
+  Future<void> vote(QueueEntry entry) async {
+    _votesInFlight++;
+    try {
+      final ({bool accepted, List<QueueEntry> queue}) result;
+      try {
+        result = await _api.castVote(_eventPublicId, _userPublicId, entry.publicId);
+      } on NotFoundError {
+        // The interceptor no longer finds the entry: read the queue so it
+        // leaves the screen too.
+        unawaited(_loadQueue());
+        rethrow;
+      }
+      _showQueue(result.queue);
+      // Not counted and gone from the queue: it was played. Not counted and
+      // still there: already voted, which the queue now shows.
+      if (!result.accepted && !result.queue.any((e) => e.publicId == entry.publicId)) {
+        throw const NotFoundError('the song left the queue');
+      }
+    } finally {
+      _votesInFlight--;
+    }
+  }
+
   // --- Loading.
+
+  Future<void> _pollOnce() async {
+    if (_stopped || _polling || _votesInFlight > 0) {
+      return;
+    }
+    _polling = true;
+    try {
+      await refresh();
+    } finally {
+      _polling = false;
+    }
+  }
 
   Future<void> _loadEvent() async {
     _set(event, ItemState.loading(event.value.data));
@@ -148,13 +212,25 @@ class LiveEventStore {
   }
 
   Future<void> _loadQueue() async {
+    final generation = ++_queueGeneration;
     _set(queue, ListState.loading(queue.value.data));
     try {
       final entries = await _api.queue(_eventPublicId, _userPublicId);
-      _set(queue, ListState.success(entries, hasReachedEnd: true));
+      if (generation == _queueGeneration) {
+        _set(queue, ListState.success(entries, hasReachedEnd: true));
+      }
     } on AppError catch (error) {
-      _set(queue, ListState.error(error, queue.value.data));
+      if (generation == _queueGeneration) {
+        _set(queue, ListState.error(error, queue.value.data));
+      }
     }
+  }
+
+  /// Shows a queue that came with a button's answer, newer than any read in
+  /// flight.
+  void _showQueue(List<QueueEntry> entries) {
+    _queueGeneration++;
+    _set(queue, ListState.success(entries, hasReachedEnd: true));
   }
 
   /// Shows [next], makes the speaker follow it, and plans the next read.

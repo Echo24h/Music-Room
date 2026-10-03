@@ -16,3 +16,16 @@ String playbackErrorMessage(AppError error, PlaybackAction action) {
     _ => 'Something went wrong. Please try again.',
   };
 }
+
+/// User-facing text for a vote that failed.
+String voteErrorMessage(AppError error) {
+  return switch (error) {
+    // Not a member, outside the vote window, or a location_time event: the
+    // app sends no location yet (docs/todo.md §10).
+    UnauthorizedError() => "You can't vote in this event.",
+    // Gone from the queue: it started playing (LiveEventStore.vote).
+    NotFoundError() => 'That song has already left the queue.',
+    NetworkError() => 'Cannot reach the server. Check your connection.',
+    _ => 'Something went wrong. Please try again.',
+  };
+}

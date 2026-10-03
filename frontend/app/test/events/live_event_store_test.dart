@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/errors/app_error.dart';
@@ -150,6 +152,47 @@ void main() {
     await store.refresh();
     expect(store.playback.value.error, isNull);
     expect(store.playback.value.data, isNotNull);
+  });
+
+  test('a vote shows the queue it answers with, re-sorted', () async {
+    await store.start();
+    await store.vote(store.queue.value.data![1]);
+
+    expect(api.votes, ['q2']);
+    final queue = store.queue.value.data!;
+    expect(queue.map((e) => (e.publicId, e.voteCount, e.viewerHasVoted)), [
+      ('q1', 3, false),
+      ('q2', 1, true),
+    ]);
+  });
+
+  test('a read that started before a vote does not hide it', () async {
+    await store.start();
+    api.holdQueue = Completer();
+    final slowRead = store.refresh();
+    await store.vote(store.queue.value.data![1]);
+    api.holdQueue!.complete();
+    await slowRead;
+
+    final q2 = store.queue.value.data!.firstWhere((e) => e.publicId == 'q2');
+    expect((q2.voteCount, q2.viewerHasVoted), (1, true));
+  });
+
+  test('a vote for a song that left the queue throws NotFoundError', () async {
+    await store.start();
+    final gone = store.queue.value.data!.first;
+    api.queued = [entry('q2')];
+
+    await expectLater(store.vote(gone), throwsA(isA<NotFoundError>()));
+    expect(store.queue.value.data!.map((e) => e.publicId), ['q2']);
+  });
+
+  test('a second vote for the same song is not an error', () async {
+    api.queued = [entry('q1', votes: 3, voted: true)];
+    await store.start();
+
+    await store.vote(store.queue.value.data!.single);
+    expect(store.queue.value.data!.single.voteCount, 3);
   });
 
   test('nothing is written after stop', () async {

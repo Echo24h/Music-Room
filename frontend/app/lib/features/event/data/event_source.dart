@@ -68,6 +68,16 @@ abstract interface class LiveEventApi {
     required bool isPaused,
     required Duration position,
   });
+
+  /// Upvotes [entryPublicId], once: voting again is a no-op, and there is no
+  /// un-vote. [accepted] is false when the vote was not counted (already
+  /// cast, or the song left the queue); [queue] is the queue after it, in
+  /// play order, either way.
+  Future<({bool accepted, List<QueueEntry> queue})> castVote(
+    String eventPublicId,
+    String userPublicId,
+    String entryPublicId,
+  );
 }
 
 /// What the info page of an upcoming event and the recap of a past one need
@@ -186,6 +196,25 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
       positionMs: position.inMilliseconds,
     ))(client);
     return response.playback.toPlayback();
+  }
+
+  @override
+  Future<({bool accepted, List<QueueEntry> queue})> castVote(
+    String eventPublicId,
+    String userPublicId,
+    String entryPublicId,
+  ) async {
+    // No coordinates: the app does not read the location yet, so a
+    // location_time event refuses the vote (docs/todo.md §10).
+    final response = await CastVoteCommand(CastVoteRequest(
+      eventPublicId: eventPublicId,
+      userPublicId: userPublicId,
+      queueEntryPublicId: entryPublicId,
+    ))(client);
+    return (
+      accepted: response.accepted,
+      queue: [for (final entry in response.queue) entry.toQueueEntry()],
+    );
   }
 
   @override

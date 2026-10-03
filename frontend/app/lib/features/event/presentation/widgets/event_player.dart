@@ -71,11 +71,13 @@ class PlaybackProgress extends StatefulWidget {
   State<PlaybackProgress> createState() => _PlaybackProgressState();
 }
 
-class _PlaybackProgressState extends State<PlaybackProgress> {
-  Timer? _ticker;
+/// Repaints four times a second while [playback] plays, since the server
+/// only gives the playhead as of its last answer. A paused or empty player
+/// costs nothing.
+mixin _FollowsPlayhead<T extends StatefulWidget> on State<T> {
+  EventPlayback get playback;
 
-  /// Where the thumb is while being dragged; null otherwise.
-  double? _dragging;
+  Timer? _ticker;
 
   @override
   void initState() {
@@ -84,16 +86,14 @@ class _PlaybackProgressState extends State<PlaybackProgress> {
   }
 
   @override
-  void didUpdateWidget(PlaybackProgress old) {
+  void didUpdateWidget(T old) {
     super.didUpdateWidget(old);
     _tick();
   }
 
-  /// Repaints on a timer only while the song moves: a paused or empty player
-  /// costs nothing.
   void _tick() {
     _ticker?.cancel();
-    _ticker = widget.playback.isPlaying
+    _ticker = playback.isPlaying
         ? Timer.periodic(const Duration(milliseconds: 250), (_) => setState(() {}))
         : null;
   }
@@ -103,6 +103,15 @@ class _PlaybackProgressState extends State<PlaybackProgress> {
     _ticker?.cancel();
     super.dispose();
   }
+}
+
+class _PlaybackProgressState extends State<PlaybackProgress>
+    with _FollowsPlayhead<PlaybackProgress> {
+  @override
+  EventPlayback get playback => widget.playback;
+
+  /// Where the thumb is while being dragged; null otherwise.
+  double? _dragging;
 
   @override
   Widget build(BuildContext context) {
@@ -138,6 +147,54 @@ class _PlaybackProgressState extends State<PlaybackProgress> {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Where the song is, for those who cannot move it: a thin bar with the time
+/// played and the song's length. Not a disabled [Slider], which still looks
+/// like something to drag.
+class PlaybackBar extends StatefulWidget {
+  final EventPlayback playback;
+  final DateTime Function() now;
+
+  const PlaybackBar({super.key, required this.playback, this.now = DateTime.now});
+
+  @override
+  State<PlaybackBar> createState() => _PlaybackBarState();
+}
+
+class _PlaybackBarState extends State<PlaybackBar> with _FollowsPlayhead<PlaybackBar> {
+  @override
+  EventPlayback get playback => widget.playback;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final length = widget.playback.track?.duration ?? Duration.zero;
+    var position = widget.playback.positionAt(widget.now());
+    if (position < Duration.zero) {
+      position = Duration.zero;
+    } else if (position > length) {
+      position = length;
+    }
+    final labelStyle =
+        theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return Row(
+      children: [
+        Text(_clock(position), style: labelStyle),
+        const SizedBox(width: 8),
+        Expanded(
+          child: LinearProgressIndicator(
+            value: length > Duration.zero ? position.inMilliseconds / length.inMilliseconds : 0,
+            minHeight: 4,
+            borderRadius: BorderRadius.circular(2),
+            semanticsLabel: 'Song progress',
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(_clock(length), style: labelStyle),
       ],
     );
   }

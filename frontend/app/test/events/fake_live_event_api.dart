@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
@@ -10,12 +12,20 @@ import '../home/fake_home_apis.dart' as home;
 EventTrack track(String title) =>
     EventTrack(title: title, artist: 'Artist of $title', duration: const Duration(seconds: 30));
 
-QueueEntry entry(String id, {int votes = 0}) =>
-    QueueEntry(publicId: id, voteCount: votes, track: track('Song $id'));
+QueueEntry entry(String id, {int votes = 0, bool voted = false, String? artist}) => QueueEntry(
+      publicId: id,
+      voteCount: votes,
+      track: artist == null
+          ? track('Song $id')
+          : EventTrack(title: 'Song $id', artist: artist, duration: const Duration(seconds: 30)),
+      viewerHasVoted: voted,
+    );
 
 /// In-memory [LiveEventApi]. Answers with [eventSummary], [current],
 /// [canControl] and [queued]; throws [failure] from every call, or
-/// [nextFailure] from playNext only. Records what the buttons sent.
+/// [nextFailure] from playNext only, or [voteFailure] from castVote only.
+/// Records what the buttons sent. A vote counts once, like the server's, and
+/// re-sorts [queued].
 class FakeLiveEventApi implements LiveEventApi {
   EventSummary eventSummary = home.event('e1');
   EventPlayback current = EventPlayback.idle(DateTime(2026, 10, 3, 21));
@@ -26,8 +36,15 @@ class FakeLiveEventApi implements LiveEventApi {
   EventPlayback? afterNext;
   AppError? failure;
   AppError? nextFailure;
+  AppError? voteFailure;
 
   int playbackReads = 0;
+  int queueReads = 0;
+
+  /// While set, queue reads wait for it, then answer with the queue as it
+  /// was when they were asked: a slow read.
+  Completer<void>? holdQueue;
+  final List<String> votes = [];
   int nextCalls = 0;
   final List<({bool isPaused, Duration position})> sent = [];
 
@@ -56,7 +73,10 @@ class FakeLiveEventApi implements LiveEventApi {
   @override
   Future<List<QueueEntry>> queue(String eventPublicId, String viewerPublicId) async {
     _fail();
-    return queued;
+    queueReads++;
+    final asked = queued;
+    await holdQueue?.future;
+    return asked;
   }
 
   @override
@@ -92,6 +112,43 @@ class FakeLiveEventApi implements LiveEventApi {
     );
     return current;
   }
+
+  @override
+  Future<({bool accepted, List<QueueEntry> queue})> castVote(
+    String eventPublicId,
+    String userPublicId,
+    String entryPublicId,
+  ) async {
+    _fail();
+    if (voteFailure != null) {
+      throw voteFailure!;
+    }
+    votes.add(entryPublicId);
+    final accepted = queued.any((e) => e.publicId == entryPublicId && !e.viewerHasVoted);
+    queued = _sorted([
+      for (final e in queued)
+        if (accepted && e.publicId == entryPublicId)
+          QueueEntry(
+            publicId: e.publicId,
+            voteCount: e.voteCount + 1,
+            track: e.track,
+            viewerHasVoted: true,
+          )
+        else
+          e,
+    ]);
+    return (accepted: accepted, queue: queued);
+  }
+}
+
+/// Sorted like the server: most votes first, ties in their current order.
+List<QueueEntry> _sorted(List<QueueEntry> entries) {
+  final indexed = entries.indexed.toList()
+    ..sort((a, b) {
+      final byVotes = b.$2.voteCount.compareTo(a.$2.voteCount);
+      return byVotes != 0 ? byVotes : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, entry) in indexed) entry];
 }
 
 /// An [AudioOutput] that only remembers what it was told.

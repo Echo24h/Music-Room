@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/busy_state.dart';
-import 'package:app/core/widgets/coming_soon.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_audio_output.dart';
 import 'package:app/features/event/data/event_source.dart';
@@ -12,12 +11,13 @@ import 'package:app/features/event/presentation/live_event_error_messages.dart';
 import 'package:app/features/event/presentation/stores/live_event_store.dart';
 import 'package:app/features/event/presentation/widgets/event_player.dart';
 import 'package:app/features/event/presentation/widgets/up_next_list.dart';
+import 'package:app/features/event/presentation/widgets/vote_view.dart';
 
 /// The screen of a running event (`/events/:id/live`, which [eventPathFor]
 /// opens for an event in its current phase).
 ///
-/// Members see the vote page — where they pick the next song, not built yet.
-/// The person in control (the host, for now: docs/todo.md §4.3) can switch
+/// Members see the vote page ([VoteView]): what plays, and the queue with a
+/// ballot button on each song. The person in control (the host, for now: docs/todo.md §4.3) can switch
 /// between that and the player, whose buttons drive the event's playback; the
 /// music keeps playing from their app whichever view is shown, since the
 /// store, not the view, holds the speaker.
@@ -30,11 +30,16 @@ class LiveEventPage extends StatefulWidget {
   /// A parameter for tests, which have no audio plugin. Defaults to just_audio.
   final AudioOutput Function()? audio;
 
+  /// A parameter for tests: how often the queue and the playback are read
+  /// again ([LiveEventStore.pollEvery]).
+  final Duration pollEvery;
+
   const LiveEventPage({
     super.key,
     required this.publicId,
     this.now = DateTime.now,
     this.audio,
+    this.pollEvery = const Duration(seconds: 5),
   });
 
   @override
@@ -60,6 +65,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
       user.publicId,
       audio: widget.audio,
       now: widget.now,
+      pollEvery: widget.pollEvery,
     )..start();
   }
 
@@ -71,6 +77,17 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
 
   Future<void> _press(Future<void> Function() action, PlaybackAction kind) =>
       run(action, message: (error) => playbackErrorMessage(error, kind));
+
+  Future<void> _vote(QueueEntry entry) => run(() => _store.vote(entry), message: voteErrorMessage);
+
+  Widget _voteView() => VoteView(
+        playback: _store.playback,
+        queue: _store.queue,
+        busy: busy,
+        onVote: _vote,
+        onRefresh: _store.refresh,
+        now: widget.now,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +110,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
                 : const Center(child: CircularProgressIndicator());
           }
           if (!_store.canControl.value) {
-            return const _VoteView();
+            return _voteView();
           }
           return Column(
             children: [
@@ -118,7 +135,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
               ),
               Expanded(
                 child: switch (_view) {
-                  _View.vote => const _VoteView(),
+                  _View.vote => _voteView(),
                   _View.player => _playerView(playback.data!),
                 },
               ),
@@ -197,15 +214,6 @@ class _UpNext extends StatelessWidget {
     }
     return Column(children: [for (final entry in entries) UpNextTile(entry: entry)]);
   }
-}
-
-/// Where members pick the next song. Not built yet.
-class _VoteView extends StatelessWidget {
-  const _VoteView();
-
-  @override
-  Widget build(BuildContext context) =>
-      const ComingSoon(icon: Icons.how_to_vote, title: 'Vote for the next song');
 }
 
 class _LoadFailed extends StatelessWidget {

@@ -56,8 +56,12 @@ extension EventPlaybackDTOMapping on EventPlaybackDTO {
 }
 
 extension EventQueueEntryDTOMapping on EventQueueEntryDTO {
-  QueueEntry toQueueEntry() =>
-      QueueEntry(publicId: publicId, voteCount: voteCount.toInt(), track: song.toTrack());
+  QueueEntry toQueueEntry() => QueueEntry(
+        publicId: publicId,
+        voteCount: voteCount.toInt(),
+        track: song.toTrack(),
+        viewerHasVoted: viewerHasVoted,
+      );
 }
 
 extension EventMemberDTOMapping on EventMemberDTO {

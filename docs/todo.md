@@ -227,7 +227,10 @@ already describes (`position_ms` as of `updated_at`, so a client computes the pl
 ### 4.4 Frontend work
 
 The live event screen exists (`pages/live_event_page.dart`, at `/events/:id/live`, which a
-running event opens). Members see the vote page — still a placeholder. The person in control
+running event opens). Members see the vote page (`VoteView`): a "Now playing" banner with a
+read-only progress bar, then the queue with a ballot button per song (`CastVote`), a search
+over the queue that slides in when scrolling up, and counts read again every 5 s (§5). The
+person in control
 (`viewer_can_control`) can switch between it and the player. **Interim speaker:** the app of
 whoever is in control plays the sound. That is the host today, and it is right only while
 `viewer_can_control` is host-only. The comment in `LiveEventStore._showPlayback` marks the line
@@ -246,8 +249,8 @@ The Player tab is still a placeholder (`pages/player_page.dart`).
   (`features/event/data/event_audio_output.dart`): loads `preview_url`, seeks to the computed
   playhead, follows pause / resume / song changes. Not yet keyed on the speaker device (above).
 - [x] **The player UI**: cover, title / artist, seek bar, restart (D2) / play-pause / next,
-  read-only "Up next" with vote counts. Still to do: the vote page itself (§10 Track Vote), and
-  the Player tab.
+  read-only "Up next" with vote counts. The vote page is done too (above). Still to do: the
+  Player tab.
 - [ ] **Grant / revoke screen**, host-side, from the live event: pick a friend (`GetFriends`)
   and a scope (this event / always) — no capability toggles (D5); list the speaker's licences
   with a revoke action (`ListDeviceControlLicenses`, `RevokeDeviceControl`).
@@ -273,6 +276,11 @@ package.
   vote counts (`WatchEventQueue`), playback state (`WatchEventPlayback`) — the last one is what
   makes delegated remote control feel like a remote. The event player (§4, D6) waits on
   this: until the speaker receives playback changes, a delegate's command does not reach it.
+- [ ] Optional: **the vote page polls.** Until there is a subscription, `LiveEventStore` reads
+  `GetEventPlayback` and `ListEventQueue` every 5 s (`pollEvery`) while the live screen is open,
+  so the other guests' votes and the host's pause show up. Once the websocket work lands,
+  subscribe to the queue and the playback instead and delete the poll timer (and the
+  end-of-song timer, D6).
 - [ ] **Stream authorization.** `Interceptor.Stream()` denies everything except reflection, on
   purpose. The first streaming RPC needs two things unary calls do not: a check at the
   handshake, and **dropping subscribers who lose the permission mid-stream** — otherwise a
@@ -423,7 +431,10 @@ interface, a repository, a store, no navigation inside widgets ([`auth-client.md
   `CreateEvent` with the planned times. An event opens one of three screens by phase
   (`eventPathFor` in `app_router.dart`, used by the carousel too), all built:
   - the live screen (`/events/:id/live`): the player for the person in control, the vote page
-    (placeholder) for everyone else;
+    for everyone else (and a tab for the person in control). Voting is one upvote per song and
+    cannot be taken back (the server has no un-vote). No location is sent, so a
+    `location_time` event refuses every vote until `geolocator` is in. Suggesting a song from
+    this page is not built;
   - the info page of an upcoming event (`/events/:id`, `UpcomingEventPage`): countdown, host,
     guests, songs lined up, all read-only from `GetMusicEvent` / `ListEventMembers` /
     `ListEventQueue`;
