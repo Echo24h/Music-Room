@@ -30,7 +30,7 @@ DOCKER_GO = docker run --rm \
 	-v "$(CURDIR):/work" \
 	-v $(GO_MOD_VOLUME):/go/pkg/mod \
 	-v $(GO_BUILD_CACHE):/root/.cache/go-build \
-	-w /work/$(BACKEND_DIR)$(GO_IMAGE)
+	-w /work/$(BACKEND_DIR) $(GO_IMAGE)
 
 # The same, joined to the compose network so a test can reach the services by
 # their container names.
@@ -41,7 +41,7 @@ DOCKER_GO_NET = docker run --rm \
 	-v $(GO_BUILD_CACHE):/root/.cache/go-build \
 	-e APP_DATABASE_URL=postgres://postgres:secret@postgres:5432/music_room?sslmode=disable \
 	-e APP_OPENFGA_API_URL=http://openfga:8080 \
-	-w /work/$(BACKEND_DIR)$(GO_IMAGE)
+	-w /work/$(BACKEND_DIR) $(GO_IMAGE)
 
 FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
 
@@ -128,8 +128,17 @@ check-docker:
 ## OpenFGA is not optional here: the backend refuses to boot without a reachable
 ## store holding an authorization model.
 backend: check-docker
-	docker compose up -d postgres redis openfga-init
-	cd $(BACKEND_DIR) && APP_OPENFGA_API_URL=http://localhost:8082 go run$(MAIN_FILE)
+	docker compose up -d postgres redis openfga-init rustfs gateway
+	cd $(BACKEND_DIR) && APP_OPENFGA_API_URL=http://localhost:8082 go run $(MAIN_FILE)
+
+## Start a second stateless server node (Node 2) on HTTP :8091 and gRPC :50052
+backend-node2:
+	cd $(BACKEND_DIR) && \
+	APP_SERVER_ID=music-room-node-2 \
+	APP_HTTP_ADDR=:8091 \
+	APP_GRPC_ADDR=:50052 \
+	APP_OPENFGA_API_URL=http://localhost:8082 \
+	go run $(MAIN_FILE)
 
 ## Run the Flutter frontend app
 frontend:
@@ -137,7 +146,7 @@ frontend:
 
 ## Build the Go backend binary
 backend-build:
-	cd $(BACKEND_DIR) && mkdir -p bin && go build -o bin/$(APP_NAME)$(MAIN_FILE)
+	cd $(BACKEND_DIR) && mkdir -p bin && go build -o bin/$(APP_NAME) $(MAIN_FILE)
 
 ## Run Go backend unit tests with race detection
 backend-test:
@@ -147,6 +156,10 @@ backend-test:
 backend-test-coverage:
 	cd $(BACKEND_DIR) && go test -v -race -coverprofile=coverage.out ./...
 	cd $(BACKEND_DIR) && go tool cover -html=coverage.out -o coverage.html
+
+## Run Go backend integration tests against live Docker services
+backend-test-integration:
+	cd $(BACKEND_DIR) && go test -v -tags integration ./...
 
 ## Lint Go backend source code (requires golangci-lint)
 backend-lint:
@@ -162,7 +175,7 @@ tidy:
 
 ## Build the backend binary in a container
 docker-backend-build:
-	$(DOCKER_GO) go build -o bin/$(APP_NAME)$(MAIN_FILE)
+	$(DOCKER_GO) go build -o bin/$(APP_NAME) $(MAIN_FILE)
 
 ## Run the unit tests in a container
 ##
@@ -229,11 +242,11 @@ api-test-down: check-docker
 ## Create/refresh the virtualenv used by the API test suite
 api-test-deps:
 	python3 -m venv $(API_TESTS_VENV)
-	$(API_TESTS_VENV)/bin/pip install -q -r$(API_TESTS_DIR)/requirements.txt
+	$(API_TESTS_VENV)/bin/pip install -q -r $(API_TESTS_DIR)/requirements.txt
 
 ## Start the stack, install deps and run the Python API test suite
 api-test: api-test-up api-test-deps
-	$(API_TESTS_VENV)/bin/pytest$(API_TESTS_DIR) -v
+	$(API_TESTS_VENV)/bin/pytest $(API_TESTS_DIR) -v
 
 # ==============================================================================
 # Docker Management & Cleanup

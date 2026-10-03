@@ -10,7 +10,6 @@ import (
 
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"github.com/joho/godotenv"
-	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection" // For debugging with grpcurl
 
@@ -23,6 +22,7 @@ import (
 
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
 	"example.com/music-app/internal/config"
+	infraredis "example.com/music-app/internal/infra/redis"
 	"example.com/music-app/internal/loginattempt"
 	"example.com/music-app/internal/mailer"
 	"example.com/music-app/internal/media"
@@ -36,7 +36,7 @@ import (
 	"example.com/music-app/internal/music_provider"
 	"example.com/music-app/internal/playlist"
 	"example.com/music-app/internal/services"
-	"github.com/gorilla/websocket"
+	dobermann "github.com/TomWeimer/Dobermann"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc/credentials/insecure"
 
@@ -78,43 +78,6 @@ func runMigrations(dbURL string) error {
 
 	log.Println("Database schema is up to date!")
 	return nil
-}
-
-var upgrader = websocket.Upgrader{
-	ReadBufferSize:  1024,
-	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
-		// Allow all origins for development (restrict this in production)
-		return true
-	},
-}
-
-func handleWebSocket(w http.ResponseWriter, r *http.Request) {
-	conn, err := upgrader.Upgrade(w, r, nil)
-	if err != nil {
-		log.Printf("Failed to set websocket upgrade: %v", err)
-		return
-	}
-	defer conn.Close()
-
-	log.Println("Client connected via WebSocket")
-
-	for {
-		_, msg, err := conn.ReadMessage()
-		if err != nil {
-			log.Printf("WebSocket disconnected: %v", err)
-			break
-		}
-
-		log.Printf("Received message: %s", string(msg))
-
-		// Echo back or push notifications
-		err = conn.WriteMessage(websocket.TextMessage, msg)
-		if err != nil {
-			log.Printf("Error writing message: %v", err)
-			break
-		}
-	}
 }
 
 func main() {
@@ -186,15 +149,21 @@ func main() {
 		time.Duration(sessionTTLDays)*24*time.Hour,
 	)
 
-	redisClient := redis.NewClient(&redis.Options{
-		Addr: redisAddr,
-		DB:   redisDB,
-	})
-	defer redisClient.Close()
-
-	if err := pingRedis(ctx, redisClient); err != nil {
-		log.Fatalf("Redis ping failed: %v", err)
+	serverID := config.Getenv("APP_SERVER_ID", "music-room-node-1")
+	redisInfra, err := infraredis.NewClient(ctx, infraredis.DefaultConfig(redisAddr, redisDB))
+	if err != nil {
+		log.Fatalf("Redis initialization failed: %v", err)
 	}
+	defer redisInfra.Close()
+
+	delayedScheduler := infraredis.NewDelayedScheduler(redisInfra)
+	sessionStore := session.NewRedisSessionStore(redisInfra.Raw())
+	eventBus := infraredis.NewRedisEventBus(redisInfra)
+
+	dobServer := dobermann.New(
+		eventBus,
+		dobermann.WithSessionStore(sessionStore, serverID),
+	)
 
 	// Reprend les changements de tuples dont la tentative synchrone a échoué, et
 	// ceux dont le processus est mort avant de la faire. Sans lui, l'outbox
@@ -205,6 +174,7 @@ func main() {
 		Interval:  time.Duration(config.Getenv("APP_OPENFGA_SYNC_INTERVAL_SECONDS", 15)) * time.Second,
 		BatchSize: int32(config.Getenv("APP_OPENFGA_SYNC_BATCH", 20)),
 	}).Run(workerCtx)
+	go delayedScheduler.Start(workerCtx, 500*time.Millisecond)
 
 	lis, err := net.Listen("tcp", grpcAddr)
 	if err != nil {
@@ -237,11 +207,16 @@ func main() {
 	deezerClient := music_provider.NewDeezerClient()
 	pb.RegisterMusicProviderServiceServer(grpcServer, music_provider.NewService(deezerClient))
 
-	// image-service client + local file storage, shared by every service that
-	// stores an image (UserService avatars, PlaylistService covers).
-	mediaStore, err := media.NewStore(config.Getenv("APP_IMAGE_STORAGE_DIR", "data/images"))
+	// RustFS S3 object storage for user avatars and playlist covers.
+	mediaStore, err := media.NewStore(ctx, media.S3Config{
+		Endpoint:  config.Getenv("APP_S3_ENDPOINT", "http://localhost:9000"),
+		Bucket:    config.Getenv("APP_S3_BUCKET", "music-room-media"),
+		AccessKey: config.Getenv("APP_S3_ACCESS_KEY", "admin"),
+		SecretKey: config.Getenv("APP_S3_SECRET_KEY", "password123"),
+		Region:    config.Getenv("APP_S3_REGION", "us-east-1"),
+	})
 	if err != nil {
-		log.Fatalf("could not create image storage directory: %v", err)
+		log.Fatalf("could not initialize S3 media storage: %v", err)
 	}
 	mediaClient := media.NewClient(config.Getenv("APP_IMAGE_SERVICE_URL", "http://localhost:8080"))
 
@@ -257,7 +232,9 @@ func main() {
 	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore))
 
 	// Create an EventService instance (Music Track Vote / live playlist)
-	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, eventRepo, deezerClient))
+	eventSvc := event.NewService(pool, eventRepo, deezerClient, delayedScheduler)
+	delayedScheduler.RegisterHandler("event:auto_advance", eventSvc.HandleAutoAdvance)
+	pb.RegisterEventServiceServer(grpcServer, eventSvc)
 
 	// Create a DelegationService instance (Music Control Delegation)
 	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool, delegationRepo))
@@ -302,30 +279,27 @@ func main() {
 		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
 	}
 
-	// 3. Create top-level HTTP router to combine WebSocket and Gateway
+	// 3. Create top-level HTTP router to combine WebSocket, Gateway, and media
 	topMux := http.NewServeMux()
-	topMux.HandleFunc("/ws", handleWebSocket) // WebSocket endpoint
-	// Serves files written by UploadAvatar/SetPlaylistCover: images.storage_key
-	// is the path relative to mediaStore's directory, so /media/<storage_key>
-	// resolves straight to the file on disk.
-	topMux.Handle("/media/", http.StripPrefix("/media/", http.FileServer(http.Dir(mediaStore.Dir()))))
+	topMux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `{"status":"UP","node":"%s"}`+"\n", serverID)
+	})
+	topMux.Handle("/ws", dobServer.Demuxer()) // Dobermann WebSocket demuxer
+	// Serves files from RustFS S3 object storage directly under /media/<storage_key>
+	topMux.Handle("/media/", mediaStore.Handler())
 	topMux.Handle("/", gwmux) // gRPC-Gateway REST routes
 
-	log.Printf("HTTP Gateway and WebSocket server listening on %s", httpAddr)
-	if err := http.ListenAndServe(httpAddr, topMux); err != nil {
+	nodeWrapper := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Server-Node", serverID)
+		topMux.ServeHTTP(w, r)
+	})
+
+	log.Printf("[%s] HTTP Gateway and WebSocket server listening on %s", serverID, httpAddr)
+	if err := http.ListenAndServe(httpAddr, nodeWrapper); err != nil {
 		log.Fatalf("failed to serve HTTP: %v", err)
 	}
-}
-
-func pingRedis(ctx context.Context, client *redis.Client) error {
-	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-
-	if err := client.Ping(pingCtx).Err(); err != nil {
-		return fmt.Errorf("unable to ping redis: %w", err)
-	}
-
-	return nil
 }
 
 // buildMailer choisit l'implementation selon APP_MAILER.

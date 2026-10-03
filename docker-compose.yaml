@@ -120,6 +120,20 @@ services:
       openfga:
         condition: service_healthy
 
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: music-room-rustfs
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - RUSTFS_ACCESS_KEY=admin
+      - RUSTFS_SECRET_KEY=password123
+      - RUSTFS_CONSOLE_ENABLE=true
+    volumes:
+      - rustfs_data:/data
+
   backend:
     build:
       context: ./backend
@@ -136,7 +150,11 @@ services:
       APP_REDIS_ADDR: redis:6379
       APP_REDIS_DB: "0"
       APP_IMAGE_SERVICE_URL: http://image-service:8080
-      APP_IMAGE_STORAGE_DIR: /data/images
+      APP_S3_ENDPOINT: http://rustfs:9000
+      APP_S3_BUCKET: music-room-media
+      APP_S3_ACCESS_KEY: admin
+      APP_S3_SECRET_KEY: password123
+      APP_S3_REGION: us-east-1
       # Sans ces deux-la, le backend tombe sur les valeurs par defaut
       # (localhost:8082), qui ne designent rien depuis un conteneur, et refuse de
       # demarrer -- volontairement : une ecriture de tuple qui part dans le vide
@@ -151,6 +169,8 @@ services:
         condition: service_healthy
       image-service:
         condition: service_started
+      rustfs:
+        condition: service_started
       # Pas openfga mais openfga-init : le serveur peut etre sain avec un store
       # vide, et un store sans modele d'autorisation repond a chaque Check par
       # une erreur confuse plutot que par un refus. Ping() le verifie au boot,
@@ -160,8 +180,6 @@ services:
     ports:
       - "50051:50051"
       - "8081:8081"
-    volumes:
-      - image_data:/data/images
 
   image-service:
     build:
@@ -170,12 +188,24 @@ services:
     container_name: music-room-image-service
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "8085:8080"
+
+  gateway:
+    image: envoyproxy/envoy:v1.31-latest
+    container_name: music-room-gateway
+    restart: unless-stopped
+    ports:
+      - "8080:8080" # Unified public ingress (gRPC, WebSockets, REST)
+      - "9901:9901" # Envoy Admin & metrics
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./deploy/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
 
 volumes:
   postgres_data:
   redis_data:
-  image_data:
+  rustfs_data:
   # OpenFGA keeps its store and tuples in its own Postgres, deliberately separate
   # from the app's: they have different backup and retention needs, and the
   # permission graph is derived data that must never be restored out of step with

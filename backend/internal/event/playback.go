@@ -113,7 +113,7 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64,
 				if err := commitTx(ctx, tx, "could not stop the event playback"); err != nil {
 					return nil, nil, err
 				}
-				s.cancelAutoAdvance(eventID)
+				s.cancelAutoAdvance(ctx, eventID)
 			}
 			return nil, nil, status.Error(codes.FailedPrecondition, "the queue is empty")
 		}
@@ -145,7 +145,7 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64,
 	}
 
 	// Programme la fin de ce morceau : la radio avancera toute seule.
-	s.scheduleAutoAdvance(eventID, remainingPlayback(0, next.Song.DurationSeconds))
+	s.scheduleAutoAdvance(ctx, eventID, remainingPlayback(0, next.Song.DurationSeconds))
 
 	return playbackStateDTO(playback, &next.Song), queueDto, nil
 }
@@ -181,14 +181,14 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 		return nil, databaseError(err)
 	}
 	if !row.CurrentEntryID.Valid || row.IsPaused {
-		s.cancelAutoAdvance(req.GetEventId())
+		s.cancelAutoAdvance(ctx, req.GetEventId())
 		return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, nil)}, nil
 	}
 	song, err := queries.GetQueueEntrySong(ctx, row.CurrentEntryID.Int64)
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	s.scheduleAutoAdvance(req.GetEventId(), remainingPlayback(row.PositionMs, song.DurationSeconds))
+	s.scheduleAutoAdvance(ctx, req.GetEventId(), remainingPlayback(row.PositionMs, song.DurationSeconds))
 	return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, &song)}, nil
 }
 

@@ -2,14 +2,21 @@ package event
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"time"
 )
 
-// L'avancement automatique de la file : un minuteur par événement en direct
-// qui appelle playNext quand le morceau en cours se termine, sans dépendre
-// d'un client pour déclencher l'appel (sinon la "radio" resterait bloquée sur
-// le dernier morceau joué).
+const autoAdvanceQueue = "event:auto_advance"
+
+// DelayedScheduler defines the interface required to schedule and cancel future actions
+// across a cluster of server nodes.
+type DelayedScheduler interface {
+	ScheduleAt(ctx context.Context, queue string, itemID string, dueAt time.Time) error
+	Cancel(ctx context.Context, queue string, itemID string) error
+}
+
+// scheduler holds the fallback in-memory state used when no distributed scheduler is provided.
 type scheduler struct {
 	mu     sync.Mutex
 	timers map[int64]*time.Timer
@@ -19,7 +26,14 @@ func newScheduler() *scheduler {
 	return &scheduler{timers: make(map[int64]*time.Timer)}
 }
 
-func (s *Service) scheduleAutoAdvance(eventID int64, remaining time.Duration) {
+func (s *Service) scheduleAutoAdvance(ctx context.Context, eventID int64, remaining time.Duration) {
+	if s.scheduler != nil {
+		dueAt := time.Now().Add(remaining)
+		_ = s.scheduler.ScheduleAt(ctx, autoAdvanceQueue, strconv.FormatInt(eventID, 10), dueAt)
+		return
+	}
+
+	// In-memory fallback
 	s.sched.mu.Lock()
 	defer s.sched.mu.Unlock()
 	if t, ok := s.sched.timers[eventID]; ok {
@@ -28,7 +42,13 @@ func (s *Service) scheduleAutoAdvance(eventID int64, remaining time.Duration) {
 	s.sched.timers[eventID] = time.AfterFunc(remaining, func() { s.autoAdvance(eventID) })
 }
 
-func (s *Service) cancelAutoAdvance(eventID int64) {
+func (s *Service) cancelAutoAdvance(ctx context.Context, eventID int64) {
+	if s.scheduler != nil {
+		_ = s.scheduler.Cancel(ctx, autoAdvanceQueue, strconv.FormatInt(eventID, 10))
+		return
+	}
+
+	// In-memory fallback
 	s.sched.mu.Lock()
 	defer s.sched.mu.Unlock()
 	if t, ok := s.sched.timers[eventID]; ok {
@@ -37,13 +57,21 @@ func (s *Service) cancelAutoAdvance(eventID int64) {
 	}
 }
 
-// autoAdvance tourne dans la goroutine du minuteur : aucune requête cliente
-// ne l'a déclenché, controllerUserID reste donc à 0 (personne).
+// HandleAutoAdvance is the callback executed by the centralized DelayedScheduler when a song finishes.
+func (s *Service) HandleAutoAdvance(ctx context.Context, itemID string) error {
+	eventID, err := strconv.ParseInt(itemID, 10, 64)
+	if err != nil {
+		return err
+	}
+	_, _, err = s.playNext(ctx, eventID, 0, false)
+	return err
+}
+
 func (s *Service) autoAdvance(eventID int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, _, err := s.playNext(ctx, eventID, 0, false); err != nil {
-		return // file vide ou erreur transitoire : on attend un déclenchement manuel.
+		return
 	}
 }
 
