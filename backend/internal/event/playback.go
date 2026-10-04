@@ -15,12 +15,18 @@ import (
 // GetEventPlayback est la "radio station" : ce qui joue actuellement pour cet
 // événement, avec la position de lecture au moment de updated_at.
 // Si aucun morceau n'est en cours, current_queue_entry_id vaut 0 et current_song est nil.
+//
+// is_paused dans la réponse n'est PAS un simple miroir de la colonne
+// event_playback_states.is_paused -- voir playbackStateDTO plus bas pour
+// pourquoi, et docs/api/event-service.md §Radio pour la version longue.
 func (s *Service) GetEventPlayback(ctx context.Context, req *pb.GetEventPlaybackRequest) (*pb.GetEventPlaybackResponse, error) {
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
 	// event#can_view a déjà répondu, et l'événement existe : son UUID vient
-	// d'être résolu.
+	// d'être résolu -- loadPlaybackDTO relit quand même la ligne events,
+	// mais pour calculer is_paused (voir plus haut), plus pour décider quoi
+	// que ce soit ici.
 	queries := db.New(s.pool)
 	dto, err := s.loadPlaybackDTO(ctx, queries, req.GetEventId())
 	if err != nil {
@@ -98,6 +104,18 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64,
 	}
 	defer tx.Rollback(ctx)
 
+	// `ended` est terminal (docs/permissions.md §13) : rien ne doit plus
+	// avancer la lecture d'un événement terminé, ni un skip manuel, ni
+	// l'auto-start d'une suggestion, ni le minuteur d'auto-advance -- les
+	// trois passent par ici.
+	event, err := queries.GetEventByID(ctx, eventID)
+	if err != nil {
+		return nil, nil, databaseError(err)
+	}
+	if event.Status == db.EventStatusEnded {
+		return nil, nil, status.Error(codes.FailedPrecondition, "this event has ended")
+	}
+
 	// Verrouille la ligne : deux avancées concurrentes pour le même événement
 	// (le minuteur d'auto-advance face à un skip manuel, ou deux suggestions
 	// qui tentent toutes deux de démarrer une radio silencieuse) se
@@ -147,6 +165,25 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64,
 	if err != nil {
 		return nil, nil, databaseError(err)
 	}
+	// A song actually starting is what makes the event live -- the first
+	// time (scheduled -> live, same as StartEvent) or after a pause
+	// (paused -> live, same as ResumeEvent, because skipping while paused
+	// resumes too). `live` itself never reaches this branch (guarded
+	// below), and MarkEventLive's own WHERE only matches scheduled/paused,
+	// so this call is never a spurious no-op once we get here -- UNLESS a
+	// StartEvent/PauseEvent/ResumeEvent/EndEvent RPC raced this same
+	// transition concurrently (it does not share the row lock above, which
+	// is only on event_playback_states): that is a real conflict, not
+	// something to paper over, so it aborts the whole advance rather than
+	// committing playback against a status nobody agreed on.
+	if event.Status != db.EventStatusLive {
+		if _, err := queries.MarkEventLive(ctx, eventID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, nil, status.Error(codes.Aborted, "event status changed concurrently, retry")
+			}
+			return nil, nil, databaseError(err)
+		}
+	}
 	if err := commitTx(ctx, tx, "could not advance the event playback"); err != nil {
 		return nil, nil, err
 	}
@@ -159,7 +196,11 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64,
 	// Programme la fin de ce morceau : la radio avancera toute seule.
 	s.scheduleAutoAdvance(eventID, remainingPlayback(0, next.Song.DurationSeconds))
 
-	return playbackStateDTO(playback, &next.Song), queueDto, nil
+	// db.EventStatusLive, pas event.Status : ce dernier peut encore lire
+	// scheduled/paused (valeur lue avant la promotion plus haut), alors
+	// qu'à ce point de la fonction l'événement EST live, par construction
+	// (MarkEventLive vient de le garantir, ou il l'était déjà).
+	return playbackStateDTO(playback, db.EventStatusLive, &next.Song), queueDto, nil
 }
 
 // SetEventPlayback met en pause, reprend ou déplace la tête de lecture du
@@ -180,6 +221,15 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	if !canControl {
 		return nil, status.Error(codes.PermissionDenied, "not allowed to control playback for this event")
 	}
+	// docs/permissions.md §12 : pause/reprise/seek exigent live ou paused --
+	// contrairement à PlayNextInEventQueue (playNext, plus haut), qui LUI
+	// promeut scheduled/paused vers live en démarrant un morceau, cette RPC
+	// ne fait qu'agir sur un morceau déjà en cours : rien à mettre en pause
+	// ou à repositionner sur un événement jamais démarré (`scheduled`) ou
+	// terminé (`ended`).
+	if event.Status != db.EventStatusLive && event.Status != db.EventStatusPaused {
+		return nil, status.Error(codes.FailedPrecondition, "this event is not open for playback control")
+	}
 
 	if _, err := queries.SetEventPlaybackState(ctx, db.SetEventPlaybackStateParams{
 		EventID: req.GetEventId(), IsPaused: req.GetIsPaused(), PositionMs: req.GetPositionMs(),
@@ -192,40 +242,66 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	if !row.CurrentEntryID.Valid || row.IsPaused {
+	// event.Status != Live in this condition too, not just row.IsPaused --
+	// otherwise SetEventPlayback(is_paused=false) while the SESSION is
+	// paused (legal: the guard above allows live OR paused) would schedule
+	// the auto-advance timer anyway. When it later fired, playNext would
+	// find the event still merely 'paused' (not 'ended'), and promote it
+	// straight back to 'live' via MarkEventLive -- silently undoing
+	// PauseEvent without anyone calling ResumeEvent. Same "derive, don't
+	// duplicate" fix as playbackStateDTO's IsPaused, applied to the
+	// scheduling decision instead of the response.
+	if !row.CurrentEntryID.Valid || row.IsPaused || event.Status != db.EventStatusLive {
 		s.cancelAutoAdvance(req.GetEventId())
-		return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, nil)}, nil
+		return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, event.Status, nil)}, nil
 	}
 	song, err := queries.GetQueueEntrySong(ctx, row.CurrentEntryID.Int64)
 	if err != nil {
 		return nil, databaseError(err)
 	}
 	s.scheduleAutoAdvance(req.GetEventId(), remainingPlayback(row.PositionMs, song.DurationSeconds))
-	return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, &song)}, nil
+	return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, event.Status, &song)}, nil
 }
 
-// loadPlaybackDTO charge l'état de lecture puis, s'il y a un morceau courant,
-// le récupère séparément (pas de LEFT JOIN à scanner en NULL).
+// loadPlaybackDTO charge l'état de lecture et le statut de l'événement (dont
+// playbackStateDTO a besoin, voir son commentaire), puis, s'il y a un
+// morceau courant, le récupère séparément (pas de LEFT JOIN à scanner en
+// NULL).
 func (s *Service) loadPlaybackDTO(ctx context.Context, queries *db.Queries, eventID int64) (*pb.EventPlaybackDTO, error) {
+	event, err := queries.GetEventByID(ctx, eventID)
+	if err != nil {
+		return nil, databaseError(err)
+	}
 	row, err := queries.GetEventPlaybackState(ctx, eventID)
 	if err != nil {
 		return nil, databaseError(err)
 	}
 	if !row.CurrentEntryID.Valid {
-		return playbackStateDTO(row, nil), nil
+		return playbackStateDTO(row, event.Status, nil), nil
 	}
 	song, err := queries.GetQueueEntrySong(ctx, row.CurrentEntryID.Int64)
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	return playbackStateDTO(row, &song), nil
+	return playbackStateDTO(row, event.Status, &song), nil
 }
 
 // playbackStateDTO convertit un état de lecture, avec le morceau courant s'il
 // y en a un (nil sinon).
-func playbackStateDTO(p db.EventPlaybackState, song *db.Song) *pb.EventPlaybackDTO {
+//
+// IsPaused n'est PAS un miroir brut de p.IsPaused : il est vrai aussi dès que
+// l'événement n'est pas `live` (scheduled, paused ou ended). C'est une
+// DÉRIVATION à la lecture, pas une synchronisation à l'écriture --
+// StartEvent/PauseEvent/ResumeEvent/EndEvent (lifecycle.go) ne touchent
+// jamais event_playback_states, et n'ont pas besoin de le faire : is_paused
+// affiché est toujours recalculé ici à partir de la colonne ET du statut, ce
+// qui rend une désynchronisation entre les deux structurellement impossible
+// (il n'y a rien à garder synchronisé). Documenté en détail dans
+// docs/api/event-service.md, §Radio.
+func playbackStateDTO(p db.EventPlaybackState, eventStatus db.EventStatus, song *db.Song) *pb.EventPlaybackDTO {
 	dto := &pb.EventPlaybackDTO{
-		EventId: p.EventID, CurrentQueueEntryId: p.CurrentEntryID.Int64, IsPaused: p.IsPaused,
+		EventId: p.EventID, CurrentQueueEntryId: p.CurrentEntryID.Int64,
+		IsPaused:   p.IsPaused || eventStatus != db.EventStatusLive,
 		PositionMs: p.PositionMs, ControllerUserId: p.ControllerUserID.Int64,
 		StartedAt: unixOrZero(p.StartedAt), UpdatedAt: unixOrZero(p.UpdatedAt),
 	}

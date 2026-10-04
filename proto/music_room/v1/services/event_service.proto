@@ -23,6 +23,10 @@ option go_package = "music_room/v1;pbv1";
 // Music Track Vote: turns a playlist into a live, collaborative listening
 // session where members suggest songs and vote for what plays next.
 service EventService {
+  // Every event the caller may view: their own (host, admin, editor or
+  // viewer -- any role) plus every public event, any host. Routed through
+  // OpenFGA ListObjects(can_view), not a Go WHERE clause -- see
+  // PlaylistService.ListPlaylists for why.
   rpc GetMusicEvents(GetMusicEventsRequest) returns (GetMusicEventsResponse) {
     option (google.api.http) = {get: "/v1/users/{user_public_id}/events"};
   }
@@ -78,6 +82,12 @@ service EventService {
   rpc ListEventQueue(ListEventQueueRequest) returns (ListEventQueueResponse) {
     option (google.api.http) = {get: "/v1/events/{event_public_id}/queue"};
   }
+  // Un-suggests a song still waiting in the queue. Whoever suggested it, or
+  // the host/admin (queue_entry#can_remove) -- not legal once it started
+  // playing.
+  rpc RemoveQueueEntry(RemoveQueueEntryRequest) returns (RemoveQueueEntryResponse) {
+    option (google.api.http) = {delete: "/v1/events/{event_public_id}/queue/{queue_entry_public_id}"};
+  }
 
   // The radio station: what is currently playing for this event.
   rpc GetEventPlayback(GetEventPlaybackRequest) returns (GetEventPlaybackResponse) {
@@ -103,6 +113,49 @@ service EventService {
   // totals. The recap screen of a past event; works in any phase.
   rpc GetEventRecap(GetEventRecapRequest) returns (GetEventRecapResponse) {
     option (google.api.http) = {get: "/v1/events/{event_public_id}/recap"};
+  }
+
+  // Lifecycle: scheduled -> live -> paused <-> live -> ended, `ended`
+  // terminal (docs/permissions.md §13). Host or admin. Starting playback
+  // (PlayNextInEventQueue, including the automatic kind) also promotes
+  // `scheduled`/`paused` to `live` on its own -- these four RPCs are the
+  // explicit, host-driven side of the same state machine.
+  rpc StartEvent(StartEventRequest) returns (StartEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_public_id}/start"
+      body: "*"
+    };
+  }
+  rpc PauseEvent(PauseEventRequest) returns (PauseEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_public_id}/pause"
+      body: "*"
+    };
+  }
+  rpc ResumeEvent(ResumeEventRequest) returns (ResumeEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_public_id}/resume"
+      body: "*"
+    };
+  }
+  // Legal from `live` OR `paused` -- a host who paused may end directly,
+  // without an artificial Resume+End round trip. Not legal from
+  // `scheduled`: cancelling an event that never went live is DeleteEvent,
+  // not a status transition (`ended` means "concluded", not "cancelled").
+  rpc EndEvent(EndEventRequest) returns (EndEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/events/{event_public_id}/end"
+      body: "*"
+    };
+  }
+
+  // Soft-deletes the event (deleted_at). Host-only, legal from any status.
+  // No cascade: every read and every id resolution already filters on
+  // deleted_at IS NULL, so the event becomes unreachable through every
+  // other RPC the instant this commits -- same pattern as
+  // PlaylistService.DeletePlaylist.
+  rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse) {
+    option (google.api.http) = {delete: "/v1/events/{event_public_id}"};
   }
 }
 
@@ -247,6 +300,19 @@ message ListEventQueueResponse {
   repeated EventQueueEntryDTO queue = 1;
 }
 
+message RemoveQueueEntryRequest {
+  int64 event_id = 1;
+  int64 queue_entry_id = 2;
+  int64 user_id = 3;
+  string event_public_id = 4;
+  string queue_entry_public_id = 5;
+  string user_public_id = 6; // the caller; must match the session.
+}
+message RemoveQueueEntryResponse {
+  MusicEventDTO event = 1;
+  repeated EventQueueEntryDTO queue = 2;
+}
+
 message GetEventPlaybackRequest {
   int64 event_id = 1;
   int64 viewer_id = 2; // must be able to view the event.
@@ -301,4 +367,44 @@ message GetEventRecapResponse {
   int64 songs_suggested = 3; // every entry, played or not.
   int64 participants = 4; // distinct users who suggested a song or voted.
   int64 members = 5; // the host plus everyone invited.
+}
+
+message StartEventRequest {
+  int64 event_id = 1;
+  string event_public_id = 2;
+}
+message StartEventResponse {
+  MusicEventDTO event = 1;
+}
+
+message PauseEventRequest {
+  int64 event_id = 1;
+  string event_public_id = 2;
+}
+message PauseEventResponse {
+  MusicEventDTO event = 1;
+}
+
+message ResumeEventRequest {
+  int64 event_id = 1;
+  string event_public_id = 2;
+}
+message ResumeEventResponse {
+  MusicEventDTO event = 1;
+}
+
+message EndEventRequest {
+  int64 event_id = 1;
+  string event_public_id = 2;
+}
+message EndEventResponse {
+  MusicEventDTO event = 1;
+}
+
+message DeleteEventRequest {
+  int64 event_id = 1;
+  string event_public_id = 2;
+}
+message DeleteEventResponse {
+  MusicEventDTO event = 1; // deleted_at now set.
 }

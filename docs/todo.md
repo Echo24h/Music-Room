@@ -124,27 +124,55 @@ bonuses.
 
 ## 3. V.2.1 Music Track Vote
 
-- [ ] **Nobody can find anyone else's event.** `GetMusicEvents` returns only events the caller
-  hosts (the interceptor overwrites `user_id` with the session's, which closed a leak and removed
-  discovery with it). The subject requires that everyone can find a public event and invited
-  users can find a private one. Needs `ListObjects(user, can_view, event)` (§6).
-  The app's Home carousel (past / live / upcoming) calls `GetMusicEvents`, so it also only shows
-  hosted events until this lists the events the caller joined (`event_members`) or was invited to.
+- [x] **Nobody can find anyone else's event.** Fixed (branch `feat/event`): `authz.Client.ListObjects`
+  (already added for `PlaylistService.ListPlaylists`, reused as-is) replaces `ListEventsByHost`
+  (deleted, no caller left). Tested: `tests/track_vote/test_get_music_events.py`.
 - [ ] **No RPC changes an event's `starts_at` / `ends_at`.** `CreateEvent` sets them (validated
   in `eventWindow`, `internal/event/dto.go`) and the app sorts its Events tab by them, but a
   host cannot move an event once created. Events created before that have neither, and the app
   shows them as "No date set".
 - [ ] **`MusicEventDTO.source_playlist_id` is the internal int64.** A client can only open a
   playlist by its public UUID: add `source_playlist_public_id`.
-- [ ] **Event lifecycle.** `events.status` is neither transitioned nor checked. Needs RPCs (or
-  scheduler transitions) for `scheduled → live → paused → ended`, `scheduler.go` wired to them,
-  and the check at the PLACEHOLDER in `requireVoteResiduals` (`internal/event/access.go`):
-  suggest and vote only in `scheduled`/`live`, control playback only in `live`/`paused`. Decide
-  first what `paused` allows. This stays a Go check and not a tuple — status changes on every
-  pause, which would be a tuple write per playback action.
-- [ ] **`RemoveQueueEntry`** — `queue_entry#can_remove` (the suggester, or the host) has been in
-  the model from the start with no RPC.
-- [ ] `DeleteEvent` / end-of-event cleanup — `can_delete` has no caller.
+- [x] **Event lifecycle.** Fixed (branch `feat/event`): 4 RPCs (`StartEvent`/`PauseEvent`/
+  `ResumeEvent`/`EndEvent`, `can_change_status` already in `authz/model.fga`, never wired up),
+  each its own compare-and-swap query on the legal source status(es) (`db/query/events.sql`). No
+  `scheduled → ended` transition: cancelling an event that never started goes through
+  `DeleteEvent` (below), not a status change. `EndEvent` legal from `live` OR `paused`.
+  `PlayNextInEventQueue` (`playNext`, `internal/event/playback.go`) also promotes
+  `scheduled`/`paused` → `live` on its own when it starts a song (manually or via auto-start on
+  suggestion) -- the automatic side of the same state machine, not a separate RPC. Entirely
+  blocked on `ended` (terminal). The commented-out placeholder in `requireVoteResiduals` is now
+  live: `SetEventPlayback` gets its own `live`/`paused` guard (unlike `PlayNextInEventQueue`, it
+  never starts anything on its own). Tested: `tests/track_vote/test_lifecycle.py`,
+  `tests/track_vote/test_status_residuals.py`.
+  - Fix found after the fact: `GetEventPlayback.is_paused` did not reflect `PauseEvent`/`EndEvent`
+    (stayed `false` while the session was paused/ended, letting a client extrapolate the position
+    forever). Fixed by DERIVING `is_paused` at read time (`playbackStateDTO`,
+    `internal/event/playback.go`: `p.IsPaused OR events.status != 'live'`) rather than
+    synchronizing `event_playback_states` at write time from the 4 RPCs above -- simpler, and
+    structurally impossible to desync since there is nothing left to keep in sync. Documented in
+    detail: `docs/api/event-service.md` §`is_paused`. Tested:
+    `tests/track_vote/test_playback_status_sync.py`.
+  - Second fix, found while auditing the branch's consistency: `SetEventPlayback` stays legal
+    during `events.status = 'paused'` (guards live OR paused), and `is_paused=false` in that state
+    still rescheduled the auto-advance timer -- which, on firing, promoted the event from `paused`
+    to `live` on its own (`playNext` -> `MarkEventLive`), undoing `PauseEvent` without a
+    `ResumeEvent`. Fixed by applying the same `event.Status != Live` derivation to the scheduling
+    decision as to the response. Tested (bug reproduced before the fix):
+    `tests/track_vote/test_playback_pause_race.py`.
+- [x] **`RemoveQueueEntry`** — fixed (branch `feat/event`). `queue_entry#can_remove` (the
+  suggester OR host/admin, `authz/model.fga`) already defined, never wired up. A real `DELETE`
+  (no `removed` value in `queue_entry_status`), scoped to `status = 'queued'` in the query itself
+  (compare-and-swap: a song already playing cannot be removed). Tested:
+  `tests/track_vote/test_remove_queue_entry.py`.
+- [x] `DeleteEvent` / end-of-event cleanup — fixed (branch `feat/event`). Soft-delete, host-only
+  (`can_delete` does not extend to admin, unlike `can_change_status`), legal from any status. No
+  cascade (`deleted_at IS NULL` already filters everything, same reasoning as
+  `PlaylistService.DeletePlaylist`) -- the "end-of-event cleanup" is the explicit cancellation of
+  the in-memory auto-advance timer (`scheduler.go`), which does not go through Postgres and so
+  would not be covered by `deleted_at` anyway. `MusicEventDTO.deleted_at` did not exist at all
+  before this (unlike `PlaylistDTO`, where the field existed but was never set) -- added to the
+  proto along the way. Tested: `tests/track_vote/test_delete_event.py`.
 - [ ] Optional: **suggest from the event's source playlist.** The app's suggest sheet searches
   all of Deezer. A "from this event's playlist" tab would need `source_playlist_public_id` (above),
   a read of that playlist's songs checked on `event#can_view` rather than `playlist#can_view` (a

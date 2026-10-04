@@ -53,10 +53,13 @@ const (
 	PermEventVote           Permission = "can_vote"
 	PermEventSuggestSong    Permission = "can_suggest_song"
 	PermEventChangeSettings Permission = "can_change_settings"
+	PermEventChangeStatus   Permission = "can_change_status"
 	PermEventInvite         Permission = "can_invite"
+	PermEventDelete         Permission = "can_delete"
 
 	// --- queue_entry --------------------------------------------------------
-	PermQueueEntryVote Permission = "can_vote"
+	PermQueueEntryVote   Permission = "can_vote"
+	PermQueueEntryRemove Permission = "can_remove"
 
 	// --- device -------------------------------------------------------------
 	PermDeviceView          Permission = "can_view"

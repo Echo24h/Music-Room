@@ -41,19 +41,15 @@ import (
 // Coordonnées absentes (0,0) : refusé. Sous cette licence, ne pas dire où on
 // est n'est pas la même chose qu'être au bon endroit.
 func requireVoteResiduals(event db.Event, lat, lon float64) error {
-	// PLACEHOLDER -- events.status n'est vérifié nulle part, ni ici ni
-	// ailleurs. docs/permissions.md §11 le demande : on ne suggère et on ne
-	// vote que dans un événement `scheduled` ou `live`. Ce n'est pas un tuple
-	// et ça ne le sera pas (le statut change à chaque pause, ce serait une
-	// écriture de tuple par action de lecture), donc c'est ici que ça va :
-	//
-	//	if event.Status != db.EventStatusScheduled && event.Status != db.EventStatusLive {
-	//		return status.Error(codes.FailedPrecondition, "this event is not open for votes")
-	//	}
-	//
-	// Laissé en attente et non écrit : il faut d'abord décider ce que
-	// `paused` autorise, et le scheduler (scheduler.go) n'est pas branché sur
-	// les transitions de statut.
+	// docs/permissions.md §11 : on ne suggère et on ne vote que dans un
+	// événement `scheduled` ou `live` -- jamais `paused` (la radio est à
+	// l'arrêt, suggérer pendant ce temps serait invisible pour tout le
+	// monde) ni `ended` (terminal). Pas un tuple et ça ne le sera pas (le
+	// statut change à chaque pause, ce serait une écriture de tuple par
+	// action de lecture) : c'est le seul endroit qui le vérifie.
+	if event.Status != db.EventStatusScheduled && event.Status != db.EventStatusLive {
+		return status.Error(codes.FailedPrecondition, "this event is not open for suggestions or votes")
+	}
 	if event.VoteLicense != db.VoteLicenseLocationTime {
 		return nil
 	}

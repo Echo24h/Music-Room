@@ -85,11 +85,105 @@ SELECT * FROM events
 WHERE id = sqlc.arg('id')
   AND deleted_at IS NULL;
 
--- name: ListEventsByHost :many
-SELECT * FROM events
-WHERE host_id = sqlc.arg('host_id')
+-- Lifecycle state machine (docs/todo.md §3, docs/permissions.md §13: "Legal
+-- transitions only: scheduled -> live -> paused <-> live -> ended, and ended
+-- is terminal. State machines are not relationships."). event#can_change_status
+-- (host or admin) says WHO may attempt a transition; the legal-edge check
+-- below is what says WHETHER this particular one is allowed -- the status
+-- column in the WHERE clause doubles as a compare-and-swap, so two
+-- conflicting transitions racing each other (e.g. Pause and End) can't both
+-- land: the second UPDATE affects zero rows once the first has committed,
+-- surfaced by the caller as FailedPrecondition, never silently overwritten.
+--
+-- No `scheduled -> ended`: cancelling an event that never went live is
+-- DeletePlaylist's cousin (DeleteEvent, docs/todo.md), not a status
+-- transition -- `ended` means "a live session that concluded", not
+-- "cancelled before it began".
+-- name: StartEvent :one
+UPDATE events
+SET status = 'live',
+    revision = revision + 1
+WHERE id = $1
   AND deleted_at IS NULL
-ORDER BY created_at DESC;
+  AND status = 'scheduled'
+RETURNING *;
+
+-- name: PauseEvent :one
+UPDATE events
+SET status = 'paused',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status = 'live'
+RETURNING *;
+
+-- name: ResumeEvent :one
+UPDATE events
+SET status = 'live',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status = 'paused'
+RETURNING *;
+
+-- End is legal from EITHER live or paused (docs/todo.md discussion): a host
+-- who paused should be able to end directly, without an artificial
+-- Resume+End round trip.
+-- name: EndEvent :one
+UPDATE events
+SET status = 'ended',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status IN ('live', 'paused')
+RETURNING *;
+
+-- Soft delete. Legal from ANY status (docs/permissions.md §13 states no
+-- restriction, unlike the four transitions above) -- a host can delete a
+-- scheduled event that never happened, or a live one mid-session. No
+-- cascade: same reasoning as PlaylistService's DeletePlaylist
+-- (db/query/playlists.sql) -- deleted_at IS NULL already gates every read
+-- and every id resolution (GetEventIDByPublicID, below), so the event
+-- becomes unreachable through every other RPC the instant this commits,
+-- tuples included. The one thing that does NOT reach through a Postgres
+-- query -- the in-memory auto-advance timer (scheduler.go) -- is cancelled
+-- by the handler after this commits (internal/event/lifecycle.go).
+-- name: DeleteEvent :one
+UPDATE events
+SET deleted_at = NOW()
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- Internal promotion used by playNext (internal/event/playback.go), not
+-- exposed as its own RPC: starting an actual song -- manually via
+-- PlayNextInEventQueue, or automatically via autoStartIfIdle/the
+-- auto-advance scheduler -- is itself what makes an event "live" the first
+-- time, same as a radio station going live the moment it starts
+-- broadcasting rather than requiring the host to flip a separate switch
+-- first. Covers both `scheduled` (first song ever) and `paused` (skipping
+-- while paused resumes, same as pressing play on a paused player) --
+-- `live` itself never reaches here, playNext checks that before calling.
+-- name: MarkEventLive :one
+UPDATE events
+SET status = 'live',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status IN ('scheduled', 'paused')
+RETURNING *;
+
+-- GetMusicEvents (docs/todo.md §3): the authorization question -- which ids
+-- may the caller see -- is answered beforehand by OpenFGA ListObjects
+-- (internal/authz.Client.ListObjects, event#can_view), never re-derived
+-- here. This query only hydrates ids ListObjects already vetted -- same
+-- reasoning and same shape as PlaylistService's GetPlaylistsByPublicIDs
+-- (db/query/playlists.sql).
+-- name: GetEventsByPublicIDs :many
+SELECT * FROM events
+WHERE public_id = ANY(sqlc.arg('public_ids')::UUID[])
+  AND deleted_at IS NULL
+ORDER BY created_at DESC, id DESC;
 
 -- Adds a song to an event's live vote queue. The partial unique index
 -- event_queue_entries_one_active_per_song ((event_id, song_id) WHERE status IN
@@ -222,6 +316,25 @@ UPDATE event_queue_entries SET status = 'playing' WHERE id = sqlc.arg('id');
 
 -- name: MarkQueueEntryPlayed :exec
 UPDATE event_queue_entries SET status = 'played', played_at = NOW() WHERE id = sqlc.arg('id');
+
+-- RemoveQueueEntry (docs/todo.md §3, docs/permissions.md §12):
+-- queue_entry#can_remove (suggester OR can_manage_queue from parent) is
+-- already checked by the interceptor against the entry itself -- no
+-- event_id needed here, same reasoning as CastVote's CastQueueVote just
+-- above it not taking one either. A genuine DELETE, not a status flag: no
+-- audit trail is needed for a live vote queue (event_ops -- unused for any
+-- mutation today, see docs/todo.md -- would be the place for one), and
+-- deleting is what makes event_queue_entries_one_active_per_song allow the
+-- same song to be re-suggested right away.
+--
+-- status = 'queued' in the WHERE is the compare-and-swap: "already playing
+-- or played" -- docs/permissions.md's "you cannot un-suggest a song that is
+-- already playing" -- surfaces as zero rows affected, not a race the
+-- caller can win against a concurrent PlayNextInEventQueue.
+-- name: RemoveQueueEntry :execrows
+DELETE FROM event_queue_entries
+WHERE id = $1
+  AND status = 'queued';
 
 -- Advances the radio station to a new song: reset the playhead, unpause, and
 -- record who (if anyone) triggered it.

@@ -12,6 +12,7 @@ import (
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/music_provider"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,13 +26,17 @@ type Service struct {
 	repo   *Repository
 	deezer *music_provider.DeezerClient
 	sched  *scheduler
+	authz  *authz.Client
 }
 
 // NewService : le pool pour les lectures et la lecture en cours, le repository
 // pour les écritures qui doivent des tuples au graphe de permissions (voir
-// repository.go).
-func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient) *Service {
-	return &Service{pool: pool, repo: repo, deezer: deezer, sched: newScheduler()}
+// repository.go). authz est un accès direct en lecture au client OpenFGA, à
+// part du Repository (qui n'expose qu'Apply, l'écriture -- voir
+// playlist.Repository pour le même raisonnement) : seule GetMusicEvents s'en
+// sert, pour ListObjects.
+func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, authzClient *authz.Client) *Service {
+	return &Service{pool: pool, repo: repo, deezer: deezer, sched: newScheduler(), authz: authzClient}
 }
 
 // beginTx démarre une transaction et retourne un Queries qui y est lié.

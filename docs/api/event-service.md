@@ -26,16 +26,22 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 | --- | --- | --- |
 | [`CreateEvent`](#createevent) | `POST /v1/events` | Démarre une playlist en direct |
 | [`GetMusicEvent`](#getmusicevent) | `GET /v1/events/{public_id}` | Lecture d'un événement |
-| [`GetMusicEvents`](#getmusicevents) | `GET /v1/users/{user_public_id}/events` | Événements hébergés par un utilisateur |
+| [`GetMusicEvents`](#getmusicevents) | `GET /v1/users/{user_public_id}/events` | Tous les événements visibles par l'appelant |
 | [`InviteToEvent`](#invitetoevent) | `POST /v1/events/{event_public_id}/members` | Invite à un événement privé |
 | [`ListEventMembers`](#listeventmembers) | `GET /v1/events/{event_public_id}/members` | Qui est invité |
 | [`SetEventVoteLicense`](#seteventvotelicense) | `PATCH /v1/events/{event_public_id}/vote-license` | Change la licence de vote |
 | [`SuggestSong`](#suggestsong) | `POST /v1/events/{event_public_id}/queue` | Ajoute un morceau à la file |
 | [`CastVote`](#castvote) | `POST /v1/events/{event_public_id}/queue/{queue_entry_public_id}/vote` | Vote pour un morceau |
 | [`ListEventQueue`](#listeventqueue) | `GET /v1/events/{event_public_id}/queue` | File de vote triée |
+| [`RemoveQueueEntry`](#removequeueentry) | `DELETE /v1/events/{event_public_id}/queue/{queue_entry_public_id}` | Un-suggère un morceau en attente |
 | [`GetEventPlayback`](#geteventplayback) | `GET /v1/events/{event_public_id}/playback` | Radio : ce qui joue |
 | [`PlayNextInEventQueue`](#playnextineventqueue) | `POST /v1/events/{event_public_id}/playback/next` | Avance à la file |
 | [`SetEventPlayback`](#seteventplayback) | `PATCH /v1/events/{event_public_id}/playback` | Pause/reprise/seek |
+| [`StartEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/start` | scheduled → live |
+| [`PauseEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/pause` | live → paused |
+| [`ResumeEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/resume` | paused → live |
+| [`EndEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/end` | live/paused → ended |
+| [`DeleteEvent`](#deleteevent) | `DELETE /v1/events/{event_public_id}` | Supprime (soft-delete) |
 
 ## Types
 
@@ -53,6 +59,7 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 | `vote_license` | `string` (`everyone`\|`invited_only`\|`location_time`) | |
 | `status` | `string` (`scheduled`\|`live`\|`paused`\|`ended`) | |
 | `revision` | `string` *(int64)* | |
+| `deleted_at` | `string` *(int64)* | `"0"` = pas supprimé. Posé par [`DeleteEvent`](#deleteevent) ; une fois non-`"0"`, l'événement est inatteignable par toute autre RPC (voir cette section). |
 | `created_at` | `string` *(int64)* | |
 | `updated_at` | `string` *(int64)* | |
 | `starts_at` | `string` *(int64)* | Début prévu, en secondes unix ; `"0"` = non renseigné (événement créé sans horaires). Fixé par `CreateEvent`. |
@@ -87,7 +94,7 @@ La "station de radio" : ce qui joue actuellement.
 | --- | --- | --- |
 | `event_id` | `string` *(int64)* | |
 | `current_queue_entry_id` | `string` *(int64)* | `"0"` = rien ne joue actuellement. |
-| `is_paused` | `bool` | |
+| `is_paused` | `bool` | **Dérivé**, pas un miroir brut de `event_playback_states.is_paused` : vrai aussi dès que l'événement n'est pas `live` (`scheduled`/`paused`/`ended`) — voir [§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée). |
 | `position_ms` | `int32` | Position de lecture **au moment de `updated_at`**, pas en temps réel — voir [§Radio](#radio-qui-joue-en-ce-moment). |
 | `controller_user_id` | `string` *(int64)* | `"0"` = personne n'a encore pris le contrôle. |
 | `started_at` | `string` *(int64)* | |
@@ -165,18 +172,27 @@ radio démarre immédiatement si au moins un morceau a été chargé).
 
 ## `GetMusicEvents`
 
-Événements dont l'utilisateur est l'**hôte** — pas ceux où il est
-simplement invité. **Self-only** (`policy.go` : `user_public_id` en
-`CallerPublicIDField`, aucun `Require` séparé) : on ne peut plus lister les
-événements hébergés par quelqu'un d'autre en changeant l'id dans l'URL.
-Parcourir les événements **publics** d'un tiers demanderait un
-`ListObjects(can_view)` qui n'existe pas encore ([`docs/todo.md`](../todo.md) §3).
+Tout événement que l'appelant peut voir : les siens (host, admin, editor ou
+simple viewer — n'importe quel rôle), plus **tous** les événements publics,
+tout hôte confondu. **Self-only** (`policy.go` : `user_public_id` en
+`CallerPublicIDField`, aucun `Require` séparé) : on ne peut pas lister ce
+qu'un *autre* utilisateur peut voir en changeant l'id dans l'URL, seulement
+ce que *soi-même* on peut voir.
+
+Pas de `Requirement` dans `policy.go` : contrairement à `GetMusicEvent` (au
+singulier), il n'y a pas un objet unique à vérifier avant le handler.
+L'autorisation **est** la requête — `ListObjects(can_view)` côté OpenFGA rend
+exactement les ids sur lesquels l'appelant a `can_view`, Postgres hydrate
+seulement (même mécanisme que `PlaylistService.ListPlaylists`). Avant ce
+fix ([`docs/todo.md`](../todo.md) §3), cette RPC filtrait par `host_id` en
+SQL : un événement où l'appelant était seulement invité — jamais hôte —
+restait invisible ici alors que `GetMusicEvent` l'aurait laissé passer.
 
 **Request** (`GetMusicEventsRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
+| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session) ; toujours l'appelant, jamais un autre utilisateur. |
 
 **Response** (`GetMusicEventsResponse`)
 
@@ -313,6 +329,7 @@ une fenêtre `location_time` qui exclut l'appelant échouerait aussi.
 | --- | --- |
 | `InvalidArgument` | `deezer_song_id <= 0`. |
 | `PermissionDenied` | L'appelant ne satisfait pas `can_vote` (visibilité, licence de vote, **ou l'événement n'existe pas**) — pas de `NotFound:true` sur cette `Requirement`, contrairement aux lectures (`GetMusicEvent`, `ListEventQueue`...) : vérifié, `tests/track_vote/test_visibility.py::test_private_event_is_hidden_from_non_member`. |
+| `FailedPrecondition` | `status` n'est ni `scheduled` ni `live` (`paused` ou `ended`) — pas un tuple, vérifié en Go (`requireVoteResiduals`, `internal/event/access.go`) : le statut change à chaque pause, ce serait une écriture de tuple par action de lecture. Testé : `tests/track_vote/test_status_residuals.py`. |
 | `AlreadyExists` | Ce morceau est déjà dans la file. |
 | `Internal` | Échec de récupération du morceau depuis Deezer. |
 
@@ -347,6 +364,7 @@ comportent **pas pareil** sur un id inconnu :
 | --- | --- |
 | `PermissionDenied` | L'appelant ne satisfait pas `can_vote` (voir [§Licence de vote](#licence-de-vote-v21)), **ou `event_public_id` n'existe pas** — pas de `NotFound:true` sur cette `Requirement`. |
 | `NotFound` | `queue_entry_public_id` n'existe pas, ou appartient à un **autre** événement que celui du chemin — cette deuxième `Requirement` (type `queue_entry`) porte bien `NotFound:true` : c'est elle qui empêche une entrée "empruntée" à un autre événement de passer. |
+| `FailedPrecondition` | `status` n'est ni `scheduled` ni `live` — même garde que `SuggestSong`. |
 
 ---
 
@@ -375,6 +393,42 @@ d'arrivée au score — pas l'ordre de suggestion).
 | --- | --- |
 | `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
 | `NotFound` | Événement inexistant ou non visible pour le viewer. |
+
+---
+
+## `RemoveQueueEntry`
+
+Un-suggère un morceau encore en attente. `queue_entry#can_remove` (le
+suggesteur du morceau, **ou** l'hôte/admin de l'événement — `authz/model.fga` :
+`suggester or can_manage_queue from parent`) est déjà vérifié par
+l'intercepteur, directement sur l'entrée.
+
+Une vraie `DELETE`, pas un statut `removed` (l'enum `queue_entry_status`
+n'en a pas) : rien à auditer pour une file de vote en direct, et supprimer
+la ligne est ce qui permet à `event_queue_entries_one_active_per_song` de
+laisser re-suggérer le même morceau tout de suite.
+
+**Request** (`RemoveQueueEntryRequest`)
+
+| Champ | Type | Requis | Description |
+| --- | --- | --- | --- |
+| `event_public_id` | `string` (UUID, partie de l'URL) | oui | Résolu pour l'usage du handler (réponse, liste de la file) — aucune permission n'est vérifiée dessus : `can_remove` est asymétrique (suggesteur OU hôte/admin), donc la seule question qui compte porte sur l'entrée elle-même. |
+| `queue_entry_public_id` | `string` (UUID, partie de l'URL) | oui | |
+| `user_public_id` | `string` (UUID) | non | Peut être omis (rempli depuis la session) ; sert aussi à remplir `viewer_has_voted` sur la file retournée. |
+
+**Response** (`RemoveQueueEntryResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `event` | `MusicEventDTO` | |
+| `queue` | `EventQueueEntryDTO[]` | File à jour, sans l'entrée retirée. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | L'appelant n'est ni le suggesteur ni hôte/admin de cet événement — **pas** de `NotFound:true` sur cette `Requirement` (contrairement à celle de `CastVote`) : `can_remove` est une permission d'écriture, pas de lecture (docs/permissions.md §10), et renvoyer 404 à un membre qui voit déjà cette entrée via `ListEventQueue` serait incohérent. |
+| `FailedPrecondition` | L'entrée n'est plus `queued` (déjà `playing` ou `played`) — on ne peut pas retirer un morceau déjà lancé. |
 
 ---
 
@@ -435,16 +489,26 @@ choix reste dans le handler (`policy.go`, Residual documenté).
 | --- | --- |
 | `NotFound` | `event_public_id` n'existe pas (vérifié par l'intercepteur, simple résolution). |
 | `PermissionDenied` | L'appelant n'est ni l'hôte ni porteur d'une délégation valide sur `device_public_id` — décidé par le **handler**, après la vérification d'existence ci-dessus. |
-| `FailedPrecondition` | La file de vote est vide — rien à jouer. |
+| `FailedPrecondition` | `status = 'ended'` (terminal, rien ne peut plus avancer), **ou** la file de vote est vide — rien à jouer. |
 
 La file avance aussi **automatiquement** : un minuteur serveur
 (`scheduler.go`) déclenche cette même logique à la fin de chaque morceau.
+
+**Fait aussi partie du [state machine](#lifecycle-scheduled--live--paused--ended)** :
+démarrer effectivement un morceau — manuellement ici, ou automatiquement via
+une suggestion sur un event silencieux (`autoStartIfIdle`) — promeut
+`scheduled`/`paused` vers `live` tout seul, sans qu'un appel séparé à
+[`StartEvent`](#starteventpauseeventresumeeventendevent) soit nécessaire
+(testé : `tests/track_vote/test_status_residuals.py::test_first_suggestion_promotes_scheduled_to_live`).
 
 ---
 
 ## `SetEventPlayback`
 
-Pause, reprend ou déplace la lecture du morceau courant.
+Pause, reprend ou déplace la lecture du morceau courant. Pas de doublon
+avec [`PauseEvent`/`ResumeEvent`](#starteventpauseeventresumeeventendevent) :
+granularité différente (le morceau, pas la session) — voir
+[§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée).
 
 **Request** (`SetEventPlaybackRequest`)
 
@@ -468,6 +532,99 @@ Pause, reprend ou déplace la lecture du morceau courant.
 | --- | --- |
 | `NotFound` | `event_public_id` n'existe pas. |
 | `PermissionDenied` | Même garde que `PlayNextInEventQueue`, décidée par le handler. |
+| `FailedPrecondition` | `status` n'est ni `live` ni `paused` — contrairement à `PlayNextInEventQueue`, cette RPC ne démarre jamais rien elle-même : rien à mettre en pause ou repositionner sur un événement jamais démarré (`scheduled`) ou terminé (`ended`). |
+
+---
+
+## `StartEvent`/`PauseEvent`/`ResumeEvent`/`EndEvent`
+
+Lifecycle : `scheduled -> live -> paused <-> live -> ended`, `ended`
+terminal (`docs/permissions.md` §13). `can_change_status` (hôte ou admin)
+est déjà vérifié par l'intercepteur ; chaque requête SQL
+(`db/query/events.sql`) est son propre compare-and-swap sur le ou les
+statuts source légaux — c'est elle qui décide si CETTE transition précise
+est permise, pas une `Requirement`.
+
+Pas de transition `scheduled -> ended` : annuler un événement qui n'a
+jamais démarré, c'est [`DeleteEvent`](#deleteevent), pas une transition de
+statut — `ended` signifie "une session live qui s'est terminée", pas
+"annulée avant même d'avoir commencé".
+
+`EndEvent` est légal depuis `live` **ou** `paused` (pas besoin de repasser
+par `ResumeEvent` avant de terminer).
+
+Démarrer effectivement un morceau (voir
+[`PlayNextInEventQueue`](#playnextineventqueue)) promeut aussi
+`scheduled`/`paused` vers `live` de son côté — c'est le versant automatique
+du même état, pas une RPC séparée.
+
+Ces quatre RPC ne touchent **jamais** `event_playback_states` — pas de
+doublon avec [`SetEventPlayback`](#seteventplayback), voir
+[§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée) pour
+l'explication complète de pourquoi les deux se combinent sans jamais avoir
+besoin d'être synchronisés.
+
+**Request** (`StartEventRequest`/`PauseEventRequest`/`ResumeEventRequest`/`EndEventRequest`, identiques)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `event_public_id` | `string` (UUID, partie de l'URL) | |
+
+**Response** (`*EventResponse`, identiques)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `event` | `MusicEventDTO` | |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | L'appelant n'est ni l'hôte ni admin de cet événement, **ou** l'événement n'existe pas. |
+| `FailedPrecondition` | L'événement n'est pas dans le statut source requis (`scheduled` pour `StartEvent`, `live` pour `PauseEvent`, `paused` pour `ResumeEvent`, `live` ou `paused` pour `EndEvent`). |
+
+---
+
+## `DeleteEvent`
+
+Soft-delete (`deleted_at`). **Hôte seulement** : `can_delete` n'inclut pas
+`admin`, contrairement à `can_change_status` — un admin gère la lecture et
+les transitions au quotidien mais ne peut pas faire disparaître
+l'événement.
+
+**Légal depuis n'importe quel statut** — `scheduled`, `live`, `paused` ou
+même `ended` — contrairement à `StartEvent`/`PauseEvent`/`ResumeEvent`/`EndEvent` :
+`docs/permissions.md` §13 ne pose aucune restriction sur `can_delete`.
+
+Pas de cascade : aucune ligne `event_queue_entries`/`event_members`/`event_ops`
+n'est touchée, et aucune tuple OpenFGA n'est retirée — `deleted_at IS NULL`
+filtre déjà toute lecture **et** toute résolution d'UUID public
+(`GetEventIDByPublicID`), donc l'événement devient inatteignable par
+**toutes** les autres RPC dès ce commit (même raisonnement que
+`PlaylistService.DeletePlaylist`). La seule chose qui ne passe PAS par une
+requête Postgres — le minuteur d'auto-advance en mémoire (`scheduler.go`,
+[§Radio](#radio-qui-joue-en-ce-moment)) — est annulée explicitement par le
+handler : sans ça, supprimer un événement en plein morceau laisserait un
+minuteur vivant échouer silencieusement plus tard contre une ligne qu'il ne
+peut plus lire.
+
+**Request** (`DeleteEventRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `event_public_id` | `string` (UUID, partie de l'URL) | |
+
+**Response** (`DeleteEventResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `event` | `MusicEventDTO` | `deleted_at` maintenant posé. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | L'appelant n'est pas l'hôte, **ou** l'événement n'existe pas ou est déjà supprimé (pas de `NotFound:true` sur cette `Requirement`). |
 
 ---
 
@@ -503,3 +660,62 @@ de chaque morceau, et une nouvelle suggestion démarre la radio si elle
 un client calcule la position réelle comme `position_ms + (now -
 updated_at)` quand `!is_paused` (pas de tick poussé par le serveur — pas de
 websocket ni de polling serveur→client pour cette valeur).
+
+### `is_paused` : deux notions, une seule valeur affichée
+
+`SetEventPlayback` et `StartEvent`/`PauseEvent`/`ResumeEvent`/`EndEvent` ne
+font **pas doublon** — ce n'est pas évident à première lecture du tableau
+en tête de ce document, d'où cette section :
+
+| | Granularité | Ce qu'elle change |
+| --- | --- | --- |
+| `SetEventPlayback` | Le **morceau** courant | `event_playback_states.is_paused`/`position_ms` — pause/reprise/seek fins, comme le bouton pause d'un lecteur. |
+| `PauseEvent`/`ResumeEvent` | La **session** | `events.status` (`live` ↔ `paused`) — bloque aussi les suggestions/votes pendant la pause (`requireVoteResiduals`, §11), ce que `SetEventPlayback` ne fait jamais. |
+
+Deux colonnes distinctes, dans deux tables distinctes — et volontairement
+**non synchronisées à l'écriture**. `PauseEvent`/`ResumeEvent`/`EndEvent`
+(`internal/event/lifecycle.go`) ne touchent jamais
+`event_playback_states` : la première version le faisait à l'écriture
+(`PauseEvent` posait `is_paused = true`, etc.), et c'était plus fragile,
+pas plus clair — trois RPC de plus à faire penser à garder deux tables
+d'accord entre elles.
+
+Le champ `is_paused` que **la réponse** de `GetEventPlayback`/
+`SetEventPlayback`/`PlayNextInEventQueue` affiche est **dérivé à la
+lecture**, dans `playbackStateDTO` (`internal/event/playback.go`), jamais
+un miroir brut de la colonne :
+
+```
+is_paused affiché = event_playback_states.is_paused OR events.status != 'live'
+```
+
+Une seule source de vérité par préoccupation (la colonne = "ce morceau
+précis a été explicitement mis en pause" ; `events.status` = "la session
+est en pause/pas encore commencée/terminée"), combinées seulement au
+moment de construire la réponse. Conséquence directe : mettre l'événement
+en pause (`PauseEvent`) fait apparaître `isPaused: true` sur
+`GetEventPlayback` même si personne n'a appelé `SetEventPlayback` — et
+comme il n'y a rien à garder synchronisé, il est structurellement
+impossible que les deux se désaccordent. Vérifié :
+`tests/track_vote/test_playback_status_sync.py`.
+
+**Cette dérivation ne suffit pas à elle seule** : `SetEventPlayback` reste
+légal quand `events.status == 'paused'` (la garde autorise `live`
+**ou** `paused`), donc un client peut appeler
+`SetEventPlayback(is_paused=false)` — "reprendre le morceau" — pendant que
+la SESSION, elle, reste en pause. Ce cas est réel (un client obsolète, ou
+un contrôle de lecture délégué à un appareil qui ignore le statut de
+l'événement) et sa mauvaise gestion a produit un deuxième bug, trouvé en
+auditant la branche : la décision de reprogrammer le minuteur
+d'auto-advance (`scheduler.go`) lisait `row.IsPaused` (la colonne brute,
+maintenant `false` après cet appel) au lieu de la même dérivation que la
+réponse. Le minuteur se reprogrammait donc quand même, et à son
+déclenchement, `playNext` trouvait l'événement seulement `paused` (pas
+`ended`) et le promouvait tout seul vers `live` via `MarkEventLive` —
+défaisant silencieusement `PauseEvent` sans que personne n'appelle
+`ResumeEvent`. Corrigé en appliquant la **même** dérivation à la décision
+de programmation qu'à la réponse (`event.Status != Live`, pas seulement
+`row.IsPaused`) : `internal/event/playback.go`, `SetEventPlayback`. Vérifié
+en reproduisant le bug avant correctif (minuteur court, 1s, deuxième
+morceau en file pour que `playNext` ait quelque chose vers quoi avancer) :
+`tests/track_vote/test_playback_pause_race.py`.

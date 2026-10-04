@@ -243,8 +243,7 @@ var policies = map[string]Policy{
 	},
 	// No per-object Requirement: there is no single playlist to Check before
 	// the handler runs. Authorization IS the query here -- ListObjects(can_view)
-	// inside the handler -- same shape as GetMusicEvents' own residual note
-	// above, but this is the RPC that actually does it rather than deferring it.
+	// inside the handler -- same shape as EventService.GetMusicEvents below.
 	"/music_room.v1.PlaylistService/ListPlaylists": {
 		CallerPublicIDField: "viewer_public_id",
 		Residual:            "can_view is enforced via ListObjects in the handler, not a Requirement",
@@ -373,9 +372,12 @@ var policies = map[string]Policy{
 	// user_id and hand back that user's private events too. Browsing someone
 	// else's PUBLIC events is a different query and wants ListObjects(can_view),
 	// not a Check (docs/permissions.md §10).
+	// No per-object Requirement, same shape as PlaylistService.ListPlaylists
+	// above: event#can_view is enforced via ListObjects inside the handler,
+	// not a Check on a single object -- there is no single object here.
 	"/music_room.v1.EventService/GetMusicEvents": {
 		CallerPublicIDField: "user_public_id",
-		Residual:            "no way to list another user's public events -- needs ListObjects",
+		Residual:            "can_view is enforced via ListObjects in the handler, not a Requirement",
 	},
 	"/music_room.v1.EventService/ListEventMembers": {
 		CallerPublicIDField: "viewer_public_id",
@@ -404,6 +406,27 @@ var policies = map[string]Policy{
 			{Type: authz.TypeEvent, IDField: "event_public_id",
 				Permission: authz.PermEventView, Resolve: true, NotFound: true},
 		},
+	},
+	// No permission on event_public_id: it is only resolved for the
+	// handler's own use (fetching the event for the response, listing the
+	// queue) -- can_remove is asymmetric (the suggester OR the host/admin,
+	// see authz/model.fga's `suggester or can_manage_queue from parent`),
+	// so the ONE question worth asking is on the entry itself, which
+	// already resolves through its parent for the host/admin half.
+	"/music_room.v1.EventService/RemoveQueueEntry": {
+		CallerPublicIDField: "user_public_id",
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id", Resolve: true, NotFound: true},
+			// No NotFound:true here, unlike CastVote's queue_entry Requirement:
+			// can_remove is a write permission, not a read (docs/permissions.md
+			// §10's NotFound-for-reads rule), and a member who can already SEE
+			// this entry (ListEventQueue) getting a 404 when they lack
+			// can_remove would be a confusing, inconsistent answer about
+			// something they just listed.
+			{Type: authz.TypeQueueEntry, IDField: "queue_entry_public_id",
+				Permission: authz.PermQueueEntryRemove, Resolve: true},
+		},
+		Residual: "entry status must be queued -- scoped by the query",
 	},
 	"/music_room.v1.EventService/SetEventVoteLicense": {
 		CallerPublicIDField: "user_public_id",
@@ -469,6 +492,48 @@ var policies = map[string]Policy{
 			{Type: authz.TypeDevice, IDField: "device_public_id", Optional: true, Resolve: true},
 		},
 		Residual: "event#can_control_playback OR device#can_play_pause/can_seek -- still the SQL licence lookup",
+	},
+	// Lifecycle transitions (docs/todo.md §3, docs/permissions.md §13):
+	// can_change_status says WHO (host or admin), the legal-edge check
+	// (scheduled -> live -> paused <-> live -> ended) is a compare-and-swap
+	// in the query itself, not something a Requirement can express -- "state
+	// machines are not relationships".
+	"/music_room.v1.EventService/StartEvent": {
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventChangeStatus, Resolve: true},
+		},
+		Residual: "must currently be scheduled",
+	},
+	"/music_room.v1.EventService/PauseEvent": {
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventChangeStatus, Resolve: true},
+		},
+		Residual: "must currently be live",
+	},
+	"/music_room.v1.EventService/ResumeEvent": {
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventChangeStatus, Resolve: true},
+		},
+		Residual: "must currently be paused",
+	},
+	"/music_room.v1.EventService/EndEvent": {
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventChangeStatus, Resolve: true},
+		},
+		Residual: "must currently be live or paused",
+	},
+	// can_delete is host-only (authz/model.fga), unlike can_change_status
+	// above (host OR admin) -- same asymmetry as PlaylistService's
+	// can_delete vs can_manage_members.
+	"/music_room.v1.EventService/DeleteEvent": {
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventDelete, Resolve: true},
+		},
 	},
 
 	// --- DelegationService --------------------------------------------------

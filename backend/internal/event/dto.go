@@ -29,7 +29,7 @@ func eventDTO(e db.Event) *pb.MusicEventDTO {
 		SourcePlaylistId: e.SourcePlaylistID.Int64, Name: e.Name, Description: e.Description.String,
 		Visibility: string(e.Visibility), VoteLicense: string(e.VoteLicense), Status: string(e.Status),
 		Revision: e.Revision, CreatedAt: e.CreatedAt.Time.Unix(), UpdatedAt: e.UpdatedAt.Time.Unix(),
-		StartsAt: unixOrZero(e.StartsAt), EndsAt: unixOrZero(e.EndsAt),
+		StartsAt: unixOrZero(e.StartsAt), EndsAt: unixOrZero(e.EndsAt), DeletedAt: unixOrZero(e.DeletedAt),
 	}
 }
 
