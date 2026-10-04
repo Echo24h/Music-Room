@@ -41,9 +41,25 @@ def test_upload_rejects_bytes_that_are_not_an_image(upload_avatar, make_user):
     assert status == 400
 
 
-def test_upload_to_an_unknown_user_is_not_found(upload_avatar):
-    status, _ = upload_avatar(999_999_999)
-    assert status == 404
+def test_upload_claiming_someone_elses_identity_is_denied(
+    api, make_user, public_id_of, auth_headers, tiny_png_base64
+):
+    """UploadAvatar est self-only (policy.go) : un client ne peut plus jamais
+    uploader "pour" un autre id, connu ou non -- stampCaller refuse la
+    requête avant qu'elle atteigne image-service. La fixture upload_avatar
+    ne peut pas construire ce cas (elle authentifie toujours l'appelant
+    comme le user_id passé), d'où l'appel direct ici -- même raisonnement
+    que tests/user/test_not_found.py pour UpdateUserProfile/
+    SetMusicPreferences."""
+    impostor = make_user()
+    victim = make_user()
+
+    status, _ = api.post(
+        f"/v1/users/{public_id_of(victim)}/avatar",
+        json={"image_data": tiny_png_base64, "content_type": "image/png"},
+        headers=auth_headers(impostor),
+    )
+    assert status == 403
 
 
 def test_uploading_again_replaces_the_previous_avatar(

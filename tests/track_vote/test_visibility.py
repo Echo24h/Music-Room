@@ -1,33 +1,40 @@
 """V.2.1 : un événement public se trouve par tout le monde ; un événement
 privé seulement par son hôte ou un membre invité via InviteToEvent."""
 
+import uuid
 
-def test_private_event_is_hidden_from_non_member(api, make_user, make_song, create_event):
+
+def test_private_event_is_hidden_from_non_member(
+    make_user, make_song, create_event, suggest, get_event, get_queue, get_playback, list_members
+):
     """Un event privé doit être invisible sur TOUS les points d'entrée qui
-    en dépendent (lecture directe, file, radio, liste des membres, et même
-    la tentative de suggérer un morceau) -- pas seulement sur l'un d'eux. La
-    réponse est un 404 générique plutôt qu'un 403 : ça évite de révéler à un
-    outsider que l'event existe même si son contenu reste caché."""
+    en dépendent (lecture directe, file, radio, liste des membres) -- pas
+    seulement sur l'un d'eux. La réponse est un 404 générique plutôt qu'un
+    403 sur ces quatre routes : ça évite de révéler à un outsider que
+    l'event existe même si son contenu reste caché.
+
+    SuggestSong fait exception : sa Requirement (policy.go) ne porte pas
+    NotFound:true, contrairement aux quatre lectures ci-dessus -- refuser
+    d'écrire dans un event qu'on ne peut pas voir remonte donc en 403, pas
+    en 404 (même raisonnement que InviteToEvent vers un utilisateur
+    inconnu, voir test_invite_a_nonexistent_user_is_denied)."""
     host = make_user()
     outsider = make_user()
     _, body = create_event(host, visibility="private")
     event_id = int(body["event"]["id"])
 
-    assert api.get(f"/v1/events/{event_id}", viewer_id=outsider)[0] == 404
-    assert api.get(f"/v1/events/{event_id}/queue", viewer_id=outsider)[0] == 404
-    assert api.get(f"/v1/events/{event_id}/playback", viewer_id=outsider)[0] == 404
-    assert api.get(f"/v1/events/{event_id}/members", viewer_id=outsider)[0] == 404
-    status, _ = api.post(
-        f"/v1/events/{event_id}/queue",
-        json={"deezer_song_id": make_song()["deezer_song_id"], "user_id": outsider},
-    )
-    assert status == 404
+    assert get_event(event_id, outsider)[0] == 404
+    assert get_queue(event_id, outsider)[0] == 404
+    assert get_playback(event_id, outsider)[0] == 404
+    assert list_members(event_id, outsider)[0] == 404
+    status, _ = suggest(event_id, outsider, make_song())
+    assert status == 403
 
     # Host always sees their own event.
-    assert api.get(f"/v1/events/{event_id}", viewer_id=host)[0] == 200
+    assert get_event(event_id, host)[0] == 200
 
 
-def test_invite_by_non_host_is_forbidden(api, make_user, create_event):
+def test_invite_by_non_host_is_forbidden(make_user, create_event, invite_to_event):
     """Seul l'hôte peut inviter quelqu'un à un event privé -- un autre
     utilisateur (même s'il existe, même si la cible existe) ne peut pas
     élargir la liste des invités à sa place."""
@@ -37,14 +44,13 @@ def test_invite_by_non_host_is_forbidden(api, make_user, create_event):
     _, body = create_event(host, visibility="private")
     event_id = int(body["event"]["id"])
 
-    status, _ = api.post(
-        f"/v1/events/{event_id}/members",
-        json={"inviter_user_id": someone_else, "invitee_user_id": target},
-    )
+    status, _ = invite_to_event(event_id, someone_else, target)
     assert status == 403
 
 
-def test_invite_makes_private_event_visible_and_listed(api, make_user, create_event):
+def test_invite_makes_private_event_visible_and_listed(
+    make_user, create_event, get_event, invite_to_event, list_members, eventually
+):
     """Le chemin nominal de la visibilité privée : avant l'invitation, un
     utilisateur ne voit rien (comme dans test_private_event_is_hidden_...) ;
     après, il voit l'event ET apparaît dans la liste des membres aux côtés de
@@ -54,32 +60,38 @@ def test_invite_makes_private_event_visible_and_listed(api, make_user, create_ev
     _, body = create_event(host, visibility="private")
     event_id = int(body["event"]["id"])
 
-    assert api.get(f"/v1/events/{event_id}", viewer_id=friend)[0] == 404
+    assert get_event(event_id, friend)[0] == 404
 
-    status, _ = api.post(
-        f"/v1/events/{event_id}/members",
-        json={"inviter_user_id": host, "invitee_user_id": friend},
+    status, _ = invite_to_event(event_id, host, friend)
+    assert status == 200
+
+    # La tuple viewer écrite par l'invitation passe par l'outbox (asynchrone,
+    # voir tests/conftest.py:eventually).
+    status, _ = eventually(
+        lambda: get_event(event_id, friend), lambda status, _: status == 200
     )
     assert status == 200
 
-    assert api.get(f"/v1/events/{event_id}", viewer_id=friend)[0] == 200
-
-    status, body = api.get(f"/v1/events/{event_id}/members", viewer_id=friend)
+    status, body = list_members(event_id, friend)
     assert status == 200
     assert {int(m["userId"]) for m in body["members"]} == {host, friend}
 
 
-def test_invite_a_nonexistent_user_is_not_found(api, make_user, create_event):
-    """InviteToEvent vérifie que l'invité existe réellement avant d'insérer
-    la ligne d'appartenance -- inviter un user_id inventé ne doit pas créer
-    une invitation "fantôme" silencieusement acceptée."""
+def test_invite_a_nonexistent_user_is_denied(make_user, create_event, invite_to_event, api, auth_headers):
+    """InviteToEvent vérifie que l'invité existe -- mais sa Requirement
+    (policy.go) ne porte pas NotFound:true, contrairement à GetMusicEvent :
+    un public_id qui ne résout aucune tuple `anyone` échoue le Check
+    can_receive_invitation comme n'importe quel refus (403), pas 404 --
+    l'intercepteur ne peut pas distinguer "n'existe pas" de "existe mais
+    bloqué" ici (même raisonnement que UserService.SendFriendRequest,
+    tests/user/test_friend_requests.py)."""
     host = make_user()
     _, body = create_event(host, visibility="private")
     event_id = int(body["event"]["id"])
-    nonexistent_user_id = 999_999_999  # aucun utilisateur ne porte cet id.
 
     status, _ = api.post(
-        f"/v1/events/{event_id}/members",
-        json={"inviter_user_id": host, "invitee_user_id": nonexistent_user_id},
+        f"/v1/events/{body['event']['publicId']}/members",
+        json={"invitee_user_public_id": str(uuid.uuid4())},
+        headers=auth_headers(host),
     )
-    assert status == 404
+    assert status == 403

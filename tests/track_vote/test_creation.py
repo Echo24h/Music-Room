@@ -38,7 +38,7 @@ def test_location_time_requires_venue_fields(api, make_user, create_event):
 
 
 def test_seeds_the_queue_from_a_source_playlist_and_starts_playing(
-    api, make_user, make_song, create_event
+    api, make_user, make_song, create_event, auth_headers, eventually
 ):
     """CreateEvent(source_playlist_id=...) copie les morceaux d'une playlist
     existante dans la file de vote, ce qui la rend non-vide dès la création
@@ -47,25 +47,66 @@ def test_seeds_the_queue_from_a_source_playlist_and_starts_playing(
     host = make_user()
     # Une playlist normale, créée via PlaylistService (V.2.3), avec deux
     # morceaux -- c'est elle que CreateEvent va copier dans la file de vote.
-    _, playlist_body = api.post(
-        "/v1/playlists", json={"owner_id": host, "name": "Source Mix"}
+    # Pas de fixture create_playlist dans ce dossier (celle de
+    # tests/playlist_editor n'est pas partagée entre répertoires de tests) :
+    # appel direct, avec la même attente que create_playlist pour laisser le
+    # temps à la tuple `owner` de la playlist de se synchroniser avant que
+    # CreateEvent(source_playlist_public_id=...) ne la lise.
+    status, playlist_body = api.post(
+        "/v1/playlists", json={"name": "Source Mix"}, headers=auth_headers(host)
     )
+    assert status == 200
     playlist_id = int(playlist_body["playlist"]["id"])
+    playlist_public_id = playlist_body["playlist"]["publicId"]
+    eventually(
+        lambda: api.get(f"/v1/playlists/{playlist_public_id}", headers=auth_headers(host)),
+        lambda status, _: status == 200,
+    )
     song_a = make_song()
     song_b = make_song()
     api.post(
-        f"/v1/playlists/{playlist_id}/songs",
-        json={"deezer_song_id": song_a["deezer_song_id"], "user_id": host},
+        f"/v1/playlists/{playlist_public_id}/songs",
+        json={"deezer_song_id": song_a["deezer_song_id"]},
+        headers=auth_headers(host),
     )
     api.post(
-        f"/v1/playlists/{playlist_id}/songs",
-        json={"deezer_song_id": song_b["deezer_song_id"], "user_id": host},
+        f"/v1/playlists/{playlist_public_id}/songs",
+        json={"deezer_song_id": song_b["deezer_song_id"]},
+        headers=auth_headers(host),
     )
 
-    status, body = create_event(host, source_playlist_id=playlist_id)
+    status, body = create_event(host, source_playlist_public_id=playlist_public_id)
     assert status == 200
     assert int(body["event"]["sourcePlaylistId"]) == playlist_id
     # Le premier morceau copié est déjà en train de jouer (radio démarrée
     # toute seule), le second attend son tour dans la file.
     assert body["playback"] is not None
     assert len(body["queue"]) == 1
+
+
+def test_seeding_from_a_playlist_you_cannot_view_is_denied(
+    api, make_user, auth_headers, create_event, eventually
+):
+    """Souligné par le commentaire de policy.go sur CreateEvent : sans cette
+    vérification, n'importe qui pourrait copier le contenu d'une playlist
+    privée d'autrui dans un event public en s'en servant comme source --
+    une fuite qui ne ressemble pas à une lecture. source_playlist_public_id
+    porte NotFound:true (c'est une permission de lecture, PermPlaylistView),
+    donc le refus est un 404, pas un 403 -- comme GetPlaylist sur la même
+    playlist depuis le même point de vue."""
+    stranger = make_user()
+    host = make_user()
+    status, playlist_body = api.post(
+        "/v1/playlists",
+        json={"name": "Stranger's Private Mix", "visibility": "private"},
+        headers=auth_headers(stranger),
+    )
+    assert status == 200
+    playlist_public_id = playlist_body["playlist"]["publicId"]
+    eventually(
+        lambda: api.get(f"/v1/playlists/{playlist_public_id}", headers=auth_headers(stranger)),
+        lambda status, _: status == 200,
+    )
+
+    status, _ = create_event(host, source_playlist_public_id=playlist_public_id)
+    assert status == 404

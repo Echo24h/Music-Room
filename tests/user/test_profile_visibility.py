@@ -64,17 +64,19 @@ def test_stranger_sees_only_public_fields(get_user, update_profile, make_user):
     assert profile["phoneNumber"] == ""
 
 
-def test_anonymous_viewer_is_treated_like_a_stranger(get_user, update_profile, make_user):
-    """viewer_id omis (0 côté serveur) ne doit pas se comporter comme "moi" :
-    seuls les champs public passent, exactement comme pour un stranger."""
+def test_unauthenticated_request_is_rejected(api, make_user, public_id_of, update_profile):
+    """GetUser n'a plus de notion de viewer "anonyme" (viewer_id=0) : chaque
+    appel authentifie l'appelant, donc il n'y a plus de scope à part pour
+    "personne de connecté" -- il ne reste que "pas de token du tout", qui
+    doit être refusé avant même d'atteindre une question de visibilité. Voir
+    test_stranger_sees_only_public_fields pour le cas "un vrai compte qui
+    n'est ni le propriétaire ni un ami", qui est ce que l'ancien scénario
+    "anonyme" testait en pratique."""
     owner = make_user()
     update_profile(owner, first_name="Alice", bio="public bio")
 
-    status, body = get_user(owner)
-    assert status == 200
-    profile = body["user"]
-    assert profile["bio"] == "public bio"
-    assert profile["firstName"] == ""
+    status, _ = api.get(f"/v1/users/{public_id_of(owner)}")
+    assert status == 401
 
 
 def test_friend_sees_friends_scope_but_not_private(get_user, update_profile, make_user, make_friendship):

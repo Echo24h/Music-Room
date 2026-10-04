@@ -32,17 +32,17 @@ bonuses.
 
 ## 1. V.1 User
 
-- [ ] **Password reset** — explicitly required, no RPC. `RequestPasswordReset(email)` sends a
-  single-use code through `user_tokens` (same machinery as email verification) and answers the
-  same thing whether the address exists or not, so it cannot be used to enumerate accounts;
-  `ResetPassword(email, code, new_password)` consumes it and **revokes every session** of the
-  account — a reset is usually the reaction to a stolen credential, and leaving the thief's
-  session alive defeats it.
-- [ ] **Link a social account while signed in.** Today `internal/auth/oauth` links an identity
-  only as a side effect of `OAuthLogin` when the emails match. The subject asks that a user
-  with an account can link Google/Facebook to it, which is an authenticated
-  `LinkOAuthAccount(provider, code)` (and `UnlinkOAuthAccount`, refusing to remove the last way
-  in when there is no password).
+- [x] **Password reset** — fait, mergé (PR #19 `feat/oauth-linking`). `RequestPasswordReset(email)`
+  sends a single-use code through `user_tokens` (same machinery as email verification) and
+  answers the same thing whether the address exists or not, so it cannot be used to enumerate
+  accounts; `ResetPassword(email, code, new_password)` consumes it and **revokes every session**
+  of the account — a reset is usually the reaction to a stolen credential, and leaving the
+  thief's session alive defeats it. Pas de test pytest E2E dessus (seulement des tests Go
+  unitaires) -- voir §8.
+- [x] **Link a social account while signed in** — fait, mergé (même PR #19). Authenticated
+  `LinkOAuthAccount(provider, code)` and `UnlinkOAuthAccount` (refuses to remove the last way in
+  when there is no password) exist alongside the `OAuthLogin`-side linking. Même remarque sur
+  les tests E2E.
 - [x] **`OAuthLoginResponse` has no `email_verified`.** (Field 6, filled by `OAuthLogin`.) `LoginResponse` has one and the client
   uses it to force the verification screen; a provider that does not certify the address leaves
   `email_verified_at` null, so an OAuth client cannot tell whether to ask for a code. One proto
@@ -325,9 +325,17 @@ package.
   having** (`result_code = 7`). The client must send `x-platform` / `x-device-model` /
   `x-app-version` metadata on every call (§10); `devices.platform/model/app_version` already
   exist for this (`docs/data-model.md` §11).
-- [ ] **Brute-force protection** — `login_attempts` exists; nothing under `internal/` reads it.
-  Per-account and per-IP backoff on `Login`, the same on `VerifyEmail` and password reset (a
-  6-digit code is 10⁶ guesses), plus a coarse rate limit on the HTTP gateway.
+- [ ] **Brute-force protection** — partiellement fait, mergé (PR #26 `feat/auth-rate-limits`,
+  commit `b7bd65f`, vérifié le 04/10/2026) :
+  - ~~Per-account backoff on `Login`~~ fait -- `login_attempts`, `CountRecentFailures`
+    (`internal/auth/login/service.go`, `ErrTooManyAttempts`).
+  - ~~Rate limiting on `VerifyEmail`/password reset codes (a 6-digit code is 10⁶ guesses)~~ fait
+    -- pas dans ces services eux-mêmes mais dans le composant partagé "purpose-aware" qu'ils
+    utilisent tous les deux (`internal/auth/onetimecode/service.go`, `internal/token/repository.go`).
+  - Per-IP backoff : **pas fait** -- rien dans le diff mergé.
+  - Coarse rate limit sur la passerelle HTTP : **pas fait** -- le seul changement dans
+    `cmd/main.go` câble `loginattempt.Repository` dans `login.NewService`, aucun middleware
+    gateway.
 - [ ] **Social rate limiting.** Nothing limits `SendFriendRequest`, `RemoveFriend`, `BlockUser`
   or `UnblockUser` today, so a client can loop add → remove → add, or block → unblock → block,
   as fast as it likes. Two layers:

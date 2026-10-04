@@ -3,7 +3,7 @@ un même utilisateur ne peut compter deux fois sur la même entrée."""
 
 
 def test_ranked_by_vote_count_then_suggestion_order(
-    api, make_user, make_song, create_event, suggest, vote
+    make_user, make_song, create_event, suggest, vote, get_queue
 ):
     """Le cœur du sujet V.2.1 : "if a track gets many votes, it goes up in
     the list and is played earlier". On suggère B puis C (C arrive après B),
@@ -36,7 +36,7 @@ def test_ranked_by_vote_count_then_suggestion_order(
     vote(event_id, int(entry_c["id"]), voter1)
     vote(event_id, int(entry_c["id"]), voter2)
 
-    status, body = api.get(f"/v1/events/{event_id}/queue", viewer_id=host)
+    status, body = get_queue(event_id, host)
     assert status == 200
     queue = body["queue"]
     # C d'abord (2 votes), B ensuite (1 vote) -- l'ordre d'arrivée n'a compté

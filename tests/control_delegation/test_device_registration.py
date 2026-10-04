@@ -2,7 +2,7 @@
 ligne (upsert), pas d'accumulation de doublons."""
 
 
-def test_upserts_by_identifier(api, make_user, register_device):
+def test_upserts_by_identifier(make_user, register_device, list_my_devices):
     """Le client mobile envoie le même device_identifier (généré une fois à
     l'installation) à chaque enregistrement -- typiquement à chaque
     connexion. Ré-enregistrer un appareil déjà connu doit mettre à jour la
@@ -20,17 +20,17 @@ def test_upserts_by_identifier(api, make_user, register_device):
     assert status == 200
     assert int(body["device"]["id"]) == device_id
 
-    status, body = api.get(f"/v1/users/{user}/devices")
+    status, body = list_my_devices(user)
     assert status == 200
     assert len(body["devices"]) == 1
 
 
-def test_list_my_devices_when_none_registered_is_empty(api, make_user):
+def test_list_my_devices_when_none_registered_is_empty(make_user, list_my_devices):
     """Un utilisateur qui n'a jamais enregistré d'appareil doit voir une
     liste vide, pas une erreur -- cas limite trivial mais qui vaut le coup
     d'être explicite (première utilisation de l'app, avant tout
     RegisterDevice)."""
     user = make_user()
-    status, body = api.get(f"/v1/users/{user}/devices")
+    status, body = list_my_devices(user)
     assert status == 200
     assert body["devices"] == []
