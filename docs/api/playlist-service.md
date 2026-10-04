@@ -22,13 +22,20 @@ visibilité/licence/upload de cover).
 | --- | --- | --- |
 | [`CreatePlaylist`](#createplaylist) | `POST /v1/playlists` | Crée une playlist |
 | [`SetPlaylistVisibility`](#setplaylistvisibility) | `PATCH /v1/playlists/{playlist_public_id}/visibility` | Change public/privé |
+| [`SetPlaylistEditLicense`](#setplaylisteditlicense) | `PATCH /v1/playlists/{playlist_public_id}/edit-license` | Change everyone/invited_only |
+| [`RenamePlaylist`](#renameplaylist) | `PATCH /v1/playlists/{playlist_public_id}/name` | Change le nom |
 | [`AddSongToPlaylist`](#addsongtoplaylist) | `POST /v1/playlists/{playlist_public_id}/songs` | Ajoute un morceau |
 | [`RemoveSongFromPlaylist`](#removesongfromplaylist) | `DELETE /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}` | Retire un morceau |
 | [`MoveSongInPlaylist`](#movesonginplaylist) | `PATCH /v1/playlists/{playlist_public_id}/songs/{playlist_song_id}/position` | Déplace un morceau |
 | [`GetPlaylist`](#getplaylist) | `GET /v1/playlists/{playlist_public_id}` | Playlist + morceaux |
+| [`ListPlaylists`](#listplaylists) | `GET /v1/playlists` | Toutes les playlists visibles par l'appelant |
+| [`DeletePlaylist`](#deleteplaylist) | `DELETE /v1/playlists/{playlist_public_id}` | Supprime (soft-delete) |
 | [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_public_id}/members` | Invite à une playlist privée/`invited_only` |
+| [`SetPlaylistMemberRole`](#setplaylistmemberrole) | `PATCH /v1/playlists/{playlist_public_id}/members/{member_user_public_id}` | Change le rôle d'un membre |
+| [`TransferPlaylistOwnership`](#transferplaylistownership) | `POST /v1/playlists/{playlist_public_id}/ownership-transfer` | Passe la propriété à un membre existant |
 | [`SetPlaylistCover`](#setplaylistcover) | `POST /v1/playlists/{playlist_public_id}/cover` | Pose/remplace la cover |
 | [`DeletePlaylistCover`](#deleteplaylistcover) | `DELETE /v1/playlists/{playlist_public_id}/cover` | Retire la cover |
+| [`ListPlaylistOpsSince`](#listplaylistopssince) | `GET /v1/playlists/{playlist_public_id}/ops` | Journal des mutations depuis une revision |
 
 ## Types
 
@@ -44,7 +51,7 @@ visibilité/licence/upload de cover).
 | `visibility` | `string` (`public`\|`private`) | |
 | `song_count` | `int32` | Compteur dénormalisé, tenu à jour par `AddSongToPlaylist`/`RemoveSongFromPlaylist`. |
 | `total_duration_seconds` | `int32` | Idem. |
-| `deleted_at` | `string` *(int64)* | `"0"` = pas supprimée (pas de soft-delete exposé par une RPC aujourd'hui). |
+| `deleted_at` | `string` *(int64)* | `"0"` = pas supprimée. Posé par [`DeletePlaylist`](#deleteplaylist) ; une fois non-`"0"`, la playlist est inatteignable par toute autre RPC (voir cette section). |
 | `created_at` | `string` *(int64)* | |
 | `updated_at` | `string` *(int64)* | |
 | `edit_license` | `string` (`everyone`\|`invited_only`) | |
@@ -61,6 +68,32 @@ visibilité/licence/upload de cover).
 | `added_by_id` | `string` *(int64)* | `"0"` si non renseigné. |
 | `created_at` | `string` *(int64)* | |
 | `song` | [`SongDTO`](music-provider-service.md#songdto) | Détail complet du morceau. |
+
+### `PlaylistMemberDTO`
+
+Renvoyé par [`SetPlaylistMemberRole`](#setplaylistmemberrole).
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `user_id` | `string` *(int64)* | |
+| `display_name` | `string` | |
+| `role` | `string` (`owner`\|`admin`\|`editor`\|`viewer`) | |
+| `joined_at` | `string` *(int64)* | |
+
+### `PlaylistOpDTO`
+
+Une ligne `playlist_ops` : une mutation, à la revision qu'elle a produite.
+Renvoyé par [`ListPlaylistOpsSince`](#listplaylistopssince).
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `id` | `string` *(int64)* | |
+| `playlist_id` | `string` *(int64)* | |
+| `revision` | `string` *(int64)* | |
+| `actor_id` | `string` *(int64)* | `"0"` si non renseigné — `SetPlaylistVisibility`/`SetPlaylistEditLicense`/`SetPlaylistMemberRole` n'ont pas de `CallerPublicIDField` (`policy.go`), donc l'intercepteur ne sait pas qui a appelé. |
+| `op_type` | `string` (`rename`\|`add_song`\|`remove_song`\|`move_song`\|`visibility_change`\|`license_change`\|`member_change`\|`ownership_transfer`) | `create` existe dans l'enum Postgres mais n'est jamais écrit : `CreatePlaylist` ne journalise pas sa propre création (rien à rejouer avant qu'un client ait pu s'abonner). Pas de valeur `delete` non plus, volontairement — voir `DeletePlaylist` plus bas. |
+| `payload` | `string` (JSON) | Forme dépendante de `op_type`, clés en `snake_case` (ce n'est **pas** du JSON protobuf) : `add_song`/`remove_song`/`move_song` → voir `appendPlaylistOp` (`internal/playlist/service.go`) ; `rename` → `{"name"}` (voir `RenamePlaylist`, même fichier) ; `visibility_change` → `{"visibility"}` ; `license_change` → `{"edit_license"}` ; `member_change` → `{"member_user_id","role"}` ; `ownership_transfer` → `{"new_owner_user_id","previous_owner_user_id"}` — ces quatre derniers via `appendOp` (`internal/playlist/repository.go`). |
+| `created_at` | `string` *(int64)* | |
 
 ---
 
@@ -121,6 +154,68 @@ pouvait changer la visibilité) : un tiers reçoit désormais `PermissionDenied`
 | --- | --- |
 | `InvalidArgument` | `visibility` ni `public` ni `private`. |
 | `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist, **ou** la playlist n'existe pas — sa `Requirement` (`policy.go`) ne porte pas `NotFound:true`, contrairement à [`GetPlaylist`](#getplaylist) : une playlist inconnue se comporte comme un refus de permission, pas comme un 404. |
+
+---
+
+## `SetPlaylistEditLicense`
+
+Miroir exact de [`SetPlaylistVisibility`](#setplaylistvisibility) sur
+l'autre wildcard indépendant (`open_edit`, voir
+[§Visibilité et licence](#visibilité-et-licence-v23)) : même absence de
+champ "caller", même permission `can_change_license` (owner ou admin, pas
+propriétaire seul malgré ce que
+[`docs/todo.md`](../todo.md) disait avant implémentation), même comportement
+sur une playlist inconnue.
+
+**Request** (`SetPlaylistEditLicenseRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `edit_license` | `string` (`everyone`\|`invited_only`) | |
+
+**Response** (`SetPlaylistEditLicenseResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist` | `PlaylistDTO` | |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `edit_license` ni `everyone` ni `invited_only`. |
+| `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist, **ou** la playlist n'existe pas (même absence de `NotFound:true` que `SetPlaylistVisibility`). |
+
+---
+
+## `RenamePlaylist`
+
+Même permission que [`SetPlaylistEditLicense`](#setplaylisteditlicense)
+(`can_rename` : owner ou admin, pas propriétaire seul), même absence de
+champ "caller". Trouvé manquant en auditant `playlist_ops` : l'enum Postgres
+`playlist_op_type` avait `rename` depuis le tout début du schéma, jamais
+produit faute de RPC.
+
+**Request** (`RenamePlaylistRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `name` | `string` | Non vide. |
+
+**Response** (`RenamePlaylistResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist` | `PlaylistDTO` | |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `name` vide. |
+| `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist, **ou** la playlist n'existe pas. |
 
 ---
 
@@ -256,6 +351,121 @@ renuméroté.
 
 ---
 
+## `ListPlaylists`
+
+Toute playlist que l'appelant peut voir : les siennes (propriétaire, admin,
+éditeur ou simple viewer — n'importe quel rôle), plus **toutes** les
+playlists publiques, tous propriétaires confondus.
+
+Pas de champ `playlist_public_id` : contrairement à toutes les autres RPC de
+ce service, il n'y a pas un objet unique à vérifier avant de lancer le
+handler. L'autorisation **est** la requête — `ListObjects(can_view)` côté
+OpenFGA rend exactement les ids sur lesquels l'appelant a `can_view`, et
+Postgres se contente d'hydrater ces ids (jamais l'inverse : reconstruire
+« owner OR admin OR ... OR public » en SQL serait une deuxième copie de
+`can_view` qui pourrait diverger du modèle sans que rien ne le signale).
+Une playlist tout juste supprimée disparaît de la liste au prochain appel
+(le filtre `deleted_at IS NULL` s'applique à l'hydratation, pas à
+`ListObjects` — voir `DeletePlaylist` plus bas sur pourquoi ses tuples
+survivent).
+
+Pas de pagination : comme `GetMusicEvents`, la réponse est la liste
+complète.
+
+**Request** (`ListPlaylistsRequest`)
+
+| Champ | Type | Requis | Description |
+| --- | --- | --- | --- |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Peut être omis (rempli depuis la session) ; l'appelant ne peut lister que ce que LUI peut voir, jamais un autre utilisateur. |
+
+**Response** (`ListPlaylistsResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlists` | `PlaylistDTO[]` | Triées par `created_at` décroissant (la plus récente en premier). Pas de `songs` — un `GetPlaylist` par playlist pour le détail. |
+
+**Erreurs**
+
+Aucune spécifique à cette RPC : un appelant sans aucune playlist visible
+reçoit `playlists: []`, pas une erreur.
+
+---
+
+## `DeletePlaylist`
+
+Soft-delete (`deleted_at`). **Propriétaire seulement** : `can_delete` n'inclut
+pas `admin`, contrairement à `can_manage_members`/`can_set_cover`/`can_change_visibility`
+— un admin gère la playlist au quotidien mais ne peut pas la faire
+disparaître.
+
+Pas de cascade : aucune ligne `playlist_songs`/`playlist_members`/`playlist_ops`
+n'est touchée, et aucune tuple OpenFGA n'est retirée. Les deux sont inutiles :
+`deleted_at IS NULL` filtre déjà toute lecture **et** toute résolution
+d'UUID public (`GetPlaylistIDByPublicID`), donc la playlist devient
+inatteignable par **toutes** les autres RPC dès ce commit — l'intercepteur
+ne peut même plus résoudre son `playlist_public_id` pour poser une question
+au graphe. Une deuxième suppression échoue donc en `PermissionDenied`
+(l'intercepteur ne peut pas résoudre l'id), pas en une erreur "déjà
+supprimée" distincte.
+
+**Request** (`DeletePlaylistRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+
+**Response** (`DeletePlaylistResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist` | `PlaylistDTO` | `deleted_at` désormais renseigné. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | L'appelant n'est pas le propriétaire, **ou** la playlist n'existe pas ou est déjà supprimée (pas de `NotFound:true` sur cette `Requirement`). |
+
+---
+
+## `TransferPlaylistOwnership`
+
+Passe la propriété à un membre **existant** (n'importe quel rôle sauf
+`owner`, ce qui est de toute façon le seul rôle possible dans le sens
+inverse). **Propriétaire seulement** (`can_transfer_ownership`, même
+restriction que `can_delete`).
+
+**L'ancien propriétaire devient `admin`**, pas retiré de la playlist ni sans
+rôle : il garde la gestion complète au quotidien (inviter, changer la
+visibilité/licence/cover, gérer les rôles des autres membres) mais perd
+`can_delete` et `can_transfer_ownership` — décision produit, pas une
+contrainte du modèle, qui n'impose rien sur ce que devient l'ancien
+propriétaire.
+
+**Request** (`TransferPlaylistOwnershipRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `new_owner_user_public_id` | `string` (UUID) | Doit déjà être membre de la playlist (n'importe quel rôle). |
+| `current_owner_user_public_id` | `string` (UUID) | Peut être omis (rempli depuis la session). |
+
+**Response** (`TransferPlaylistOwnershipResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist` | `PlaylistDTO` | `owner_id` mis à jour. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `new_owner_user_public_id` égale l'appelant (on ne peut pas se transférer la propriété à soi-même). |
+| `PermissionDenied` | L'appelant n'est pas le propriétaire (ou la playlist n'existe pas). |
+| `NotFound` | `new_owner_user_public_id` n'existe pas (cette `Requirement` porte `NotFound:true`), **ou** existe mais n'est pas membre de cette playlist — indistinguables : la deuxième condition est vérifiée par la requête SQL, pas par l'intercepteur. |
+
+---
+
 ## `InviteToPlaylist`
 
 Ajoute l'invité aux membres d'une playlist, pour qu'il puisse la trouver si
@@ -278,6 +488,40 @@ Propriétaire seulement ; pas de flux d'acceptation séparé (comme
 | Code | Quand |
 | --- | --- |
 | `PermissionDenied` | L'appelant n'est pas le propriétaire (ou la playlist n'existe pas), **ou** `invitee_user_public_id` n'existe pas — les deux `Requirement` de cette RPC (`policy.go`) ne portent pas `NotFound:true` : une playlist ou un invité inconnu remonte comme un refus, pas comme un 404 (même raisonnement que `UserService.SendFriendRequest`). |
+
+---
+
+## `SetPlaylistMemberRole`
+
+Change le rôle d'un membre **existant** (`admin`\|`editor`\|`viewer` —
+jamais `owner`, voir Erreurs). Propriétaire ou admin
+(`can_manage_members`) ; la requête SQL exclut délibérément la ligne
+`owner` (`db/query/playlists.sql`), donc **personne** ne peut changer le
+rôle du propriétaire par cette route, pas même lui-même — réassigner la
+propriété est `can_transfer_ownership`, une opération séparée réservée au
+propriétaire (pas encore de RPC, [`docs/todo.md`](../todo.md)).
+
+**Request** (`SetPlaylistMemberRoleRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `member_user_public_id` | `string` (UUID, partie de l'URL) | Le membre dont on change le rôle. Doit exister. |
+| `role` | `string` (`admin`\|`editor`\|`viewer`) | |
+
+**Response** (`SetPlaylistMemberRoleResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `member` | `PlaylistMemberDTO` | |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `role` vaut `owner`, ou une autre valeur hors de la liste. |
+| `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist (ou la playlist n'existe pas). |
+| `NotFound` | `member_user_public_id` n'existe pas (cette `Requirement`-là porte `NotFound:true`, contrairement à celle sur la playlist), **ou** la cible n'est pas membre de cette playlist, **ou** la cible est le propriétaire — ces trois cas sont indistinguables : la requête SQL les traite tous comme "aucune ligne à mettre à jour". |
 
 ---
 
@@ -345,6 +589,38 @@ seulement.
 | Code | Quand |
 | --- | --- |
 | `PermissionDenied` | L'appelant n'est pas le propriétaire, **ou la playlist n'existe pas** (même `Requirement` sans `NotFound:true` que [`SetPlaylistCover`](#setplaylistcover)). |
+
+---
+
+## `ListPlaylistOpsSince`
+
+Rejoue le journal `playlist_ops` pour qu'un client reconnecté rattrape les
+mutations manquées sans tout recharger : `revision` est sans trou (voir
+[§Concurrence](#concurrence)), donc recevoir `since_revision+1..N` prouve que
+rien n'a été manqué entre-temps. Même garde que [`GetPlaylist`](#getplaylist)
+(`playlist#can_view`) : le journal n'est pas plus exposé que la playlist
+elle-même.
+
+**Request** (`ListPlaylistOpsSinceRequest`)
+
+| Champ | Type | Requis | Description |
+| --- | --- | --- | --- |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | oui | |
+| `since_revision` | `int64` (`?since_revision=`) | non | Exclusif : ne renvoie que les ops de revision strictement supérieure. `0` (défaut) = tout l'historique. |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Peut être omis (rempli depuis la session). |
+
+**Response** (`ListPlaylistOpsSinceResponse`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `ops` | `PlaylistOpDTO[]` | Triées par `revision` croissante. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | Playlist inexistante, ou privée et non visible pour le viewer (même comportement que `GetPlaylist`, `NotFound:true`). |
 
 ---
 

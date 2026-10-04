@@ -67,16 +67,18 @@ bonuses.
 - [x] **`viewer_can_edit_songs` on `GetPlaylistResponse`**, answered by the same OpenFGA check
   as the interceptor's (`playlist#can_edit_songs`), so the app shows the edit controls only to
   editors.
-- [ ] **`SetPlaylistEditLicense`** — the licence can only be chosen at creation. Owner-only;
-  it rewrites the `editor` tuples like `SetPlaylistVisibility` rewrites `viewer`.
+- [x] **`SetPlaylistEditLicense`** — fait (branche `feat/playlist`) : miroir de
+  `SetPlaylistVisibility` sur le wildcard `open_edit` (`can_change_license` = owner ou admin,
+  pas owner-only). Testé : `tests/playlist_editor/test_edit_license.py`.
 - [ ] **`ListLibraryPlaylists(user_public_id)`** — feeds the app's Playlists tab
   (`PlaylistApi.library` in `features/music/playlist/data/playlist_source.dart` returns an empty
   list until it exists). The caller's library in one response, so the app's pills (All, Mine,
   Shared with me, Friends') filter it locally: the playlists they own, those they are a member
   of, and the **public** playlists owned by their friends; owners blocked in either direction
-  left out; `updated_at` desc. Needs `ListObjects` (§6) for anything not owned by the caller, not
-  a `SELECT` filtered in Go: that is exactly how a private playlist leaks into a listing
-  (`docs/permissions.md` §10).
+  left out; `updated_at` desc. `ListObjects` (below) now exists (branch `feat/playlist`,
+  `authz.Client.ListObjects`) -- this item is no longer blocked on it, just not built: it needs
+  its own query (library + friends' public playlists is a different shape than
+  `ListPlaylists`', which is simply "everything can_view", below).
 - [ ] **`SearchPublicPlaylists(query, page_size, page_token)`** — the tab's Public pill
   (`PlaylistApi.publicPlaylists`, empty until then). Public, not deleted, name matched
   case-insensitively; newest first when `query` is empty; `next_page_token` empty on the last
@@ -92,12 +94,33 @@ bonuses.
   row (`features/music/playlist/data/playlist_source.dart` returns an empty list until it exists).
   First the source playlists of events the caller hosted or joined, most recent event first; then
   topped up with playlists they own or are a member of, by `updated_at`; at most `limit`, no
-  duplicates. The ordering is the server's, so the app shows the list as it comes. Same
-  `ListObjects` caveat as above for anything not owned by the caller.
-- [ ] **`ListPlaylistOpsSince`** as an RPC — the query exists and is the whole reason revisions
-  are gapless; without an RPC a reconnecting client has to refetch.
-- [ ] `DeletePlaylist`, change a member's role, transfer ownership — `can_delete`,
-  `can_manage_members` and `can_transfer_ownership` are in the model with no caller.
+  duplicates. The ordering is the server's, so the app shows the list as it comes. `ListObjects`
+  caveat resolved as above.
+- [x] **`ListPlaylists`** — fait (branche `feat/playlist`) : toute playlist `can_view` (siennes +
+  publiques de tout le monde) -- pas ce que les quatre items ci-dessus demandent (une
+  bibliothèque/recherche/accueil paginées et filtrées pour l'app), mais la nouvelle
+  `authz.Client.ListObjects` qu'ils réutiliseront tous. Testé :
+  `tests/playlist_editor/test_list_playlists.py`.
+- [x] **`ListPlaylistOpsSince`** as an RPC — fait (branche `feat/playlist`) : la requête existait
+  déjà, il manquait juste la RPC. Testé : `tests/playlist_editor/test_ops.py`. Journalise aussi
+  `visibility_change`/`license_change`/`member_change`/`ownership_transfer` désormais (trou
+  découvert après coup : l'enum `playlist_op_type` les prévoyait depuis le début, jamais
+  branchés). Testé : `tests/playlist_editor/test_ops.py::test_journals_visibility_and_license_changes`,
+  `::test_journals_member_role_change`, `::test_journals_ownership_transfer`.
+- [x] `DeletePlaylist`, change a member's role, transfer ownership — fait (branche
+  `feat/playlist`) :
+  - `DeletePlaylist` : soft-delete, owner-only (`can_delete` n'inclut pas admin). Corrigé au
+    passage : `playlistDTO` ne posait jamais `deleted_at`/`created_at`/`updated_at`. Testé :
+    `tests/playlist_editor/test_delete.py`.
+  - `SetPlaylistMemberRole` : `can_manage_members` (owner ou admin), jamais vers/depuis `owner`.
+    Testé : `tests/playlist_editor/test_member_roles.py`.
+  - `TransferPlaylistOwnership` : owner-only, l'ancien propriétaire devient `admin` (décision
+    produit, le modèle n'imposant rien sur ce point). Testé :
+    `tests/playlist_editor/test_transfer_ownership.py`.
+- [x] **`RenamePlaylist`** — fait (branche `feat/playlist`). Même trou que ci-dessus :
+  `playlist_op_type` avait `rename` depuis le début, mais aucune RPC ne permettait de changer le
+  nom d'une playlist après sa création. `can_rename` (owner ou admin, déjà documenté dans
+  `docs/permissions.md`). Testé : `tests/playlist_editor/test_rename.py`.
 
 ## 3. V.2.1 Music Track Vote
 

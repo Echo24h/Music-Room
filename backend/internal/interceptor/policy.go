@@ -241,6 +241,36 @@ var policies = map[string]Policy{
 				Permission: authz.PermPlaylistView, Resolve: true, NotFound: true},
 		},
 	},
+	// No per-object Requirement: there is no single playlist to Check before
+	// the handler runs. Authorization IS the query here -- ListObjects(can_view)
+	// inside the handler -- same shape as GetMusicEvents' own residual note
+	// above, but this is the RPC that actually does it rather than deferring it.
+	"/music_room.v1.PlaylistService/ListPlaylists": {
+		CallerPublicIDField: "viewer_public_id",
+		Residual:            "can_view is enforced via ListObjects in the handler, not a Requirement",
+	},
+	"/music_room.v1.PlaylistService/DeletePlaylist": {
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistDelete, Resolve: true},
+		},
+	},
+	"/music_room.v1.PlaylistService/TransferPlaylistOwnership": {
+		CallerPublicIDField: "current_owner_user_public_id",
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistTransferOwnership, Resolve: true},
+			{Type: authz.TypeUser, IDField: "new_owner_user_public_id", Resolve: true, NotFound: true},
+		},
+		Residual: "new_owner_user_id must already be a member -- scoped by the query",
+	},
+	"/music_room.v1.PlaylistService/ListPlaylistOpsSince": {
+		CallerPublicIDField: "viewer_public_id",
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistView, Resolve: true, NotFound: true},
+		},
+	},
 	"/music_room.v1.PlaylistService/AddSongToPlaylist": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
@@ -269,6 +299,25 @@ var policies = map[string]Policy{
 		Require: []Requirement{
 			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
 				Permission: authz.PermPlaylistChangeVisibility, Resolve: true},
+		},
+	},
+	"/music_room.v1.PlaylistService/SetPlaylistEditLicense": {
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistChangeLicense, Resolve: true},
+		},
+	},
+	"/music_room.v1.PlaylistService/RenamePlaylist": {
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistRename, Resolve: true},
+		},
+	},
+	"/music_room.v1.PlaylistService/SetPlaylistMemberRole": {
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistManageMembers, Resolve: true},
+			{Type: authz.TypeUser, IDField: "member_user_public_id", Resolve: true, NotFound: true},
 		},
 	},
 	"/music_room.v1.PlaylistService/SetPlaylistCover": {

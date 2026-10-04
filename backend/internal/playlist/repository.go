@@ -2,6 +2,7 @@ package playlist
 
 import (
 	"context"
+	"encoding/json"
 
 	sqlc "example.com/music-app/db/sqlc"
 	"example.com/music-app/internal/authz"
@@ -112,6 +113,13 @@ func (r *Repository) SetVisibility(ctx context.Context, playlistID int64, visibi
 			if err != nil {
 				return sqlc.Playlist{}, nil, err
 			}
+			// No actor: SetPlaylistVisibility has no CallerPublicIDField
+			// (policy.go) -- any caller holding can_change_visibility may
+			// act, and the interceptor never learns who they were.
+			if err := appendOp(ctx, queries, playlistID, updated.Revision, 0,
+				sqlc.PlaylistOpTypeVisibilityChange, map[string]any{"visibility": string(updated.Visibility)}); err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
 
 			change := authz.PlaylistVisibility(
 				updated.PublicID.String(),
@@ -119,6 +127,61 @@ func (r *Repository) SetVisibility(ctx context.Context, playlistID int64, visibi
 			)
 			return updated, []authz.Change{change}, nil
 		})
+}
+
+// SetEditLicense flips the playlist between everyone and invited_only.
+//
+// Mirrors SetVisibility exactly: same reasoning (the tuple wildcard must
+// agree with the column the moment the row commits), same Change-from-the-
+// returned-row rule.
+func (r *Repository) SetEditLicense(ctx context.Context, playlistID int64, license sqlc.EditLicense) (sqlc.Playlist, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (sqlc.Playlist, []authz.Change, error) {
+			queries := sqlc.New(tx)
+			updated, err := queries.SetPlaylistEditLicense(ctx, sqlc.SetPlaylistEditLicenseParams{
+				ID:          playlistID,
+				EditLicense: license,
+			})
+			if err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+			// No actor here either -- same reasoning as SetVisibility.
+			if err := appendOp(ctx, queries, playlistID, updated.Revision, 0,
+				sqlc.PlaylistOpTypeLicenseChange, map[string]any{"edit_license": string(updated.EditLicense)}); err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+
+			change := authz.PlaylistEditLicense(
+				updated.PublicID.String(),
+				authz.EditLicense(updated.EditLicense),
+			)
+			return updated, []authz.Change{change}, nil
+		})
+}
+
+// appendOp journals one mutation into playlist_ops, at the revision the
+// mutation's own UPDATE already bumped (SetPlaylistVisibility/
+// SetPlaylistEditLicense/TransferPlaylistOwnership fold `revision =
+// revision + 1` into their own statement, see db/query/playlists.sql; a
+// mutation on another table, like SetMemberRole, calls BumpPlaylistRevision
+// separately first). Same three-step shape documented at the top of that
+// file, just inside outbox.InTx here instead of the service's raw
+// beginTx/commitTx -- these mutations already own tuples, so the
+// transaction was already open.
+//
+// actorID is 0 (-> NULL) wherever the RPC has no CallerPublicIDField
+// (policy.go) and so never learns who called it -- see each call site.
+func appendOp(ctx context.Context, queries *sqlc.Queries, playlistID, revision, actorID int64, opType sqlc.PlaylistOpType, payload map[string]any) error {
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = queries.AppendPlaylistOp(ctx, sqlc.AppendPlaylistOpParams{
+		PlaylistID: playlistID, Revision: revision,
+		ActorID: pgtype.Int8{Int64: actorID, Valid: actorID > 0},
+		OpType:  opType, Payload: encoded,
+	})
+	return err
 }
 
 // AddMember adds an invited user to the playlist as an editor.
@@ -161,6 +224,133 @@ func (r *Repository) AddMember(ctx context.Context, playlistID, userID int64) er
 			return struct{}{}, []authz.Change{change}, nil
 		})
 	return err
+}
+
+// SetMemberRole changes an existing member's role.
+//
+// The query (db/query/playlists.sql) excludes the owner row on purpose --
+// reassigning ownership is can_transfer_ownership, a separate owner-only
+// operation, not something a manage_members admin can hand out or take
+// away -- so "target is the owner" and "target isn't a member at all" both
+// surface as pgx.ErrNoRows here, same as each other.
+//
+// PlaylistMember writes the new role and deletes the other three in one
+// Change (authz/playlist.go) -- the same tuple constructor AddMember uses,
+// which is exactly what makes a role change safe without reading the tuple
+// that is there today.
+func (r *Repository) SetMemberRole(ctx context.Context, playlistID, userID int64, role sqlc.MemberRole) (sqlc.SetPlaylistMemberRoleRow, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (sqlc.SetPlaylistMemberRoleRow, []authz.Change, error) {
+			queries := sqlc.New(tx)
+			playlist, err := queries.GetPlaylistByID(ctx, playlistID)
+			if err != nil {
+				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
+			}
+			memberPublicID, err := queries.GetUserPublicID(ctx, userID)
+			if err != nil {
+				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
+			}
+
+			updated, err := queries.SetPlaylistMemberRole(ctx, sqlc.SetPlaylistMemberRoleParams{
+				PlaylistID: playlistID,
+				UserID:     userID,
+				Role:       role,
+			})
+			if err != nil {
+				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
+			}
+
+			// This mutation lands on playlist_members, not playlists, so
+			// -- unlike SetVisibility/SetEditLicense/TransferOwnership --
+			// there is no single UPDATE to fold `revision = revision + 1`
+			// into. A dedicated bump, same as MoveSongInPlaylist's.
+			revision, err := queries.BumpPlaylistRevision(ctx, playlistID)
+			if err != nil {
+				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
+			}
+			// No actor: SetPlaylistMemberRole has no CallerPublicIDField
+			// either, same reasoning as SetVisibility above.
+			if err := appendOp(ctx, queries, playlistID, revision, 0,
+				sqlc.PlaylistOpTypeMemberChange,
+				map[string]any{"member_user_id": userID, "role": string(role)}); err != nil {
+				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
+			}
+
+			change := authz.PlaylistMember(
+				playlist.PublicID.String(),
+				memberPublicID.String(),
+				authz.MemberRole(role),
+			)
+			return updated, []authz.Change{change}, nil
+		})
+}
+
+// TransferOwnership hands the playlist to an existing member and demotes the
+// current owner to admin (product decision: they keep day-to-day
+// management, just not can_delete/can_transfer_ownership).
+//
+// newOwnerID must already have a playlist_members row -- PromotePlaylistMemberToOwner
+// affects 0 rows otherwise, which surfaces as pgx.ErrNoRows here exactly like
+// a :one query finding nothing, so the caller's existing databaseError
+// mapping (-> NotFound) needs no special case for it.
+//
+// Two Changes, not one: PlaylistMember already handles a role swap
+// generically (write the new role, delete the other three -- see
+// authz/playlist.go), so reusing it for both users is the same tuple
+// constructor SetMemberRole/AddMember use, not new logic.
+func (r *Repository) TransferOwnership(ctx context.Context, playlistID, currentOwnerID, newOwnerID int64) (sqlc.Playlist, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (sqlc.Playlist, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			rows, err := queries.PromotePlaylistMemberToOwner(ctx, sqlc.PromotePlaylistMemberToOwnerParams{
+				PlaylistID: playlistID, UserID: newOwnerID,
+			})
+			if err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+			if rows == 0 {
+				return sqlc.Playlist{}, nil, pgx.ErrNoRows
+			}
+
+			if err := queries.DemotePlaylistOwnerToAdmin(ctx, sqlc.DemotePlaylistOwnerToAdminParams{
+				PlaylistID: playlistID, UserID: currentOwnerID,
+			}); err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+
+			updated, err := queries.TransferPlaylistOwnership(ctx, sqlc.TransferPlaylistOwnershipParams{
+				PlaylistID: playlistID, NewOwnerID: newOwnerID, CurrentOwnerID: currentOwnerID,
+			})
+			if err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+
+			newOwnerPublicID, err := queries.GetUserPublicID(ctx, newOwnerID)
+			if err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+			currentOwnerPublicID, err := queries.GetUserPublicID(ctx, currentOwnerID)
+			if err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+
+			// Actor is known here, unlike SetVisibility/SetEditLicense/
+			// SetMemberRole above: TransferPlaylistOwnership DOES have a
+			// CallerPublicIDField (current_owner_user_public_id), enforced
+			// by the interceptor before this runs.
+			if err := appendOp(ctx, queries, playlistID, updated.Revision, currentOwnerID,
+				sqlc.PlaylistOpTypeOwnershipTransfer,
+				map[string]any{"new_owner_user_id": newOwnerID, "previous_owner_user_id": currentOwnerID}); err != nil {
+				return sqlc.Playlist{}, nil, err
+			}
+
+			changes := []authz.Change{
+				authz.PlaylistMember(updated.PublicID.String(), newOwnerPublicID.String(), authz.RoleOwner),
+				authz.PlaylistMember(updated.PublicID.String(), currentOwnerPublicID.String(), authz.RoleAdmin),
+			}
+			return updated, changes, nil
+		})
 }
 
 // CoverUpload is everything SetCover needs that the service had to compute

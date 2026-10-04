@@ -93,6 +93,16 @@ def vote(api, auth_headers, create_event, event_public_id_of):
 
 
 @pytest.fixture
+def get_music_events(api, auth_headers, public_id_of):
+    def _get(user_id, viewer_id):
+        return api.get(
+            f"/v1/users/{public_id_of(user_id)}/events", headers=auth_headers(viewer_id)
+        )
+
+    return _get
+
+
+@pytest.fixture
 def get_event(api, auth_headers, event_public_id_of):
     def _get(event_id, viewer_id):
         return api.get(

@@ -31,3 +31,26 @@ message PlaylistSongDTO {
   int64 created_at = 6;
   SongDTO song = 7;
 }
+
+// A member of a playlist: the owner, or a user invited so they can find a
+// private playlist and, if the edit license requires it, edit it.
+message PlaylistMemberDTO {
+  int64 user_id = 1;
+  string display_name = 2;
+  string role = 3; // owner | admin | editor | viewer
+  int64 joined_at = 4;
+}
+
+// One row of playlist_ops -- a single mutation, at the revision it produced.
+// Gapless and totally ordered per playlist (see ListPlaylistOpsSince), so a
+// reconnecting client can replay op_type/payload in revision order instead
+// of refetching the whole playlist.
+message PlaylistOpDTO {
+  int64 id = 1;
+  int64 playlist_id = 2;
+  int64 revision = 3;
+  int64 actor_id = 4; // 0 if not recorded.
+  string op_type = 5; // create | rename | add_song | remove_song | move_song | visibility_change | license_change | member_change | ownership_transfer
+  string payload = 6; // JSON text; shape depends on op_type.
+  int64 created_at = 7;
+}

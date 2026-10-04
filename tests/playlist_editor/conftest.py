@@ -69,6 +69,26 @@ def get_playlist(api, auth_headers, playlist_public_id_of):
 
 
 @pytest.fixture
+def list_playlists(api, auth_headers):
+    def _list(viewer_id):
+        return api.get("/v1/playlists", headers=auth_headers(viewer_id))
+
+    return _list
+
+
+@pytest.fixture
+def list_ops(api, auth_headers, playlist_public_id_of):
+    def _list(playlist_id, viewer_id, since_revision=0):
+        return api.get(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}/ops",
+            headers=auth_headers(viewer_id),
+            since_revision=since_revision,
+        )
+
+    return _list
+
+
+@pytest.fixture
 def add_song(api, auth_headers, playlist_public_id_of):
     def _add(playlist_id, song, user_id):
         return api.post(
@@ -78,6 +98,18 @@ def add_song(api, auth_headers, playlist_public_id_of):
         )
 
     return _add
+
+
+@pytest.fixture
+def move_song(api, auth_headers, playlist_public_id_of):
+    def _move(playlist_id, playlist_song_id, after_playlist_song_id, user_id):
+        return api.patch(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}/songs/{playlist_song_id}/position",
+            json={"after_playlist_song_id": after_playlist_song_id},
+            headers=auth_headers(user_id),
+        )
+
+    return _move
 
 
 @pytest.fixture
@@ -108,6 +140,36 @@ def set_visibility(api, auth_headers, playlist_public_id_of):
 
 
 @pytest.fixture
+def set_edit_license(api, auth_headers, playlist_public_id_of):
+    """Pas de CallerPublicIDField sur SetPlaylistEditLicense (policy.go),
+    même raisonnement que set_visibility ci-dessus."""
+
+    def _set(playlist_id, edit_license, actor_id):
+        return api.patch(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}/edit-license",
+            json={"edit_license": edit_license},
+            headers=auth_headers(actor_id),
+        )
+
+    return _set
+
+
+@pytest.fixture
+def rename_playlist(api, auth_headers, playlist_public_id_of):
+    """Pas de CallerPublicIDField sur RenamePlaylist (policy.go) non plus,
+    même raisonnement que set_visibility ci-dessus."""
+
+    def _rename(playlist_id, name, actor_id):
+        return api.patch(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}/name",
+            json={"name": name},
+            headers=auth_headers(actor_id),
+        )
+
+    return _rename
+
+
+@pytest.fixture
 def invite_to_playlist(api, public_id_of, auth_headers, playlist_public_id_of):
     def _invite(playlist_id, inviter_id, invitee_id):
         return api.post(
@@ -120,6 +182,18 @@ def invite_to_playlist(api, public_id_of, auth_headers, playlist_public_id_of):
 
 
 @pytest.fixture
+def set_member_role(api, public_id_of, auth_headers, playlist_public_id_of):
+    def _set(playlist_id, member_id, role, actor_id):
+        return api.patch(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}/members/{public_id_of(member_id)}",
+            json={"role": role},
+            headers=auth_headers(actor_id),
+        )
+
+    return _set
+
+
+@pytest.fixture
 def set_playlist_cover(api, tiny_png_base64, auth_headers, playlist_public_id_of):
     def _set(playlist_id, user_id, image_base64=None, content_type="image/png"):
         return api.post(
@@ -129,6 +203,28 @@ def set_playlist_cover(api, tiny_png_base64, auth_headers, playlist_public_id_of
         )
 
     return _set
+
+
+@pytest.fixture
+def transfer_ownership(api, public_id_of, auth_headers, playlist_public_id_of):
+    def _transfer(playlist_id, new_owner_id, current_owner_id):
+        return api.post(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}/ownership-transfer",
+            json={"new_owner_user_public_id": public_id_of(new_owner_id)},
+            headers=auth_headers(current_owner_id),
+        )
+
+    return _transfer
+
+
+@pytest.fixture
+def delete_playlist(api, auth_headers, playlist_public_id_of):
+    def _delete(playlist_id, user_id):
+        return api.delete(
+            f"/v1/playlists/{playlist_public_id_of(playlist_id)}", headers=auth_headers(user_id)
+        )
+
+    return _delete
 
 
 @pytest.fixture

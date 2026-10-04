@@ -145,6 +145,7 @@ suivent le mapping par défaut documenté de la librairie) :
 | 5 | `NotFound` | 404 | ✓ | ressource inexistante, ou existante mais non visible (confond volontairement les deux, voir chaque service) |
 | 6 | `AlreadyExists` | 409 | ✓ | doublon (email, display_name, demande d'ami déjà pendante...) |
 | 7 | `PermissionDenied` | 403 | ✓ | l'appelant n'a pas le droit de faire cette action |
+| 10 | `Aborted` | 409 | — | conflit de concurrence optimiste par `base_revision` — plus aucune RPC ne l'utilise : `MoveSongInPlaylist` a choisi un déplacement relatif (« après la ligne Y ») sans revision de base, justement pour ne jamais avoir à refuser un déplacement concurrent (voir [`playlist-service.md`](playlist-service.md#movesonginplaylist)). Gardé au tableau pour référence du mapping HTTP, au cas où une future RPC en ait besoin. |
 | 9 | `FailedPrecondition` | 400 | ✓ | l'état actuel ne permet pas l'opération (ex. file de lecture vide) |
 | 13 | `Internal` | 500 | — | panne interne (base de données, `image-service` injoignable...) |
 | 16 | `Unauthenticated` | 401 | ✓ | token de session manquant, invalide, révoqué ou expiré — sur **toute** RPC, pas seulement `AuthService` |

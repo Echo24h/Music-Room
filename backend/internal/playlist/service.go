@@ -24,11 +24,15 @@ import (
 // (internal/user/service.go) -- rien dans le sujet ne demande plusieurs tailles.
 const coverSize = 512
 
-// permissionChecker est la partie d'authz.Client dont GetPlaylist a besoin :
-// répondre à viewer_can_edit_songs. Une interface pour ne pas exiger OpenFGA
-// dans les tests.
+// permissionChecker est la partie d'authz.Client dont ce service a besoin
+// directement (pas via Repository, qui n'expose que Apply -- l'écriture, via
+// l'outbox -- jamais une lecture) : Check répond à GetPlaylist's
+// viewer_can_edit_songs, ListObjects énumère ce que ListPlaylists peut
+// montrer (can_view). Une interface, pas le type concret, pour ne pas
+// exiger OpenFGA dans les tests.
 type permissionChecker interface {
 	Check(ctx context.Context, req authz.CheckRequest) (bool, error)
+	ListObjects(ctx context.Context, subject string, permission authz.Permission, objectType authz.ObjectType) ([]string, error)
 }
 
 type Service struct {
@@ -108,6 +112,86 @@ func (s *Service) SetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylist
 		return nil, databaseError(err)
 	}
 	return &pb.SetPlaylistVisibilityResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
+}
+
+// SetPlaylistEditLicense change edit_license -- miroir exact de
+// SetPlaylistVisibility, sur l'autre wildcard indépendant (playlist#can_view
+// et playlist#can_edit_songs restent découplés, voir authz/playlist.go).
+// playlist#can_change_license est déjà vérifié par l'intercepteur
+// (owner ou admin).
+func (s *Service) SetPlaylistEditLicense(ctx context.Context, req *pb.SetPlaylistEditLicenseRequest) (*pb.SetPlaylistEditLicenseResponse, error) {
+	if req.GetPlaylistId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
+	}
+	editLicense, err := validEditLicense(req.GetEditLicense())
+	if err != nil {
+		return nil, err
+	}
+	updated, err := s.repo.SetEditLicense(ctx, req.GetPlaylistId(), db.EditLicense(editLicense))
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.SetPlaylistEditLicenseResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
+}
+
+// RenamePlaylist change le nom. playlist#can_rename (owner ou admin) est
+// déjà vérifié par l'intercepteur.
+//
+// Pas de Repository ici, contrairement à SetPlaylistVisibility/
+// SetPlaylistEditLicense juste au-dessus : le nom n'entre dans aucune
+// relation du modèle (authz/model.fga), donc rien à écrire dans le graphe --
+// même raison que MoveSongInPlaylist pour utiliser une transaction brute
+// (beginTx/commitTx) plutôt que outbox.InTx. Une transaction quand même,
+// et pas juste RenamePlaylist seule : il faut que le bump de revision et
+// l'AppendPlaylistOp (rename) commitent ensemble.
+func (s *Service) RenamePlaylist(ctx context.Context, req *pb.RenamePlaylistRequest) (*pb.RenamePlaylistResponse, error) {
+	if req.GetPlaylistId() <= 0 || req.GetName() == "" {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id and name are required")
+	}
+	tx, queries, err := s.beginTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	updated, err := queries.RenamePlaylist(ctx, db.RenamePlaylistParams{ID: req.GetPlaylistId(), Name: req.GetName()})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	// No actor: RenamePlaylist has no CallerPublicIDField either, same
+	// reasoning as SetPlaylistVisibility/SetPlaylistEditLicense.
+	if err := appendPlaylistOp(ctx, queries, req.GetPlaylistId(), updated.Revision, 0,
+		db.PlaylistOpTypeRename, map[string]any{"name": updated.Name}); err != nil {
+		return nil, err
+	}
+	if err := commitTx(ctx, tx, "could not rename playlist"); err != nil {
+		return nil, err
+	}
+	return &pb.RenamePlaylistResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
+}
+
+// SetPlaylistMemberRole change le rôle d'un membre existant. playlist#can_
+// manage_members (owner ou admin) est déjà vérifié par l'intercepteur ; ce
+// qui reste ici est la règle que la permission ne couvre pas : "owner" n'est
+// jamais une valeur acceptée, même pour l'appelant lui-même -- réassigner la
+// propriété est can_transfer_ownership, une opération séparée réservée au
+// propriétaire (pas encore de RPC, docs/todo.md §2).
+func (s *Service) SetPlaylistMemberRole(ctx context.Context, req *pb.SetPlaylistMemberRoleRequest) (*pb.SetPlaylistMemberRoleResponse, error) {
+	if req.GetPlaylistId() <= 0 || req.GetMemberUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id and member_user_id are required")
+	}
+	role, err := validMemberRole(req.GetRole())
+	if err != nil {
+		return nil, err
+	}
+	updated, err := s.repo.SetMemberRole(ctx, req.GetPlaylistId(), req.GetMemberUserId(), db.MemberRole(role))
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.SetPlaylistMemberRoleResponse{Member: &pb.PlaylistMemberDTO{
+		UserId: updated.UserID, DisplayName: updated.DisplayName,
+		Role: string(updated.Role), JoinedAt: updated.JoinedAt.Time.Unix(),
+	}}, nil
 }
 
 // InviteToPlaylist ajoute invitee_user_id aux membres d'une playlist, pour
@@ -360,6 +444,25 @@ func (s *Service) RemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSong
 	}, nil
 }
 
+// ListPlaylistOpsSince expose le journal playlist_ops pour qu'un client
+// reconnecté rejoue les mutations manquées plutôt que de tout recharger --
+// voir le commentaire en tête de db/query/playlists.sql. Même garde que
+// GetPlaylist (playlist#can_view, déjà vérifié par l'intercepteur) : le
+// journal n'est pas plus exposé que la playlist elle-même.
+func (s *Service) ListPlaylistOpsSince(ctx context.Context, req *pb.ListPlaylistOpsSinceRequest) (*pb.ListPlaylistOpsSinceResponse, error) {
+	if req.GetPlaylistId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
+	}
+	ops, err := db.New(s.pool).ListPlaylistOpsSince(ctx, db.ListPlaylistOpsSinceParams{
+		PlaylistID:    req.GetPlaylistId(),
+		SinceRevision: req.GetSinceRevision(),
+	})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.ListPlaylistOpsSinceResponse{Ops: playlistOpsDTO(ops)}, nil
+}
+
 // MoveSongInPlaylist place playlist_song_id juste après
 // after_playlist_song_id (0 = en tête), dans la transaction en trois temps.
 //
@@ -386,6 +489,8 @@ func (s *Service) MoveSongInPlaylist(ctx context.Context, req *pb.MoveSongInPlay
 	}
 	defer tx.Rollback(ctx)
 
+	// Verrouille la ligne playlists (même verrou que toute autre mutation)
+	// avant de lire quoi que ce soit d'autre.
 	revision, err := queries.BumpPlaylistRevision(ctx, req.GetPlaylistId())
 	if err != nil {
 		return nil, databaseError(err)
@@ -467,6 +572,95 @@ func (s *Service) canEditSongs(ctx context.Context, viewerPublicID, playlistPubl
 	return allowed
 }
 
+// ListPlaylists renvoie toute playlist que l'appelant peut voir : les siennes
+// (propriétaire, admin, éditeur ou simple viewer -- n'importe quel rôle) plus
+// toutes les playlists publiques, tous propriétaires confondus.
+//
+// L'intercepteur n'a rien vérifié ici -- il n'y a pas d'objet unique à
+// checker avant de lancer le handler (policy.go). C'est ListObjects,
+// juste en dessous, qui EST l'autorisation : il rend exactement les
+// playlist_id sur lesquels playlist#can_view répond oui pour cet
+// utilisateur, ni plus ni moins. Un utilisateur sans aucune playlist
+// visible (aucune playlist publique n'existe encore, aucune appartenance)
+// reçoit une liste vide, pas une erreur.
+func (s *Service) ListPlaylists(ctx context.Context, req *pb.ListPlaylistsRequest) (*pb.ListPlaylistsResponse, error) {
+	if req.GetViewerId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "viewer_public_id is required")
+	}
+	publicIDs, err := s.perms.ListObjects(ctx, authz.UserRef(req.GetViewerPublicId()), authz.PermPlaylistView, authz.TypePlaylist)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not list visible playlists")
+	}
+	if len(publicIDs) == 0 {
+		return &pb.ListPlaylistsResponse{Playlists: []*pb.PlaylistDTO{}}, nil
+	}
+
+	ids := make([]pgtype.UUID, 0, len(publicIDs))
+	for _, id := range publicIDs {
+		var parsed pgtype.UUID
+		if err := parsed.Scan(id); err != nil {
+			// Un id que ListObjects a rendu mais que Postgres ne reconnaît pas
+			// comme un UUID ne peut venir que d'une tuple écrite à la main
+			// (fixture de test, `fga tuple write` manuel) -- l'ignorer plutôt
+			// que de faire échouer toute la liste pour les autres.
+			continue
+		}
+		ids = append(ids, parsed)
+	}
+
+	queries := db.New(s.pool)
+	found, err := queries.GetPlaylistsByPublicIDs(ctx, ids)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	playlists := make([]*pb.PlaylistDTO, len(found))
+	for i, p := range found {
+		playlists[i] = playlistDTO(ctx, queries, p)
+	}
+	return &pb.ListPlaylistsResponse{Playlists: playlists}, nil
+}
+
+// DeletePlaylist marque la playlist supprimée (deleted_at). playlist#can_delete
+// (propriétaire seulement -- n'inclut pas admin, contrairement à la plupart
+// des autres permissions de ce service) est déjà vérifié par l'intercepteur.
+//
+// Pas de transaction BumpPlaylistRevision -> AppendPlaylistOp ici : c'est une
+// opération terminale, pas une mutation à rejouer, et personne ne pourrait
+// de toute façon lire ce journal après coup -- ListPlaylistOpsSince résout
+// playlist_public_id via le même filtre deleted_at IS NULL, donc il devient
+// lui aussi inatteignable dès ce commit. Pas de nettoyage de tuples non plus
+// pour la même raison : voir le commentaire de la requête DeletePlaylist
+// (db/query/playlists.sql).
+func (s *Service) DeletePlaylist(ctx context.Context, req *pb.DeletePlaylistRequest) (*pb.DeletePlaylistResponse, error) {
+	if req.GetPlaylistId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
+	}
+	deleted, err := db.New(s.pool).DeletePlaylist(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.DeletePlaylistResponse{Playlist: playlistDTO(ctx, db.New(s.pool), deleted)}, nil
+}
+
+// TransferPlaylistOwnership passe la propriété à un membre existant.
+// playlist#can_transfer_ownership (propriétaire seulement) est déjà vérifié
+// par l'intercepteur. L'ancien propriétaire devient admin -- pas retiré de
+// la playlist, pas sans rôle : il garde la gestion au quotidien, seulement
+// plus can_delete/can_transfer_ownership.
+func (s *Service) TransferPlaylistOwnership(ctx context.Context, req *pb.TransferPlaylistOwnershipRequest) (*pb.TransferPlaylistOwnershipResponse, error) {
+	if req.GetPlaylistId() <= 0 || req.GetNewOwnerUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id and new_owner_user_id are required")
+	}
+	if req.GetNewOwnerUserId() == req.GetCurrentOwnerUserId() {
+		return nil, status.Error(codes.InvalidArgument, "cannot transfer ownership to yourself")
+	}
+	updated, err := s.repo.TransferOwnership(ctx, req.GetPlaylistId(), req.GetCurrentOwnerUserId(), req.GetNewOwnerUserId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &pb.TransferPlaylistOwnershipResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
+}
+
 // appendPlaylistOp journalise une mutation dans playlist_ops, à la revision
 // que BumpPlaylistRevision vient de retourner (étape 3 du schéma décrit en
 // tête de db/query/playlists.sql).
@@ -510,6 +704,18 @@ func playlistSongsDTO(songs []db.GetPlaylistSongsByPlaylistIDRow) []*pb.Playlist
 	return dtos
 }
 
+func playlistOpsDTO(ops []db.PlaylistOp) []*pb.PlaylistOpDTO {
+	dtos := make([]*pb.PlaylistOpDTO, len(ops))
+	for i, op := range ops {
+		dtos[i] = &pb.PlaylistOpDTO{
+			Id: op.ID, PlaylistId: op.PlaylistID, Revision: op.Revision,
+			ActorId: op.ActorID.Int64, OpType: string(op.OpType),
+			Payload: string(op.Payload), CreatedAt: op.CreatedAt.Time.Unix(),
+		}
+	}
+	return dtos
+}
+
 func songDTO(song db.Song) *pb.SongDTO {
 	return &pb.SongDTO{
 		Id: song.ID, DeezerSongId: song.DeezerSongID, Title: song.Title,
@@ -536,6 +742,34 @@ func playlistDTO(ctx context.Context, queries *db.Queries, p db.Playlist) *pb.Pl
 		Name: p.Name, Visibility: string(p.Visibility), EditLicense: string(p.EditLicense),
 		SongCount: p.SongCount, TotalDurationSeconds: p.TotalDurationSeconds, Revision: p.Revision,
 		CoverStorageKey: coverKey,
+		// DeletedAt/CreatedAt/UpdatedAt manquaient ici avant DeletePlaylist --
+		// invisible tant que rien ne posait jamais deleted_at, mais
+		// CreatedAt/UpdatedAt étaient tout autant absents pour toute autre
+		// RPC malgré docs/api/playlist-service.md qui les documente comme de
+		// vrais champs. Corrigé au passage plutôt que de laisser
+		// DeletePlaylist être la seule RPC à s'en soucier.
+		DeletedAt: unixOrZero(p.DeletedAt), CreatedAt: unixOrZero(p.CreatedAt), UpdatedAt: unixOrZero(p.UpdatedAt),
+	}
+}
+
+// unixOrZero convertit un timestamp nullable en secondes Unix, 0 si absent
+// -- même geste que son homonyme non exporté dans internal/event/playback.go.
+func unixOrZero(t pgtype.Timestamptz) int64 {
+	if !t.Valid {
+		return 0
+	}
+	return t.Time.Unix()
+}
+
+// validMemberRole rejects "owner" on purpose: reassigning ownership is a
+// separate, owner-only operation (can_transfer_ownership) -- see
+// SetPlaylistMemberRole.
+func validMemberRole(value string) (string, error) {
+	switch value {
+	case "admin", "editor", "viewer":
+		return value, nil
+	default:
+		return "", status.Error(codes.InvalidArgument, "role must be admin, editor or viewer")
 	}
 }
 
