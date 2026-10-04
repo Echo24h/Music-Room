@@ -8,6 +8,7 @@ notes*.md
 backend/gen/
 backend/db/sqlc/
 backend/data/
+backend/internal/apidocs/api_spec.swagger.json
 frontend/app/lib/gen/
 frontend/app/gen/
 frontend/app/macos/Runner/Configs/Local.xcconfig

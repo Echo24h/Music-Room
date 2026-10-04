@@ -1,31 +1,45 @@
 # `AuthService` — V.1 Utilisateur (compte)
 
-**gRPC uniquement : aucune de ces RPC n'a de mapping REST.** Implémenté dans
-`internal/auth/*` (un sous-package par RPC : `register`, `login`, `logout`,
-`emailverif`, `oauth`) et assemblé dans `internal/services/auth_service.go`,
-qui traduit les erreurs de domaine en codes gRPC (`toGRPCError`).
+Exposé en REST/JSON comme les cinq autres services (`RegisterAuthServiceHandlerFromEndpoint`,
+`cmd/main.go`) — rien de spécifique à gRPC natif ici. Implémenté dans
+`internal/auth/*` (un sous-package par RPC ou groupe de RPC : `register`,
+`login`, `logout`, `emailverif`, `oauth`, `passwordreset`) et assemblé dans
+`internal/services/auth_service.go`, qui traduit les erreurs de domaine en
+codes gRPC (`toGRPCError`, plus quelques cas traités RPC par RPC quand le
+même type d'erreur mérite un code différent selon le contexte — voir
+[`LinkOAuthAccount`](#linkoauthaccount)/[`UnlinkOAuthAccount`](#unlinkoauthaccount)).
 
-| RPC | Session requise | Sujet |
-| --- | --- | --- |
-| [`Register`](#register) | — | V.1 : création de compte email/mot de passe |
-| [`Login`](#login) | — | V.1 : connexion par email/mot de passe |
-| [`Logout`](#logout) | le token, lu par le handler | V.1 : révoque la session courante |
-| [`RequestEmailVerification`](#requestemailverification) | **oui** | V.1 : *"the application must demand a mail validation"* |
-| [`VerifyEmail`](#verifyemail) | **oui** | V.1 : consomme le code de vérification |
-| [`OAuthLogin`](#oauthlogin) | — | V.1 + V.5 : connexion/inscription sociale |
+Aucune RPC de ce service ne nomme d'objet par `*_public_id` : tout agit sur
+le compte de la session (résolue depuis le token), jamais sur un id fourni
+par le client — donc pas de la nuance UUID-public/int64-serveur qui
+concerne les cinq autres services ([`README.md`](README.md#authentification)).
 
-Les deux RPC de vérification sont les seules d'`AuthService` à passer par
-l'intercepteur d'authentification : elles agissent sur le compte de la
-session, jamais sur un compte nommé dans la requête
-([`authz-enforcement.md`](../authz-enforcement.md)). `Logout` reste publique
-pour que se déconnecter avec une session déjà morte réussisse quand même.
+| RPC | REST | Session requise | Sujet |
+| --- | --- | --- | --- |
+| [`Register`](#register) | `POST /v1/auth/register` | — | V.1 : création de compte email/mot de passe |
+| [`Login`](#login) | `POST /v1/auth/login` | — | V.1 : connexion par email/mot de passe |
+| [`Logout`](#logout) | `POST /v1/auth/logout` | le token, lu par le handler | V.1 : révoque la session courante |
+| [`RequestEmailVerification`](#requestemailverification) | `POST /v1/auth/email/request` | **oui** | V.1 : *"the application must demand a mail validation"* |
+| [`VerifyEmail`](#verifyemail) | `POST /v1/auth/email/verify` | **oui** | V.1 : consomme le code de vérification |
+| [`OAuthLogin`](#oauthlogin) | `POST /v1/auth/oauth/login` | — | V.1 + V.5 : connexion/inscription sociale |
+| [`RequestPasswordReset`](#requestpasswordreset) | `POST /v1/auth/password/request` | — | V.1 : envoie un code de réinitialisation |
+| [`ResetPassword`](#resetpassword) | `POST /v1/auth/password/reset` | — | V.1 : consomme le code, change le mot de passe |
+| [`LinkOAuthAccount`](#linkoauthaccount) | `POST /v1/auth/oauth/link` | **oui** | V.1 : rattache un provider à un compte existant |
+| [`UnlinkOAuthAccount`](#unlinkoauthaccount) | `POST /v1/auth/oauth/unlink` | **oui** | V.1 : détache un provider |
 
-**Manque pour V.1 (voir [`docs/todo.md`](../todo.md) §1) :** réinitialisation
-de mot de passe oublié — aucune RPC.
+Quatre RPC (`RequestEmailVerification`, `VerifyEmail`, `LinkOAuthAccount`,
+`UnlinkOAuthAccount`) passent par l'intercepteur d'authentification : elles
+agissent sur le compte de la session, jamais sur un compte nommé dans la
+requête ([`authz-enforcement.md`](../authz-enforcement.md)). `Logout` reste
+publique pour que se déconnecter avec une session déjà morte réussisse quand
+même ; `RequestPasswordReset`/`ResetPassword`/`Register`/`Login`/`OAuthLogin`
+sont les portes d'entrée, forcément publiques.
 
 ---
 
 ## `Register`
+
+`POST /v1/auth/register`
 
 Crée un compte email/mot de passe. `display_name` est unique en base
 (`users.display_name`) au même titre que `email`. Envoie aussitôt le premier
@@ -59,6 +73,8 @@ compte (voir [`RequestEmailVerification`](#requestemailverification)).
 
 ## `Login`
 
+`POST /v1/auth/login`
+
 **Request** (`LoginRequest`)
 
 | Champ | Type | Description |
@@ -87,6 +103,8 @@ compte (voir [`RequestEmailVerification`](#requestemailverification)).
 
 ## `Logout`
 
+`POST /v1/auth/logout`
+
 Révoque la session portant le token présenté — pas dans le corps du
 message (`LogoutRequest` est vide), dans la métadonnée gRPC
 `authorization: Bearer <token>` (`internal/services/authctx.go:bearerToken`).
@@ -109,6 +127,8 @@ l'appelant quels tokens existent encore.
 
 ## `RequestEmailVerification`
 
+`POST /v1/auth/email/request`
+
 **Authentifiée.** Renvoie un code au compte de la session (le premier part
 avec [`Register`](#register)). L'adresse vient de la base, jamais de la
 requête : un client ne peut pas faire envoyer un mail à un tiers. Invalide
@@ -128,6 +148,8 @@ le code précédent — un seul code utilisable à la fois.
 ---
 
 ## `VerifyEmail`
+
+`POST /v1/auth/email/verify`
 
 **Authentifiée.** Consomme un code de vérification à usage unique
 (`user_tokens`, `purpose='email_verification'`) et marque l'email vérifié
@@ -164,6 +186,8 @@ laisse toutes les autres RPC ouvertes à un compte non vérifié
 
 ## `OAuthLogin`
 
+`POST /v1/auth/oauth/login`
+
 Connexion/inscription sociale (Google, Facebook, et 42 en bonus).
 Implémenté dans `internal/auth/oauth/` : un `Registry` (`provider.go`) ne
 contient que les providers dont les identifiants
@@ -179,13 +203,11 @@ enregistré plutôt que d'échouer à l'usage.
 | `code` | `string` | Code d'autorisation OAuth reçu par le client après le flux navigateur. |
 | `redirect_uri` | `string` | Doit correspondre exactement à l'URI enregistrée chez le provider — utilisée pour l'échange code → token, jamais suivie côté serveur. |
 
-**Response** (`OAuthLoginResponse`) — comme `LoginResponse`, à un champ
-près : le client ne voit pas la différence entre une connexion par mot de
-passe et une connexion sociale. **Écart connu** : `email_verified` a été
-ajouté à `LoginResponse` et pas ici, donc un client connecté par OAuth ne
-sait pas s'il doit réclamer une vérification — alors que le cas existe
-(un provider qui ne certifie pas l'adresse laisse `email_verified_at` nul).
-Voir [`todo.md`](../todo.md) §1.
+**Response** (`OAuthLoginResponse`) — mêmes champs que `LoginResponse` : le
+client ne voit pas la différence entre une connexion par mot de passe et une
+connexion sociale, `email_verified` compris (un provider qui ne certifie pas
+l'adresse laisse `email_verified_at` nul, exactement comme un compte créé
+par mot de passe sans code vérifié).
 
 | Champ | Type | Description |
 | --- | --- | --- |
@@ -194,6 +216,7 @@ Voir [`todo.md`](../todo.md) §1.
 | `user_public_id` | `string` (UUID) | |
 | `display_name` | `string` | |
 | `email` | `string` | |
+| `email_verified` | `bool` | Même sémantique que sur `LoginResponse`. |
 
 **Erreurs**
 
@@ -219,3 +242,128 @@ Voir [`todo.md`](../todo.md) §1.
 `intra42` (migration `00015_oauth_intra42.sql`) est un provider bonus, pas
 demandé par le sujet — utile pour tester le flux en interne sans dépendre
 d'un compte Google/Facebook.
+
+---
+
+## `RequestPasswordReset`
+
+`POST /v1/auth/password/request`
+
+Émet un code de réinitialisation à usage unique, envoyé par email — même
+mécanisme que la vérification d'email (`onetimecode`), même TTL
+(`APP_EMAIL_CODE_TTL_MINUTES` : le nom de la variable ne dit que "email",
+mais elle gouverne les deux usages, qui partagent la même instance
+`onetimecode.Service`) et même limite de 5 tentatives par code
+(`onetimecode.DefaultMaxAttempts`).
+
+**Réponse toujours identique**, que l'email corresponde à un compte ou non
+(anti-énumération) : l'appel ne renvoie **jamais** d'erreur au client, même
+si l'email est inconnu, le compte suspendu, ou l'envoi du mail échoue —
+`AuthServer.RequestPasswordReset` logge l'erreur côté serveur et répond
+quand même une réponse vide. Contrairement à
+[`RequestEmailVerification`](#requestemailverification) (authentifiée, donc
+sans raison de cacher un échec à l'appelant), cette RPC est publique : elle
+reçoit un email quelconque, potentiellement celui de quelqu'un d'autre.
+
+**Request** (`RequestPasswordResetRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `email` | `string` | |
+
+**Response** (`RequestPasswordResetResponse`) — vide, toujours.
+
+**Erreurs** — aucune, par design (voir ci-dessus).
+
+---
+
+## `ResetPassword`
+
+`POST /v1/auth/password/reset`
+
+Consomme le code émis par [`RequestPasswordReset`](#requestpasswordreset) et
+remplace le mot de passe. Révoque **toutes** les sessions actives du compte,
+dans la même transaction que le changement de mot de passe
+(`user.Repository.ResetPassword`, raison `password_change`) — un mot de
+passe compromis ne laisse aucune session ouverte derrière lui.
+
+**Request** (`ResetPasswordRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `email` | `string` | |
+| `code` | `string` | |
+| `new_password` | `string` | Longueur minimale : `APP_MIN_PASSWORD_LENGTH` (même règle qu'à l'inscription). |
+
+**Response** (`ResetPasswordResponse`) — vide.
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `new_password` trop court (`passwordreset.ErrPasswordTooShort`, alias de `register.ErrPasswordTooShort`), **ou** code inconnu/déjà consommé/expiré/émis pour un autre compte (`passwordreset.ErrInvalidCode`, alias de `onetimecode.ErrInvalidCode`) — un email inconnu ou un compte suspendu retombe aussi sur ce cas plutôt qu'une erreur distincte (même anti-énumération que `Login`). |
+
+---
+
+## `LinkOAuthAccount`
+
+`POST /v1/auth/oauth/link`
+
+**Authentifiée.** Rattache un provider OAuth au compte de la session — pour
+un compte créé par mot de passe qui veut aussi pouvoir se connecter par
+Google/Facebook. Gérée par un `switch` dédié dans le handler
+(`AuthServer.LinkOAuthAccount`), pas seulement par `toGRPCError` partagé :
+les mêmes erreurs de domaine reçoivent un code différent ici qu'à
+[`OAuthLogin`](#oauthlogin), parce que le contexte change ce qu'il est
+raisonnable de révéler — l'appelant est déjà authentifié, donc plus de
+raison de cacher "ce compte est déjà lié ailleurs" derrière un
+`Unauthenticated` générique.
+
+**Request** (`LinkOAuthAccountRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `provider` | `string` | |
+| `code` | `string` | Code d'autorisation OAuth reçu par le client après le flux navigateur. |
+| `redirect_uri` | `string` | Doit correspondre exactement à l'URI enregistrée chez le provider. |
+
+**Response** (`LinkOAuthAccountResponse`) — vide.
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `AlreadyExists` | L'identité provider est déjà liée à **un autre** compte (`user.ErrIdentityAlreadyLinked`), ou ce provider est déjà lié **à ce compte** (`user.ErrProviderAlreadyLinked`) — 409 ici, alors qu'`OAuthLogin` renvoie `Unauthenticated` pour le premier cas (anti-énumération à la connexion, pas de raison de le cacher une fois authentifié). |
+| `InvalidArgument` | `provider` ne correspond à aucun provider **configuré** (`oauth.ErrUnknownProvider` — voir [`OAuthLogin`](#oauthlogin) ; en pratique le cas le plus probable tant que `APP_OAUTH_*_CLIENT_ID/SECRET` ne sont pas renseignés), **ou** échange du code contre un token échoué côté provider (`oauth.ErrExchangeFailed`) — `OAuthLogin` renvoie `Unauthenticated` pour cette deuxième erreur, même raisonnement que pour `AlreadyExists` ci-dessus. |
+| `Unauthenticated` | Pas de session valide. |
+
+---
+
+## `UnlinkOAuthAccount`
+
+`POST /v1/auth/oauth/unlink`
+
+**Authentifiée.** Détache un provider du compte de la session. Refusé si
+c'est le **dernier moyen de connexion** : un compte sans `password_hash` qui
+n'a plus qu'un seul provider lié ne peut pas le détacher, sous peine de
+devenir inaccessible (`user.Repository.UnlinkOAuthIdentity`, qui verrouille
+la ligne `users` le temps de compter les providers restants en transaction —
+pas de fenêtre où deux unlink concurrents laisseraient le compte sans aucun
+moyen de connexion).
+
+**Request** (`UnlinkOAuthAccountRequest`)
+
+| Champ | Type | Description |
+| --- | --- | --- |
+| `provider` | `string` | |
+
+**Response** (`UnlinkOAuthAccountResponse`) — vide.
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `InvalidArgument` | `provider` ne correspond à aucun provider **configuré** (`oauth.ErrUnknownProvider`, vérifié *avant* même de regarder si ce compte l'a lié — en pratique le cas le plus probable tant qu'aucun provider n'est configuré, voir [`OAuthLogin`](#oauthlogin)). |
+| `FailedPrecondition` | Détacherait le dernier moyen de connexion (`user.ErrLastLoginMethod`). |
+| `NotFound` | Ce provider **est** configuré mais n'était pas lié à ce compte (`user.ErrProviderNotLinked`). |
+| `Unauthenticated` | Pas de session valide. |

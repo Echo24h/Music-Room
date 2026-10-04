@@ -3,17 +3,20 @@
 Implémenté dans `internal/playlist/service.go` (+ `access.go` pour la
 visibilité/licence/upload de cover).
 
-> **Authentification et identifiants (changé).** Chaque RPC de ce service exige
+> **Authentification et identifiants.** Chaque RPC de ce service exige
 > `authorization: Bearer <session_token>` ; sans token c'est `Unauthenticated`
 > (401 en REST), et l'autorisation est décidée avant le handler par
 > `internal/interceptor` ([`docs/authz-enforcement.md`](../authz-enforcement.md)).
 >
-> Les objets se nomment désormais par **UUID public** (`*_public_id`) et non par
-> id interne : les chemins REST ci-dessous le reflètent. Les champs `int64` des
-> requêtes sont **remplis par le serveur** — l'appelant, lui, vient de la
-> session, et un `*_public_id` qui désigne quelqu'un d'autre est refusé. Les
-> tableaux de champs par RPC, plus bas, n'ont pas encore été réécrits dans ce
-> sens ([`docs/todo.md`](../todo.md) §7) ; le `.proto` est la référence exacte.
+> Les objets se nomment par **UUID public** (`*_public_id`), jamais par id
+> interne : c'est ce que les chemins REST ci-dessous portent, et ce que le
+> client envoie. Le champ `int64` correspondant (`playlist_id`, `user_id`...)
+> existe toujours dans le message proto mais n'est **plus envoyé par le
+> client** — il est rempli par le serveur après résolution et vérification du
+> `*_public_id`. Un champ qui désigne l'appelant (`owner_public_id`,
+> `user_public_id`, `inviter_user_public_id`...) peut être omis : rempli
+> depuis la session ; y mettre l'UUID de quelqu'un d'autre est refusé en
+> `PermissionDenied`.
 
 | RPC | REST | Sujet |
 | --- | --- | --- |
@@ -63,11 +66,13 @@ visibilité/licence/upload de cover).
 
 ## `CreatePlaylist`
 
-**Request** (`CreatePlaylistRequest`)
+**Request** (`CreatePlaylistRequest`) — pas de `Require` OpenFGA sur cette
+RPC (`policy.go`) : `owner_public_id` n'identifie que l'appelant, il n'y a
+pas d'autre objet à vérifier.
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `owner_id` | `int64` | oui | Doit être un utilisateur actif existant. Ajouté comme membre `owner` dans la même transaction. |
+| `owner_public_id` | `string` (UUID) | non | Peut être omis (rempli depuis la session). Ajouté comme membre `owner` dans la même transaction. |
 | `name` | `string` | oui | |
 | `visibility` | `string` (`public`\|`private`) | non | Vide → `public`. |
 | `edit_license` | `string` (`everyone`\|`invited_only`) | non | Vide → `everyone`. |
@@ -82,18 +87,26 @@ visibilité/licence/upload de cover).
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `owner_id <= 0`, `name` vide, ou `visibility`/`edit_license` hors des valeurs listées. |
-| `NotFound` | `owner_id` inexistant. |
+| `PermissionDenied` | `owner_public_id` fourni ne correspond pas à la session. |
+| `InvalidArgument` | `name` vide, ou `visibility`/`edit_license` hors des valeurs listées. |
 
 ---
 
 ## `SetPlaylistVisibility`
 
+Ne prend pas de champ identifiant l'appelant (pas de `*_public_id` "caller"
+dans `SetPlaylistVisibilityRequest`) : `can_change_visibility` (owner ou
+admin) est vérifié par l'intercepteur à partir de la session directement,
+sans passer par un champ du message. **Ce n'est plus l'écart que ce document
+signalait avant l'intercepteur** (n'importe qui connaissant `playlist_id`
+pouvait changer la visibilité) : un tiers reçoit désormais `PermissionDenied`
+(`tests/playlist_editor/test_settings.py::test_non_owner_cannot_change_visibility`).
+
 **Request** (`SetPlaylistVisibilityRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `playlist_id` | `int64` (partie de l'URL) | |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
 | `visibility` | `string` (`public`\|`private`) | |
 
 **Response** (`SetPlaylistVisibilityResponse`)
@@ -106,16 +119,8 @@ visibilité/licence/upload de cover).
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `playlist_id <= 0`, ou `visibility` ni `public` ni `private`. |
-| `NotFound` | `playlist_id` inexistant ou supprimée. |
-
-**Écart connu :** contrairement à `SetEventVoteLicense` (`EventService`) ou
-`SetPlaylistCover`/`DeletePlaylistCover` plus bas, cette RPC **ne prend même
-pas de `user_id`** et ne vérifie donc pas que l'appelant est le propriétaire
-— n'importe qui connaissant `playlist_id` peut changer la visibilité.
-`tests/playlist_editor/test_settings.py` documente volontairement ce
-comportement (chemin nominal seulement, sans prétendre qu'un tiers serait
-refusé).
+| `InvalidArgument` | `visibility` ni `public` ni `private`. |
+| `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist, **ou** la playlist n'existe pas — sa `Requirement` (`policy.go`) ne porte pas `NotFound:true`, contrairement à [`GetPlaylist`](#getplaylist) : une playlist inconnue se comporte comme un refus de permission, pas comme un 404. |
 
 ---
 
@@ -129,10 +134,10 @@ l'ajoute à la playlist.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `playlist_id` | `int64` (partie de l'URL) | |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
 | `deezer_song_id` | `int64` | Id **Deezer** du morceau (pas `songs.id` interne). |
-| `user_id` | `int64` | L'appelant — doit pouvoir voir **et** éditer la playlist (voir [§Visibilité et licence](#visibilité-et-licence-v23)). |
-| `allow_duplicate` | `bool` | `false` (défaut) : refusé en `AlreadyExists` si le morceau est déjà dans la playlist, pour que l'app demande « l'ajouter quand même ? ». `true` : ajouté une fois de plus (le schéma accepte les doublons). |
+| `user_public_id` | `string` (UUID) | L'appelant — doit pouvoir voir **et** éditer la playlist (voir [§Visibilité et licence](#visibilité-et-licence-v23)). Peut être omis (rempli depuis la session). |
+| `allow_duplicate` | `bool` | `false` (défaut) : refusé en `AlreadyExists` si le morceau est déjà dans la playlist, pour que l'app demande « l'ajouter quand même ? ». `true` : ajouté une fois de plus (le schéma accepte les doublons, ex. un DJ set qui repasse un morceau). |
 
 **Response** (`AddSongToPlaylistResponse`)
 
@@ -145,9 +150,8 @@ l'ajoute à la playlist.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `playlist_id <= 0` ou `deezer_song_id <= 0`. |
-| `NotFound` | `playlist_id` inexistante. |
-| `PermissionDenied` | `user_id` ne peut pas éditer cette playlist (visibilité ou `edit_license`). |
+| `InvalidArgument` | `deezer_song_id <= 0`. |
+| `PermissionDenied` | L'appelant ne peut pas éditer cette playlist (visibilité ou `edit_license`), **ou la playlist n'existe pas** — sa `Requirement` (`policy.go`) ne porte pas `NotFound:true`, donc une playlist inconnue se comporte comme un refus, pas comme un 404 (voir [`RemoveSongFromPlaylist`](#removesongfromplaylist), même mécanisme, vérifié). |
 | `AlreadyExists` | Ce morceau est déjà dans la playlist et `allow_duplicate` est faux. Vérifié **après** le verrou de la playlist (`BumpPlaylistRevision`) : deux ajouts simultanés du même morceau sont sérialisés et le second reçoit cette erreur, plutôt que de créer un doublon que personne n'a demandé. |
 | `Internal` | Échec de récupération du morceau depuis Deezer. |
 
@@ -161,9 +165,9 @@ Même garde d'édition qu'`AddSongToPlaylist`.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `playlist_id` | `int64` (partie de l'URL) | |
-| `playlist_song_id` | `int64` (partie de l'URL) | Id de la ligne `playlist_songs` (pas `deezer_song_id` ni `song_id`). |
-| `user_id` | `int64` (`?user_id=`) | |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `playlist_song_id` | `int64` (partie de l'URL) | Id de la ligne `playlist_songs` (pas `deezer_song_id` ni `song_id`) — **pas** un `*_public_id` : aucune permission ne le vérifie directement, sa portée vient de la requête SQL ("appartient-il à cette playlist ?"). |
+| `user_public_id` | `string` (UUID, `?user_public_id=`) | Peut être omis (rempli depuis la session). |
 
 **Response** (`RemoveSongFromPlaylistResponse`)
 
@@ -176,9 +180,9 @@ Même garde d'édition qu'`AddSongToPlaylist`.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `playlist_id`/`playlist_song_id <= 0`. |
-| `NotFound` | Playlist inexistante, ou `playlist_song_id` n'appartient pas à cette playlist. |
-| `PermissionDenied` | `user_id` ne peut pas éditer cette playlist. |
+| `InvalidArgument` | `playlist_song_id <= 0`. |
+| `PermissionDenied` | L'appelant ne peut pas éditer cette playlist, **ou la playlist n'existe pas** (même absence de `NotFound:true` qu'[`AddSongToPlaylist`](#addsongtoplaylist) — vérifié : `tests/playlist_editor/test_not_found.py::test_remove_song_from_unknown_playlist_is_denied`). |
+| `NotFound` | `playlist_song_id` n'appartient pas à cette playlist (la playlist, elle, existe et est éditable par l'appelant). |
 
 ---
 
@@ -232,8 +236,8 @@ renuméroté.
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `playlist_id` | `int64` (partie de l'URL) | oui | |
-| `viewer_id` | `int64` (`?viewer_id=`) | non | Doit pouvoir voir la playlist si elle est privée. |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | oui | |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Doit pouvoir voir la playlist si elle est privée. Peut être omis (rempli depuis la session). |
 
 **Response** (`GetPlaylistResponse`)
 
@@ -247,15 +251,15 @@ renuméroté.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `playlist_id <= 0`. |
-| `NotFound` | Playlist inexistante, **ou** privée et `viewer_id` n'y a pas accès — une seule erreur pour les deux cas (pas de `403` qui confirmerait l'existence à un outsider). |
+| `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | Playlist inexistante, **ou** privée et le viewer n'y a pas accès — une seule erreur pour les deux cas (`NotFound:true` sur cette `Requirement`, contrairement aux RPC d'écriture plus haut : pas de `403` qui confirmerait l'existence à un outsider). |
 
 ---
 
 ## `InviteToPlaylist`
 
-Ajoute `invitee_user_id` aux membres d'une playlist, pour qu'il puisse la
-trouver si elle est privée et l'éditer si sa licence est `invited_only`.
+Ajoute l'invité aux membres d'une playlist, pour qu'il puisse la trouver si
+elle est privée et l'éditer si sa licence est `invited_only`.
 Propriétaire seulement ; pas de flux d'acceptation séparé (comme
 `EventService.InviteToEvent`).
 
@@ -263,9 +267,9 @@ Propriétaire seulement ; pas de flux d'acceptation séparé (comme
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `playlist_id` | `int64` (partie de l'URL) | |
-| `inviter_user_id` | `int64` | Doit être le propriétaire. |
-| `invitee_user_id` | `int64` | Doit exister. |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `inviter_user_public_id` | `string` (UUID) | Doit être le propriétaire. Peut être omis (rempli depuis la session). |
+| `invitee_user_public_id` | `string` (UUID) | Doit exister. |
 
 **Response** (`InviteToPlaylistResponse`) — vide.
 
@@ -273,9 +277,7 @@ Propriétaire seulement ; pas de flux d'acceptation séparé (comme
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | Un des trois ids `<= 0`. |
-| `NotFound` | Playlist inexistante, ou `invitee_user_id` inexistant. |
-| `PermissionDenied` | `inviter_user_id` n'est pas le propriétaire. |
+| `PermissionDenied` | L'appelant n'est pas le propriétaire (ou la playlist n'existe pas), **ou** `invitee_user_public_id` n'existe pas — les deux `Requirement` de cette RPC (`policy.go`) ne portent pas `NotFound:true` : une playlist ou un invité inconnu remonte comme un refus, pas comme un 404 (même raisonnement que `UserService.SendFriendRequest`). |
 
 ---
 
@@ -289,8 +291,8 @@ pipeline `image-service` et de la transaction. Propriétaire seulement.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `playlist_id` | `int64` (partie de l'URL) | |
-| `user_id` | `int64` | Doit être le propriétaire. |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `user_public_id` | `string` (UUID) | Doit être le propriétaire. Peut être omis (rempli depuis la session). |
 | `image_data` | `bytes` (base64 en JSON) | |
 | `content_type` | `string` | `image/png` \| `image/jpeg` \| `image/webp` uniquement. |
 
@@ -304,9 +306,8 @@ pipeline `image-service` et de la transaction. Propriétaire seulement.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `playlist_id`/`user_id <= 0` ; `content_type` non supporté ; `image_data` vide, > 5 Mio, ou octets qui ne décodent pas comme une image. |
-| `NotFound` | `playlist_id` inexistante. |
-| `PermissionDenied` | `user_id` n'est pas le propriétaire. |
+| `InvalidArgument` | `content_type` non supporté ; `image_data` vide, > 5 Mio, ou octets qui ne décodent pas comme une image. |
+| `PermissionDenied` | L'appelant n'est pas le propriétaire, **ou la playlist n'existe pas** — pas de `NotFound:true` sur cette `Requirement` (vérifié : `tests/playlist_editor/test_cover.py::test_set_cover_of_an_unknown_playlist_is_denied`, 403 pas 404). |
 | `Internal` | `image-service` injoignable, ou échec d'écriture disque/base. |
 
 ### Cover
@@ -330,8 +331,8 @@ seulement.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `playlist_id` | `int64` (partie de l'URL) | |
-| `user_id` | `int64` (`?user_id=`) | Doit être le propriétaire. |
+| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
+| `user_public_id` | `string` (UUID, `?user_public_id=`) | Doit être le propriétaire. Peut être omis (rempli depuis la session). |
 
 **Response** (`DeletePlaylistCoverResponse`)
 
@@ -343,21 +344,30 @@ seulement.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `playlist_id`/`user_id <= 0`. |
-| `NotFound` | `playlist_id` inexistante. |
-| `PermissionDenied` | `user_id` n'est pas le propriétaire. |
+| `PermissionDenied` | L'appelant n'est pas le propriétaire, **ou la playlist n'existe pas** (même `Requirement` sans `NotFound:true` que [`SetPlaylistCover`](#setplaylistcover)). |
 
 ---
 
 ## Visibilité et licence (V.2.3)
 
 Même logique que Track Vote (`EventService`) : `visibility`
-`public`/`private`, défaut `public` ; en `private`, seul le propriétaire ou
-un membre (`playlist_members`, via `InviteToPlaylist`) peut trouver/lire la
-playlist. `edit_license` `everyone` (défaut, déjà filtré par la visibilité)
-ou `invited_only` (il faut être membre ou propriétaire) —
-`canViewPlaylist`/`canEditPlaylist` dans `access.go`, symétriques à
-`canViewEvent`/`canVoteInEvent` de l'`EventService`.
+`public`/`private`, défaut `public` ; en `private`, seul le propriétaire, un
+admin, ou un membre invité (`playlist_members`, via `InviteToPlaylist`) peut
+trouver/lire la playlist. `edit_license` `everyone` (défaut — mais n'ouvre
+l'édition qu'à qui peut déjà **voir** la playlist, `can_edit_songs = can_view
+AND open_edit`, donc une playlist privée avec `edit_license="everyone"` reste
+réservée à ses membres, voir `authz/model.fga` et
+`tests/playlist_editor/test_edit_license.py::test_open_edit_license_does_not_override_private_visibility`)
+ou `invited_only` (il faut être membre, admin ou propriétaire).
+
+Vérifié par l'intercepteur à partir du graphe OpenFGA
+(`playlist#can_view`/`playlist#can_edit_songs`,
+[`docs/authz-enforcement.md`](../authz-enforcement.md)), **pas** en Go :
+`internal/playlist/access.go` ne contient plus que de la validation d'entrée
+(`validEditLicense`, `validCoverUpload`) depuis que les anciennes fonctions
+`canViewPlaylist`/`canEditPlaylist` ont été retirées au profit du graphe —
+elles ne connaissaient que "propriétaire ou membre" et ne géraient donc pas
+correctement les rôles `admin`/`editor` que le modèle distingue.
 
 ## Concurrence
 

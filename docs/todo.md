@@ -382,10 +382,12 @@ package.
 
 ## 7. V.4 API documentation
 
-- [ ] Serve the generated Swagger spec from the backend (and a Swagger UI), so "the API
-  documentation" is something an evaluator can open, not a file in `lib/gen/`.
-- [ ] `docs/api/*.md` field tables still describe the int64 ids as client input. They should name
-  the `*_public_id` fields and mark the int64s as filled by the server.
+- [x] Serve the generated Swagger spec from the backend (and a Swagger UI), so "the API
+  documentation" is something an evaluator can open, not a file in `lib/gen/`. Fait (PR #22
+  `update/api-docs`) : servi par le backend (`/docs/`, `backend/internal/apidocs`).
+- [x] `docs/api/*.md` field tables still describe the int64 ids as client input. They should name
+  the `*_public_id` fields and mark the int64s as filled by the server. Fait (même PR) : les 6
+  fichiers réécrits contre le vrai contrat, vérifiés contre `policy.go` et testés en direct.
 - [ ] Be ready to justify gRPC + REST gateway and protobuf/JSON — the subject asks for it
   explicitly, and `project-state.md` §6 already has most of the argument.
 

@@ -6,6 +6,13 @@ et `EventService.SuggestSong` pour résoudre un `deezer_song_id` en morceau
 local persisté. Implémenté dans `internal/music_provider/` ; le client HTTP
 vers l'API publique de Deezer est `deezer_client.go`.
 
+Les deux RPC exigent un token de session (`authorization: Bearer <token>`),
+sans quoi c'est `Unauthenticated` (401) — l'authentification est la seule
+règle ici : le catalogue Deezer n'a pas de notion de propriétaire ou de
+visibilité, aucun objet `*_public_id` n'est en jeu
+([`docs/permissions.md`](../permissions.md) §6 : pas de type `song` dans le
+modèle, déjà lisible par tout compte connecté).
+
 | RPC | REST | But |
 | --- | --- | --- |
 | [`GetSong`](#getsong) | `GET /v1/songs/{id}` | Un morceau, par son id **Deezer** |
