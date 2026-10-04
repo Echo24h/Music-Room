@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"strings"
 	"time"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
@@ -20,6 +21,7 @@ import (
 
 	// 1. Import your root db package (holds MigrationsFS)
 	"example.com/music-app/db"
+	sqlc "example.com/music-app/db/sqlc"
 
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
 	"example.com/music-app/internal/config"
@@ -224,7 +226,7 @@ func main() {
 	sessionIdleDays := config.Getenv("APP_SESSION_IDLE_DAYS", 7)
 	authenticator := authn.NewAuthenticator(sessionRepo, tokenGen,
 		time.Duration(sessionIdleDays)*24*time.Hour)
-	permissions := interceptor.New(authenticator, fgaClient, interceptor.NewResolver(pool))
+	permissions := interceptor.New(authenticator, fgaClient, interceptor.NewResolver(pool), sqlc.New(pool))
 
 	// Sans MaxRecvMsgSize, gRPC-Go refuse tout message de plus de 4 Mio avec
 	// RESOURCE_EXHAUSTED, avant le handler : un avatar de 4,5 Mio, accepté par
@@ -286,7 +288,14 @@ func main() {
 	}()
 
 	// 2. Setup gRPC-Gateway multiplexer
-	gwmux := runtime.NewServeMux()
+	//
+	// Activity logging (V.6) reads x-platform/x-device-model/x-app-version
+	// from the incoming gRPC metadata (internal/interceptor/activitylog.go),
+	// and grpc-gateway's DefaultHeaderMatcher would silently drop all three:
+	// it only forwards IANA-permanent HTTP headers and ones prefixed
+	// Grpc-Metadata-, never an arbitrary custom header. Without this, the
+	// mobile app's headers would never reach the interceptor at all.
+	gwmux := runtime.NewServeMux(runtime.WithIncomingHeaderMatcher(activityHeaderMatcher))
 	opts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
 
 	if err := pb.RegisterMusicProviderServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
@@ -404,6 +413,18 @@ func buildOAuthRegistry() oauth.Registry {
 	log.Printf("OAuth providers: %v", names)
 
 	return oauth.NewRegistry(configured...)
+}
+
+// activityHeaderMatcher forwards the three V.6 activity-log headers as gRPC
+// metadata, on top of grpc-gateway's own defaults (Authorization and the
+// other IANA-permanent headers, still handled by DefaultHeaderMatcher).
+func activityHeaderMatcher(key string) (string, bool) {
+	switch strings.ToLower(key) {
+	case "x-platform", "x-device-model", "x-app-version":
+		return strings.ToLower(key), true
+	default:
+		return runtime.DefaultHeaderMatcher(key)
+	}
 }
 
 func loadDotenv() {

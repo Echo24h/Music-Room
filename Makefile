@@ -60,7 +60,8 @@ FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
 		api-test-up api-test-down api-test-deps api-test \
 		seed seed-reset seed-local seed-doc \
 		docker-backend-build docker-backend-test docker-backend-test-integration \
-		docker-backend-lint docker-generate openfga fga-validate fga-model
+		docker-backend-lint docker-generate openfga fga-validate fga-model \
+		activity-logs
 
 ## Default target: Build and start Docker containers in detached mode
 all: buf-rebuild sqlc-rebuild
@@ -91,6 +92,7 @@ help:
 	@echo "  seed-reset            DESTRUCTIVE: wipe the database, OpenFGA and images, then seed"
 	@echo "  seed-local            Seed for a backend run on the host (make backend)"
 	@echo "  seed-doc              Rewrite docs/init_script_doc.md from the seeder"
+	@echo "  activity-logs         Tail the most recent activity_logs rows (N=50 for more)"
 	@echo "  clean                 Stop Docker containers and remove build/test artifacts"
 	@echo "  fclean                Full Docker clean (containers, volumes, images, generated code)"
 	@echo "  re                    Rebuild and restart the Docker environment"
@@ -214,6 +216,19 @@ fga-model: openfga
 	docker run --rm --network music-room_default -v "$(CURDIR)/authz:/authz" \
 		openfga/cli:latest --api-url http://openfga:8080 \
 		model write --store-id $(FGA_STORE_ID) --file /authz/model.fga
+
+## Tail the most recent activity_logs rows (V.6, docs/authz-enforcement.md
+## §Activity logging). N overrides the row count: make activity-logs N=50
+##
+## resource_type/resource_id are the object a Requirement resolved (never
+## the raw request body -- see the doc for why). platform_snapshot/
+## app_version_snapshot, not selected here, stay NULL: they are derived
+## from device_id, which the interceptor never resolves; metadata carries
+## the raw x-platform/x-device-model/x-app-version headers instead.
+N ?= 20
+activity-logs:
+	docker compose exec postgres psql -U postgres -d music_room -c \
+		"SELECT created_at, action, user_id, resource_type, resource_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(N);"
 
 # ==============================================================================
 # Demo data (backend/cmd/seed) -- docs/init_script_doc.md lists what it creates

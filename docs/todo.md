@@ -370,12 +370,34 @@ package.
 
 ## 6. V.6 Securing
 
-- [ ] **Activity logging** — required: every app action logged with platform, device and app
-  version. `activity_logs` exists (partitioned, 25 monthly partitions) and nothing writes to it.
-  One more unary interceptor chained after the permission one; **denials are the rows worth
-  having** (`result_code = 7`). The client must send `x-platform` / `x-device-model` /
-  `x-app-version` metadata on every call (§10); `devices.platform/model/app_version` already
-  exist for this (`docs/data-model.md` §11).
+- [x] **Activity logging** — fait (branche `feat/activity-logging`). Le schéma et
+  `CreateActivityLog` existaient déjà depuis le début, jamais appelés. Ajouté dans
+  `Interceptor.Unary` lui-même (`internal/interceptor/activitylog.go`), pas un deuxième
+  interceptor chaîné : un refus de `authorize` n'atteint jamais un interceptor placé après
+  lui dans une chaîne, donc rien d'autre que `Unary` ne voit tous les résultats. Écriture
+  asynchrone (goroutine, best-effort) pour ne jamais ralentir la requête décrite.
+  - ~~Add unary interceptor to log requests into `activity_logs`~~ fait ci-dessus.
+  - ~~Extract metadata headers~~ fait -- direction vers `metadata` JSONB (pas
+    `platform_snapshot`/`app_version_snapshot`, dérivées de `device_id` que rien ne résout
+    ici). `cmd/main.go` ajoute un `WithIncomingHeaderMatcher` explicite : grpc-gateway ne
+    relaie aucun header custom par défaut, ces trois auraient été silencieusement perdus
+    côté REST sans ça.
+  - ~~Ensure access denials (`result_code = 7`) are logged~~ fait, avec un correctif trouvé
+    en vérifiant en live : l'identité n'était attachée au contexte qu'au tout dernier succès
+    de `authorize`, donc un appelant authentifié mais refusé par une `Requirement` se
+    loguait avec `user_id = NULL`, indistinguable d'un appel jamais authentifié.
+    `authn.NewContext` est désormais posé dès que l'identité est connue, refus compris.
+  - `resource_type`/`resource_id` (schéma déjà en place, jamais remplis) : ajoutés après coup,
+    demandés en plus de ce que ce point couvrait à l'origine. `primaryResource`
+    (`internal/interceptor/activitylog.go`) relit le premier `StampField` qu'une `Requirement`
+    a effectivement résolu -- jamais le body brut de la requête, pour ne jamais risquer un mot
+    de passe dans un log de sécurité gardé deux ans. Rien pour un appel refusé avant résolution
+    (`enforce` vérifie la permission avant de résoudre).
+  - Documenté : `docs/authz-enforcement.md` §Activity logging, `docs/permissions.md`.
+    Testé : `tests/test_activity_log.py`. Script manuel pour vérifier à l'œil (13 scénarios,
+    Playlist/Event/User/Delegation) : `tests/generate_activity_logs.py`. Le client doit encore
+    envoyer `x-platform`/`x-device-model`/`x-app-version` sur chaque appel -- côté app Flutter,
+    pas commencé.
 - [ ] **Brute-force protection** — partiellement fait, mergé (PR #26 `feat/auth-rate-limits`,
   commit `b7bd65f`, vérifié le 04/10/2026) :
   - ~~Per-account backoff on `Login`~~ fait -- `login_attempts`, `CountRecentFailures`

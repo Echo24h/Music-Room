@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	sqlc "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"example.com/music-app/internal/auth/authn"
 	"example.com/music-app/internal/authz"
@@ -54,6 +55,15 @@ func (f fakeResolver) Resolve(context.Context, authz.ObjectType, string) (int64,
 	return f.id, f.err
 }
 
+// fakeActivityLog stands in for Postgres: these tests exercise authorization
+// decisions, not the audit log, and logActivity fires it in a goroutine
+// anyway (see its own comment) -- nothing here reads calls back out.
+type fakeActivityLog struct{}
+
+func (fakeActivityLog) CreateActivityLog(context.Context, sqlc.CreateActivityLogParams) (sqlc.ActivityLog, error) {
+	return sqlc.ActivityLog{}, nil
+}
+
 // harness builds an interceptor whose every dependency answers yes.
 func harness(t *testing.T) (*Interceptor, *fakeChecker) {
 	t.Helper()
@@ -63,6 +73,7 @@ func harness(t *testing.T) (*Interceptor, *fakeChecker) {
 		fakeAuth{identity: authn.Identity{UserID: callerID, UserPublicID: callerPublicID}},
 		checker,
 		fakeResolver{id: 42},
+		fakeActivityLog{},
 	)
 	i.now = func() time.Time { return time.Date(2026, 9, 15, 18, 0, 0, 0, time.UTC) }
 	return i, checker

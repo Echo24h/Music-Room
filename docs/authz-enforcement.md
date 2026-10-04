@@ -42,6 +42,9 @@ metadata: authorization: Bearer <token>
         |                 NotFound when no usable row carries it
         v
   handler                 receives the identity in its context and an id it did not choose
+        |
+        v
+  logActivity              activity_logs row, async -- see "Activity logging" below
 ```
 
 Both transports go through it: the REST gateway dials the same gRPC port over
@@ -156,7 +159,7 @@ What is left in Go today, and where:
 | Venue radius under a `location_time` licence | `event/access.go:requireVoteResiduals` |
 | Per-field profile redaction | `user/service.go` (PLACEHOLDER), `user/access.go` |
 | Playback: event OR device, relation depends on the action | `event/access.go:canControlPlayback` (still SQL) |
-| `events.status`, entry status | nowhere yet — PLACEHOLDER in `requireVoteResiduals` |
+| `events.status`, entry status | `event/access.go:requireVoteResiduals`, `event/playback.go` |
 | Friends-only delegation | `delegation/service.go` — a write-time precondition, not a check-time question |
 | Row ownership (friend requests, friendships, licences) | the queries themselves, scoped by the caller |
 | Member rank ("an admin may not demote the owner") | nowhere yet — no role-change RPC exists |
@@ -164,6 +167,69 @@ What is left in Go today, and where:
 
 `grep -rn PLACEHOLDER backend/internal` finds the ones that are not written yet;
 `todo.md` §4 and §6 has the code for each.
+
+---
+
+## Activity logging (V.6)
+
+Every unary call writes one `activity_logs` row (`docs/data-model.md` §12), success or
+denial alike — `internal/interceptor/activitylog.go`, called from `Unary` itself rather than
+as a second chained interceptor. That is not a style choice: a denial from `authorize`
+returns before ever calling `handler`, so an interceptor positioned *after* the permission
+one in a chain would simply never see a denied call. `Unary` is the only place that sees
+every outcome, which is why logging lives there instead of being its own link in the chain.
+
+```
+  authorize            may fail -- Unauthenticated, PermissionDenied, ...
+        |
+        v
+  logActivity           always runs: action = full method name, result_code = the
+        |               gRPC status code returned (0 = OK), user_id = the caller's
+        |               id IF authentication succeeded (NULL otherwise -- an
+        |               unauthenticated call has no one to attribute it to)
+        v
+  handler / response
+```
+
+**Identity is attached to the context as soon as it is resolved**, not only on a fully
+successful `authorize` — `authn.NewContext` runs right after `Authenticate` returns, before
+`stampCaller` or any `Requirement` is evaluated. Attaching it only at the very end (the
+original shape) meant a request that authenticated fine and was denied by a `Requirement`
+further down logged with `user_id = NULL`, indistinguishable from a call that never
+authenticated at all — exactly the two cases this table most needs to tell apart.
+
+**`x-platform`/`x-device-model`/`x-app-version`** go straight into the `metadata` JSONB
+column, not into `platform_snapshot`/`app_version_snapshot`: those two columns are derived
+from `device_id` (`db/query/activity_logs.sql`), and this interceptor does not resolve which
+of a caller's devices made a given call — `device_id` is left NULL. Doing so would mean
+either trusting a client-supplied device id (the header value itself is not an id) or adding
+a lookup keyed on it, a bigger feature than logging three headers.
+
+grpc-gateway does **not** forward those three headers by default: `DefaultHeaderMatcher`
+only passes through IANA-permanent HTTP headers and ones prefixed `Grpc-Metadata-`, silently
+dropping anything else. `cmd/main.go` registers a custom `WithIncomingHeaderMatcher`
+(`activityHeaderMatcher`) that forwards these three on top of the default set — without it,
+the REST path (which is how the mobile app actually calls this API) would never deliver them
+to the interceptor at all, even though a raw gRPC call already would.
+
+**Fire-and-forget.** `logActivity` runs the insert in its own goroutine against its own
+5-second timeout, detached from the request's context (which is cancelled the moment the RPC
+returns to its caller). A write that fails only logs to stderr — an audit log must never make
+the request it is describing slower or less reliable than it would otherwise be.
+
+**`resource_type`/`resource_id`** name the object the call was about — `primaryResource`
+(`activitylog.go`) walks the method's own `policy.Require` in order and reads back the first
+`StampField` that actually resolved to an id (`int64Field`, `fields.go`), the same field
+`enforce` already stamped into the request. Deliberately **not** the request body: this is a
+security audit log kept for up to two years (`00014_activity_logs.sql`), and a raw body would
+carry a password on `Register`/`Login`, a reset token, or worse — reading back only what the
+interceptor itself resolved, never a field the client sent, is what keeps a secret from ever
+reaching it. A denied `Requirement` reports no resource: `enforce` checks permission before
+resolving, so nothing was resolved to read back — which is also the right amount of
+disclosure for an object the caller was refused.
+
+Not built: `ip_address`/`user_agent` are always left unset. Neither needs a design decision
+like the two above, just plumbing — `todo.md` §6 if that is ever wanted.
 
 ---
 

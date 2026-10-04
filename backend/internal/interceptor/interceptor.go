@@ -45,32 +45,44 @@ const defaultCheckTimeout = 2 * time.Second
 
 // Interceptor authenticates and authorizes every RPC against the policy table.
 type Interceptor struct {
-	auth    Authenticator
-	checker Checker
-	ids     IDResolver
+	auth        Authenticator
+	checker     Checker
+	ids         IDResolver
+	activityLog ActivityLogger
 
 	now          func() time.Time
 	checkTimeout time.Duration
 }
 
-func New(auth Authenticator, checker Checker, ids IDResolver) *Interceptor {
+func New(auth Authenticator, checker Checker, ids IDResolver, activityLog ActivityLogger) *Interceptor {
 	return &Interceptor{
 		auth:         auth,
 		checker:      checker,
 		ids:          ids,
+		activityLog:  activityLog,
 		now:          time.Now,
 		checkTimeout: defaultCheckTimeout,
 	}
 }
 
 // Unary is the interceptor to hand grpc.NewServer.
+//
+// Activity logging (V.6) lives here rather than as its own chained
+// interceptor: it has to see every outcome, denials included, and a denial
+// from authorize below never reaches a handler positioned after it in a
+// chain -- only whatever wraps the whole authorize-then-handle sequence
+// does. See docs/api/README.md's activity logging note.
 func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		authorized, err := i.authorize(ctx, info.FullMethod, req)
+		identity, ok := authn.FromContext(authorized)
 		if err != nil {
+			i.logActivity(authorized, info.FullMethod, req, identity, ok, err)
 			return nil, err
 		}
-		return handler(authorized, req)
+		resp, err := handler(authorized, req)
+		i.logActivity(authorized, info.FullMethod, req, identity, ok, err)
+		return resp, err
 	}
 }
 
@@ -94,7 +106,15 @@ func (i *Interceptor) Stream() grpc.StreamServerInterceptor {
 }
 
 // authorize is the whole decision. It returns the context the handler should
-// run with -- the identity is attached to it -- or the error the caller gets.
+// run with -- the identity is attached to it, as soon as it is known, on
+// every path, including a later denial -- or the error the caller gets.
+//
+// Attaching identity before the outcome is decided (rather than only on the
+// final, fully-successful return) is what lets activity logging (Unary,
+// logActivity) record WHO was denied, not just THAT someone was: a request
+// can fail authentication and never resolve an identity at all (logged as
+// anonymous, correctly), or authenticate fine and still be denied by a
+// Requirement further down -- those two must not look the same in the log.
 func (i *Interceptor) authorize(ctx context.Context, method string, req any) (context.Context, error) {
 	policy, known := policies[method]
 	if !known {
@@ -105,7 +125,7 @@ func (i *Interceptor) authorize(ctx context.Context, method string, req any) (co
 		// in this repository, not in the request, and the log line is the only
 		// way anyone finds out which one.
 		log.Printf("authz: %s has no policy entry -- denied", method)
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return ctx, status.Error(codes.PermissionDenied, "permission denied")
 	}
 	if policy.Public {
 		return ctx, nil
@@ -113,7 +133,7 @@ func (i *Interceptor) authorize(ctx context.Context, method string, req any) (co
 
 	token, err := bearerToken(ctx)
 	if err != nil {
-		return nil, status.Error(codes.Unauthenticated, "missing session token")
+		return ctx, status.Error(codes.Unauthenticated, "missing session token")
 	}
 	identity, err := i.auth.Authenticate(ctx, token)
 	if err != nil {
@@ -122,25 +142,26 @@ func (i *Interceptor) authorize(ctx context.Context, method string, req any) (co
 		// -- see internal/auth/authn. "Which of the four" is operational
 		// information, not the caller's business.
 		log.Printf("authn: %s: %v", method, err)
-		return nil, status.Error(codes.Unauthenticated, "invalid session token")
+		return ctx, status.Error(codes.Unauthenticated, "invalid session token")
 	}
+	ctx = authn.NewContext(ctx, identity)
 
 	message, err := requestMessage(req)
 	if err != nil {
 		log.Printf("authz: %s: %v", method, err)
-		return nil, status.Error(codes.Internal, "could not inspect request")
+		return ctx, status.Error(codes.Internal, "could not inspect request")
 	}
 
 	if err := i.stampCaller(message, policy, identity); err != nil {
-		return nil, err
+		return ctx, err
 	}
 	for _, requirement := range policy.Require {
 		if err := i.enforce(ctx, message, requirement, identity); err != nil {
-			return nil, err
+			return ctx, err
 		}
 	}
 
-	return authn.NewContext(ctx, identity), nil
+	return ctx, nil
 }
 
 // stampCaller replaces the request's idea of who is calling with the session's.
