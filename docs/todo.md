@@ -292,7 +292,10 @@ already describes (`position_ms` as of `updated_at`, so a client computes the pl
   restart a playing event stays "playing" with a playhead drifting past the song's end until
   someone presses Next. On boot, scan `event_playback_states` where `current_entry_id IS NOT
   NULL AND NOT is_paused` and schedule each (or advance it if already past the end).
-- [ ] Optional, §3: `events.status` checked before a playback command (`live` / `paused`).
+- [x] Optional, §3: `events.status` checked before a playback command (`live` / `paused`). Fait
+  avec la state machine (branche `feat/event`): `SetEventPlayback` refuse hors `live`/`paused`
+  (`internal/event/playback.go`), `PlayNextInEventQueue`/l'auto-advance refusent sur `ended`
+  (manuel, auto-start et minuteur passent tous par le même point).
 
 ### 4.4 Frontend work
 
