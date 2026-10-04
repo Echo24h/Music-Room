@@ -27,8 +27,8 @@ bonuses.
   `make generate`, or the Dockerfile runs `buf generate` + `sqlc generate` itself. The second is
   better: the subject requires the project to build from a clone, not from a clone plus a
   remembered step.
-- [ ] **Two migrations are numbered `00015`.** goose orders by version, so which one runs first
-  is an accident. Renumber one.
+- [x] **Two migrations are numbered `00015`.** Fixed since: `backend/db/schema/` now runs
+  `00001`→`00019` with no gaps or duplicates.
 
 ## 1. V.1 User
 
@@ -426,13 +426,9 @@ package.
   `SearchUsers` needs the per-user limit too, for another reason: typing "a", "b", "c"… lists
   every account name in a few dozen calls (20 to 50 per call, no paging). The app already waits
   300 ms between keystrokes, but a script does not.
-- [ ] **`ListObjects`** in `internal/authz` — needed by §2 and §3:
-
-  ```go
-  // internal/authz/check.go
-  func (c *Client) ListObjects(ctx context.Context, subject string,
-      permission Permission, objectType ObjectType) ([]string, error)
-  ```
+- [x] **`ListObjects`** in `internal/authz` — fait (branche `feat/playlist`), réutilisé tel quel
+  par §3 (`feat/event`). `PlaylistService.ListPlaylists` et `EventService.GetMusicEvents` le
+  consomment tous les deux : voir §2/§3.
 
 - [ ] **Per-field profile redaction through the graph.** `GetUser` checks `user#can_view_profile`
   and then redacts the seven fields in Go from `user_profiles.*_visibility` (PLACEHOLDER in
@@ -466,15 +462,16 @@ package.
 
 ## 8. V.8 Tests and CI
 
-- [ ] **The Python suite is red: ~100 of 128 fail with 401.** They insert users straight into the
-  database and call REST without a token. AuthService is now on the gateway (`7025616`), so the
-  remaining fix is an `authed_api` fixture in `tests/conftest.py` that registers, logs in and
-  sets `Authorization: Bearer`. This is the only end-to-end coverage the project has; nothing
-  else on this list is trustworthy until it is green.
+- [x] **The Python suite is red: ~100 of 128 fail with 401.** Fixed since: `make_user`
+  (`tests/conftest.py`) now also issues a real session (`user_sessions` row, token returned
+  alongside the id), and `auth_headers(user_id)`/`public_id_of(user_id)` feed every fixture's
+  request. 210/210 pass today (`tests/.venv/bin/pytest tests -q`).
 - [ ] **No CI.** `.github/` does not exist. A workflow running `go test -race`, `golangci-lint`,
   `buf lint`, `flutter analyze`, `flutter test`, and the API suite against `docker compose`.
-- [ ] Go tests beyond auth/authz: the playlist move/concurrency path at minimum, since it is the
-  one the subject singles out.
+- [x] Go tests beyond auth/authz: the playlist move/concurrency path at minimum, since it is the
+  one the subject singles out. Covered: `internal/playlist/move_integration_test.go` (real
+  Postgres, `make docker-backend-test-integration`) and
+  `tests/playlist_editor/test_concurrency.py` (real concurrent HTTP calls).
 - [x] Demo data: `make seed` fills the stack with 122 accounts, 48 playlists, 40 events and their
   history, with every OpenFGA tuple (`backend/cmd/seed`). `docs/init_script_doc.md` lists every
   login and resource, and a test fails when it falls out of date.
