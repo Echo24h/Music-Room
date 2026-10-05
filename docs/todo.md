@@ -23,12 +23,14 @@ bonuses.
   `.gitignore` already covers it once untracked. Fait : plus suivi, `frontend/app/.env.example`
   sert de modèle. Sans `.env`, l'app prend les valeurs par défaut de `app_constants.dart` et
   `make frontend` / `make frontend-linux` s'en passent.
-- [ ] **A fresh clone does not build.** `backend/gen/` and `backend/db/sqlc/` are gitignored and
+- [x] **A fresh clone does not build.** `backend/gen/` and `backend/db/sqlc/` are gitignored and
   the backend Dockerfile expects them in the build context, so `make all` fails with
   `no required module provides package .../gen/go/music_room/v1`. Either `make all` depends on
   `make generate`, or the Dockerfile runs `buf generate` + `sqlc generate` itself. The second is
   better: the subject requires the project to build from a clone, not from a clone plus a
-  remembered step.
+  remembered step. Fait : `backend/Dockerfile` génère `gen/`, `db/sqlc` et la spec OpenAPI
+  lui-même (`buf.gen.backend.yaml`, contexte de build = racine du dépôt, filtré par
+  `backend/Dockerfile.dockerignore`). `make` génère toujours aussi sur l'hôte.
 - [x] **Two migrations are numbered `00015`.** Fixed since: `backend/db/schema/` now runs
   `00001`→`00019` with no gaps or duplicates.
 

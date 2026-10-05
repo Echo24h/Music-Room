@@ -63,8 +63,25 @@ FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
 		docker-backend-lint docker-generate openfga fga-validate fga-model \
 		activity-logs
 
-## Default target: Build and start Docker containers in detached mode
-all: buf-rebuild sqlc-rebuild
+## Tools the host-side generation (buf-rebuild, sqlc-rebuild) runs.
+CODEGEN_TOOLS := buf sqlc protoc-gen-go protoc-gen-go-grpc protoc-gen-grpc-gateway \
+	protoc-gen-openapiv2 protoc-gen-dart
+
+## Default target: generate the code on the host, then build and start the
+## Docker containers. The backend image generates its own code
+## (backend/Dockerfile), so without the tools the stack still comes up; only
+## the host copy (IDE, Flutter stubs, make backend) is skipped, loudly.
+all:
+	@missing=""; for t in $(CODEGEN_TOOLS); do command -v $$t >/dev/null || missing="$$missing $$t"; done; \
+	if [ -z "$$missing" ]; then \
+		$(MAKE) buf-rebuild sqlc-rebuild || exit 1; \
+	else \
+		echo ""; \
+		echo "WARNING: host code generation skipped, missing:$$missing"; \
+		echo "  The Docker stack still builds, but VS Code will show errors and the"; \
+		echo "  Flutter app will not compile. Install them with 'make tools' (see 'make doctor')."; \
+		echo ""; \
+	fi
 	docker compose up --build -d
 
 ## Help target to display available commands

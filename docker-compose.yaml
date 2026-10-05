@@ -122,8 +122,10 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      # The root, not ./backend: the image generates the gRPC and sqlc code
+      # from proto/ and buf.yaml, which live up here.
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: music-room-backend
     restart: unless-stopped
     env_file:
