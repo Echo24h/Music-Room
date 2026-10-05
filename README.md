@@ -107,22 +107,13 @@ Délégation du contrôle de la musique.
 ## 🚀 Installation
  
 ```bash
-# Cloner le dépôt
-git clone <url-du-repo>
-cd music-room
- 
-# Configurer les variables d'environnement
-cp .env.example .env
-# Renseigner les credentials dans .env
- 
-# Installer les dépendances (back-end)
-make install
-# ou
-npm install
- 
-# Lancer le serveur
-make run
+make doctor     # vérifie que tous les outils sont installés
+make            # backend : génère le code et démarre la stack Docker
+make seed       # données de démo (mot de passe de tous les comptes : musicroom42)
+make frontend   # crée/démarre l'émulateur Android et lance l'app
 ```
+
+Les prérequis, les options et les problèmes fréquents sont détaillés dans **[INSTALLATION.md](INSTALLATION.md)**.
  
 ## 🛠️ Stack technique
  
@@ -142,9 +133,9 @@ Le code sqlc (accès base de données) et le code gRPC/protobuf (communication f
  
 ```bash
 make all
-# ou
-make re
 ```
+
+Attention : `make re` régénère aussi, mais il passe par `make fclean`, qui supprime les volumes Docker et donc la base de données.
  
 | Génération | Emplacement des fichiers |
 |------------|---------------------------|

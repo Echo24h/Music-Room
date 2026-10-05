@@ -51,7 +51,7 @@ FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
 # Targets
 # ==============================================================================
 
-.PHONY: all help clean fclean re backend frontend \
+.PHONY: all help clean fclean re backend frontend frontend-second frontend-linux emulator-setup tools doctor \
         backend-build backend-test backend-test-coverage backend-lint tidy \
 	buf-dep buf-lint buf-format buf-generate buf-breaking buf-clean buf-rebuild \
 	sqlc-generate sqlc-clean sqlc-rebuild \
@@ -72,9 +72,14 @@ help:
 	@echo "Usage: make [target]"
 	@echo ""
 	@echo "Available targets:"
+	@echo "  doctor                Check that every tool the install needs is reachable"
+	@echo "  tools                 Install the code generation tools (buf, sqlc, protoc plugins)"
 	@echo "  all                   Build and start Docker containers (default)"
 	@echo "  backend               Start postgres/redis containers and run Go backend"
-	@echo "  frontend              Run Flutter application"
+	@echo "  frontend              Run the Flutter app on an Android emulator (boots one if needed)"
+	@echo "  frontend-second       Same on a second emulator, to test two accounts at once"
+	@echo "  frontend-linux        Run the Flutter app as a Linux desktop window"
+	@echo "  emulator-setup        Create an Android emulator (AVD) if none exists"
 	@echo "  backend-build         Build the Go backend server binary"
 	@echo "  backend-test          Run Go backend unit tests with race detector"
 	@echo "  backend-test-coverage Run Go backend unit tests with HTML coverage report"
@@ -128,9 +133,66 @@ backend:
 	docker compose up -d postgres redis openfga-init
 	cd $(BACKEND_DIR) && APP_OPENFGA_API_URL=http://localhost:8082 go run $(MAIN_FILE)
 
-## Run the Flutter frontend app
-frontend:
-	cd $(FRONTEND_DIR) && flutter run
+## Run the Flutter app on an Android emulator (AVD), creating and booting it
+## first when needed. Inside the emulator localhost is the emulator itself;
+## 10.0.2.2 is the host machine, where docker compose publishes the backend.
+##
+## EMULATOR picks the AVD: the machine's first one, or AVD_NAME when it has
+## none. The system image must match the host CPU: an x86_64 image on an ARM
+## host does not boot.
+AVD_NAME      ?= Music_Room_Pixel
+AVD_DEVICE    ?= pixel_4a
+EMULATOR      ?= $(or $(shell emulator -list-avds 2>/dev/null | head -n 1),$(AVD_NAME))
+SECOND_EMULATOR ?= Music_Room_Pixel_2
+ANDROID_ABI   ?= $(if $(filter aarch64 arm64,$(shell uname -m)),arm64-v8a,x86_64)
+ANDROID_IMAGE ?= system-images;android-36;google_apis;$(ANDROID_ABI)
+ANDROID_BACKEND_HOST ?= 10.0.2.2
+
+## adb serial (emulator-5554...) of the running instance of $(EMULATOR), if any.
+EMULATOR_SERIAL = for s in $$(adb devices | awk '/^emulator-.*device$$/ {print $$1}'); do \
+	[ "$$(adb -s $$s emu avd name 2>/dev/null | head -n 1 | tr -d '\r')" = "$(EMULATOR)" ] \
+	&& echo $$s && break; done
+
+## Create the $(EMULATOR) AVD if it does not exist. Needs the Android SDK
+## command-line tools (sdkmanager, avdmanager); the SDK itself is not installed
+## here -- Android Studio's SDK Manager does that.
+emulator-setup:
+	@if emulator -list-avds 2>/dev/null | grep -qx "$(EMULATOR)"; then \
+		echo "Android emulator present: $(EMULATOR)"; \
+	else \
+		command -v sdkmanager >/dev/null && command -v avdmanager >/dev/null || { \
+			echo "sdkmanager/avdmanager not found: install the Android SDK command-line tools (Android Studio > SDK Manager)"; exit 1; }; \
+		echo "Creating Android emulator $(EMULATOR) ($(ANDROID_IMAGE))..."; \
+		yes | sdkmanager --licenses >/dev/null; \
+		sdkmanager "platform-tools" "emulator" "$(ANDROID_IMAGE)" || exit 1; \
+		echo no | avdmanager create avd -n "$(EMULATOR)" -k "$(ANDROID_IMAGE)" -d $(AVD_DEVICE) || exit 1; \
+		echo "hw.keyboard=yes" >> "$$HOME/.android/avd/$(EMULATOR).avd/config.ini"; \
+	fi
+
+frontend: emulator-setup $(OPENAPI_OUT)
+	cd $(FRONTEND_DIR) && flutter pub get
+	@# frontend/app/.env (DEV_SESSION_TOKEN, OAuth ids...) with BACKEND_HOST
+	@# swapped for the emulator's view of the host.
+	cd $(FRONTEND_DIR) && { [ -f .env ] && grep -v '^BACKEND_HOST=' .env; \
+		echo "BACKEND_HOST=$(ANDROID_BACKEND_HOST)"; } > .dart_tool/env.android
+	@serial=$$($(EMULATOR_SERIAL)); \
+	if [ -z "$$serial" ]; then \
+		echo "Starting Android emulator $(EMULATOR)..."; \
+		flutter emulators --launch "$(EMULATOR)" || exit 1; \
+		until serial=$$($(EMULATOR_SERIAL)); [ -n "$$serial" ]; do sleep 2; done; \
+		until [ "$$(adb -s $$serial shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done; \
+	fi; \
+	cd $(FRONTEND_DIR) && flutter run -d $$serial --dart-define-from-file=.dart_tool/env.android
+
+## A second emulator next to the first, e.g. to test with two accounts at once.
+## Run it in another terminal once `make frontend` has finished building.
+frontend-second:
+	$(MAKE) frontend EMULATOR=$(SECOND_EMULATOR)
+
+## Run the Flutter app as a Linux desktop window (backend on localhost)
+frontend-linux: $(OPENAPI_OUT)
+	cd $(FRONTEND_DIR) && flutter pub get && flutter run -d linux \
+		$$([ -f .env ] && echo --dart-define-from-file=.env)
 
 ## Build the Go backend binary
 backend-build:
@@ -179,6 +241,54 @@ docker-backend-lint:
 	$(DOCKER_GO) sh -c 'test -z "$$(gofmt -l .)" || { echo "gofmt wants changes in:"; gofmt -l .; exit 1; }'
 	$(DOCKER_GO) go vet ./...
 
+# ==============================================================================
+# Host toolchain -- what `make` (code generation) and the frontend need
+# ==============================================================================
+
+## Code generation tool versions, shared by `tools` and `docker-generate`.
+BUF_VERSION                ?= v1.47.2
+PROTOC_GEN_GO_VERSION      ?= v1.36.11
+PROTOC_GEN_GO_GRPC_VERSION ?= v1.5.1
+GRPC_GATEWAY_VERSION       ?= v2.30.0
+SQLC_VERSION               ?= v1.30.0
+PROTOC_PLUGIN_VERSION      ?= 25.0.0
+
+## Install the code generation tools on the host (needs Go and Dart/Flutter).
+## They land in $(go env GOPATH)/bin and ~/.pub-cache/bin, which must be on PATH.
+tools:
+	go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
+	go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
+	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
+	go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@$(GRPC_GATEWAY_VERSION)
+	go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-openapiv2@$(GRPC_GATEWAY_VERSION)
+	go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
+	dart pub global activate protoc_plugin $(PROTOC_PLUGIN_VERSION)
+	@echo ""
+	@echo "Done. If 'make doctor' still reports them missing, add to ~/.bashrc:"
+	@echo '  export PATH="$$PATH:$$(go env GOPATH)/bin:$$HOME/.pub-cache/bin"'
+
+## Check that every tool the install guide (INSTALLATION.md) needs is reachable.
+doctor:
+	@ok=1; \
+	check() { if command -v "$$1" >/dev/null 2>&1; then printf '  ok       %s\n' "$$1"; \
+		else printf '  MISSING  %-26s -> %s\n' "$$1" "$$2"; ok=0; fi; }; \
+	echo "Backend:"; \
+	check docker "https://docs.docker.com/engine/install/"; \
+	if docker info >/dev/null 2>&1; then echo "  ok       docker daemon reachable"; \
+		else echo "  FAIL     docker daemon not reachable (started? user in the docker group?)"; ok=0; fi; \
+	check go "https://go.dev/doc/install (only needed for make tools)"; \
+	for t in buf sqlc protoc-gen-go protoc-gen-go-grpc protoc-gen-grpc-gateway protoc-gen-openapiv2 protoc-gen-dart; do \
+		check $$t "make tools"; done; \
+	echo "Frontend:"; \
+	check flutter "https://docs.flutter.dev/get-started/install/linux"; \
+	check adb "Android Studio > SDK Manager > Android SDK Platform-Tools"; \
+	check emulator "Android Studio > SDK Manager > Android Emulator"; \
+	check sdkmanager "Android Studio > SDK Manager > Android SDK Command-line Tools"; \
+	check avdmanager "Android Studio > SDK Manager > Android SDK Command-line Tools"; \
+	if [ -w /dev/kvm ]; then echo "  ok       /dev/kvm (emulator acceleration)"; \
+		else echo "  WARN     /dev/kvm not writable: the emulator will be very slow (sudo usermod -aG kvm \$$USER)"; fi; \
+	[ $$ok = 1 ] && echo "All good." || { echo "Some tools are missing, see INSTALLATION.md."; exit 1; }
+
 ## Regenerate the Go protobuf stubs and db/sqlc in a container
 ##
 ## The Go half of `make generate` only: the Dart stubs and the OpenAPI client
@@ -186,11 +296,11 @@ docker-backend-lint:
 docker-generate:
 	docker run --rm -v "$(CURDIR):/work" -v $(GO_MOD_VOLUME):/go/pkg/mod \
 		-v $(GO_BUILD_CACHE):/root/.cache/go-build -w /work $(GO_IMAGE) sh -c '\
-		go install github.com/bufbuild/buf/cmd/buf@v1.47.2 && \
-		go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11 && \
-		go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1 && \
-		go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@v2.30.0 && \
-		go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0 && \
+		go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION) && \
+		go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION) && \
+		go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION) && \
+		go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@$(GRPC_GATEWAY_VERSION) && \
+		go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) && \
 		export PATH=$$PATH:/go/bin && \
 		printf "version: v2\\nplugins:\\n  - local: protoc-gen-go\\n    out: backend/gen/go\\n  - local: protoc-gen-go-grpc\\n    out: backend/gen/go\\n  - local: protoc-gen-grpc-gateway\\n    out: backend/gen/go\\n    opt:\\n      - generate_unbound_methods=true\\n" > /tmp/buf.gen.go.yaml && \
 		buf generate --template /tmp/buf.gen.go.yaml && \
@@ -358,14 +468,29 @@ sqlc-rebuild: sqlc-clean sqlc-generate
 # Frontend & OpenAPI Code Generation
 # ==============================================================================
 
+## openapi-generator from the host if installed, otherwise its Docker image
+## (run as the current user so the generated files are not root-owned).
+OPENAPI_GENERATOR ?= $(if $(shell command -v openapi-generator),openapi-generator,\
+	docker run --rm -u $(shell id -u):$(shell id -g) -v "$(CURDIR):/work" -w /work \
+	openapitools/openapi-generator-cli:v7.25.0)
+
 ## Generate Dart client using openapi-generator
 generate-openapi:
-	openapi-generator generate \
+	$(OPENAPI_GENERATOR) generate \
 		-i $(SWAGGER_PATH) \
 		-g dart \
 		-o $(OPENAPI_OUT) \
 		--additional-properties=pubName=$(PUB_NAME) \
-		--additional-properties=nullableFields=false,legacyDiscriminatorBehavior=false
+		--additional-properties=nullableFields=false,legacyDiscriminatorBehavior=false \
+		--global-property=apiTests=false,modelTests=false,apiDocs=false,modelDocs=false
+
+## The app imports the generated client, so frontend targets need it; `make`
+## wipes lib/gen (buf-clean) and only regenerates the proto stubs.
+$(SWAGGER_PATH):
+	$(MAKE) buf-generate
+
+$(OPENAPI_OUT): $(SWAGGER_PATH)
+	$(MAKE) generate-openapi
 
 ## Generate code using build_runner in the frontend app directory
 build-runner:
