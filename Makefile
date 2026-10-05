@@ -137,13 +137,14 @@ backend:
 ## first when needed. Inside the emulator localhost is the emulator itself;
 ## 10.0.2.2 is the host machine, where docker compose publishes the backend.
 ##
-## EMULATOR picks the AVD: the machine's first one, or AVD_NAME when it has
-## none. The system image must match the host CPU: an x86_64 image on an ARM
-## host does not boot.
+## EMULATOR picks the AVD: the machine's first one other than SECOND_EMULATOR
+## (the list is alphabetical, so that one could come first and both targets
+## would share it), or AVD_NAME when there is none. The system image must match
+## the host CPU: an x86_64 image on an ARM host does not boot.
 AVD_NAME      ?= Music_Room_Pixel
 AVD_DEVICE    ?= pixel_4a
-EMULATOR      ?= $(or $(shell emulator -list-avds 2>/dev/null | head -n 1),$(AVD_NAME))
 SECOND_EMULATOR ?= Music_Room_Pixel_2
+EMULATOR      ?= $(or $(shell emulator -list-avds 2>/dev/null | grep -vx '$(SECOND_EMULATOR)' | head -n 1),$(AVD_NAME))
 ANDROID_ABI   ?= $(if $(filter aarch64 arm64,$(shell uname -m)),arm64-v8a,x86_64)
 ANDROID_IMAGE ?= system-images;android-36;google_apis;$(ANDROID_ABI)
 ANDROID_BACKEND_HOST ?= 10.0.2.2
@@ -153,9 +154,15 @@ EMULATOR_SERIAL = for s in $$(adb devices | awk '/^emulator-.*device$$/ {print $
 	[ "$$(adb -s $$s emu avd name 2>/dev/null | head -n 1 | tr -d '\r')" = "$(EMULATOR)" ] \
 	&& echo $$s && break; done
 
+ANDROID_SDK   ?= $(or $(ANDROID_HOME),$(ANDROID_SDK_ROOT),$(HOME)/Android/Sdk)
+
 ## Create the $(EMULATOR) AVD if it does not exist. Needs the Android SDK
 ## command-line tools (sdkmanager, avdmanager); the SDK itself is not installed
 ## here -- Android Studio's SDK Manager does that.
+##
+## sdkmanager only gets the packages that are missing: given one already
+## installed it upgrades it, swapping the emulator and adb binaries out from
+## under a running emulator, which then dies.
 emulator-setup:
 	@if emulator -list-avds 2>/dev/null | grep -qx "$(EMULATOR)"; then \
 		echo "Android emulator present: $(EMULATOR)"; \
@@ -164,7 +171,11 @@ emulator-setup:
 			echo "sdkmanager/avdmanager not found: install the Android SDK command-line tools (Android Studio > SDK Manager)"; exit 1; }; \
 		echo "Creating Android emulator $(EMULATOR) ($(ANDROID_IMAGE))..."; \
 		yes | sdkmanager --licenses >/dev/null; \
-		sdkmanager "platform-tools" "emulator" "$(ANDROID_IMAGE)" || exit 1; \
+		pkgs=""; \
+		[ -x "$(ANDROID_SDK)/platform-tools/adb" ] || pkgs="$$pkgs platform-tools"; \
+		[ -x "$(ANDROID_SDK)/emulator/emulator" ] || pkgs="$$pkgs emulator"; \
+		[ -d "$(ANDROID_SDK)/$(subst ;,/,$(ANDROID_IMAGE))" ] || pkgs="$$pkgs $(ANDROID_IMAGE)"; \
+		[ -z "$$pkgs" ] || sdkmanager $$pkgs || exit 1; \
 		echo no | avdmanager create avd -n "$(EMULATOR)" -k "$(ANDROID_IMAGE)" -d $(AVD_DEVICE) || exit 1; \
 		echo "hw.keyboard=yes" >> "$$HOME/.android/avd/$(EMULATOR).avd/config.ini"; \
 	fi
