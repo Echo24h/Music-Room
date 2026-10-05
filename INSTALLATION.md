@@ -72,8 +72,11 @@ Cette commande remplit la base avec 122 comptes, des playlists, des événements
 ## 3. Lancer l'app sur l'émulateur Android
 
 ```bash
+cp frontend/app/.env.example frontend/app/.env    # optionnel : identifiants OAuth, etc.
 make frontend
 ```
+
+Sans `frontend/app/.env`, l'app utilise les valeurs par défaut, qui suffisent pour le backend local.
 
 Cette commande enchaîne automatiquement :
 

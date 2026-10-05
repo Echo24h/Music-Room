@@ -17,10 +17,12 @@ bonuses.
 
 ## 0. Hygiene — small, but each one can fail the defence on its own
 
-- [ ] **`frontend/app/.env` is tracked by git** (since `c5c8cd1`). It only holds host/port
+- [x] **`frontend/app/.env` is tracked by git** (since `c5c8cd1`). It only holds host/port
   today, but the subject says a committed env file is an outright failure, and an evaluator will
   not read its contents before judging. `git rm --cached frontend/app/.env`; the root
-  `.gitignore` already covers it once untracked.
+  `.gitignore` already covers it once untracked. Fait : plus suivi, `frontend/app/.env.example`
+  sert de modèle. Sans `.env`, l'app prend les valeurs par défaut de `app_constants.dart` et
+  `make frontend` / `make frontend-linux` s'en passent.
 - [ ] **A fresh clone does not build.** `backend/gen/` and `backend/db/sqlc/` are gitignored and
   the backend Dockerfile expects them in the build context, so `make all` fails with
   `no required module provides package .../gen/go/music_room/v1`. Either `make all` depends on
