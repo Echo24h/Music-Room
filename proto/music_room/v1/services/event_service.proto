@@ -23,65 +23,100 @@ option go_package = "music_room/v1;pbv1";
 // Music Track Vote: turns a playlist into a live, collaborative listening
 // session where members suggest songs and vote for what plays next.
 service EventService {
+  // Lists every event the caller can see.
+  //
   // Every event the caller may view: their own (host, admin, editor or
   // viewer -- any role) plus every public event, any host. Routed through
   // OpenFGA ListObjects(can_view), not a Go WHERE clause -- see
-  // PlaylistService.ListPlaylists for why.
+  // PlaylistService.ListPlaylists for why. Self-only: user_public_id must be
+  // the caller, so one user cannot list what another can see.
   rpc GetMusicEvents(GetMusicEventsRequest) returns (GetMusicEventsResponse) {
     option (google.api.http) = {get: "/v1/users/{user_public_id}/events"};
   }
+  // Gets one event.
+  //
+  // Any caller who can view the event: anyone for a public event, members
+  // only for a private one. A missing event and a private event the caller
+  // cannot see both return NotFound.
   rpc GetMusicEvent(GetMusicEventRequest) returns (GetMusicEventResponse) {
     option (google.api.http) = {get: "/v1/events/{public_id}"};
   }
+  // Invites a user to an event.
+  //
   // Invites a user to a private event so they can find it, suggest songs and
-  // vote (V.2.1 visibility management). Host-only.
+  // vote (V.2.1 visibility management). The host, an admin or an editor
+  // (event#can_invite). No separate acceptance step: the invitee is a member
+  // at once. An unknown event or invitee, or an invitee who blocked the
+  // caller, returns PermissionDenied, not NotFound.
   rpc InviteToEvent(InviteToEventRequest) returns (InviteToEventResponse) {
     option (google.api.http) = {
       post: "/v1/events/{event_public_id}/members"
       body: "*"
     };
   }
+  // Lists an event's members.
+  //
   // Lists an event's members (the host plus anyone invited) so a caller can
-  // see who is invited to a private event.
+  // see who is invited to a private event. Any caller who can view the event.
   rpc ListEventMembers(ListEventMembersRequest) returns (ListEventMembersResponse) {
     option (google.api.http) = {get: "/v1/events/{event_public_id}/members"};
   }
+  // Changes an event's vote license.
+  //
   // Changes an event's vote license (and its venue/vote-window for
-  // location_time) after creation. Host-only.
+  // location_time) after creation. Host or admin (event#can_change_settings).
+  // An unknown event returns PermissionDenied.
   rpc SetEventVoteLicense(SetEventVoteLicenseRequest) returns (SetEventVoteLicenseResponse) {
     option (google.api.http) = {
       patch: "/v1/events/{event_public_id}/vote-license"
       body: "*"
     };
   }
+  // Creates an event.
+  //
   // Starts a live playlist: creates an event, optionally seeding its vote
-  // queue from an existing playlist's songs (source_playlist_id).
+  // queue from an existing playlist's songs (source_playlist_id). Any
+  // authenticated user; the caller becomes the host. Seeding requires the
+  // caller to be able to view the source playlist, otherwise NotFound.
   rpc CreateEvent(CreateEventRequest) returns (CreateEventResponse) {
     option (google.api.http) = {
       post: "/v1/events"
       body: "*"
     };
   }
-  // Adds a song to the live vote queue.
+  // Suggests a song for the vote queue.
+  //
+  // Adds a song to the live vote queue. Allowed to whoever may vote under the
+  // event's vote license; the event must be scheduled or live. Starts the
+  // radio when nothing is playing.
   rpc SuggestSong(SuggestSongRequest) returns (SuggestSongResponse) {
     option (google.api.http) = {
       post: "/v1/events/{event_public_id}/queue"
       body: "*"
     };
   }
+  // Votes for a queued song.
+  //
   // Casts an upvote for a queued song. Upvote-only and idempotent: voting
-  // twice for the same entry is a no-op.
+  // twice for the same entry is a no-op. Allowed to whoever may vote under
+  // the event's vote license; the event must be scheduled or live. An entry
+  // that belongs to another event returns NotFound.
   rpc CastVote(CastVoteRequest) returns (CastVoteResponse) {
     option (google.api.http) = {
       post: "/v1/events/{event_public_id}/queue/{queue_entry_public_id}/vote"
       body: "*"
     };
   }
+  // Lists the vote queue.
+  //
   // Lists the live vote queue ordered by vote_count desc, then by the time
-  // the entry reached that vote count (ties broken in suggestion order).
+  // the entry reached that vote count (ties broken in suggestion order). Any
+  // caller who can view the event.
   rpc ListEventQueue(ListEventQueueRequest) returns (ListEventQueueResponse) {
     option (google.api.http) = {get: "/v1/events/{event_public_id}/queue"};
   }
+  // Removes a song from the vote queue.
+  //
   // Un-suggests a song still waiting in the queue. Whoever suggested it, or
   // the host/admin (queue_entry#can_remove) -- not legal once it started
   // playing.
@@ -89,19 +124,31 @@ service EventService {
     option (google.api.http) = {delete: "/v1/events/{event_public_id}/queue/{queue_entry_public_id}"};
   }
 
-  // The radio station: what is currently playing for this event.
+  // Gets what is currently playing.
+  //
+  // The radio station: what is currently playing for this event. Any caller
+  // who can view the event.
   rpc GetEventPlayback(GetEventPlaybackRequest) returns (GetEventPlaybackResponse) {
     option (google.api.http) = {get: "/v1/events/{event_public_id}/playback"};
   }
+  // Plays the top-voted song.
+  //
   // Ends the current song (if any) and starts playing the top-voted queued
-  // song, making the live playlist actually play music.
+  // song, making the live playlist actually play music. The host, or a
+  // holder of a control delegation on device_public_id (V.2.2). Promotes a
+  // scheduled or paused event to live. Fails on an ended event or an empty
+  // queue. The server also runs this automatically when a song ends.
   rpc PlayNextInEventQueue(PlayNextInEventQueueRequest) returns (PlayNextInEventQueueResponse) {
     option (google.api.http) = {
       post: "/v1/events/{event_public_id}/playback/next"
       body: "*"
     };
   }
-  // Pauses, resumes or seeks the song currently playing.
+  // Pauses, resumes or seeks the current song.
+  //
+  // Same callers as PlayNextInEventQueue: the host, or a holder of a control
+  // delegation on device_public_id. The event must be live or paused; this
+  // never starts playback itself.
   rpc SetEventPlayback(SetEventPlaybackRequest) returns (SetEventPlaybackResponse) {
     option (google.api.http) = {
       patch: "/v1/events/{event_public_id}/playback"
@@ -109,12 +156,17 @@ service EventService {
     };
   }
 
+  // Gets an event's recap.
+  //
   // What an event has been so far: the songs it played, in order, and its
-  // totals. The recap screen of a past event; works in any phase.
+  // totals. The recap screen of a past event; works in any phase. Any caller
+  // who can view the event.
   rpc GetEventRecap(GetEventRecapRequest) returns (GetEventRecapResponse) {
     option (google.api.http) = {get: "/v1/events/{event_public_id}/recap"};
   }
 
+  // Moves a scheduled event to live.
+  //
   // Lifecycle: scheduled -> live -> paused <-> live -> ended, `ended`
   // terminal (docs/permissions.md §13). Host or admin. Starting playback
   // (PlayNextInEventQueue, including the automatic kind) also promotes
@@ -126,20 +178,29 @@ service EventService {
       body: "*"
     };
   }
+  // Moves a live event to paused.
+  //
+  // Host or admin. Legal only from `live`. While paused, suggesting and
+  // voting are refused.
   rpc PauseEvent(PauseEventRequest) returns (PauseEventResponse) {
     option (google.api.http) = {
       post: "/v1/events/{event_public_id}/pause"
       body: "*"
     };
   }
+  // Moves a paused event back to live.
+  //
+  // Host or admin. Legal only from `paused`.
   rpc ResumeEvent(ResumeEventRequest) returns (ResumeEventResponse) {
     option (google.api.http) = {
       post: "/v1/events/{event_public_id}/resume"
       body: "*"
     };
   }
-  // Legal from `live` OR `paused` -- a host who paused may end directly,
-  // without an artificial Resume+End round trip. Not legal from
+  // Ends an event.
+  //
+  // Host or admin. Legal from `live` OR `paused` -- a host who paused may end
+  // directly, without an artificial Resume+End round trip. Not legal from
   // `scheduled`: cancelling an event that never went live is DeleteEvent,
   // not a status transition (`ended` means "concluded", not "cancelled").
   rpc EndEvent(EndEventRequest) returns (EndEventResponse) {
@@ -149,50 +210,62 @@ service EventService {
     };
   }
 
+  // Deletes an event.
+  //
   // Soft-deletes the event (deleted_at). Host-only, legal from any status.
   // No cascade: every read and every id resolution already filters on
   // deleted_at IS NULL, so the event becomes unreachable through every
   // other RPC the instant this commits -- same pattern as
-  // PlaylistService.DeletePlaylist.
+  // PlaylistService.DeletePlaylist. Also cancels the event's auto-advance
+  // timer.
   rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse) {
     option (google.api.http) = {delete: "/v1/events/{event_public_id}"};
   }
 }
 
+// Request for GetMusicEvent.
 message GetMusicEventRequest {
-  int64 id = 1;
-  int64 viewer_id = 2; // must be the host or an invited member for a private event.
-  string public_id = 3;
-  string viewer_public_id = 4; // the caller; must match the session.
+  int64 id = 1; // Filled by the server; clients leave it unset.
+  // Filled by the server; clients leave it unset. Must be the host or an
+  // invited member for a private event.
+  int64 viewer_id = 2;
+  string public_id = 3; // the event's UUID.
+  string viewer_public_id = 4; // the caller; must match the session. May be omitted.
 }
 
+// Response for GetMusicEvent.
 message GetMusicEventResponse {
   MusicEventDTO event = 1;
 }
 
+// Request for InviteToEvent.
 message InviteToEventRequest {
-  int64 event_id = 1;
-  int64 inviter_user_id = 2; // must be the event's host.
-  int64 invitee_user_id = 3;
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 inviter_user_id = 2; // Filled by the server; clients leave it unset. Must be host, admin or editor.
+  int64 invitee_user_id = 3; // Filled by the server; clients leave it unset.
   string event_public_id = 4;
   string inviter_user_public_id = 5; // the caller; must match the session.
-  string invitee_user_public_id = 6;
+  string invitee_user_public_id = 6; // the user to invite; must exist.
 }
+// Response for InviteToEvent. Empty.
 message InviteToEventResponse {}
 
+// Request for ListEventMembers.
 message ListEventMembersRequest {
-  int64 event_id = 1;
-  int64 viewer_id = 2; // must be able to view the event.
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 viewer_id = 2; // Filled by the server; clients leave it unset. Must be able to view the event.
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
+// Response for ListEventMembers: the host plus everyone invited.
 message ListEventMembersResponse {
   repeated EventMemberDTO members = 1;
 }
 
+// Request for SetEventVoteLicense.
 message SetEventVoteLicenseRequest {
-  int64 event_id = 1;
-  int64 user_id = 2; // must be the event's host.
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 user_id = 2; // Filled by the server; clients leave it unset. Must be host or admin.
   string vote_license = 3; // everyone | invited_only | location_time
 
   // Required together when vote_license is "location_time"; ignored otherwise.
@@ -205,28 +278,34 @@ message SetEventVoteLicenseRequest {
   string event_public_id = 10;
   string user_public_id = 11; // the caller; must match the session.
 }
+// Response for SetEventVoteLicense: the updated event.
 message SetEventVoteLicenseResponse {
   MusicEventDTO event = 1;
 }
 
-// Get music events hosted by a specific user ID.
-
+// Request for GetMusicEvents.
 message GetMusicEventsRequest {
-  int64 user_id = 1;
-  string user_public_id = 2; // the caller; must match the session.
+  int64 user_id = 1; // Filled by the server; clients leave it unset.
+  string user_public_id = 2; // the caller; must match the session. Never another user.
 }
 
+// Response for GetMusicEvents: every event the caller can view.
 message GetMusicEventsResponse {
   repeated MusicEventDTO events = 1;
 }
 
+// Request for CreateEvent.
 message CreateEventRequest {
-  int64 host_id = 1; // The user ID of the event host (the one who will be able to manage the event).
-  string name = 2;
+  // Filled by the server; clients leave it unset. The user ID of the event
+  // host (the one who will be able to manage the event).
+  int64 host_id = 1;
+  string name = 2; // required.
   string description = 3;
-  string visibility = 4; // defaults to "public" when empty.
-  string vote_license = 5; // defaults to "everyone" when empty.
-  int64 source_playlist_id = 6; // 0 = start empty; otherwise seeds the queue with the playlist's songs.
+  string visibility = 4; // public | private; defaults to "public" when empty.
+  string vote_license = 5; // everyone | invited_only | location_time; defaults to "everyone" when empty.
+  // Filled by the server; clients leave it unset. 0 = start empty; otherwise
+  // seeds the queue with the playlist's songs.
+  int64 source_playlist_id = 6;
 
   // Required together when vote_license is "location_time"; ignored otherwise.
   double venue_latitude = 7;
@@ -236,7 +315,9 @@ message CreateEventRequest {
   string vote_window_end = 11; // "HH:MM", venue-local time.
   string vote_window_timezone = 12; // IANA zone, e.g. "Europe/Paris".
   string host_public_id = 13; // the caller; must match the session.
-  string source_playlist_public_id = 14; // empty = start with an empty queue.
+  // Empty = start with an empty queue. Otherwise the caller must be able to
+  // view this playlist; its songs are copied into the queue.
+  string source_playlist_public_id = 14;
 
   // When the event is planned to run, unix seconds; 0 = not set. Set both or
   // neither: ends_at must be after starts_at and not already past. A start in
@@ -245,6 +326,7 @@ message CreateEventRequest {
   int64 starts_at = 15;
   int64 ends_at = 16;
 }
+// Response for CreateEvent: the new event and its seeded queue.
 message CreateEventResponse {
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
@@ -253,10 +335,11 @@ message CreateEventResponse {
   EventPlaybackDTO playback = 3;
 }
 
+// Request for SuggestSong.
 message SuggestSongRequest {
-  int64 event_id = 1;
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
   int64 deezer_song_id = 2; // The ID of the song from the music provider service, not the internal song ID.
-  int64 user_id = 3;
+  int64 user_id = 3; // Filled by the server; clients leave it unset.
   string event_public_id = 4;
   string user_public_id = 5; // the caller; must match the session.
   // Where the suggester is. Optional, and only read under a location_time
@@ -267,6 +350,7 @@ message SuggestSongRequest {
   double suggester_latitude = 6;
   double suggester_longitude = 7;
 }
+// Response for SuggestSong: the event and its updated queue.
 message SuggestSongResponse {
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
@@ -275,50 +359,60 @@ message SuggestSongResponse {
   EventPlaybackDTO playback = 3;
 }
 
+// Request for CastVote.
 message CastVoteRequest {
-  int64 event_id = 1;
-  int64 queue_entry_id = 2;
-  int64 user_id = 3;
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 queue_entry_id = 2; // Filled by the server; clients leave it unset.
+  int64 user_id = 3; // Filled by the server; clients leave it unset.
   double voter_latitude = 4; // optional, audit trail for location_time events.
   double voter_longitude = 5; // optional, audit trail for location_time events.
   string event_public_id = 6;
-  string queue_entry_public_id = 7;
+  string queue_entry_public_id = 7; // must belong to event_public_id.
   string user_public_id = 8; // the caller; must match the session.
 }
+// Response for CastVote: whether the vote counted, and the reordered queue.
 message CastVoteResponse {
   bool accepted = 1; // false when the user had already voted or the song is no longer queued.
   repeated EventQueueEntryDTO queue = 2;
 }
 
+// Request for ListEventQueue.
 message ListEventQueueRequest {
-  int64 event_id = 1;
-  int64 viewer_id = 2; // used to fill EventQueueEntryDTO.viewer_has_voted.
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  // Filled by the server; clients leave it unset. Used to fill
+  // EventQueueEntryDTO.viewer_has_voted.
+  int64 viewer_id = 2;
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
+// Response for ListEventQueue: the queue in vote order.
 message ListEventQueueResponse {
   repeated EventQueueEntryDTO queue = 1;
 }
 
+// Request for RemoveQueueEntry.
 message RemoveQueueEntryRequest {
-  int64 event_id = 1;
-  int64 queue_entry_id = 2;
-  int64 user_id = 3;
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 queue_entry_id = 2; // Filled by the server; clients leave it unset.
+  int64 user_id = 3; // Filled by the server; clients leave it unset.
   string event_public_id = 4;
-  string queue_entry_public_id = 5;
+  string queue_entry_public_id = 5; // must still be queued, not playing or played.
   string user_public_id = 6; // the caller; must match the session.
 }
+// Response for RemoveQueueEntry: the event and its updated queue.
 message RemoveQueueEntryResponse {
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
 }
 
+// Request for GetEventPlayback.
 message GetEventPlaybackRequest {
-  int64 event_id = 1;
-  int64 viewer_id = 2; // must be able to view the event.
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 viewer_id = 2; // Filled by the server; clients leave it unset. Must be able to view the event.
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
+// Response for GetEventPlayback.
 message GetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
   // Whether the caller may press play / pause / next / seek for this event,
@@ -328,39 +422,51 @@ message GetEventPlaybackResponse {
   bool viewer_can_control = 2;
 }
 
+// Request for PlayNextInEventQueue.
 message PlayNextInEventQueueRequest {
-  int64 event_id = 1;
-  int64 user_id = 2; // becomes the new controller_user_id.
-  int64 device_id = 3; // required if user_id is not the host: a delegated device (V.2.2).
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 user_id = 2; // Filled by the server; clients leave it unset. Becomes the new controller_user_id.
+  // Filled by the server; clients leave it unset. Required if user_id is not
+  // the host: a delegated device (V.2.2).
+  int64 device_id = 3;
   string event_public_id = 4;
   string user_public_id = 5; // the caller; must match the session.
-  string device_public_id = 6; // required unless the caller is the host.
+  // Required unless the caller is the host: a device with an active
+  // delegation, standing or scoped to this event.
+  string device_public_id = 6;
 }
+// Response for PlayNextInEventQueue: the new playback and the remaining queue.
 message PlayNextInEventQueueResponse {
   EventPlaybackDTO playback = 1;
-  repeated EventQueueEntryDTO queue = 2;
+  repeated EventQueueEntryDTO queue = 2; // no longer contains the song that just started.
 }
 
+// Request for SetEventPlayback.
 message SetEventPlaybackRequest {
-  int64 event_id = 1;
-  int64 user_id = 2;
-  bool is_paused = 3;
-  int32 position_ms = 4;
-  int64 device_id = 5; // required if user_id is not the host: a delegated device (V.2.2).
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 user_id = 2; // Filled by the server; clients leave it unset.
+  bool is_paused = 3; // true pauses, false resumes.
+  int32 position_ms = 4; // playback position to seek to, in milliseconds.
+  // Filled by the server; clients leave it unset. Required if user_id is not
+  // the host: a delegated device (V.2.2).
+  int64 device_id = 5;
   string event_public_id = 6;
   string user_public_id = 7; // the caller; must match the session.
   string device_public_id = 8; // required unless the caller is the host.
 }
+// Response for SetEventPlayback: the updated playback.
 message SetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
 }
 
+// Request for GetEventRecap.
 message GetEventRecapRequest {
-  int64 event_id = 1;
-  int64 viewer_id = 2; // must be able to view the event.
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 viewer_id = 2; // Filled by the server; clients leave it unset. Must be able to view the event.
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
+// Response for GetEventRecap: the played songs and the event's totals.
 message GetEventRecapResponse {
   repeated EventPlayedSongDTO played = 1; // in play order.
   int64 votes_cast = 2;
@@ -369,42 +475,52 @@ message GetEventRecapResponse {
   int64 members = 5; // the host plus everyone invited.
 }
 
+// Request for StartEvent.
 message StartEventRequest {
-  int64 event_id = 1;
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
 }
+// Response for StartEvent: the event, now live.
 message StartEventResponse {
   MusicEventDTO event = 1;
 }
 
+// Request for PauseEvent.
 message PauseEventRequest {
-  int64 event_id = 1;
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
 }
+// Response for PauseEvent: the event, now paused.
 message PauseEventResponse {
   MusicEventDTO event = 1;
 }
 
+// Request for ResumeEvent.
 message ResumeEventRequest {
-  int64 event_id = 1;
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
 }
+// Response for ResumeEvent: the event, live again.
 message ResumeEventResponse {
   MusicEventDTO event = 1;
 }
 
+// Request for EndEvent.
 message EndEventRequest {
-  int64 event_id = 1;
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
 }
+// Response for EndEvent: the event, now ended.
 message EndEventResponse {
   MusicEventDTO event = 1;
 }
 
+// Request for DeleteEvent.
 message DeleteEventRequest {
-  int64 event_id = 1;
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
 }
+// Response for DeleteEvent.
 message DeleteEventResponse {
   MusicEventDTO event = 1; // deleted_at now set.
 }

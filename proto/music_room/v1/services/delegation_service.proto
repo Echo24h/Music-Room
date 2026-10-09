@@ -24,80 +24,107 @@ option go_package = "music_room/v1;pbv1";
 // their account and can delegate playback control on one of them to a
 // friend, either as a standing grant or scoped to one event.
 service DelegationService {
+  // Registers a device on the caller's account, or updates it.
+  //
+  // Self only. Calling again with the same `device_identifier` updates the
+  // existing device instead of adding a second one.
   rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse) {
     option (google.api.http) = {
       post: "/v1/users/{user_public_id}/devices"
       body: "*"
     };
   }
+  // Lists the caller's active devices.
+  //
+  // Self only: nobody can list another user's devices.
   rpc ListMyDevices(ListMyDevicesRequest) returns (ListMyDevicesResponse) {
     option (google.api.http) = {get: "/v1/users/{user_public_id}/devices"};
   }
-  // Delegates control of a device to a friend. Friends-only (V.2.2: "give the
-  // music control to different friends").
+  // Delegates control of a device to a friend.
+  //
+  // Device owner only, and the grantee must be a friend (V.2.2: "give the
+  // music control to different friends"). Without `event_public_id` the grant
+  // is standing; with it, it only applies to that event.
   rpc GrantDeviceControl(GrantDeviceControlRequest) returns (GrantDeviceControlResponse) {
     option (google.api.http) = {
       post: "/v1/devices/{device_public_id}/control-licenses"
       body: "*"
     };
   }
+  // Revokes a control delegation on a device.
+  //
+  // Device owner only. NotFound when the license does not belong to the device
+  // or is no longer active.
   rpc RevokeDeviceControl(RevokeDeviceControlRequest) returns (RevokeDeviceControlResponse) {
     option (google.api.http) = {delete: "/v1/devices/{device_public_id}/control-licenses/{license_id}"};
   }
-  // Who currently has control of this device.
+  // Lists who currently has control of a device.
+  //
+  // Device owner only; a missing device and a device the caller does not own
+  // both return NotFound. Only active delegations are returned.
   rpc ListDeviceControlLicenses(ListDeviceControlLicensesRequest) returns (ListDeviceControlLicensesResponse) {
     option (google.api.http) = {get: "/v1/devices/{device_public_id}/control-licenses"};
   }
 }
 
+// A device to attach to the caller's account.
 message RegisterDeviceRequest {
-  int64 user_id = 1;
+  int64 user_id = 1; // Filled by the server; clients leave it unset.
   string device_identifier = 2; // stable id the client generates once at install time.
   string name = 3;
   string platform = 4; // ios | android | web | desktop
-  string user_public_id = 5; // the caller; must match the session.
+  string user_public_id = 5; // the caller; may be omitted (taken from the session), must match it otherwise.
 }
+// The registered (or updated) device.
 message RegisterDeviceResponse {
   DeviceDTO device = 1;
 }
 
+// Whose devices to list: always the caller.
 message ListMyDevicesRequest {
-  int64 user_id = 1;
-  string user_public_id = 2; // the caller; must match the session.
+  int64 user_id = 1; // Filled by the server; clients leave it unset.
+  string user_public_id = 2; // the caller; may be omitted (taken from the session), must match it otherwise.
 }
+// The caller's active devices.
 message ListMyDevicesResponse {
   repeated DeviceDTO devices = 1;
 }
 
+// A delegation of one device to one friend, standing or for one event.
 message GrantDeviceControlRequest {
-  int64 device_id = 1;
-  int64 granter_user_id = 2; // must own the device.
-  int64 grantee_user_id = 3; // must be a friend of granter_user_id.
-  int64 event_id = 4; // 0 = standing grant; set = scoped to this event only.
+  int64 device_id = 1; // Filled by the server; clients leave it unset.
+  int64 granter_user_id = 2; // Filled by the server; clients leave it unset.
+  int64 grantee_user_id = 3; // Filled by the server; clients leave it unset.
+  int64 event_id = 4; // Filled by the server; clients leave it unset.
   string device_public_id = 5;
-  string granter_user_public_id = 6; // the caller; must match the session.
-  string grantee_user_public_id = 7;
+  string granter_user_public_id = 6; // the caller, who must own the device; may be omitted.
+  string grantee_user_public_id = 7; // must be a friend of the granter, and not the granter.
   string event_public_id = 8; // empty = standing grant.
 }
+// The new delegation.
 message GrantDeviceControlResponse {
   DeviceControlLicenseDTO license = 1;
 }
 
+// The delegation to revoke.
 message RevokeDeviceControlRequest {
-  int64 device_id = 1;
-  int64 license_id = 2;
-  int64 revoker_user_id = 3; // must own the device.
+  int64 device_id = 1; // Filled by the server; clients leave it unset.
+  int64 license_id = 2; // internal license id (DeviceControlLicenseDTO.id), not a public UUID.
+  int64 revoker_user_id = 3; // Filled by the server; clients leave it unset.
   string device_public_id = 4;
-  string revoker_user_public_id = 5; // the caller; must match the session.
+  string revoker_user_public_id = 5; // the caller, who must own the device; may be omitted.
 }
+// Empty.
 message RevokeDeviceControlResponse {}
 
+// The device whose delegations to list.
 message ListDeviceControlLicensesRequest {
-  int64 device_id = 1;
-  int64 viewer_user_id = 2; // must own the device.
+  int64 device_id = 1; // Filled by the server; clients leave it unset.
+  int64 viewer_user_id = 2; // Filled by the server; clients leave it unset.
   string device_public_id = 3;
-  string viewer_user_public_id = 4; // the caller; must match the session.
+  string viewer_user_public_id = 4; // the caller, who must own the device; may be omitted.
 }
+// The device's active delegations.
 message ListDeviceControlLicensesResponse {
   repeated DeviceControlLicenseDTO licenses = 1;
 }
