@@ -317,10 +317,13 @@ doctor:
 		else echo "  WARN     /dev/kvm not writable: the emulator will be very slow (sudo usermod -aG kvm \$$USER)"; fi; \
 	[ $$ok = 1 ] && echo "All good." || { echo "Some tools are missing, see INSTALLATION.md."; exit 1; }
 
-## Regenerate the Go protobuf stubs and db/sqlc in a container
+## Regenerate the Go protobuf stubs, the served OpenAPI spec and db/sqlc in a
+## container
 ##
-## The Go half of `make generate` only: the Dart stubs and the OpenAPI client
-## need protoc-gen-dart, dart and openapi-generator on the host.
+## The backend half of `make generate` only (buf.gen.backend.yaml, the same
+## template the backend image runs): the Dart stubs and the OpenAPI client
+## need protoc-gen-dart, dart and openapi-generator on the host. The spec is
+## not optional here: internal/apidocs go:embeds it, so go build fails without.
 docker-generate:
 	docker run --rm -v "$(CURDIR):/work" -v $(GO_MOD_VOLUME):/go/pkg/mod \
 		-v $(GO_BUILD_CACHE):/root/.cache/go-build -w /work $(GO_IMAGE) sh -c '\
@@ -328,10 +331,10 @@ docker-generate:
 		go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION) && \
 		go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION) && \
 		go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@$(GRPC_GATEWAY_VERSION) && \
+		go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-openapiv2@$(GRPC_GATEWAY_VERSION) && \
 		go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) && \
 		export PATH=$$PATH:/go/bin && \
-		printf "version: v2\\nplugins:\\n  - local: protoc-gen-go\\n    out: backend/gen/go\\n  - local: protoc-gen-go-grpc\\n    out: backend/gen/go\\n  - local: protoc-gen-grpc-gateway\\n    out: backend/gen/go\\n    opt:\\n      - generate_unbound_methods=true\\n" > /tmp/buf.gen.go.yaml && \
-		buf generate --template /tmp/buf.gen.go.yaml && \
+		buf generate --template buf.gen.backend.yaml && \
 		cd backend && sqlc generate'
 
 # ==============================================================================

@@ -28,6 +28,17 @@ Ce document (les fichiers de ce dossier) est écrit et maintenu à la main ;
 le Swagger généré est la source de vérité *mécanique*, celui-ci est la
 source de vérité *pour comprendre pourquoi*.
 
+Le texte du Swagger (résumé et description de chaque route, sens de chaque
+champ, erreurs, route publique ou non) n'est pas écrit ici : il vient des
+commentaires des `.proto` eux-mêmes, que `protoc-gen-openapiv2` recopie. Les
+réglages communs à toute l'API (description générale, schéma `bearer`,
+réponses 400/401/403/404) sont dans
+[`proto/music_room/v1/services/openapi.proto`](../../proto/music_room/v1/services/openapi.proto),
+et une route publique remet `security` à vide avec une option
+`openapiv2_operation` à côté de sa RPC. Un changement de contrat se documente
+donc d'abord dans le `.proto` ; les fichiers de ce dossier gardent le
+pourquoi, qui n'a pas sa place dans un commentaire de champ.
+
 ## Les services
 
 | Fichier | Service gRPC | Chapitre du sujet |
@@ -70,9 +81,13 @@ Presque toutes les RPC exigent un token de session :
 authorization: Bearer <session_token>      # métadonnée gRPC, ou en-tête HTTP en REST
 ```
 
-Les seules exceptions sont les trois portes d'entrée — `Register`, `Login`,
-`OAuthLogin` — plus `Logout`, publique pour que se déconnecter avec une
-session déjà morte réussisse quand même. Les deux RPC de vérification email
+Les seules exceptions (`Public: true` dans `internal/interceptor/policy.go`)
+sont les trois portes d'entrée — `Register`, `Login`, `OAuthLogin` — les deux
+RPC de mot de passe oublié — `RequestPasswordReset`, `ResetPassword`, faute de
+session par définition — plus `Logout`, publique pour que se déconnecter avec
+une session déjà morte réussisse quand même. Dans Swagger UI, `Logout` garde
+pourtant son cadenas : elle lit le token dans l'en-tête, il faut donc que
+l'interface l'envoie. Les deux RPC de vérification email
 d'`AuthService` (`RequestEmailVerification`, `VerifyEmail`) exigent bien un
 token : elles agissent sur le compte de la session.
 

@@ -5,7 +5,6 @@ package music_room.v1;
 import "protoc-gen-openapiv2/options/annotations.proto";
 
 option go_package = "music_room/v1;pbv1";
-
 // API-wide OpenAPI settings, and nothing else. protoc-gen-openapiv2 runs with
 // allow_merge=true (buf.gen.yaml), so this option lands in the single merged
 // api_spec.swagger.json that Swagger UI serves at /docs/.
@@ -31,7 +30,10 @@ option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_swagger) = {
       "**Guide.** The hand-written reference, with per-field semantics, errors and "
       "rationale, is in `docs/api/` in the repository (French)."
   }
-  schemes: [HTTP, HTTPS]
+  schemes: [
+    HTTP,
+    HTTPS
+  ]
   consumes: "application/json"
   produces: "application/json"
   security_definitions: {

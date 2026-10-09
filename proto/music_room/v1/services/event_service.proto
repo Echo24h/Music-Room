@@ -247,6 +247,7 @@ message InviteToEventRequest {
   string inviter_user_public_id = 5; // the caller; must match the session.
   string invitee_user_public_id = 6; // the user to invite; must exist.
 }
+
 // Response for InviteToEvent. Empty.
 message InviteToEventResponse {}
 
@@ -257,6 +258,7 @@ message ListEventMembersRequest {
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
+
 // Response for ListEventMembers: the host plus everyone invited.
 message ListEventMembersResponse {
   repeated EventMemberDTO members = 1;
@@ -278,6 +280,7 @@ message SetEventVoteLicenseRequest {
   string event_public_id = 10;
   string user_public_id = 11; // the caller; must match the session.
 }
+
 // Response for SetEventVoteLicense: the updated event.
 message SetEventVoteLicenseResponse {
   MusicEventDTO event = 1;
@@ -326,6 +329,7 @@ message CreateEventRequest {
   int64 starts_at = 15;
   int64 ends_at = 16;
 }
+
 // Response for CreateEvent: the new event and its seeded queue.
 message CreateEventResponse {
   MusicEventDTO event = 1;
@@ -350,6 +354,7 @@ message SuggestSongRequest {
   double suggester_latitude = 6;
   double suggester_longitude = 7;
 }
+
 // Response for SuggestSong: the event and its updated queue.
 message SuggestSongResponse {
   MusicEventDTO event = 1;
@@ -370,6 +375,7 @@ message CastVoteRequest {
   string queue_entry_public_id = 7; // must belong to event_public_id.
   string user_public_id = 8; // the caller; must match the session.
 }
+
 // Response for CastVote: whether the vote counted, and the reordered queue.
 message CastVoteResponse {
   bool accepted = 1; // false when the user had already voted or the song is no longer queued.
@@ -385,6 +391,7 @@ message ListEventQueueRequest {
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
+
 // Response for ListEventQueue: the queue in vote order.
 message ListEventQueueResponse {
   repeated EventQueueEntryDTO queue = 1;
@@ -399,6 +406,7 @@ message RemoveQueueEntryRequest {
   string queue_entry_public_id = 5; // must still be queued, not playing or played.
   string user_public_id = 6; // the caller; must match the session.
 }
+
 // Response for RemoveQueueEntry: the event and its updated queue.
 message RemoveQueueEntryResponse {
   MusicEventDTO event = 1;
@@ -412,6 +420,7 @@ message GetEventPlaybackRequest {
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
+
 // Response for GetEventPlayback.
 message GetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
@@ -435,6 +444,7 @@ message PlayNextInEventQueueRequest {
   // delegation, standing or scoped to this event.
   string device_public_id = 6;
 }
+
 // Response for PlayNextInEventQueue: the new playback and the remaining queue.
 message PlayNextInEventQueueResponse {
   EventPlaybackDTO playback = 1;
@@ -454,6 +464,7 @@ message SetEventPlaybackRequest {
   string user_public_id = 7; // the caller; must match the session.
   string device_public_id = 8; // required unless the caller is the host.
 }
+
 // Response for SetEventPlayback: the updated playback.
 message SetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
@@ -466,6 +477,7 @@ message GetEventRecapRequest {
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
+
 // Response for GetEventRecap: the played songs and the event's totals.
 message GetEventRecapResponse {
   repeated EventPlayedSongDTO played = 1; // in play order.
@@ -480,6 +492,7 @@ message StartEventRequest {
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
 }
+
 // Response for StartEvent: the event, now live.
 message StartEventResponse {
   MusicEventDTO event = 1;
@@ -490,6 +503,7 @@ message PauseEventRequest {
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
 }
+
 // Response for PauseEvent: the event, now paused.
 message PauseEventResponse {
   MusicEventDTO event = 1;
@@ -500,6 +514,7 @@ message ResumeEventRequest {
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
 }
+
 // Response for ResumeEvent: the event, live again.
 message ResumeEventResponse {
   MusicEventDTO event = 1;
@@ -510,6 +525,7 @@ message EndEventRequest {
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
 }
+
 // Response for EndEvent: the event, now ended.
 message EndEventResponse {
   MusicEventDTO event = 1;
@@ -520,6 +536,7 @@ message DeleteEventRequest {
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
 }
+
 // Response for DeleteEvent.
 message DeleteEventResponse {
   MusicEventDTO event = 1; // deleted_at now set.

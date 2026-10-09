@@ -195,6 +195,7 @@ message CreatePlaylistRequest {
   string edit_license = 4; // everyone | invited_only, defaults to "everyone" when empty.
   string owner_public_id = 5; // the caller; must match the session.
 }
+
 // The new playlist, with zero songs and revision 0.
 message CreatePlaylistResponse {
   PlaylistDTO playlist = 1;
@@ -206,6 +207,7 @@ message SetPlaylistVisibilityRequest {
   string visibility = 2; // public | private
   string playlist_public_id = 3;
 }
+
 // The playlist after the change.
 message SetPlaylistVisibilityResponse {
   PlaylistDTO playlist = 1;
@@ -217,6 +219,7 @@ message SetPlaylistEditLicenseRequest {
   string edit_license = 2; // everyone | invited_only
   string playlist_public_id = 3;
 }
+
 // The playlist after the change.
 message SetPlaylistEditLicenseResponse {
   PlaylistDTO playlist = 1;
@@ -228,6 +231,7 @@ message RenamePlaylistRequest {
   string name = 2; // must not be empty.
   string playlist_public_id = 3;
 }
+
 // The playlist after the rename.
 message RenamePlaylistResponse {
   PlaylistDTO playlist = 1;
@@ -241,6 +245,7 @@ message SetPlaylistMemberRoleRequest {
   string playlist_public_id = 4;
   string member_user_public_id = 5; // the member whose role changes.
 }
+
 // The member with their new role.
 message SetPlaylistMemberRoleResponse {
   PlaylistMemberDTO member = 1;
@@ -259,6 +264,7 @@ message AddSongToPlaylistRequest {
   // adding the same song at once cannot both pass with false.
   bool allow_duplicate = 6;
 }
+
 // The playlist and its songs after the add.
 message AddSongToPlaylistResponse {
   PlaylistDTO playlist = 1; // counters and revision updated.
@@ -275,6 +281,7 @@ message RemoveSongFromPlaylistRequest {
   string playlist_public_id = 4;
   string user_public_id = 5; // the caller; must match the session.
 }
+
 // The playlist and its remaining songs after the removal.
 message RemoveSongFromPlaylistResponse {
   PlaylistDTO playlist = 1; // counters and revision updated.
@@ -293,6 +300,7 @@ message MoveSongInPlaylistRequest {
   string playlist_public_id = 5;
   string user_public_id = 6; // the caller; must match the session.
 }
+
 // The playlist and its songs after the move.
 message MoveSongInPlaylistResponse {
   PlaylistDTO playlist = 1; // revision updated.
@@ -306,6 +314,7 @@ message GetPlaylistRequest {
   string playlist_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
+
 // A playlist, its songs, and what the caller may do with them.
 message GetPlaylistResponse {
   PlaylistDTO playlist = 1;
@@ -320,6 +329,7 @@ message ListPlaylistsRequest {
   int64 viewer_id = 1; // Filled by the server; clients leave it unset.
   string viewer_public_id = 2; // the caller; must match the session.
 }
+
 // Every playlist the caller may view, newest first, without songs.
 message ListPlaylistsResponse {
   repeated PlaylistDTO playlists = 1;
@@ -330,6 +340,7 @@ message DeletePlaylistRequest {
   int64 playlist_id = 1; // Filled by the server; clients leave it unset.
   string playlist_public_id = 2;
 }
+
 // The deleted playlist.
 message DeletePlaylistResponse {
   PlaylistDTO playlist = 1; // deleted_at now set.
@@ -344,6 +355,7 @@ message TransferPlaylistOwnershipRequest {
   string new_owner_user_public_id = 5; // must already be a member; not the caller.
   string current_owner_user_public_id = 6; // the caller; must match the session.
 }
+
 // The playlist with its new owner.
 message TransferPlaylistOwnershipResponse {
   PlaylistDTO playlist = 1; // owner_id updated.
@@ -358,6 +370,7 @@ message InviteToPlaylistRequest {
   string inviter_user_public_id = 5; // the caller; must match the session.
   string invitee_user_public_id = 6; // the user to invite; must exist.
 }
+
 // Empty on success.
 message InviteToPlaylistResponse {}
 
@@ -370,6 +383,7 @@ message SetPlaylistCoverRequest {
   string playlist_public_id = 5;
   string user_public_id = 6; // the caller; must match the session.
 }
+
 // The playlist with its new cover.
 message SetPlaylistCoverResponse {
   PlaylistDTO playlist = 1; // cover_storage_key points at the new thumbnail.
@@ -382,6 +396,7 @@ message DeletePlaylistCoverRequest {
   string playlist_public_id = 3;
   string user_public_id = 4; // the caller; must match the session.
 }
+
 // The playlist without a cover.
 message DeletePlaylistCoverResponse {
   PlaylistDTO playlist = 1; // cover_storage_key empty.
@@ -395,6 +410,7 @@ message ListPlaylistOpsSinceRequest {
   string playlist_public_id = 4;
   string viewer_public_id = 5; // the caller; must match the session.
 }
+
 // The ops after since_revision, in increasing revision order.
 message ListPlaylistOpsSinceResponse {
   repeated PlaylistOpDTO ops = 1;
