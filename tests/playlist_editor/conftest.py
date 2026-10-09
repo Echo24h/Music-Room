@@ -13,9 +13,10 @@ def create_playlist(api):
     atterrit tel quel dans le corps JSON."""
 
     def _create(owner_id, **overrides):
+        client = api.as_user(owner_id)
         payload = {"owner_id": owner_id, "name": overrides.pop("name", "My Mix")}
         payload.update(overrides)
-        return api.post("/v1/playlists", json=payload)
+        return client.post("/v1/playlists", json=payload)
 
     return _create
 
@@ -23,7 +24,8 @@ def create_playlist(api):
 @pytest.fixture
 def set_playlist_cover(api, tiny_png_base64):
     def _set(playlist_id, user_id, image_base64=None, content_type="image/png"):
-        return api.post(
+        client = api.as_user(user_id)
+        return client.post(
             f"/v1/playlists/{playlist_id}/cover",
             json={"user_id": user_id, "image_data": image_base64 or tiny_png_base64, "content_type": content_type},
         )
@@ -34,6 +36,7 @@ def set_playlist_cover(api, tiny_png_base64):
 @pytest.fixture
 def delete_playlist_cover(api):
     def _delete(playlist_id, user_id):
-        return api.delete(f"/v1/playlists/{playlist_id}/cover?user_id={user_id}")
+        client = api.as_user(user_id)
+        return client.delete(f"/v1/playlists/{playlist_id}/cover?user_id={user_id}")
 
     return _delete

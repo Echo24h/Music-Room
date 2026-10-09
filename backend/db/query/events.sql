@@ -5,11 +5,13 @@
 -- service for now.
 -- name: CreateEventSimple :one
 INSERT INTO events (
+    public_id,
     host_id, source_playlist_id, name, description, visibility, vote_license,
     venue_latitude, venue_longitude, venue_radius_meters,
     vote_window_start, vote_window_end, vote_window_timezone
 )
 VALUES (
+    COALESCE(NULLIF(sqlc.narg('public_id')::text, '')::uuid, gen_random_uuid()),
     sqlc.arg('host_id'),
     NULLIF(sqlc.arg('source_playlist_id')::bigint, 0),
     sqlc.arg('name'),
@@ -23,11 +25,13 @@ VALUES (
     sqlc.narg('vote_window_end'),
     NULLIF(sqlc.arg('vote_window_timezone')::text, '')
 )
+ON CONFLICT (public_id) DO UPDATE SET updated_at = events.updated_at
 RETURNING *;
 
 -- name: AddEventOwner :exec
 INSERT INTO event_members (event_id, user_id, role)
-VALUES (sqlc.arg('event_id'), sqlc.arg('user_id'), 'owner');
+VALUES (sqlc.arg('event_id'), sqlc.arg('user_id'), 'owner')
+ON CONFLICT (event_id, user_id) DO NOTHING;
 
 -- name: EventMemberExists :one
 SELECT EXISTS(
@@ -70,7 +74,8 @@ RETURNING *;
 -- something to read, even before anything has played (paused, no current song).
 -- name: CreateEventPlaybackState :exec
 INSERT INTO event_playback_states (event_id)
-VALUES (sqlc.arg('event_id'));
+VALUES (sqlc.arg('event_id'))
+ON CONFLICT (event_id) DO NOTHING;
 
 -- name: EventExists :one
 SELECT EXISTS(
@@ -93,12 +98,14 @@ ORDER BY created_at DESC;
 -- ('queued', 'playing')) turns a re-suggestion of an already-queued song into a
 -- unique_violation, which the service surfaces as AlreadyExists.
 -- name: SuggestSongToQueue :one
-INSERT INTO event_queue_entries (event_id, song_id, suggested_by_id)
+INSERT INTO event_queue_entries (public_id, event_id, song_id, suggested_by_id)
 VALUES (
+    COALESCE(NULLIF(sqlc.narg('public_id')::text, '')::uuid, gen_random_uuid()),
     sqlc.arg('event_id'),
     sqlc.arg('song_id'),
     NULLIF(sqlc.arg('suggested_by_id')::bigint, 0)
 )
+ON CONFLICT (public_id) DO UPDATE SET score_reached_at = event_queue_entries.score_reached_at
 RETURNING *;
 
 -- The vote. This is the one query in the codebase whose exact shape is

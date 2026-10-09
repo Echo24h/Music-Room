@@ -6,10 +6,13 @@ import (
 	"errors"
 
 	db "example.com/music-app/db/sqlc"
+	dobermann_gen "example.com/music-app/gen/dobermann_gen"
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/auth/authn"
 	"example.com/music-app/internal/media"
 	"example.com/music-app/internal/music_provider"
 	songservice "example.com/music-app/internal/songs"
+	dobermann "github.com/TomWeimer/Dobermann"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,13 +24,19 @@ import (
 // (internal/user/service.go) -- rien dans le sujet ne demande plusieurs tailles.
 const coverSize = 512
 
+var _ dobermann_gen.PlaylistServiceHandlers = (*Service)(nil)
+
+type EventPublisher interface {
+	PublishEvent(ctx context.Context, eventLog db.EventLog) error
+}
+
 type Service struct {
-	pb.UnimplementedPlaylistServiceServer
-	pool   *pgxpool.Pool
-	repo   *Repository
-	deezer *music_provider.DeezerClient
-	images *media.Client
-	covers *media.Store
+	pool     *pgxpool.Pool
+	repo     *Repository
+	deezer   *music_provider.DeezerClient
+	images   *media.Client
+	covers   *media.Store
+	streamer EventPublisher
 }
 
 // NewService prend le pool ET un Repository : le pool pour les lectures et pour
@@ -36,6 +45,11 @@ type Service struct {
 // pour la raison de ce partage plutôt qu'un déplacement complet.
 func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, images *media.Client, covers *media.Store) *Service {
 	return &Service{pool: pool, repo: repo, deezer: deezer, images: images, covers: covers}
+}
+
+// SetStreamer sets the optional EventPublisher for streaming/catchup.
+func (s *Service) SetStreamer(streamer EventPublisher) {
+	s.streamer = streamer
 }
 
 // beginTx démarre une transaction et retourne un Queries qui y est lié.
@@ -55,7 +69,7 @@ func commitTx(ctx context.Context, tx pgx.Tx, failureMsg string) error {
 	return nil
 }
 
-func (s *Service) CreatePlaylist(ctx context.Context, req *pb.CreatePlaylistRequest) (*pb.CreatePlaylistResponse, error) {
+func (s *Service) HandleCreatePlaylist(ctx context.Context, req *pb.CreatePlaylistRequest) (*pb.CreatePlaylistResponse, error) {
 	if req.GetOwnerId() <= 0 || req.GetName() == "" {
 		return nil, status.Error(codes.InvalidArgument, "owner_id and name are required")
 	}
@@ -73,6 +87,7 @@ func (s *Service) CreatePlaylist(ctx context.Context, req *pb.CreatePlaylistRequ
 	// l'authentification vient de vérifier.
 	queries := db.New(s.pool)
 	created, err := s.repo.Create(ctx, CreateParams{
+		PublicID:    req.GetPlaylistPublicId(),
 		OwnerID:     req.GetOwnerId(),
 		Name:        req.GetName(),
 		Visibility:  db.ResourceVisibility(visibility),
@@ -81,10 +96,17 @@ func (s *Service) CreatePlaylist(ctx context.Context, req *pb.CreatePlaylistRequ
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	_, _ = s.appendEventLog(ctx, queries, "Playlist", created.PublicID.String(), "playlist.created", map[string]any{
+		"playlist_id": created.ID,
+		"public_id":   created.PublicID.String(),
+		"name":        created.Name,
+		"owner_id":    created.OwnerID,
+		"visibility":  string(created.Visibility),
+	})
 	return &pb.CreatePlaylistResponse{Playlist: playlistDTO(ctx, queries, created)}, nil
 }
 
-func (s *Service) SetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylistVisibilityRequest) (*pb.SetPlaylistVisibilityResponse, error) {
+func (s *Service) HandleSetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylistVisibilityRequest) (*pb.SetPlaylistVisibilityResponse, error) {
 	if req.GetPlaylistId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
 	}
@@ -96,6 +118,12 @@ func (s *Service) SetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylist
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	_, _ = s.appendEventLog(ctx, db.New(s.pool), "Playlist", updated.PublicID.String(), "playlist.permission_updated", map[string]any{
+		"playlist_id": updated.ID,
+		"public_id":   updated.PublicID.String(),
+		"visibility":  string(updated.Visibility),
+		"action":      "visibility_updated",
+	})
 	return &pb.SetPlaylistVisibilityResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
@@ -103,7 +131,7 @@ func (s *Service) SetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylist
 // qu'il puisse la trouver si elle est privée et l'éditer si sa licence est
 // invited_only (V.2.3). Seul le propriétaire peut inviter ; pas de flux
 // d'acceptation séparé, comme pour InviteToEvent.
-func (s *Service) InviteToPlaylist(ctx context.Context, req *pb.InviteToPlaylistRequest) (*pb.InviteToPlaylistResponse, error) {
+func (s *Service) HandleInviteToPlaylist(ctx context.Context, req *pb.InviteToPlaylistRequest) (*pb.InviteToPlaylistResponse, error) {
 	if req.GetPlaylistId() <= 0 || req.GetInviterUserId() <= 0 || req.GetInviteeUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id, inviter_user_id and invitee_user_id are required")
 	}
@@ -115,6 +143,17 @@ func (s *Service) InviteToPlaylist(ctx context.Context, req *pb.InviteToPlaylist
 	if err := s.repo.AddMember(ctx, req.GetPlaylistId(), req.GetInviteeUserId()); err != nil {
 		return nil, databaseError(err)
 	}
+
+	if p, err := db.New(s.pool).GetPlaylistByID(ctx, req.GetPlaylistId()); err == nil {
+		_, _ = s.appendEventLog(ctx, db.New(s.pool), "Playlist", p.PublicID.String(), "playlist.permission_updated", map[string]any{
+			"playlist_id": p.ID,
+			"public_id":   p.PublicID.String(),
+			"invitee_id":  req.GetInviteeUserId(),
+			"role":        "editor",
+			"action":      "permission_upgraded",
+		})
+	}
+
 	return &pb.InviteToPlaylistResponse{}, nil
 }
 
@@ -124,7 +163,7 @@ func (s *Service) InviteToPlaylist(ctx context.Context, req *pb.InviteToPlaylist
 // UserService.UploadAvatar (internal/user/service.go), à qui ce commentaire
 // renvoie pour le détail du raisonnement (écriture avant commit, suppression
 // des anciens fichiers seulement après).
-func (s *Service) SetPlaylistCover(ctx context.Context, req *pb.SetPlaylistCoverRequest) (*pb.SetPlaylistCoverResponse, error) {
+func (s *Service) HandleSetPlaylistCover(ctx context.Context, req *pb.SetPlaylistCoverRequest) (*pb.SetPlaylistCoverResponse, error) {
 	if req.GetPlaylistId() <= 0 || req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id and user_id are required")
 	}
@@ -185,12 +224,18 @@ func (s *Service) SetPlaylistCover(ctx context.Context, req *pb.SetPlaylistCover
 		s.covers.Delete(key)
 	}
 
+	_, _ = s.appendEventLog(ctx, db.New(s.pool), "Playlist", updated.PublicID.String(), "playlist.cover_updated", map[string]any{
+		"playlist_id": updated.ID,
+		"public_id":   updated.PublicID.String(),
+		"cover_key":   thumbKey,
+	})
+
 	return &pb.SetPlaylistCoverResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
 // DeletePlaylistCover retire la cover courante, s'il y en a une -- pas
 // d'erreur si la playlist n'en avait pas.
-func (s *Service) DeletePlaylistCover(ctx context.Context, req *pb.DeletePlaylistCoverRequest) (*pb.DeletePlaylistCoverResponse, error) {
+func (s *Service) HandleDeletePlaylistCover(ctx context.Context, req *pb.DeletePlaylistCoverRequest) (*pb.DeletePlaylistCoverResponse, error) {
 	if req.GetPlaylistId() <= 0 || req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id and user_id are required")
 	}
@@ -211,10 +256,16 @@ func (s *Service) DeletePlaylistCover(ctx context.Context, req *pb.DeletePlaylis
 	if err != nil {
 		return nil, databaseError(err)
 	}
+
+	_, _ = s.appendEventLog(ctx, db.New(s.pool), "Playlist", updated.PublicID.String(), "playlist.cover_deleted", map[string]any{
+		"playlist_id": updated.ID,
+		"public_id":   updated.PublicID.String(),
+	})
+
 	return &pb.DeletePlaylistCoverResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
-func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlaylistRequest) (*pb.AddSongToPlaylistResponse, error) {
+func (s *Service) HandleAddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlaylistRequest) (*pb.AddSongToPlaylistResponse, error) {
 	if req.GetPlaylistId() <= 0 || req.GetDeezerSongId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id and deezer_song_id are required")
 	}
@@ -256,7 +307,7 @@ func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlayli
 	// ligne) avant d'appliquer le changement, pour que revision reste sans
 	// trou et totalement ordonnée -- voir le commentaire en tête de
 	// db/query/playlists.sql.
-	revision, err := queries.BumpPlaylistRevision(ctx, req.GetPlaylistId())
+	bump, err := queries.BumpPlaylistRevision(ctx, req.GetPlaylistId())
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -273,8 +324,12 @@ func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlayli
 	}); err != nil {
 		return nil, databaseError(err)
 	}
-	if err := appendPlaylistOp(ctx, queries, req.GetPlaylistId(), revision, req.GetUserId(),
-		db.PlaylistOpTypeAddSong, map[string]any{"playlist_song_id": song.ID, "song_id": storedSong.ID}); err != nil {
+	playlistPublicID := req.GetPlaylistPublicId()
+	if playlistPublicID == "" {
+		playlistPublicID = bump.PublicID
+	}
+	if _, err := s.appendEventLog(ctx, queries, "Playlist", playlistPublicID,
+		"playlist.song_added", map[string]any{"playlist_song_id": song.ID, "song_id": storedSong.ID, "actor_id": req.GetUserId()}); err != nil {
 		return nil, err
 	}
 	if err := commitTx(ctx, tx, "could not save playlist song"); err != nil {
@@ -295,7 +350,7 @@ func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlayli
 	}, nil
 }
 
-func (s *Service) RemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSongFromPlaylistRequest) (*pb.RemoveSongFromPlaylistResponse, error) {
+func (s *Service) HandleRemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSongFromPlaylistRequest) (*pb.RemoveSongFromPlaylistResponse, error) {
 	if req.GetPlaylistId() <= 0 || req.GetPlaylistSongId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id and playlist_song_id are required")
 	}
@@ -312,7 +367,7 @@ func (s *Service) RemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSong
 		return nil, databaseError(err)
 	}
 
-	revision, err := queries.BumpPlaylistRevision(ctx, req.GetPlaylistId())
+	bump, err := queries.BumpPlaylistRevision(ctx, req.GetPlaylistId())
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -326,8 +381,16 @@ func (s *Service) RemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSong
 	}); err != nil {
 		return nil, databaseError(err)
 	}
-	if err := appendPlaylistOp(ctx, queries, req.GetPlaylistId(), revision, req.GetUserId(),
-		db.PlaylistOpTypeRemoveSong, map[string]any{"playlist_song_id": req.GetPlaylistSongId()}); err != nil {
+	playlistPublicID := req.GetPlaylistPublicId()
+	if playlistPublicID == "" {
+		playlistPublicID = bump.PublicID
+	}
+	if _, err := s.appendEventLog(
+		ctx,
+		queries,
+		"Playlist",
+		playlistPublicID,
+		"playlist.song_removed", map[string]any{"playlist_song_id": req.GetPlaylistSongId(), "actor_id": req.GetUserId()}); err != nil {
 		return nil, err
 	}
 	if err := commitTx(ctx, tx, "could not remove playlist song"); err != nil {
@@ -344,7 +407,7 @@ func (s *Service) RemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSong
 	}, nil
 }
 
-func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (*pb.GetPlaylistResponse, error) {
+func (s *Service) HandleGetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (*pb.GetPlaylistResponse, error) {
 	if req.GetPlaylistId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
 	}
@@ -363,21 +426,40 @@ func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (
 	return &pb.GetPlaylistResponse{Playlist: playlistDTO(ctx, queries, found), Songs: playlistSongsDTO(songs)}, nil
 }
 
-// appendPlaylistOp journalise une mutation dans playlist_ops, à la revision
-// que BumpPlaylistRevision vient de retourner (étape 3 du schéma décrit en
-// tête de db/query/playlists.sql).
-func appendPlaylistOp(ctx context.Context, queries *db.Queries, playlistID, revision, actorID int64, opType db.PlaylistOpType, payload map[string]any) error {
+// appendEventLog journalise une mutation dans event_log avec un sequence_id global et la transmet à EventStreamer.
+func (s *Service) appendEventLog(ctx context.Context, queries *db.Queries, aggregateType, aggregateID string, eventType string, payload map[string]any) (db.EventLog, error) {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return status.Error(codes.Internal, "could not encode playlist op payload")
+		return db.EventLog{}, status.Error(codes.Internal, "could not encode event log payload")
 	}
-	if _, err := queries.AppendPlaylistOp(ctx, db.AppendPlaylistOpParams{
-		PlaylistID: playlistID, Revision: revision, ActorID: optionalInt8(actorID),
-		OpType: opType, Payload: encoded,
-	}); err != nil {
-		return databaseError(err)
+	var clientID pgtype.Text
+	if cid := clientIDFromContext(ctx); cid != "" {
+		clientID = pgtype.Text{String: cid, Valid: true}
 	}
-	return nil
+	row, err := queries.AppendGlobalEventLog(ctx, db.AppendGlobalEventLogParams{
+		AggregateType: aggregateType,
+		AggregateID:   aggregateID,
+		EventType:     eventType,
+		Payload:       encoded,
+		ClientID:      clientID,
+	})
+	if err != nil {
+		return db.EventLog{}, databaseError(err)
+	}
+	if s.streamer != nil {
+		_ = s.streamer.PublishEvent(ctx, row)
+	}
+	return row, nil
+}
+
+func clientIDFromContext(ctx context.Context) string {
+	if ident, ok := authn.FromContext(ctx); ok && ident.ClientID != "" {
+		return ident.ClientID
+	}
+	if cid := dobermann.ExtractClientID(ctx); cid != "" {
+		return cid
+	}
+	return ""
 }
 
 // fetchPlaylistWithSongs charge une playlist et ses chansons, déjà converties en DTO.

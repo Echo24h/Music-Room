@@ -44,12 +44,13 @@ type AttemptStore interface {
 }
 
 type Result struct {
-	SessionToken  string
-	ExpiresAt     time.Time
-	UserPublicID  string
-	DisplayName   string
-	Email         string
-	EmailVerified bool
+	SessionToken    string
+	SessionPublicID string
+	ExpiresAt       time.Time
+	UserPublicID    string
+	DisplayName     string
+	Email           string
+	EmailVerified   bool
 }
 
 type Service struct {
@@ -122,12 +123,13 @@ func (s *Service) Login(ctx context.Context, email, password string) (Result, er
 	}
 
 	return Result{
-		SessionToken:  token,
-		ExpiresAt:     sess.ExpiresAt,
-		UserPublicID:  creds.PublicID,
-		DisplayName:   creds.DisplayName,
-		Email:         creds.Email,
-		EmailVerified: creds.EmailVerified,
+		SessionToken:    token,
+		SessionPublicID: sess.PublicID,
+		ExpiresAt:       sess.ExpiresAt,
+		UserPublicID:    creds.PublicID,
+		DisplayName:     creds.DisplayName,
+		Email:           creds.Email,
+		EmailVerified:   creds.EmailVerified,
 	}, nil
 }
 

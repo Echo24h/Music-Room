@@ -1,0 +1,24 @@
+builders:
+  migration_registry_builder:
+    import: "package:hydration/builders/migration_builder.dart"
+    builder_factories: ["migrationRegistryBuilder"]
+    build_extensions: {"$lib$": ["core/database/database.migrations.dart"]}
+    auto_apply: root_package
+    build_to: source
+    runs_before: ["drift_dev:drift_dev"]
+
+  schema_fields_builder:
+    import: "package:hydration/builders/schema_fields_builder.dart"
+    builder_factories: ["schemaFieldsBuilder"]
+    build_extensions: {"$lib$": ["core/database/database.fields.dart"]}
+    auto_apply: root_package
+    build_to: source
+    runs_before: ["drift_dev:drift_dev"]
+
+  hydration_parser_builder:
+    import: "package:hydration/builders/hydration_parser_builder.dart"
+    builder_factories: ["hydrationParserBuilder"]
+    build_extensions: {"$lib$": ["core/hydration/src/gen/screen.hydration.dart"]}
+    auto_apply: root_package
+    build_to: source
+    runs_before: ["drift_dev:drift_dev"]

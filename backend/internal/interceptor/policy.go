@@ -106,19 +106,7 @@ type Policy struct {
 // walks the proto registry and fails the build for a missing entry, so the
 // runtime denial is a backstop, not the mechanism.
 var policies = map[string]Policy{
-	// --- AuthService: the way in. Nothing to authenticate against yet. -------
-	"/music_room.v1.AuthService/Register":             {Public: true},
-	"/music_room.v1.AuthService/Login":                {Public: true},
-	"/music_room.v1.AuthService/OAuthLogin":           {Public: true},
-	"/music_room.v1.AuthService/RequestPasswordReset": {Public: true},
-	"/music_room.v1.AuthService/ResetPassword":        {Public: true},
-	// Public so that logging out with an already-dead session still succeeds
-	// instead of failing Unauthenticated: the handler reads the token itself.
-	"/music_room.v1.AuthService/Logout": {Public: true},
-	// Authenticated, no object check. Both act on the session's own account:
-	// the address a code goes to, and the account a code may verify, come
-	// from the identity, never from the request. A public VerifyEmail let
-	// anyone guess 6 digits until some account got verified.
+	// --- AuthService: account verification and OAuth linking (requires auth) -
 	"/music_room.v1.AuthService/RequestEmailVerification": {},
 	"/music_room.v1.AuthService/VerifyEmail":              {},
 	"/music_room.v1.AuthService/LinkOAuthAccount":         {},
@@ -142,25 +130,25 @@ var policies = map[string]Policy{
 	"/music_room.v1.UserService/UpdateUserProfile": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
-			{Type: authz.TypeUser, IDField: "user_public_id", Permission: authz.PermUserEditProfile},
+			{Type: authz.TypeUser, IDField: "user_public_id", Permission: authz.PermUserEditProfile, NotFound: true},
 		},
 	},
 	"/music_room.v1.UserService/SetMusicPreferences": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
-			{Type: authz.TypeUser, IDField: "user_public_id", Permission: authz.PermUserManagePreferences},
+			{Type: authz.TypeUser, IDField: "user_public_id", Permission: authz.PermUserManagePreferences, NotFound: true},
 		},
 	},
 	"/music_room.v1.UserService/UploadAvatar": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
-			{Type: authz.TypeUser, IDField: "user_public_id", Permission: authz.PermUserEditProfile},
+			{Type: authz.TypeUser, IDField: "user_public_id", Permission: authz.PermUserEditProfile, NotFound: true},
 		},
 	},
 	"/music_room.v1.UserService/DeleteAvatar": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
-			{Type: authz.TypeUser, IDField: "user_public_id", Permission: authz.PermUserEditProfile},
+			{Type: authz.TypeUser, IDField: "user_public_id", Permission: authz.PermUserEditProfile, NotFound: true},
 		},
 	},
 
@@ -230,14 +218,14 @@ var policies = map[string]Policy{
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
 			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
-				Permission: authz.PermPlaylistEditSongs, Resolve: true},
+				Permission: authz.PermPlaylistEditSongs, Resolve: true, NotFound: true},
 		},
 		Residual: "playlist_song_id must belong to this playlist -- scoped by the query",
 	},
 	"/music_room.v1.PlaylistService/SetPlaylistVisibility": {
 		Require: []Requirement{
 			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
-				Permission: authz.PermPlaylistChangeVisibility, Resolve: true},
+				Permission: authz.PermPlaylistChangeVisibility, Resolve: true, NotFound: true},
 		},
 	},
 	"/music_room.v1.PlaylistService/SetPlaylistCover": {
@@ -263,7 +251,7 @@ var policies = map[string]Policy{
 			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
 				Permission: authz.PermPlaylistInvite, Resolve: true},
 			{Type: authz.TypeUser, IDField: "invitee_user_public_id",
-				Permission: authz.PermUserReceiveInvitation, Resolve: true},
+				Permission: authz.PermUserReceiveInvitation, Resolve: true, NotFound: true},
 		},
 		Residual: "no invitation already pending for this invitee",
 	},
@@ -332,7 +320,7 @@ var policies = map[string]Policy{
 			{Type: authz.TypeEvent, IDField: "event_public_id",
 				Permission: authz.PermEventInvite, Resolve: true},
 			{Type: authz.TypeUser, IDField: "invitee_user_public_id",
-				Permission: authz.PermUserReceiveInvitation, Resolve: true},
+				Permission: authz.PermUserReceiveInvitation, Resolve: true, NotFound: true},
 		},
 	},
 	// can_suggest_song and can_vote carry the vote licence, including the
@@ -344,7 +332,7 @@ var policies = map[string]Policy{
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
 			{Type: authz.TypeEvent, IDField: "event_public_id",
-				Permission: authz.PermEventSuggestSong, Resolve: true},
+				Permission: authz.PermEventSuggestSong, Resolve: true, NotFound: true},
 		},
 		Residual: "events.status in (scheduled, live); venue radius under a location_time licence",
 	},
@@ -411,7 +399,7 @@ var policies = map[string]Policy{
 		CallerPublicIDField: "revoker_user_public_id",
 		Require: []Requirement{
 			{Type: authz.TypeDevice, IDField: "device_public_id",
-				Permission: authz.PermDeviceRevokeControl, Resolve: true},
+				Permission: authz.PermDeviceRevokeControl, Resolve: true, NotFound: true},
 		},
 		Residual: "license_id must belong to this device -- scoped by the query",
 	},
@@ -434,4 +422,14 @@ var policies = map[string]Policy{
 var allowedWithoutPolicy = map[string]bool{
 	"/grpc.reflection.v1.ServerReflection/ServerReflectionInfo":      true,
 	"/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo": true,
+
+	// GoodDogs SyncService: authentication and session synchronization handled directly by Dobermann
+	"/gooddogs.v1.SyncService/Register":             true,
+	"/gooddogs.v1.SyncService/Login":                true,
+	"/gooddogs.v1.SyncService/OAuthLogin":           true,
+	"/gooddogs.v1.SyncService/RequestPasswordReset": true,
+	"/gooddogs.v1.SyncService/ResetPassword":        true,
+	"/gooddogs.v1.SyncService/Logout":               true,
+	"/gooddogs.v1.SyncService/ValidateSession":      true,
+	"/gooddogs.v1.SyncService/ObserveGlobalEvents":  true,
 }

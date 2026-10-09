@@ -31,12 +31,13 @@ type TokenGenerator interface {
 // Result : identique a celui du login classique. le client ne voit pas la
 // difference entre une connexion par mot de passe et une connexion sociale.
 type Result struct {
-	SessionToken  string
-	ExpiresAt     time.Time
-	UserPublicID  string
-	DisplayName   string
-	Email         string
-	EmailVerified bool
+	SessionToken    string
+	SessionPublicID string
+	ExpiresAt       time.Time
+	UserPublicID    string
+	DisplayName     string
+	Email           string
+	EmailVerified   bool
 }
 
 type Service struct {
@@ -94,12 +95,13 @@ func (s *Service) Login(ctx context.Context, providerName, code, redirectURI str
 	}
 
 	return Result{
-		SessionToken:  token,
-		ExpiresAt:     sess.ExpiresAt,
-		UserPublicID:  creds.PublicID,
-		DisplayName:   creds.DisplayName,
-		Email:         creds.Email,
-		EmailVerified: creds.EmailVerified,
+		SessionToken:    token,
+		SessionPublicID: sess.PublicID,
+		ExpiresAt:       sess.ExpiresAt,
+		UserPublicID:    creds.PublicID,
+		DisplayName:     creds.DisplayName,
+		Email:           creds.Email,
+		EmailVerified:   creds.EmailVerified,
 	}, nil
 }
 

@@ -2,6 +2,8 @@ syntax = "proto3";
 package music_room.v1;
 
 import "google/api/annotations.proto";
+import "models/models.proto";
+import "command/command.proto";
 import "music_room/v1/dto/user.proto";
 
 option go_package = "music_room/v1;pbv1";
@@ -102,6 +104,11 @@ service UserService {
 // Get user for a specific user ID
 
 message GetUserRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 id = 1;
   int64 viewer_id = 2; // 0 = anonymous: only publicly visible fields come back.
   string public_id = 3;
@@ -109,10 +116,16 @@ message GetUserRequest {
 }
 
 message GetUserResponse {
+  option (models.generate) = true;
   UserDTO user = 1;
 }
 
 message UpdateUserProfileRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "user_public_id";
+  option (models.generate) = true;
+
   int64 user_id = 1;
   string first_name = 2;
   string last_name = 3;
@@ -132,10 +145,16 @@ message UpdateUserProfileRequest {
 }
 
 message UpdateUserProfileResponse {
+  option (models.generate) = true;
   UserDTO user = 1;
 }
 
 message UploadAvatarRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "user_public_id";
+  option (models.generate) = true;
+
   int64 user_id = 1;
   bytes image_data = 2;
   string content_type = 3; // image/png | image/jpeg | image/webp
@@ -143,52 +162,82 @@ message UploadAvatarRequest {
 }
 
 message UploadAvatarResponse {
+  option (models.generate) = true;
   UserDTO user = 1;
 }
 
 message DeleteAvatarRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "user_public_id";
+  option (models.generate) = true;
+
   int64 user_id = 1;
   string user_public_id = 2; // the caller; must match the session.
 }
 
 message DeleteAvatarResponse {
+  option (models.generate) = true;
   UserDTO user = 1;
 }
 
 message SetMusicPreferencesRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "user_public_id";
+  option (models.generate) = true;
+
   int64 user_id = 1;
   repeated MusicPreferenceDTO preferences = 2;
   string user_public_id = 3; // the caller; must match the session.
 }
 
 message SetMusicPreferencesResponse {
+  option (models.generate) = true;
   repeated MusicPreferenceDTO preferences = 1;
 }
 
 // Get friends for a specific user ID
 
 message GetFriendsRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 user_id = 1;
   string user_public_id = 2; // the caller; must match the session.
 }
 
 message GetFriendsResponse {
+  option (models.generate) = true;
   repeated FriendDTO friends = 1;
 }
 
 // Get friend for a specific friend ID, scoped to the viewer's own friendships
 
 message GetFriendRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 id = 1;
   int64 viewer_id = 2;
   string viewer_public_id = 3; // the caller; must match the session.
 }
 
 message GetFriendResponse {
+  option (models.generate) = true;
   FriendDTO friend = 1;
 }
 
 message SendFriendRequestRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "requester_public_id";
+  option (models.generate) = true;
+
   int64 requester_id = 1;
   int64 addressee_id = 2;
   string message = 3;
@@ -197,60 +246,100 @@ message SendFriendRequestRequest {
 }
 
 message SendFriendRequestResponse {
+  option (models.generate) = true;
   FriendRequestDTO request = 1;
 }
 
 message ListFriendRequestsRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 user_id = 1;
   string direction = 2; // incoming | outgoing
   string user_public_id = 3; // the caller; must match the session.
 }
 
 message ListFriendRequestsResponse {
+  option (models.generate) = true;
   repeated FriendRequestDTO requests = 1;
 }
 
 message AcceptFriendRequestRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "addressee_public_id";
+  option (models.generate) = true;
+
   int64 request_id = 1;
   int64 addressee_id = 2; // must be the request's addressee
   string addressee_public_id = 3; // the caller; must match the session.
 }
 
 message AcceptFriendRequestResponse {
+  option (models.generate) = true;
   FriendDTO friend = 1;
 }
 
 message DeclineFriendRequestRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "addressee_public_id";
+  option (models.generate) = true;
+
   int64 request_id = 1;
   int64 addressee_id = 2;
   string addressee_public_id = 3; // the caller; must match the session.
 }
 
-message DeclineFriendRequestResponse {}
+message DeclineFriendRequestResponse {
+  option (models.generate) = true;
+}
 
 message BlockUserRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "blocker_public_id";
+  option (models.generate) = true;
+
   int64 blocker_id = 1;
   int64 blocked_id = 2;
   string blocker_public_id = 3; // the caller; must match the session.
   string blocked_public_id = 4;
 }
 
-message BlockUserResponse {}
+message BlockUserResponse {
+  option (models.generate) = true;
+}
 
 message UnblockUserRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "blocker_public_id";
+  option (models.generate) = true;
+
   int64 blocker_id = 1;
   int64 blocked_id = 2;
   string blocker_public_id = 3; // the caller; must match the session.
   string blocked_public_id = 4;
 }
 
-message UnblockUserResponse {}
+message UnblockUserResponse {
+  option (models.generate) = true;
+}
 
 message ListBlockedUsersRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 blocker_id = 1;
   string blocker_public_id = 2; // the caller; must match the session.
 }
 
 message ListBlockedUsersResponse {
+  option (models.generate) = true;
   repeated BlockedUserDTO blocked_users = 1;
 }

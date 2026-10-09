@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package music_room.v1;
 
+import "models/models.proto";
 import "music_room/v1/dto/song.proto";
 
 option go_package = "music_room/v1;pbv1";
@@ -9,6 +10,8 @@ option go_package = "music_room/v1;pbv1";
 // Data types for the event service (Music Track Vote / live playlist).
 
 message MusicEventDTO {
+  option (models.generate) = true;
+
   int64 id = 1;
   string public_id = 2;
   int64 host_id = 3;
@@ -26,6 +29,8 @@ message MusicEventDTO {
 // A member of an event: the host, or a user invited to a private event so
 // they can find it, suggest songs and vote (V.2.1 visibility management).
 message EventMemberDTO {
+  option (models.generate) = true;
+
   int64 user_id = 1;
   string display_name = 2;
   string role = 3; // owner | admin | editor | viewer
@@ -34,6 +39,8 @@ message EventMemberDTO {
 
 // One song in the live vote queue of an event.
 message EventQueueEntryDTO {
+  option (models.generate) = true;
+
   int64 id = 1;
   // The id a client names this entry by when voting for it.
   string public_id = 8;
@@ -49,6 +56,8 @@ message EventQueueEntryDTO {
 // Position_ms is the playhead as of updated_at; a client computes the live
 // position as position_ms + (now - updated_at) when not paused.
 message EventPlaybackDTO {
+  option (models.generate) = true;
+
   int64 event_id = 1;
   int64 current_queue_entry_id = 2; // 0 = nothing playing yet.
   bool is_paused = 3;

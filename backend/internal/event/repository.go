@@ -9,6 +9,7 @@ import (
 	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/authz/outbox"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Repository holds the event mutations that owe permission tuples: creation,
@@ -79,7 +80,10 @@ func (r *Repository) Create(ctx context.Context, params CreateParams) (sqlc.Even
 
 			for _, songID := range params.SourceSongIDs {
 				entry, err := queries.SuggestSongToQueue(ctx, sqlc.SuggestSongToQueueParams{
-					EventID: created.ID, SongID: songID, SuggestedByID: params.Insert.HostID,
+					PublicID:      pgtype.Text{Valid: false},
+					EventID:       created.ID,
+					SongID:        songID,
+					SuggestedByID: params.Insert.HostID,
 				})
 				if err != nil {
 					return sqlc.Event{}, nil, err
@@ -150,7 +154,7 @@ func (r *Repository) AddMember(ctx context.Context, eventID, userID int64) error
 // writes only the `parent` tuple. The entry stays viewable and votable through
 // its event and simply has nobody holding can_remove through `suggester`, which
 // is the correct outcome for an anonymous suggestion rather than a gap.
-func (r *Repository) SuggestSong(ctx context.Context, eventID, songID, suggesterID int64) (sqlc.EventQueueEntry, error) {
+func (r *Repository) SuggestSong(ctx context.Context, eventID, songID, suggesterID int64, queueEntryPublicID string) (sqlc.EventQueueEntry, error) {
 	return outbox.InTx(ctx, r.outbox, r.db,
 		func(ctx context.Context, tx pgx.Tx) (sqlc.EventQueueEntry, []authz.Change, error) {
 			queries := sqlc.New(tx)
@@ -170,7 +174,10 @@ func (r *Repository) SuggestSong(ctx context.Context, eventID, songID, suggester
 			}
 
 			entry, err := queries.SuggestSongToQueue(ctx, sqlc.SuggestSongToQueueParams{
-				EventID: eventID, SongID: songID, SuggestedByID: suggesterID,
+				PublicID:      pgtype.Text{String: queueEntryPublicID, Valid: queueEntryPublicID != ""},
+				EventID:       eventID,
+				SongID:        songID,
+				SuggestedByID: suggesterID,
 			})
 			if err != nil {
 				return sqlc.EventQueueEntry{}, nil, err

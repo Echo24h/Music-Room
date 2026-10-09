@@ -1,0 +1,11 @@
+import 'package:hydration/hydration.dart';
+
+CREATE TABLE songs (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    lyrics TEXT NOT NULL,
+    bpm INT,
+    audio_key TEXT,
+    hydration_status ENUM(HydrationStatus) NOT NULL DEFAULT 2
+);

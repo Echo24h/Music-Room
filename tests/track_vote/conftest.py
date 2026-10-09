@@ -17,7 +17,7 @@ def create_event(api):
     def _create(host_id, **overrides):
         payload = {"host_id": host_id, "name": overrides.pop("name", "Test Event")}
         payload.update(overrides)
-        return api.post("/v1/events", json=payload)
+        return api.as_user(host_id).post("/v1/events", json=payload)
 
     return _create
 
@@ -31,10 +31,12 @@ def suggest(api):
     donc PAS dans body["queue"] de la réponse -- seulement dans
     body["playback"]["currentSong"]."""
 
-    def _suggest(event_id, user_id, song):
-        return api.post(
+    def _suggest(event_id, user_id, song, **kwargs):
+        payload = {"deezer_song_id": song["deezer_song_id"], "user_id": user_id}
+        payload.update(kwargs)
+        return api.as_user(user_id).post(
             f"/v1/events/{event_id}/queue",
-            json={"deezer_song_id": song["deezer_song_id"], "user_id": user_id},
+            json=payload,
         )
 
     return _suggest
@@ -48,7 +50,7 @@ def vote(api):
     laisser à 0.0 par défaut ne fausse aucun autre test."""
 
     def _vote(event_id, entry_id, user_id, lat=0.0, lon=0.0):
-        return api.post(
+        return api.as_user(user_id).post(
             f"/v1/events/{event_id}/queue/{entry_id}/vote",
             json={"user_id": user_id, "voter_latitude": lat, "voter_longitude": lon},
         )

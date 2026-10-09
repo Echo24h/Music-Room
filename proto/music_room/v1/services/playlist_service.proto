@@ -3,6 +3,8 @@ syntax = "proto3";
 package music_room.v1;
 
 import "google/api/annotations.proto";
+import "models/models.proto";
+import "command/command.proto";
 import "music_room/v1/dto/playlist.proto";
 
 option go_package = "music_room/v1;pbv1";
@@ -70,26 +72,45 @@ service PlaylistService {
 }
 
 message CreatePlaylistRequest {
+  option (command.generate_command) = true;
+  option (command.is_create_aggregate) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (models.generate) = true;
+
   int64 owner_id = 1;
   string name = 2;
   string visibility = 3;
   string edit_license = 4; // everyone | invited_only, defaults to "everyone" when empty.
   string owner_public_id = 5; // the caller; must match the session.
+  string playlist_public_id = 6; // client-supplied UUID for offline creation idempotency (optional).
 }
 message CreatePlaylistResponse {
+  option (models.generate) = true;
   PlaylistDTO playlist = 1;
 }
 
 message SetPlaylistVisibilityRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (command.parent_entity_id_field) = "playlist_public_id";
+  option (models.generate) = true;
+
   int64 playlist_id = 1;
   string visibility = 2;
   string playlist_public_id = 3;
 }
 message SetPlaylistVisibilityResponse {
+  option (models.generate) = true;
   PlaylistDTO playlist = 1;
 }
 
 message AddSongToPlaylistRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (command.parent_entity_id_field) = "playlist_public_id";
+  option (command.is_collection_add) = true;
+  option (models.generate) = true;
+
   int64 playlist_id = 1;
   int64 deezer_song_id = 2; // The ID of the song from the music provider service, not the internal song ID.
   int64 user_id = 3;
@@ -97,11 +118,18 @@ message AddSongToPlaylistRequest {
   string user_public_id = 5; // the caller; must match the session.
 }
 message AddSongToPlaylistResponse {
+  option (models.generate) = true;
   PlaylistDTO playlist = 1;
   repeated PlaylistSongDTO songs = 2;
 }
 
 message RemoveSongFromPlaylistRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (command.parent_entity_id_field) = "playlist_public_id";
+  option (command.is_collection_add) = false;
+  option (models.generate) = true;
+
   int64 playlist_id = 1;
   int64 playlist_song_id = 2;
   int64 user_id = 3;
@@ -109,22 +137,34 @@ message RemoveSongFromPlaylistRequest {
   string user_public_id = 5; // the caller; must match the session.
 }
 message RemoveSongFromPlaylistResponse {
+  option (models.generate) = true;
   PlaylistDTO playlist = 1;
   repeated PlaylistSongDTO songs = 2;
 }
 
 message GetPlaylistRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 playlist_id = 1;
   int64 viewer_id = 2; // must be able to view the playlist.
   string playlist_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
 message GetPlaylistResponse {
+  option (models.generate) = true;
   PlaylistDTO playlist = 1;
   repeated PlaylistSongDTO songs = 2;
 }
 
 message InviteToPlaylistRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (command.parent_entity_id_field) = "playlist_public_id";
+  option (models.generate) = true;
+
   int64 playlist_id = 1;
   int64 inviter_user_id = 2; // must be the playlist's owner.
   int64 invitee_user_id = 3;
@@ -132,9 +172,16 @@ message InviteToPlaylistRequest {
   string inviter_user_public_id = 5; // the caller; must match the session.
   string invitee_user_public_id = 6;
 }
-message InviteToPlaylistResponse {}
+message InviteToPlaylistResponse {
+  option (models.generate) = true;
+}
 
 message SetPlaylistCoverRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (command.parent_entity_id_field) = "playlist_public_id";
+  option (models.generate) = true;
+
   int64 playlist_id = 1;
   int64 user_id = 2; // must be the playlist's owner.
   bytes image_data = 3;
@@ -143,15 +190,22 @@ message SetPlaylistCoverRequest {
   string user_public_id = 6; // the caller; must match the session.
 }
 message SetPlaylistCoverResponse {
+  option (models.generate) = true;
   PlaylistDTO playlist = 1;
 }
 
 message DeletePlaylistCoverRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (command.parent_entity_id_field) = "playlist_public_id";
+  option (models.generate) = true;
+
   int64 playlist_id = 1;
   int64 user_id = 2; // must be the playlist's owner.
   string playlist_public_id = 3;
   string user_public_id = 4; // the caller; must match the session.
 }
 message DeletePlaylistCoverResponse {
+  option (models.generate) = true;
   PlaylistDTO playlist = 1;
 }

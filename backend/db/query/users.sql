@@ -78,4 +78,10 @@ UPDATE users
 SET password_hash = $2
 WHERE id = $1
   AND status <> 'deleted';
+
+-- name: GetUsersByPublicIDs :many
+SELECT id, public_id, display_name, email, status, created_at, updated_at
+FROM users
+WHERE public_id = ANY($1::uuid[]);
+
   

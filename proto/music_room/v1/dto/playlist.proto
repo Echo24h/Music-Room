@@ -2,11 +2,14 @@ syntax = "proto3";
 
 package music_room.v1;
 
+import "models/models.proto";
 import "music_room/v1/dto/song.proto";
 
 option go_package = "music_room/v1;pbv1";
 
 message PlaylistDTO {
+  option (models.generate) = true;
+
   int64 id = 1;
   string public_id = 2;
   int64 owner_id = 3;
@@ -23,6 +26,8 @@ message PlaylistDTO {
 }
 
 message PlaylistSongDTO {
+  option (models.generate) = true;
+
   int64 id = 1;
   int64 playlist_id = 2;
   int64 song_id = 3;

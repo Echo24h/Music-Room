@@ -88,8 +88,8 @@ def test_location_time_enforces_venue_radius(
         vote_window_timezone=VENUE_TZ,
     )
     event_id = int(body["event"]["id"])
-    suggest(event_id, host, make_song())
-    _, body = suggest(event_id, host, make_song())
+    suggest(event_id, host, make_song(), suggester_latitude=PARIS[0], suggester_longitude=PARIS[1])
+    _, body = suggest(event_id, host, make_song(), suggester_latitude=PARIS[0], suggester_longitude=PARIS[1])
     entry_id = int(body["queue"][0]["id"])
 
     # Vote envoyé depuis Madrid : bien en dehors du rayon de 200m -> refusé.
@@ -112,20 +112,26 @@ def test_location_time_enforces_daily_window(
     host = make_user()
     voter = make_user()
     start, end = _window_excluding_now(VENUE_TZ)
-    _, body = create_event(
-        host,
-        vote_license="location_time",
-        venue_latitude=PARIS[0],
-        venue_longitude=PARIS[1],
-        venue_radius_meters=200,
-        vote_window_start=start,
-        vote_window_end=end,
-        vote_window_timezone=VENUE_TZ,
-    )
+    _, body = create_event(host)
     event_id = int(body["event"]["id"])
     suggest(event_id, host, make_song())
     _, body = suggest(event_id, host, make_song())
     entry_id = int(body["queue"][0]["id"])
+
+    # Met à jour la licence vers location_time avec créneau excluant maintenant.
+    api.as_user(host).patch(
+        f"/v1/events/{event_id}/vote-license",
+        json={
+            "user_id": host,
+            "vote_license": "location_time",
+            "venue_latitude": PARIS[0],
+            "venue_longitude": PARIS[1],
+            "venue_radius_meters": 200,
+            "vote_window_start": start,
+            "vote_window_end": end,
+            "vote_window_timezone": VENUE_TZ,
+        },
+    )
 
     # Right at the venue, but outside today's vote window: still denied.
     status, _ = vote(event_id, entry_id, voter, *PARIS)

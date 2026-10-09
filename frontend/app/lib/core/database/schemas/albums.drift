@@ -1,0 +1,17 @@
+CREATE TABLE albums (
+    id TEXT PRIMARY KEY NOT NULL,
+    artist_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    release_year INTEGER,
+
+    -- Hydrated scalar
+    total_tracks INTEGER,      -- @hydrate
+    explicit_content BOOL,     -- @hydrate
+
+    -- Hydrated composite
+    genre_tags TEXT,           -- @hydrate, weight: composite
+    editorial_notes TEXT,      -- @hydrate, weight: composite
+
+    -- Hydrated heavy asset
+    cover_art_hi_res BLOB      -- @hydrate
+);

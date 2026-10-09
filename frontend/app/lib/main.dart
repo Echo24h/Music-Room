@@ -1,76 +1,99 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:go_router/go_router.dart';
+import 'package:grpc/grpc.dart' hide Client;
+
+import 'package:app/core/chihuahua/app_auth_provider.dart';
+import 'package:app/core/chihuahua/app_chihuahua_config.dart';
+import 'package:app/core/chihuahua/app_internet_provider.dart';
+import 'package:app/core/hydration/src/gen/screen.hydration.dart';
+import 'package:app/core/theme/app_theme.dart';
 import 'package:app/features/auth/auth_repository.dart';
-import 'package:app/features/auth/data/session_repository.dart';
-import 'package:app/features/auth/network/auth_grpc_source.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/gen/music_room/v1/services/auth_service.pbgrpc.dart';
 import 'package:app/globals/app_constants.dart';
-import 'package:go_router/go_router.dart';
-import 'package:app/core/theme/app_theme.dart';
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:app/globals/app_state.dart';
 import 'package:app/globals/app_router.dart';
-
-import 'package:app/features/auth/network/auth_interceptor.dart';
-import 'package:grpc/grpc.dart';
+import 'package:app/globals/app_state.dart';
+import 'package:chihuahua/chihuahua.dart';
+import 'package:hydration/hydration.dart';
 
 Future<void> main() async {
   // 1. Required when calling async code before runApp
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 2. TODO: Create and connect a ChihuahuaClient here
-  //    final client = Client(
-  //      config: AppChihuahuaConfig(),
-  //      internetProvider: AppInternetProvider(),
-  //      authProvider: AppAuthProvider(),
-  //    );
-  //    await client.connect();
-
-  // 3. Restore the session before the router exists, so its first redirect
-  //    already knows whether someone is signed in (no flash of the login page).
-  final credentials = SessionCredentials();
+  // Register the app-specific screen hydration registry
+  Hydration.setRegistry(AppScreenHydrationRegistry());
 
   const host = AppConstants.backendHost;
   const port = AppConstants.backendPort;
   const secureCredentials = AppConstants.backendSecureCredentials;
 
-  debugPrint('Try to connect to $host:$port');
+  debugPrint('Connecting to backend at $host:$port (secure: $secureCredentials)');
 
-  const options = ChannelOptions(
-    credentials: secureCredentials ? ChannelCredentials.secure() : ChannelCredentials.insecure(),
+  // 2. Initialize ChihuahuaClient and AuthProvider
+  final tokenStorage = TokenStorageService();
+  final authProvider = AppAuthProvider(storage: tokenStorage);
+  await authProvider.init();
+
+  final internetProvider = AppInternetProvider();
+  final serverUri = AppChihuahuaConfig.resolveServerUri(
+    host: host,
+    port: port,
+    secure: secureCredentials,
+  );
+  final chihuahuaConfig = AppChihuahuaConfig(
+    serverUri: serverUri,
   );
 
-  final channel = ClientChannel(host, port: port, options: options);
-
-  final authService = AuthServiceClient(
-    channel,
-    interceptors: [AuthInterceptor(credentials)],
+  final chihuahuaClient = Client(
+    config: chihuahuaConfig,
+    internetProvider: internetProvider,
+    authProvider: authProvider,
   );
+  authProvider.attachClient(chihuahuaClient);
+
+  // 3. Optional AuthService for email verification on native platforms
+  AuthServiceClient? authService;
+  if (!kIsWeb) {
+    final options = ChannelOptions(
+      credentials: secureCredentials ? const ChannelCredentials.secure() : const ChannelCredentials.insecure(),
+    );
+    final channel = ClientChannel(host, port: port, options: options);
+    authService = AuthServiceClient(channel);
+  }
+
   final sessionStore = SessionStore(
-    SessionRepository(
-      // TODO: Replace with a ChihuahuaClient-backed AuthApi & AuthProvider implementation
-      api: AuthGrpcSource(authService),
-      storage: TokenStorageService(),
-      credentials: credentials,
-    ),
-    credentials,
+    authProvider: authProvider,
+    client: chihuahuaClient,
+    authServiceClient: authService,
   );
   await sessionStore.start();
+
+  // Connect Chihuahua transport in the background
+  try {
+    await chihuahuaClient.connect();
+  } catch (e) {
+    debugPrint('Initial Chihuahua connection failed (will retry automatically): $e');
+  }
 
   // 4. Pass instances into MyApp
   runApp(MyApp(
     sessionStore: sessionStore,
+    chihuahuaClient: chihuahuaClient,
     router: createAppRouter(sessionStore),
   ));
 }
 
 class MyApp extends StatelessWidget {
   final SessionStore sessionStore;
+  final ChihuahuaClient? chihuahuaClient;
   final GoRouter router;
 
   const MyApp({
     super.key,
     required this.sessionStore,
+    this.chihuahuaClient,
     required this.router,
   });
 
@@ -78,11 +101,9 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        // TODO: Provide ChihuahuaClient to the widget tree
         Provider<SessionStore>.value(value: sessionStore),
-
-        // Later we will have to pass the State Class that can fetch friends for example.
-        // For now I will just use FutureBuilder to test the frontend backend connection.
+        if (chihuahuaClient != null)
+          Provider<ChihuahuaClient>.value(value: chihuahuaClient!),
         ChangeNotifierProvider<AppState>(create: (context) => AppState()),
       ],
       builder: (context, child) => MaterialApp.router(

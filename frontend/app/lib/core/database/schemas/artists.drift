@@ -1,0 +1,17 @@
+CREATE TABLE artists (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    country_code TEXT,
+    
+    -- Hydrated scalars
+    monthly_listeners INTEGER, -- @hydrate
+    verified_badge BOOL,       -- @hydrate
+
+    -- Hydrated composite (JSON / rich text)
+    biography_json TEXT,       -- @hydrate, weight: composite
+    social_links TEXT,         -- @hydrate, weight: composite
+
+    -- Hydrated heavy assets (Images & banners)
+    avatar_image BLOB,         -- @hydrate
+    header_banner_image BLOB   -- @hydrate: heavyBlob
+);

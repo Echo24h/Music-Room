@@ -9,6 +9,7 @@ import (
 	songservice "example.com/music-app/internal/songs"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -16,7 +17,7 @@ import (
 // CreateEvent démarre une playlist en direct. Si source_playlist_id est
 // fourni, la file de vote est initialisée avec les morceaux de cette
 // playlist.
-func (s *Service) CreateEvent(ctx context.Context, req *pb.CreateEventRequest) (*pb.CreateEventResponse, error) {
+func (s *Service) HandleCreateEvent(ctx context.Context, req *pb.CreateEventRequest) (*pb.CreateEventResponse, error) {
 	if req.GetHostId() <= 0 || req.GetName() == "" {
 		return nil, status.Error(codes.InvalidArgument, "host_id and name are required")
 	}
@@ -70,6 +71,7 @@ func (s *Service) CreateEvent(ctx context.Context, req *pb.CreateEventRequest) (
 
 	created, err := s.repo.Create(ctx, CreateParams{
 		Insert: db.CreateEventSimpleParams{
+			PublicID: pgtype.Text{String: req.GetEventPublicId(), Valid: req.GetEventPublicId() != ""},
 			HostID: req.GetHostId(), SourcePlaylistID: req.GetSourcePlaylistId(),
 			Name: req.GetName(), Description: req.GetDescription(),
 			Visibility: db.ResourceVisibility(visibility), VoteLicense: db.VoteLicense(voteLicense),
@@ -97,7 +99,7 @@ func (s *Service) CreateEvent(ctx context.Context, req *pb.CreateEventRequest) (
 // SuggestSong ajoute un morceau à la file de vote en direct, en le récupérant
 // depuis Deezer et en le mettant en cache si nécessaire (même logique que
 // AddSongToPlaylist).
-func (s *Service) SuggestSong(ctx context.Context, req *pb.SuggestSongRequest) (*pb.SuggestSongResponse, error) {
+func (s *Service) HandleSuggestSong(ctx context.Context, req *pb.SuggestSongRequest) (*pb.SuggestSongResponse, error) {
 	if req.GetEventId() <= 0 || req.GetDeezerSongId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id and deezer_song_id are required")
 	}
@@ -127,7 +129,7 @@ func (s *Service) SuggestSong(ctx context.Context, req *pb.SuggestSongRequest) (
 		}
 	}
 
-	if _, err := s.repo.SuggestSong(ctx, req.GetEventId(), storedSong.ID, req.GetUserId()); err != nil {
+	if _, err := s.repo.SuggestSong(ctx, req.GetEventId(), storedSong.ID, req.GetUserId(), req.GetQueueEntryPublicId()); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, status.Error(codes.AlreadyExists, "song already queued for this event")
@@ -150,7 +152,7 @@ func (s *Service) SuggestSong(ctx context.Context, req *pb.SuggestSongRequest) (
 // CastVote enregistre un vote pour un morceau en attente. Zéro ligne affectée
 // est un résultat normal (déjà voté, ou morceau plus en attente) : ce n'est
 // pas une erreur, la file est simplement relue.
-func (s *Service) CastVote(ctx context.Context, req *pb.CastVoteRequest) (*pb.CastVoteResponse, error) {
+func (s *Service) HandleCastVote(ctx context.Context, req *pb.CastVoteRequest) (*pb.CastVoteResponse, error) {
 	if req.GetEventId() <= 0 || req.GetQueueEntryId() <= 0 || req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id, queue_entry_id and user_id are required")
 	}
@@ -190,7 +192,7 @@ func (s *Service) CastVote(ctx context.Context, req *pb.CastVoteRequest) (*pb.Ca
 
 // ListEventQueue lit la file de vote en direct, triée par nombre de votes
 // puis par ordre d'arrivée à ce score (event_queue_entries_ranking_idx).
-func (s *Service) ListEventQueue(ctx context.Context, req *pb.ListEventQueueRequest) (*pb.ListEventQueueResponse, error) {
+func (s *Service) HandleListEventQueue(ctx context.Context, req *pb.ListEventQueueRequest) (*pb.ListEventQueueResponse, error) {
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
@@ -201,7 +203,7 @@ func (s *Service) ListEventQueue(ctx context.Context, req *pb.ListEventQueueRequ
 	return &pb.ListEventQueueResponse{Queue: queueDto}, nil
 }
 
-func (s *Service) GetMusicEvent(ctx context.Context, req *pb.GetMusicEventRequest) (*pb.GetMusicEventResponse, error) {
+func (s *Service) HandleGetMusicEvent(ctx context.Context, req *pb.GetMusicEventRequest) (*pb.GetMusicEventResponse, error) {
 	if req.GetId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "id is required")
 	}
@@ -217,7 +219,7 @@ func (s *Service) GetMusicEvent(ctx context.Context, req *pb.GetMusicEventReques
 // "invited users are the only ones who can find the event and vote"). Seul
 // l'hôte peut inviter ; pas de flux d'acceptation séparé, le sujet ne
 // décrit que des "invited users", jamais une invitation en attente.
-func (s *Service) InviteToEvent(ctx context.Context, req *pb.InviteToEventRequest) (*pb.InviteToEventResponse, error) {
+func (s *Service) HandleInviteToEvent(ctx context.Context, req *pb.InviteToEventRequest) (*pb.InviteToEventResponse, error) {
 	if req.GetEventId() <= 0 || req.GetInviterUserId() <= 0 || req.GetInviteeUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id, inviter_user_id and invitee_user_id are required")
 	}
@@ -231,7 +233,7 @@ func (s *Service) InviteToEvent(ctx context.Context, req *pb.InviteToEventReques
 
 // ListEventMembers liste les membres d'un événement (l'hôte inclus), pour
 // qu'un appelant puisse savoir qui est invité à un événement privé.
-func (s *Service) ListEventMembers(ctx context.Context, req *pb.ListEventMembersRequest) (*pb.ListEventMembersResponse, error) {
+func (s *Service) HandleListEventMembers(ctx context.Context, req *pb.ListEventMembersRequest) (*pb.ListEventMembersResponse, error) {
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
@@ -251,7 +253,7 @@ func (s *Service) ListEventMembers(ctx context.Context, req *pb.ListEventMembers
 
 // SetEventVoteLicense change la licence de vote (et son lieu/créneau pour
 // location_time) après création. Réservé à l'hôte.
-func (s *Service) SetEventVoteLicense(ctx context.Context, req *pb.SetEventVoteLicenseRequest) (*pb.SetEventVoteLicenseResponse, error) {
+func (s *Service) HandleSetEventVoteLicense(ctx context.Context, req *pb.SetEventVoteLicenseRequest) (*pb.SetEventVoteLicenseResponse, error) {
 	if req.GetEventId() <= 0 || req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id and user_id are required")
 	}
@@ -290,7 +292,7 @@ func (s *Service) SetEventVoteLicense(ctx context.Context, req *pb.SetEventVoteL
 }
 
 // GetMusicEvents liste les playlists en direct dont l'utilisateur est l'hôte.
-func (s *Service) GetMusicEvents(ctx context.Context, req *pb.GetMusicEventsRequest) (*pb.GetMusicEventsResponse, error) {
+func (s *Service) HandleGetMusicEvents(ctx context.Context, req *pb.GetMusicEventsRequest) (*pb.GetMusicEventsResponse, error) {
 	if req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "user_id is required")
 	}

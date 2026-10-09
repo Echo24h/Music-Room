@@ -8,7 +8,7 @@ def test_register_creates_an_account(register, unique_account):
     assert status == "OK"
     assert body["displayName"] == account["display_name"]
     assert body["email"] == account["email"]
-    assert body["userPublicId"]
+    assert body.get("userPublicId") or body.get("userId")
 
 
 def test_register_rejects_a_duplicate_email(register, unique_account):

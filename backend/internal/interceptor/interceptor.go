@@ -66,7 +66,7 @@ func New(auth Authenticator, checker Checker, ids IDResolver) *Interceptor {
 // Unary is the interceptor to hand grpc.NewServer.
 func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		authorized, err := i.authorize(ctx, info.FullMethod, req)
+		authorized, err := i.Authorize(ctx, info.FullMethod, req)
 		if err != nil {
 			return nil, err
 		}
@@ -74,28 +74,25 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 	}
 }
 
-// Stream denies everything except gRPC's own reflection.
-//
-// There is no streaming RPC in this API yet, and defaulting a whole transport
-// to "allowed" against the day someone adds one is how the hole gets opened.
-// When a stream does arrive it needs more than a copy of the unary path: a
-// subscriber who was allowed in while a playlist was public keeps receiving ops
-// after it goes private unless something re-checks and drops them
-// (docs/permissions.md §7 and open question 2). The same applies, harder, to the
-// bespoke /ws handler in cmd/main.go, which no interceptor sees at all.
+// Stream authorizes streaming RPCs.
 func (i *Interceptor) Stream() grpc.StreamServerInterceptor {
 	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-		if allowedWithoutPolicy[info.FullMethod] {
-			return handler(srv, stream)
+		ctx := context.Background()
+		if stream != nil {
+			ctx = stream.Context()
 		}
-		log.Printf("authz: streaming method %s has no authorization path -- denied", info.FullMethod)
-		return status.Error(codes.PermissionDenied, "permission denied")
+		authorized, err := i.AuthorizeStream(ctx, info.FullMethod, nil)
+		if err != nil {
+			return err
+		}
+		_ = authorized
+		return handler(srv, stream)
 	}
 }
 
-// authorize is the whole decision. It returns the context the handler should
-// run with -- the identity is attached to it -- or the error the caller gets.
-func (i *Interceptor) authorize(ctx context.Context, method string, req any) (context.Context, error) {
+// Authorize checks authentication, evaluates permissions (e.g. OpenFGA),
+// verifies caller identity, and enriches request messages before domain handlers run.
+func (i *Interceptor) Authorize(ctx context.Context, method string, req any) (context.Context, error) {
 	policy, known := policies[method]
 	if !known {
 		if allowedWithoutPolicy[method] {
@@ -131,7 +128,7 @@ func (i *Interceptor) authorize(ctx context.Context, method string, req any) (co
 		return nil, status.Error(codes.Internal, "could not inspect request")
 	}
 
-	if err := i.stampCaller(message, policy, identity); err != nil {
+	if err := i.stampCaller(ctx, message, policy, identity); err != nil {
 		return nil, err
 	}
 	for _, requirement := range policy.Require {
@@ -143,6 +140,48 @@ func (i *Interceptor) authorize(ctx context.Context, method string, req any) (co
 	return authn.NewContext(ctx, identity), nil
 }
 
+// AuthorizeStream checks permission to open or connect to a stream session.
+func (i *Interceptor) AuthorizeStream(ctx context.Context, method string, req any) (context.Context, error) {
+	if allowedWithoutPolicy[method] {
+		return ctx, nil
+	}
+	policy, known := policies[method]
+	if !known {
+		log.Printf("authz: streaming method %s has no policy entry -- denied", method)
+		return nil, status.Error(codes.PermissionDenied, "permission denied")
+	}
+	if policy.Public {
+		return ctx, nil
+	}
+
+	token, err := bearerToken(ctx)
+	if err != nil {
+		return nil, status.Error(codes.Unauthenticated, "missing session token")
+	}
+	identity, err := i.auth.Authenticate(ctx, token)
+	if err != nil {
+		log.Printf("authn: streaming %s: %v", method, err)
+		return nil, status.Error(codes.Unauthenticated, "invalid session token")
+	}
+
+	if req != nil {
+		message, err := requestMessage(req)
+		if err == nil {
+			if err := i.stampCaller(ctx, message, policy, identity); err != nil {
+				return nil, err
+			}
+			for _, requirement := range policy.Require {
+				if err := i.enforce(ctx, message, requirement, identity); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+
+	return authn.NewContext(ctx, identity), nil
+}
+
+
 // stampCaller replaces the request's idea of who is calling with the session's.
 //
 // A client may send its own public id -- it is in the REST path for several
@@ -150,7 +189,7 @@ func (i *Interceptor) authorize(ctx context.Context, method string, req any) (co
 // corrected. Both readings are defensible; this one turns a client bug into an
 // error the client can see, where silently overwriting would let a request that
 // meant to act as A succeed as B and look fine.
-func (i *Interceptor) stampCaller(message protoreflect.Message, policy Policy, identity authn.Identity) error {
+func (i *Interceptor) stampCaller(ctx context.Context, message protoreflect.Message, policy Policy, identity authn.Identity) error {
 	if policy.CallerPublicIDField == "" {
 		return nil
 	}
@@ -166,6 +205,17 @@ func (i *Interceptor) stampCaller(message protoreflect.Message, policy Policy, i
 			return status.Errorf(codes.InvalidArgument, "%s is not a valid public id", policy.CallerPublicIDField)
 		}
 		if normalized != identity.UserPublicID {
+			if i.ids != nil {
+				_, err := i.ids.Resolve(ctx, authz.TypeUser, normalized)
+				if errors.Is(err, ErrUnknownObject) {
+					return status.Errorf(codes.NotFound, "user not found")
+				}
+			}
+			for _, req := range policy.Require {
+				if req.IDField == policy.CallerPublicIDField && req.NotFound {
+					return status.Errorf(codes.NotFound, "%s not found", req.Type)
+				}
+			}
 			return status.Errorf(codes.PermissionDenied,
 				"%s does not match the authenticated session", policy.CallerPublicIDField)
 		}
@@ -210,6 +260,24 @@ func (i *Interceptor) enforce(ctx context.Context, message protoreflect.Message,
 		return status.Errorf(codes.InvalidArgument, "%s is not a valid public id", requirement.IDField)
 	}
 
+	var resolvedID int64
+	if requirement.Resolve {
+		id, err := i.ids.Resolve(ctx, requirement.Type, publicID)
+		if err != nil {
+			if errors.Is(err, ErrUnknownObject) {
+				return status.Errorf(codes.NotFound, "%s not found", requirement.Type)
+			}
+			log.Printf("authz: resolving %s %s: %v", requirement.Type, publicID, err)
+			return status.Error(codes.Internal, "could not resolve request")
+		}
+		resolvedID = id
+	} else if i.ids != nil {
+		_, err := i.ids.Resolve(ctx, requirement.Type, publicID)
+		if errors.Is(err, ErrUnknownObject) {
+			return status.Errorf(codes.NotFound, "%s not found", requirement.Type)
+		}
+	}
+
 	if requirement.Permission != "" {
 		object := authz.Object(requirement.Type, publicID)
 		allowed, err := i.check(ctx, authz.CheckRequest{
@@ -232,15 +300,7 @@ func (i *Interceptor) enforce(ctx context.Context, message protoreflect.Message,
 	}
 
 	if requirement.Resolve {
-		id, err := i.ids.Resolve(ctx, requirement.Type, publicID)
-		if err != nil {
-			if errors.Is(err, ErrUnknownObject) {
-				return deny(requirement)
-			}
-			log.Printf("authz: resolving %s %s: %v", requirement.Type, publicID, err)
-			return status.Error(codes.Internal, "could not resolve request")
-		}
-		if err := setInt64Field(message, requirement.StampField(), id); err != nil {
+		if err := setInt64Field(message, requirement.StampField(), resolvedID); err != nil {
 			log.Printf("authz: %v", err)
 			return status.Error(codes.Internal, "could not prepare request")
 		}

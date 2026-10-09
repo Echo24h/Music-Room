@@ -3,6 +3,8 @@ syntax = "proto3";
 package music_room.v1;
 
 import "google/api/annotations.proto";
+import "models/models.proto";
+import "command/command.proto";
 import "music_room/v1/dto/delegation.proto";
 
 option go_package = "music_room/v1;pbv1";
@@ -51,6 +53,11 @@ service DelegationService {
 }
 
 message RegisterDeviceRequest {
+  option (command.generate_command) = true;
+  option (command.is_create_aggregate) = true;
+  option (command.aggregate_name) = "Device";
+  option (models.generate) = true;
+
   int64 user_id = 1;
   string device_identifier = 2; // stable id the client generates once at install time.
   string name = 3;
@@ -58,18 +65,30 @@ message RegisterDeviceRequest {
   string user_public_id = 5; // the caller; must match the session.
 }
 message RegisterDeviceResponse {
+  option (models.generate) = true;
   DeviceDTO device = 1;
 }
 
 message ListMyDevicesRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Device";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 user_id = 1;
   string user_public_id = 2; // the caller; must match the session.
 }
 message ListMyDevicesResponse {
+  option (models.generate) = true;
   repeated DeviceDTO devices = 1;
 }
 
 message GrantDeviceControlRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Device";
+  option (command.parent_entity_id_field) = "device_public_id";
+  option (models.generate) = true;
+
   int64 device_id = 1;
   int64 granter_user_id = 2; // must own the device.
   int64 grantee_user_id = 3; // must be a friend of granter_user_id.
@@ -80,24 +99,38 @@ message GrantDeviceControlRequest {
   string event_public_id = 8; // empty = standing grant.
 }
 message GrantDeviceControlResponse {
+  option (models.generate) = true;
   DeviceControlLicenseDTO license = 1;
 }
 
 message RevokeDeviceControlRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Device";
+  option (command.parent_entity_id_field) = "device_public_id";
+  option (models.generate) = true;
+
   int64 device_id = 1;
   int64 license_id = 2;
   int64 revoker_user_id = 3; // must own the device.
   string device_public_id = 4;
   string revoker_user_public_id = 5; // the caller; must match the session.
 }
-message RevokeDeviceControlResponse {}
+message RevokeDeviceControlResponse {
+  option (models.generate) = true;
+}
 
 message ListDeviceControlLicensesRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Device";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 device_id = 1;
   int64 viewer_user_id = 2; // must own the device.
   string device_public_id = 3;
   string viewer_user_public_id = 4; // the caller; must match the session.
 }
 message ListDeviceControlLicensesResponse {
+  option (models.generate) = true;
   repeated DeviceControlLicenseDTO licenses = 1;
 }

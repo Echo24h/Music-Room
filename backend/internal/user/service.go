@@ -6,6 +6,7 @@ import (
 	"time"
 
 	db "example.com/music-app/db/sqlc"
+	dobermann_gen "example.com/music-app/gen/dobermann_gen"
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"example.com/music-app/internal/media"
 	"github.com/jackc/pgx/v5"
@@ -20,12 +21,13 @@ import (
 // dans le sujet (V.1) ne demande plusieurs tailles d'avatar.
 const avatarSize = 512
 
+var _ dobermann_gen.UserServiceHandlers = (*Service)(nil)
+
 // Service implémente UserService : profil (V.1), préférences musicales
 // (V.1), graphe social (V.1 amis) et avatar (V.1, via image-service). Ne pas
 // confondre avec Repository, qui sert les besoins internes de
 // l'inscription/connexion.
 type Service struct {
-	pb.UnimplementedUserServiceServer
 	pool    *pgxpool.Pool
 	repo    *Repository
 	images  *media.Client
@@ -59,7 +61,7 @@ func commitTx(ctx context.Context, tx pgx.Tx, failureMsg string) error {
 // la visibilité configurée et la relation avec viewer_id (V.1 : "4 niveaux
 // de confidentialité" -- ici self / friends / public, private se résolvant
 // à "personne d'autre que le propriétaire").
-func (s *Service) GetUser(ctx context.Context, req *pb.GetUserRequest) (*pb.GetUserResponse, error) {
+func (s *Service) HandleGetUser(ctx context.Context, req *pb.GetUserRequest) (*pb.GetUserResponse, error) {
 	if req.GetId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "id is required")
 	}
@@ -178,7 +180,7 @@ func (s *Service) buildUserDTO(ctx context.Context, queries *db.Queries, target 
 // UpdateUserProfile : mise à jour partielle (une chaîne vide = "inchangé",
 // voir le commentaire sur UpsertUserProfile). Toujours vu par son propre
 // propriétaire, donc la réponse renvoie le profil sans aucun filtrage.
-func (s *Service) UpdateUserProfile(ctx context.Context, req *pb.UpdateUserProfileRequest) (*pb.UpdateUserProfileResponse, error) {
+func (s *Service) HandleUpdateUserProfile(ctx context.Context, req *pb.UpdateUserProfileRequest) (*pb.UpdateUserProfileResponse, error) {
 	if req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "user_id is required")
 	}
@@ -247,7 +249,7 @@ func (s *Service) UpdateUserProfile(ctx context.Context, req *pb.UpdateUserProfi
 // doit jamais pointer vers un fichier qui n'existe pas encore -- et les
 // anciens fichiers ne sont supprimés qu'APRÈS, une fois la transaction
 // commitée : un rollback ne doit pas laisser le profil sans avatar valide.
-func (s *Service) UploadAvatar(ctx context.Context, req *pb.UploadAvatarRequest) (*pb.UploadAvatarResponse, error) {
+func (s *Service) HandleUploadAvatar(ctx context.Context, req *pb.UploadAvatarRequest) (*pb.UploadAvatarResponse, error) {
 	if req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "user_id is required")
 	}
@@ -324,7 +326,7 @@ func (s *Service) UploadAvatar(ctx context.Context, req *pb.UploadAvatarRequest)
 
 // DeleteAvatar retire l'avatar courant, s'il y en a un -- pas d'erreur si
 // l'utilisateur n'en avait pas (une suppression sans effet reste un succès).
-func (s *Service) DeleteAvatar(ctx context.Context, req *pb.DeleteAvatarRequest) (*pb.DeleteAvatarResponse, error) {
+func (s *Service) HandleDeleteAvatar(ctx context.Context, req *pb.DeleteAvatarRequest) (*pb.DeleteAvatarResponse, error) {
 	if req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "user_id is required")
 	}
@@ -362,7 +364,7 @@ func (s *Service) DeleteAvatar(ctx context.Context, req *pb.DeleteAvatarRequest)
 // SetMusicPreferences remplace tout l'ensemble (delete + reinsert dans une
 // transaction) : le client envoie l'état complet de son sélecteur de genres,
 // jamais un delta.
-func (s *Service) SetMusicPreferences(ctx context.Context, req *pb.SetMusicPreferencesRequest) (*pb.SetMusicPreferencesResponse, error) {
+func (s *Service) HandleSetMusicPreferences(ctx context.Context, req *pb.SetMusicPreferencesRequest) (*pb.SetMusicPreferencesResponse, error) {
 	if req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "user_id is required")
 	}
@@ -410,7 +412,7 @@ func (s *Service) SetMusicPreferences(ctx context.Context, req *pb.SetMusicPrefe
 	return &pb.SetMusicPreferencesResponse{Preferences: musicPreferencesDTO(prefs)}, nil
 }
 
-func (s *Service) GetFriends(ctx context.Context, req *pb.GetFriendsRequest) (*pb.GetFriendsResponse, error) {
+func (s *Service) HandleGetFriends(ctx context.Context, req *pb.GetFriendsRequest) (*pb.GetFriendsResponse, error) {
 	if req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "user_id is required")
 	}
@@ -431,7 +433,7 @@ func (s *Service) GetFriends(ctx context.Context, req *pb.GetFriendsRequest) (*p
 // GetFriend est scopé à la propre liste d'amis de viewer_id : "pas mon ami"
 // et "n'existe pas" reviennent tous les deux en NotFound (voir le commentaire
 // de la requête GetFriend).
-func (s *Service) GetFriend(ctx context.Context, req *pb.GetFriendRequest) (*pb.GetFriendResponse, error) {
+func (s *Service) HandleGetFriend(ctx context.Context, req *pb.GetFriendRequest) (*pb.GetFriendResponse, error) {
 	if req.GetId() <= 0 || req.GetViewerId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "id and viewer_id are required")
 	}
@@ -449,7 +451,7 @@ func (s *Service) GetFriend(ctx context.Context, req *pb.GetFriendRequest) (*pb.
 // user#can_send_friend_request ; ici on vérifie qu'ils ne sont pas déjà amis,
 // puis on laisse l'index unique partiel friend_requests_one_open_per_pair
 // rejeter une demande croisée.
-func (s *Service) SendFriendRequest(ctx context.Context, req *pb.SendFriendRequestRequest) (*pb.SendFriendRequestResponse, error) {
+func (s *Service) HandleSendFriendRequest(ctx context.Context, req *pb.SendFriendRequestRequest) (*pb.SendFriendRequestResponse, error) {
 	if req.GetRequesterId() <= 0 || req.GetAddresseeId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "requester_id and addressee_id are required")
 	}
@@ -483,7 +485,7 @@ func (s *Service) SendFriendRequest(ctx context.Context, req *pb.SendFriendReque
 	}, nil
 }
 
-func (s *Service) ListFriendRequests(ctx context.Context, req *pb.ListFriendRequestsRequest) (*pb.ListFriendRequestsResponse, error) {
+func (s *Service) HandleListFriendRequests(ctx context.Context, req *pb.ListFriendRequestsRequest) (*pb.ListFriendRequestsResponse, error) {
 	if req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "user_id is required")
 	}
@@ -522,7 +524,7 @@ func (s *Service) ListFriendRequests(ctx context.Context, req *pb.ListFriendRequ
 // AcceptFriendRequest : les deux moitiés de la transaction décrite en tête de
 // db/query/social.sql -- accepter la demande, puis créer la ligne
 // friendships canonique -- dans la même transaction.
-func (s *Service) AcceptFriendRequest(ctx context.Context, req *pb.AcceptFriendRequestRequest) (*pb.AcceptFriendRequestResponse, error) {
+func (s *Service) HandleAcceptFriendRequest(ctx context.Context, req *pb.AcceptFriendRequestRequest) (*pb.AcceptFriendRequestResponse, error) {
 	if req.GetRequestId() <= 0 || req.GetAddresseeId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "request_id and addressee_id are required")
 	}
@@ -544,7 +546,7 @@ func (s *Service) AcceptFriendRequest(ctx context.Context, req *pb.AcceptFriendR
 	}}, nil
 }
 
-func (s *Service) DeclineFriendRequest(ctx context.Context, req *pb.DeclineFriendRequestRequest) (*pb.DeclineFriendRequestResponse, error) {
+func (s *Service) HandleDeclineFriendRequest(ctx context.Context, req *pb.DeclineFriendRequestRequest) (*pb.DeclineFriendRequestResponse, error) {
 	if req.GetRequestId() <= 0 || req.GetAddresseeId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "request_id and addressee_id are required")
 	}
@@ -560,7 +562,7 @@ func (s *Service) DeclineFriendRequest(ctx context.Context, req *pb.DeclineFrien
 // laisse jamais une amitié ou une demande active derrière lui. L'insertion
 // elle-même est idempotente : bloquer quelqu'un de déjà bloqué n'est pas une
 // erreur.
-func (s *Service) BlockUser(ctx context.Context, req *pb.BlockUserRequest) (*pb.BlockUserResponse, error) {
+func (s *Service) HandleBlockUser(ctx context.Context, req *pb.BlockUserRequest) (*pb.BlockUserResponse, error) {
 	if req.GetBlockerId() <= 0 || req.GetBlockedId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "blocker_id and blocked_id are required")
 	}
@@ -579,7 +581,7 @@ func (s *Service) BlockUser(ctx context.Context, req *pb.BlockUserRequest) (*pb.
 	return &pb.BlockUserResponse{}, nil
 }
 
-func (s *Service) UnblockUser(ctx context.Context, req *pb.UnblockUserRequest) (*pb.UnblockUserResponse, error) {
+func (s *Service) HandleUnblockUser(ctx context.Context, req *pb.UnblockUserRequest) (*pb.UnblockUserResponse, error) {
 	if req.GetBlockerId() <= 0 || req.GetBlockedId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "blocker_id and blocked_id are required")
 	}
@@ -589,7 +591,7 @@ func (s *Service) UnblockUser(ctx context.Context, req *pb.UnblockUserRequest) (
 	return &pb.UnblockUserResponse{}, nil
 }
 
-func (s *Service) ListBlockedUsers(ctx context.Context, req *pb.ListBlockedUsersRequest) (*pb.ListBlockedUsersResponse, error) {
+func (s *Service) HandleListBlockedUsers(ctx context.Context, req *pb.ListBlockedUsersRequest) (*pb.ListBlockedUsersResponse, error) {
 	if req.GetBlockerId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "blocker_id is required")
 	}

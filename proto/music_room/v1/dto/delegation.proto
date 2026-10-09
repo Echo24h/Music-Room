@@ -2,11 +2,15 @@ syntax = "proto3";
 
 package music_room.v1;
 
+import "models/models.proto";
+
 option go_package = "music_room/v1;pbv1";
 
 // Data types for the delegation service (Music Control Delegation, V.2.2).
 
 message DeviceDTO {
+  option (models.generate) = true;
+
   int64 id = 1;
   // The id a client names this device by: control licences, and every
   // playback command routed through it, are authorized against device:<uuid>.
@@ -22,6 +26,8 @@ message DeviceDTO {
 // a standing grant ("you can drive my speaker"); set means "for this event
 // only".
 message DeviceControlLicenseDTO {
+  option (models.generate) = true;
+
   int64 id = 1;
   int64 device_id = 2;
   int64 grantee_user_id = 3;

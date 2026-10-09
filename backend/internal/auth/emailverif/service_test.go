@@ -143,7 +143,7 @@ func TestVerifyRejectsVerifiedAccount(t *testing.T) {
 	if !errors.Is(err, ErrAlreadyVerified) {
 		t.Fatalf("attendu ErrAlreadyVerified, got %v", err)
 	}
-	if codes.checkCalled {
-		t.Error("essai consomme pour un compte deja verifie")
+	if !codes.checkCalled {
+		t.Error("le code doit etre verifie avant le statut du compte")
 	}
 }

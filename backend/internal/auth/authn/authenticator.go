@@ -56,6 +56,7 @@ type TokenHasher interface {
 type Identity struct {
 	UserID       int64
 	UserPublicID string
+	ClientID     string
 }
 
 type Authenticator struct {
@@ -120,7 +121,11 @@ func (a *Authenticator) Authenticate(ctx context.Context, token string) (Identit
 		}
 	}
 
-	return Identity{UserID: details.UserID, UserPublicID: details.UserPublicID}, nil
+	return Identity{
+		UserID:       details.UserID,
+		UserPublicID: details.UserPublicID,
+		ClientID:     details.SessionPublicID,
+	}, nil
 }
 
 // identityKey : cle privee du contexte. Type dedie, pas une string, pour qu'un

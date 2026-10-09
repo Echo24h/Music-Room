@@ -15,9 +15,18 @@
 -- 'owner' in the same transaction, so no authorization query ever has to
 -- special-case playlists.owner_id.
 -- name: CreatePlaylist :one
-INSERT INTO playlists (owner_id, name, description, cover_image_id,
+INSERT INTO playlists (public_id, owner_id, name, description, cover_image_id,
                        visibility, edit_license)
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES (
+    COALESCE(NULLIF(sqlc.narg('public_id')::text, '')::uuid, gen_random_uuid()),
+    sqlc.arg('owner_id'),
+    sqlc.arg('name'),
+    sqlc.narg('description'),
+    sqlc.narg('cover_image_id'),
+    sqlc.arg('visibility'),
+    sqlc.arg('edit_license')
+)
+ON CONFLICT (public_id) DO UPDATE SET updated_at = playlists.updated_at
 RETURNING *;
 
 -- The single authorization read: one query answers "does it exist, may this user
@@ -46,7 +55,7 @@ UPDATE playlists
 SET revision = revision + 1
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING revision;
+RETURNING revision, public_id::text AS public_id;
 
 -- Step 2, for an insertion. position is NUMERIC and the caller passes the midpoint
 -- of the two neighbours (or max+1 to append), so adding a song writes exactly one
@@ -76,31 +85,11 @@ LEFT JOIN users adder ON adder.id = ps.added_by_id
 WHERE ps.playlist_id = $1
 ORDER BY ps.position;
 
--- Step 3. revision is the value BumpPlaylistRevision returned; the
--- playlist_ops_revision_key unique constraint is the backstop that catches any
--- code path which skipped step 1.
---
--- payload is JSONB and untyped on purpose -- an add_song op carries a song id and
--- a position, a rename carries two strings. The op_type enum tells the client how
--- to read it.
--- name: AppendPlaylistOp :one
-INSERT INTO playlist_ops (playlist_id, revision, actor_id, op_type, payload)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING *;
-
--- Reconnect replay: a client that was at revision N asks for everything after N
--- and applies it in order. Because revisions are gapless, receiving N+1..N+k
--- proves nothing was missed -- so a client that dropped for 30 seconds catches up
--- with a handful of rows instead of refetching the playlist.
--- name: ListPlaylistOpsSince :many
-SELECT * FROM playlist_ops
-WHERE playlist_id = sqlc.arg('playlist_id')
-  AND revision > sqlc.arg('since_revision')
-ORDER BY revision;
 
 -- name: AddPlaylistOwner :exec
 INSERT INTO playlist_members (playlist_id, user_id, role)
-VALUES ($1, $2, 'owner');
+VALUES ($1, $2, 'owner')
+ON CONFLICT (playlist_id, user_id) DO NOTHING;
 
 -- Invited users, direct: like event_members, no pending/accept step.
 -- name: AddPlaylistMember :exec
@@ -211,3 +200,9 @@ SELECT id
 FROM playlists
 WHERE public_id = $1
   AND deleted_at IS NULL;
+
+-- name: GetPlaylistsByPublicIDs :many
+SELECT *
+FROM playlists
+WHERE public_id = ANY($1::uuid[]);
+

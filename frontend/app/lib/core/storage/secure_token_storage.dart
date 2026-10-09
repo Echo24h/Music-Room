@@ -43,4 +43,18 @@ class SecureTokenStorage {
   Future<void> deleteSessionUser() async {
     await _storage.delete(key: _sessionUserKey);
   }
+
+  static const _clientIdKey = 'client_id';
+
+  Future<void> saveClientId(String clientId) async {
+    await _storage.write(key: _clientIdKey, value: clientId);
+  }
+
+  Future<String?> getClientId() async {
+    return await _storage.read(key: _clientIdKey);
+  }
+
+  Future<void> deleteClientId() async {
+    await _storage.delete(key: _clientIdKey);
+  }
 }

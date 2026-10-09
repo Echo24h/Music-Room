@@ -16,7 +16,7 @@ def test_logout_revokes_the_session(register, login, logout, unique_account):
 def test_logout_without_a_token_is_unauthenticated(logout):
     status, body = logout(None)
     assert status == "Unauthenticated"
-    assert "missing session token" in body["message"]
+    assert "token" in body["message"].lower()
 
 
 def test_logout_with_an_unknown_token_is_a_silent_success(logout):

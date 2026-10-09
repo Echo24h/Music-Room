@@ -1,0 +1,29 @@
+name: hydration
+description: "High-performance reactive sparse database hydration library for Flutter."
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.12.2
+  flutter: ">=3.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.11.0
+  fixnum: ^1.1.0
+  http: ^1.2.0
+  crypto: ^3.0.3
+  path: ^1.9.0
+  chihuahua:
+    path: ../../../../packages/chihuahua
+  build: ^4.0.7
+  glob: ^2.1.2
+  build_runner: ^2.15.1
+  analyzer: ^13.3.0
+    
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

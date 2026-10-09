@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	dobermann "github.com/TomWeimer/Dobermann"
@@ -374,4 +375,46 @@ func (s *RedisSessionStore) GetRoomCommandsSince(ctx context.Context, roomID str
 	}
 
 	return commands, nil
+}
+
+// ======================================================================
+// 8. Client Sync State (sync:state:{client_id})
+// ======================================================================
+
+// setLastSyncScript only moves the watermark forward: a late or duplicate ack
+// with a lower sequence id is ignored.
+var setLastSyncScript = redis.NewScript(`
+local cur = tonumber(redis.call('HGET', KEYS[1], 'last_seq') or '-1')
+if tonumber(ARGV[2]) >= cur then
+  redis.call('HSET', KEYS[1], 'last_sync_at', ARGV[1], 'last_seq', ARGV[2])
+  return 1
+end
+return 0
+`)
+
+func (s *RedisSessionStore) SetLastSync(ctx context.Context, clientID string, ts time.Time, seqID int64) error {
+	if clientID == "" {
+		return errors.New("empty clientID")
+	}
+	key := "sync:state:" + clientID
+	return setLastSyncScript.Run(ctx, s.rdb, []string{key}, ts.UnixMilli(), seqID).Err()
+}
+
+func (s *RedisSessionStore) GetLastSync(ctx context.Context, clientID string) (time.Time, int64, bool, error) {
+	if clientID == "" {
+		return time.Time{}, 0, false, errors.New("empty clientID")
+	}
+	res, err := s.rdb.HGetAll(ctx, "sync:state:"+clientID).Result()
+	if err != nil {
+		return time.Time{}, 0, false, err
+	}
+	if len(res) == 0 {
+		return time.Time{}, 0, false, nil
+	}
+	ms, err := strconv.ParseInt(res["last_sync_at"], 10, 64)
+	if err != nil {
+		return time.Time{}, 0, false, fmt.Errorf("parse last_sync_at: %w", err)
+	}
+	seq, _ := strconv.ParseInt(res["last_seq"], 10, 64)
+	return time.UnixMilli(ms), seq, true, nil
 }

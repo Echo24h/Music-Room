@@ -8,7 +8,7 @@ import (
 	"net"
 	"time"
 
-	pb "example.com/music-app/gen/go/music_room/v1"
+	dobermann_gen "example.com/music-app/gen/dobermann_gen"
 	"github.com/joho/godotenv"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection" // For debugging with grpcurl
@@ -23,6 +23,7 @@ import (
 	// 2. Import your sqlc package under an alias like 'sqlc' instead of 'db'
 	"example.com/music-app/internal/config"
 	infraredis "example.com/music-app/internal/infra/redis"
+	"example.com/music-app/internal/ingest"
 	"example.com/music-app/internal/loginattempt"
 	"example.com/music-app/internal/mailer"
 	"example.com/music-app/internal/media"
@@ -33,12 +34,14 @@ import (
 
 	"example.com/music-app/internal/delegation"
 	"example.com/music-app/internal/event"
+	"example.com/music-app/internal/eventstream"
 	"example.com/music-app/internal/music_provider"
+	"example.com/music-app/internal/patch"
 	"example.com/music-app/internal/playlist"
 	"example.com/music-app/internal/services"
+	"example.com/music-app/internal/transport"
 	dobermann "github.com/TomWeimer/Dobermann"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
-	"google.golang.org/grpc/credentials/insecure"
 
 	// 3. Import your register package for the AuthServer
 	"example.com/music-app/internal/auth/authn"
@@ -103,6 +106,12 @@ func main() {
 		log.Fatalf("Database ping failed: %v\n", err)
 	}
 
+	if config.Getenv("APP_RUN_INGESTION", "true") == "true" {
+		if err := ingest.NewIngestionService(pool).Run(ctx); err != nil {
+			log.Printf("[Ingest] Ingestion warning: %v", err)
+		}
+	}
+
 	// OpenFGA. Le boot échoue si le store est injoignable ou vide : une écriture
 	// de tuple qui part dans le vide ne se voit pas, et le premier symptôme
 	// serait une permission refusée sans raison, longtemps après.
@@ -148,6 +157,21 @@ func main() {
 		userRepo, sessionRepo, tokenGen,
 		time.Duration(sessionTTLDays)*24*time.Hour,
 	)
+	passwordResetSvc := passwordreset.NewService(userRepo, codes, hasher, mail, minPasswordLen)
+
+	authProvider := services.NewDobermannAuthProvider(
+		registerSvc,
+		loginSvc,
+		logoutSvc,
+		emailVerifSvc,
+		oauthSvc,
+		passwordResetSvc,
+	)
+
+	sessionIdleDays := config.Getenv("APP_SESSION_IDLE_DAYS", 7)
+	authenticator := authn.NewAuthenticator(sessionRepo, tokenGen,
+		time.Duration(sessionIdleDays)*24*time.Hour)
+	permissions := interceptor.New(authenticator, fgaClient, interceptor.NewResolver(pool))
 
 	serverID := config.Getenv("APP_SERVER_ID", "music-room-node-1")
 	redisInfra, err := infraredis.NewClient(ctx, infraredis.DefaultConfig(redisAddr, redisDB))
@@ -160,9 +184,17 @@ func main() {
 	sessionStore := session.NewRedisSessionStore(redisInfra.Raw())
 	eventBus := infraredis.NewRedisEventBus(redisInfra)
 
+	eventStreamer := eventstream.NewStreamer(redisInfra.Raw(), pool, "events:stream")
+
+	patchProvider := patch.NewDatabasePatchProvider(pool, fgaClient)
+
 	dobServer := dobermann.New(
 		eventBus,
 		dobermann.WithSessionStore(sessionStore, serverID),
+		dobermann.WithAuthProvider(authProvider),
+		dobermann.WithAuthorizer(permissions),
+		dobermann.WithEventStreamer(eventStreamer),
+		dobermann.WithPatchProvider(patchProvider),
 	)
 
 	// Reprend les changements de tuples dont la tentative synchrone a échoué, et
@@ -181,31 +213,16 @@ func main() {
 		log.Fatalf("failed to listen: %v", err)
 	}
 
-	// L'intercepteur de permissions : authentification puis autorisation, pour
-	// chaque RPC, avant le handler. La table de politique
-	// (internal/interceptor/policy.go) refuse par defaut -- une RPC absente est
-	// refusee, avec un log qui la nomme.
-	//
-	// Il est monte ici, sur le serveur gRPC, et couvre donc aussi la passerelle
-	// REST : grpc-gateway rappelle ce meme port en loopback et reexpedie le
-	// header Authorization. Ce qu'il ne couvre pas, c'est /ws, qui est un
-	// handler maison et ne voit aucun intercepteur.
-	sessionIdleDays := config.Getenv("APP_SESSION_IDLE_DAYS", 7)
-	authenticator := authn.NewAuthenticator(sessionRepo, tokenGen,
-		time.Duration(sessionIdleDays)*24*time.Hour)
-	permissions := interceptor.New(authenticator, fgaClient, interceptor.NewResolver(pool))
-
-	grpcServer := grpc.NewServer(
-		grpc.UnaryInterceptor(permissions.Unary()),
-		grpc.StreamInterceptor(permissions.Stream()),
-	)
-	// Register reflection service on gRPC server.
-	// This allows debugging tools like grpcurl.
-	reflection.Register(grpcServer)
+	// Register reflection service on Dobermann gRPC server for debugging with grpcurl.
+	reflection.Register(dobServer.GRPCServer())
 
 	// Create a DeezerClient instance
 	deezerClient := music_provider.NewDeezerClient()
-	pb.RegisterMusicProviderServiceServer(grpcServer, music_provider.NewService(deezerClient))
+	if err := dobServer.RegisterService(ctx, func(ctx context.Context, registrar grpc.ServiceRegistrar, gwMux *runtime.ServeMux, registry *dobermann.SessionRegistry, demuxer *dobermann.Demuxer) error {
+		return dobermann_gen.RegisterMusicProviderService(ctx, registrar, gwMux, registry, demuxer, music_provider.NewService(deezerClient))
+	}); err != nil {
+		log.Fatalf("Failed to register MusicProviderService: %v", err)
+	}
 
 	// RustFS S3 object storage for user avatars and playlist covers.
 	mediaStore, err := media.NewStore(ctx, media.S3Config{
@@ -228,56 +245,53 @@ func main() {
 	eventRepo := event.NewRepository(pool, tupleOutbox)
 	delegationRepo := delegation.NewRepository(pool, tupleOutbox)
 
-	// Create a PlaylistService instance
-	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore))
+	// Create and register PlaylistService
+	playlistSvc := playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore)
+	playlistSvc.SetStreamer(eventStreamer)
+	if err := dobServer.RegisterService(ctx, func(ctx context.Context, registrar grpc.ServiceRegistrar, gwMux *runtime.ServeMux, registry *dobermann.SessionRegistry, demuxer *dobermann.Demuxer) error {
+		return dobermann_gen.RegisterPlaylistService(ctx, registrar, gwMux, registry, demuxer, playlistSvc)
+	}); err != nil {
+		log.Fatalf("Failed to register PlaylistService: %v", err)
+	}
 
-	// Create an EventService instance (Music Track Vote / live playlist)
+	// Create and register EventService (Music Track Vote / live playlist)
 	eventSvc := event.NewService(pool, eventRepo, deezerClient, delayedScheduler)
 	delayedScheduler.RegisterHandler("event:auto_advance", eventSvc.HandleAutoAdvance)
-	pb.RegisterEventServiceServer(grpcServer, eventSvc)
+	if err := dobServer.RegisterService(ctx, func(ctx context.Context, registrar grpc.ServiceRegistrar, gwMux *runtime.ServeMux, registry *dobermann.SessionRegistry, demuxer *dobermann.Demuxer) error {
+		return dobermann_gen.RegisterEventService(ctx, registrar, gwMux, registry, demuxer, eventSvc)
+	}); err != nil {
+		log.Fatalf("Failed to register EventService: %v", err)
+	}
 
-	// Create a DelegationService instance (Music Control Delegation)
-	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool, delegationRepo))
+	// Create and register DelegationService (Music Control Delegation)
+	if err := dobServer.RegisterService(ctx, func(ctx context.Context, registrar grpc.ServiceRegistrar, gwMux *runtime.ServeMux, registry *dobermann.SessionRegistry, demuxer *dobermann.Demuxer) error {
+		return dobermann_gen.RegisterDelegationService(ctx, registrar, gwMux, registry, demuxer, delegation.NewService(pool, delegationRepo))
+	}); err != nil {
+		log.Fatalf("Failed to register DelegationService: %v", err)
+	}
 
-	// Create an AuthServer instance
-	passwordResetSvc := passwordreset.NewService(userRepo, codes, hasher, mail, minPasswordLen)
-	authServer := services.NewAuthServer(registerSvc, loginSvc, logoutSvc, emailVerifSvc, oauthSvc, passwordResetSvc)
-	pb.RegisterAuthServiceServer(grpcServer, authServer)
-
-	// Create a UserService instance (profile, music preferences, friends, avatar)
+	// Create and register UserService (profile, music preferences, friends, avatar)
 	// Même userRepo que l'inscription : le profil, l'avatar et le graphe social
 	// écrivent tous des tuples sur l'objet `user`.
-	pb.RegisterUserServiceServer(grpcServer, user.NewService(pool, userRepo, mediaClient, mediaStore))
+	if err := dobServer.RegisterService(ctx, func(ctx context.Context, registrar grpc.ServiceRegistrar, gwMux *runtime.ServeMux, registry *dobermann.SessionRegistry, demuxer *dobermann.Demuxer) error {
+		return dobermann_gen.RegisterUserService(ctx, registrar, gwMux, registry, demuxer, user.NewService(pool, userRepo, mediaClient, mediaStore))
+	}); err != nil {
+		log.Fatalf("Failed to register UserService: %v", err)
+	}
+
+	// Create and register AuthService (verification, oauth)
+	if err := dobServer.RegisterService(ctx, func(ctx context.Context, registrar grpc.ServiceRegistrar, gwMux *runtime.ServeMux, registry *dobermann.SessionRegistry, demuxer *dobermann.Demuxer) error {
+		return dobermann_gen.RegisterAuthService(ctx, registrar, gwMux, registry, demuxer, services.NewAuthServer(emailVerifSvc, oauthSvc))
+	}); err != nil {
+		log.Fatalf("Failed to register AuthService: %v", err)
+	}
 
 	go func() {
 		log.Printf("gRPC server listening on %s", grpcAddr)
-		if err := grpcServer.Serve(lis); err != nil {
+		if err := dobServer.GRPCServer().Serve(lis); err != nil {
 			log.Fatalf("failed to serve gRPC: %v", err)
 		}
 	}()
-
-	// 2. Setup gRPC-Gateway multiplexer
-	gwmux := runtime.NewServeMux()
-	opts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
-
-	if err := pb.RegisterMusicProviderServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
-		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
-	}
-	if err := pb.RegisterPlaylistServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
-		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
-	}
-	if err := pb.RegisterEventServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
-		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
-	}
-	if err := pb.RegisterDelegationServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
-		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
-	}
-	if err := pb.RegisterUserServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
-		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
-	}
-	if err := pb.RegisterAuthServiceHandlerFromEndpoint(ctx, gwmux, grpcAddr, opts); err != nil {
-		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
-	}
 
 	// 3. Create top-level HTTP router to combine WebSocket, Gateway, and media
 	topMux := http.NewServeMux()
@@ -286,14 +300,18 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		fmt.Fprintf(w, `{"status":"UP","node":"%s"}`+"\n", serverID)
 	})
+	topMux.Handle("/api/patch", dobServer.PatchHandler())
 	topMux.Handle("/ws", dobServer.Demuxer()) // Dobermann WebSocket demuxer
 	// Serves files from RustFS S3 object storage directly under /media/<storage_key>
 	topMux.Handle("/media/", mediaStore.Handler())
-	topMux.Handle("/", gwmux) // gRPC-Gateway REST routes
+	topMux.Handle("/", dobServer.GatewayMux()) // gRPC-Gateway REST routes
+
+	schemaPipeline := transport.NewDefaultSchemaUpgradePipeline()
+	httpHandler := schemaPipeline.Middleware(topMux)
 
 	nodeWrapper := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Server-Node", serverID)
-		topMux.ServeHTTP(w, r)
+		httpHandler.ServeHTTP(w, r)
 	})
 
 	log.Printf("[%s] HTTP Gateway and WebSocket server listening on %s", serverID, httpAddr)

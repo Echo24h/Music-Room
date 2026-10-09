@@ -65,16 +65,16 @@ func (s *Service) Resend(ctx context.Context, userID int64) error {
 }
 
 func (s *Service) Verify(ctx context.Context, userID int64, code string) error {
+	if err := s.codes.Check(ctx, userID, token.PurposeEmailVerification, code); err != nil {
+		return err
+	}
+
 	_, verified, err := s.accounts.FindEmail(ctx, userID)
 	if err != nil {
 		return err
 	}
 	if verified {
 		return ErrAlreadyVerified
-	}
-
-	if err := s.codes.Check(ctx, userID, token.PurposeEmailVerification, code); err != nil {
-		return err
 	}
 
 	return s.accounts.MarkEmailVerified(ctx, userID)

@@ -2,11 +2,15 @@ syntax = "proto3";
 
 package music_room.v1;
 
+import "models/models.proto";
+
 option go_package = "music_room/v1;pbv1";
 
 // A user's profile as seen by a given viewer: fields hidden by their
 // visibility scope for that viewer come back empty (see UserService.GetUser).
 message UserDTO {
+  option (models.generate) = true;
+
   int64 id = 1;
   string public_id = 2;
   string display_name = 3;
@@ -32,12 +36,16 @@ message UserDTO {
 }
 
 message MusicPreferenceDTO {
+  option (models.generate) = true;
+
   int64 deezer_genre_id = 1;
   string genre_name = 2;
   int32 weight = 3; // 1..5
 }
 
 message FriendDTO {
+  option (models.generate) = true;
+
   int64 id = 1;
   string public_id = 2;
   string display_name = 3;
@@ -46,6 +54,8 @@ message FriendDTO {
 }
 
 message FriendRequestDTO {
+  option (models.generate) = true;
+
   int64 id = 1;
   int64 requester_id = 2;
   int64 addressee_id = 3;
@@ -55,6 +65,8 @@ message FriendRequestDTO {
 }
 
 message BlockedUserDTO {
+  option (models.generate) = true;
+
   int64 id = 1;
   string public_id = 2;
   string display_name = 3;

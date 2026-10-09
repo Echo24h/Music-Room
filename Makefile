@@ -51,6 +51,7 @@ FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
 
 .PHONY: all help check-docker clean fclean re backend frontend \
         backend-build backend-test backend-test-coverage backend-lint tidy \
+	proto-generate proto-clean proto-rebuild dobermann-generate \
 	buf-dep buf-lint buf-format buf-generate buf-breaking buf-clean buf-rebuild \
 	sqlc-generate sqlc-clean sqlc-rebuild \
         build-runner build-runner-clean rebuild-runner generate \
@@ -60,7 +61,7 @@ FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
 		docker-backend-lint docker-generate openfga fga-validate fga-model
 
 ## Default target: Build and start Docker containers in detached mode
-all: check-docker buf-rebuild sqlc-rebuild
+all: check-docker proto-rebuild sqlc-rebuild
 	docker compose up --build -d
 
 ## Help target to display available commands
@@ -265,35 +266,55 @@ fclean: check-docker clean buf-clean sqlc-clean
 re: fclean all
 
 # ==============================================================================
-# Protobuf / Buf Tooling
+# Protobuf Tooling (protoc)
 # ==============================================================================
+# Protocol Buffers & Dobermann Code Generation
+# ==============================================================================
+PROTOC            ?= protoc
+PROTO_INCLUDES    := -I proto -I third_party/googleapis -I packages/dobermann/submodules/gooddogs/annotations -I packages/dobermann/submodules/gooddogs/proto
+PROTO_FILES       := $(shell find proto -name "*.proto")
+SERVICE_PROTOS    := $(shell find proto -name "*_service.proto")
+DOBERMANN_PLUGIN  := packages/dobermann/plugin/generate_handlers.py
+DOBERMANN_GEN_DIR := $(BACKEND_DIR)/gen/dobermann_gen
 
-## Update Buf dependencies
-buf-dep:
-	buf dep update
+## Generate code from proto using protoc (Go backend, Dart stubs, and Dobermann adapters)
+proto-generate:
+	@mkdir -p $(BACKEND_DIR)/gen/go $(FRONTEND_DIR)/lib/gen
+	$(PROTOC) $(PROTO_INCLUDES) \
+		--go_out=$(BACKEND_DIR)/gen/go \
+		--go-grpc_out=$(BACKEND_DIR)/gen/go \
+		--grpc-gateway_out=$(BACKEND_DIR)/gen/go \
+		--grpc-gateway_opt=generate_unbound_methods=true \
+		--dart_out=grpc:$(FRONTEND_DIR)/lib/gen \
+		$(PROTO_FILES)
+	@$(MAKE) dobermann-generate
 
-## Lint protocol buffer files
-buf-lint:
-	buf lint
+## Generate Dobermann transport adapters for all services
+dobermann-generate:
+	@mkdir -p $(DOBERMANN_GEN_DIR)
+	@echo "Generating Dobermann transport adapters..."
+	DOBERMANN_GEN_PACKAGE=dobermann_gen \
+	DOBERMANN_PB_IMPORT_PATH=example.com/music-app/gen/go/music_room/v1 \
+	DOBERMANN_PB_ALIAS=pb \
+	DOBERMANN_IMPORT_PATH=github.com/TomWeimer/Dobermann \
+	DOBERMANN_OUTPUT_DIR=$(DOBERMANN_GEN_DIR) \
+	$(PROTOC) $(PROTO_INCLUDES) \
+		--plugin=protoc-gen-dobermann=$(DOBERMANN_PLUGIN) \
+		--dobermann_out=. \
+		$(SERVICE_PROTOS)
+	@gofmt -w $(DOBERMANN_GEN_DIR)/*.go
 
-## Format protocol buffer files
-buf-format:
-	buf format -w
-
-## Generate code from proto using buf (Go backend, Dart stubs, OpenAPI spec)
-buf-generate:
-	buf generate
-
-## Check for breaking changes against git main branch
-buf-breaking:
-	buf breaking --against '.git#branch=main'
-
-## Clean generated code and artifacts from buf-generate
-buf-clean:
-	rm -rf $(BACKEND_DIR)/gen$(FRONTEND_DIR)/lib/gen
+## Clean generated code and artifacts from proto-generate and dobermann
+proto-clean:
+	rm -rf $(BACKEND_DIR)/gen $(FRONTEND_DIR)/lib/gen
 
 ## Clean and regenerate code from proto in one step
-buf-rebuild: buf-clean buf-generate
+proto-rebuild: proto-clean proto-generate
+
+## Compatibility aliases
+buf-generate: proto-generate
+buf-clean: proto-clean
+buf-rebuild: proto-rebuild
 
 # ==============================================================================
 # SQLC Code Generation
@@ -326,7 +347,7 @@ build-runner-clean:
 rebuild-runner: build-runner-clean build-runner
 
 ## Run all code generation pipelines sequentially
-generate: buf-generate build-runner
+generate: proto-generate build-runner
 
 # ----------------------------------------------------------------------
 # Apple config

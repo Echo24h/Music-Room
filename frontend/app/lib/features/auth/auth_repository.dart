@@ -3,21 +3,6 @@ import 'dart:convert';
 import 'package:app/core/models/auth/auth_user.dart';
 import 'package:app/core/storage/secure_token_storage.dart';
 
-/// What the auth feature needs from the server.
-/// Previously implemented by AuthGrpcSource — will be re-implemented
-/// using ChihuahuaClient command handlers.
-abstract interface class AuthApi {
-  Future<void> register({
-    required String email,
-    required String password,
-    required String displayName,
-  });
-  Future<AuthSession> login({required String email, required String password});
-  Future<void> logout();
-  Future<void> requestEmailVerification();
-  Future<void> verifyEmail(String code);
-}
-
 class TokenStorageService {
 
   static final SecureTokenStorage _storage = SecureTokenStorage(); 
@@ -73,5 +58,20 @@ class TokenStorageService {
       return null;
     }
     return AuthSession(token: token, expiresAt: expiresAt, user: AuthUser.fromJson(json));
+  }
+
+  /// Persists a unique client ID.
+  Future<void> saveClientId(String clientId) async {
+    await _storage.saveClientId(clientId);
+  }
+
+  /// Retrieves the persisted client ID, if any.
+  Future<String?> getClientId() async {
+    return await _storage.getClientId();
+  }
+
+  /// Clears the client ID.
+  Future<void> clearClientId() async {
+    await _storage.deleteClientId();
   }
 }

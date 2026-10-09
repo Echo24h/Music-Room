@@ -3,7 +3,8 @@ syntax = "proto3";
 package music_room.v1;
 
 import "google/api/annotations.proto";
-// import "music_room/v1/dto/common.proto";
+import "models/models.proto";
+import "command/command.proto";
 import "music_room/v1/dto/song.proto";
 
 option go_package = "music_room/v1;pbv1";
@@ -20,19 +21,31 @@ service MusicProviderService {
 // Get a specific song by ID
 
 message GetSongRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Song";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   string id = 1;
 }
 
 message GetSongResponse {
+  option (models.generate) = true;
   SongDTO song = 1;
 }
 
 // Search for songs by query
 
 message SearchSongsRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Song";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   string query = 1;
 }
 
 message SearchSongsResponse {
+  option (models.generate) = true;
   repeated SongDTO songs = 1;
 }

@@ -34,6 +34,7 @@ func NewRepository(db outbox.DB, ob *outbox.Outbox) *Repository {
 
 // CreateParams is the playlist to insert.
 type CreateParams struct {
+	PublicID    string
 	OwnerID     int64
 	Name        string
 	Description pgtype.Text
@@ -63,6 +64,7 @@ func (r *Repository) Create(ctx context.Context, params CreateParams) (sqlc.Play
 			}
 
 			created, err := queries.CreatePlaylist(ctx, sqlc.CreatePlaylistParams{
+				PublicID:    pgtype.Text{String: params.PublicID, Valid: params.PublicID != ""},
 				OwnerID:     params.OwnerID,
 				Name:        params.Name,
 				Description: params.Description,

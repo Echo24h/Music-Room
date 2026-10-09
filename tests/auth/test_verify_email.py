@@ -134,6 +134,12 @@ def test_request_email_verification_replaces_the_pending_code(
     account, token = registered_session()
     user_id = user_id_by_email(account["email"])
 
+    with db_conn.cursor() as cur:
+        cur.execute(
+            "UPDATE user_tokens SET created_at = NOW() - INTERVAL '2 minutes' WHERE user_id = %s",
+            (user_id,),
+        )
+
     status, _ = request_email_verification(token)
     assert status == "OK"
 

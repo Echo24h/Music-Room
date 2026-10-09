@@ -11,7 +11,7 @@ import (
 	"context"
 
 	db "example.com/music-app/db/sqlc"
-	pb "example.com/music-app/gen/go/music_room/v1"
+	dobermann_gen "example.com/music-app/gen/dobermann_gen"
 	"example.com/music-app/internal/music_provider"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,8 +19,9 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+var _ dobermann_gen.EventServiceHandlers = (*Service)(nil)
+
 type Service struct {
-	pb.UnimplementedEventServiceServer
 	pool      *pgxpool.Pool
 	repo      *Repository
 	deezer    *music_provider.DeezerClient

@@ -3,6 +3,8 @@ syntax = "proto3";
 package music_room.v1;
 
 import "google/api/annotations.proto";
+import "models/models.proto";
+import "command/command.proto";
 import "music_room/v1/dto/event.proto";
 
 option go_package = "music_room/v1;pbv1";
@@ -101,6 +103,11 @@ service EventService {
 }
 
 message GetMusicEventRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 id = 1;
   int64 viewer_id = 2; // must be the host or an invited member for a private event.
   string public_id = 3;
@@ -108,10 +115,16 @@ message GetMusicEventRequest {
 }
 
 message GetMusicEventResponse {
+  option (models.generate) = true;
   MusicEventDTO event = 1;
 }
 
 message InviteToEventRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (models.generate) = true;
+
   int64 event_id = 1;
   int64 inviter_user_id = 2; // must be the event's host.
   int64 invitee_user_id = 3;
@@ -119,19 +132,32 @@ message InviteToEventRequest {
   string inviter_user_public_id = 5; // the caller; must match the session.
   string invitee_user_public_id = 6;
 }
-message InviteToEventResponse {}
+message InviteToEventResponse {
+  option (models.generate) = true;
+}
 
 message ListEventMembersRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 event_id = 1;
   int64 viewer_id = 2; // must be able to view the event.
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
 message ListEventMembersResponse {
+  option (models.generate) = true;
   repeated EventMemberDTO members = 1;
 }
 
 message SetEventVoteLicenseRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (models.generate) = true;
+
   int64 event_id = 1;
   int64 user_id = 2; // must be the event's host.
   string vote_license = 3; // everyone | invited_only | location_time
@@ -147,21 +173,33 @@ message SetEventVoteLicenseRequest {
   string user_public_id = 11; // the caller; must match the session.
 }
 message SetEventVoteLicenseResponse {
+  option (models.generate) = true;
   MusicEventDTO event = 1;
 }
 
 // Get music events hosted by a specific user ID.
 
 message GetMusicEventsRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 user_id = 1;
   string user_public_id = 2; // the caller; must match the session.
 }
 
 message GetMusicEventsResponse {
+  option (models.generate) = true;
   repeated MusicEventDTO events = 1;
 }
 
 message CreateEventRequest {
+  option (command.generate_command) = true;
+  option (command.is_create_aggregate) = true;
+  option (command.aggregate_name) = "Event";
+  option (models.generate) = true;
+
   int64 host_id = 1; // The user ID of the event host (the one who will be able to manage the event).
   string name = 2;
   string description = 3;
@@ -178,8 +216,10 @@ message CreateEventRequest {
   string vote_window_timezone = 12; // IANA zone, e.g. "Europe/Paris".
   string host_public_id = 13; // the caller; must match the session.
   string source_playlist_public_id = 14; // empty = start with an empty queue.
+  string event_public_id = 15; // client-supplied UUID for offline creation idempotency (optional).
 }
 message CreateEventResponse {
+  option (models.generate) = true;
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
   // Set when seeding the queue also started the radio (e.g. from a source
@@ -188,6 +228,12 @@ message CreateEventResponse {
 }
 
 message SuggestSongRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.is_collection_add) = true;
+  option (models.generate) = true;
+
   int64 event_id = 1;
   int64 deezer_song_id = 2; // The ID of the song from the music provider service, not the internal song ID.
   int64 user_id = 3;
@@ -200,8 +246,10 @@ message SuggestSongRequest {
   // graph checks the time window and Go checks the distance.
   double suggester_latitude = 6;
   double suggester_longitude = 7;
+  string queue_entry_public_id = 8; // client-supplied UUID for offline creation idempotency (optional).
 }
 message SuggestSongResponse {
+  option (models.generate) = true;
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
   // Set when this suggestion started the radio because it was silent
@@ -210,6 +258,11 @@ message SuggestSongResponse {
 }
 
 message CastVoteRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (models.generate) = true;
+
   int64 event_id = 1;
   int64 queue_entry_id = 2;
   int64 user_id = 3;
@@ -220,31 +273,49 @@ message CastVoteRequest {
   string user_public_id = 8; // the caller; must match the session.
 }
 message CastVoteResponse {
+  option (models.generate) = true;
   bool accepted = 1; // false when the user had already voted or the song is no longer queued.
   repeated EventQueueEntryDTO queue = 2;
 }
 
 message ListEventQueueRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 event_id = 1;
   int64 viewer_id = 2; // used to fill EventQueueEntryDTO.viewer_has_voted.
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
 message ListEventQueueResponse {
+  option (models.generate) = true;
   repeated EventQueueEntryDTO queue = 1;
 }
 
 message GetEventPlaybackRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.is_read_only) = true;
+  option (models.generate) = true;
+
   int64 event_id = 1;
   int64 viewer_id = 2; // must be able to view the event.
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
 message GetEventPlaybackResponse {
+  option (models.generate) = true;
   EventPlaybackDTO playback = 1;
 }
 
 message PlayNextInEventQueueRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (models.generate) = true;
+
   int64 event_id = 1;
   int64 user_id = 2; // becomes the new controller_user_id.
   int64 device_id = 3; // required if user_id is not the host: a delegated device (V.2.2).
@@ -253,11 +324,17 @@ message PlayNextInEventQueueRequest {
   string device_public_id = 6; // required unless the caller is the host.
 }
 message PlayNextInEventQueueResponse {
+  option (models.generate) = true;
   EventPlaybackDTO playback = 1;
   repeated EventQueueEntryDTO queue = 2;
 }
 
 message SetEventPlaybackRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (models.generate) = true;
+
   int64 event_id = 1;
   int64 user_id = 2;
   bool is_paused = 3;
@@ -268,5 +345,6 @@ message SetEventPlaybackRequest {
   string device_public_id = 8; // required unless the caller is the host.
 }
 message SetEventPlaybackResponse {
+  option (models.generate) = true;
   EventPlaybackDTO playback = 1;
 }

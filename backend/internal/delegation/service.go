@@ -9,6 +9,7 @@ import (
 	"errors"
 
 	db "example.com/music-app/db/sqlc"
+	dobermann_gen "example.com/music-app/gen/dobermann_gen"
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -17,8 +18,9 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+var _ dobermann_gen.DelegationServiceHandlers = (*Service)(nil)
+
 type Service struct {
-	pb.UnimplementedDelegationServiceServer
 	pool *pgxpool.Pool
 	repo *Repository
 }
@@ -29,9 +31,9 @@ func NewService(pool *pgxpool.Pool, repo *Repository) *Service {
 	return &Service{pool: pool, repo: repo}
 }
 
-// RegisterDevice attache un appareil au compte de l'utilisateur (ré-appeler
+// HandleRegisterDevice attache un appareil au compte de l'utilisateur (ré-appeler
 // avec le même device_identifier met juste à jour la ligne existante).
-func (s *Service) RegisterDevice(ctx context.Context, req *pb.RegisterDeviceRequest) (*pb.RegisterDeviceResponse, error) {
+func (s *Service) HandleRegisterDevice(ctx context.Context, req *pb.RegisterDeviceRequest) (*pb.RegisterDeviceResponse, error) {
 	if req.GetUserId() <= 0 || req.GetDeviceIdentifier() == "" || req.GetName() == "" {
 		return nil, status.Error(codes.InvalidArgument, "user_id, device_identifier and name are required")
 	}
@@ -49,8 +51,8 @@ func (s *Service) RegisterDevice(ctx context.Context, req *pb.RegisterDeviceRequ
 	return &pb.RegisterDeviceResponse{Device: deviceDTO(device)}, nil
 }
 
-// ListMyDevices liste les appareils actifs rattachés au compte.
-func (s *Service) ListMyDevices(ctx context.Context, req *pb.ListMyDevicesRequest) (*pb.ListMyDevicesResponse, error) {
+// HandleListMyDevices liste les appareils actifs rattachés au compte.
+func (s *Service) HandleListMyDevices(ctx context.Context, req *pb.ListMyDevicesRequest) (*pb.ListMyDevicesResponse, error) {
 	if req.GetUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "user_id is required")
 	}
@@ -65,10 +67,10 @@ func (s *Service) ListMyDevices(ctx context.Context, req *pb.ListMyDevicesReques
 	return &pb.ListMyDevicesResponse{Devices: dtos}, nil
 }
 
-// GrantDeviceControl délègue le contrôle d'un appareil à un ami (sujet
+// HandleGrantDeviceControl délègue le contrôle d'un appareil à un ami (sujet
 // V.2.2 : "give the music control to different friends"). Seul le
 // propriétaire de l'appareil peut déléguer, et seulement à un ami.
-func (s *Service) GrantDeviceControl(ctx context.Context, req *pb.GrantDeviceControlRequest) (*pb.GrantDeviceControlResponse, error) {
+func (s *Service) HandleGrantDeviceControl(ctx context.Context, req *pb.GrantDeviceControlRequest) (*pb.GrantDeviceControlResponse, error) {
 	if req.GetDeviceId() <= 0 || req.GetGranterUserId() <= 0 || req.GetGranteeUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "device_id, granter_user_id and grantee_user_id are required")
 	}
@@ -105,9 +107,9 @@ func (s *Service) GrantDeviceControl(ctx context.Context, req *pb.GrantDeviceCon
 	return &pb.GrantDeviceControlResponse{License: licenseDTO(license)}, nil
 }
 
-// RevokeDeviceControl retire une délégation. Seul le propriétaire de
+// HandleRevokeDeviceControl retire une délégation. Seul le propriétaire de
 // l'appareil (celui qui l'a accordée) peut la retirer.
-func (s *Service) RevokeDeviceControl(ctx context.Context, req *pb.RevokeDeviceControlRequest) (*pb.RevokeDeviceControlResponse, error) {
+func (s *Service) HandleRevokeDeviceControl(ctx context.Context, req *pb.RevokeDeviceControlRequest) (*pb.RevokeDeviceControlResponse, error) {
 	if req.GetDeviceId() <= 0 || req.GetLicenseId() <= 0 || req.GetRevokerUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "device_id, license_id and revoker_user_id are required")
 	}
@@ -123,9 +125,9 @@ func (s *Service) RevokeDeviceControl(ctx context.Context, req *pb.RevokeDeviceC
 	return &pb.RevokeDeviceControlResponse{}, nil
 }
 
-// ListDeviceControlLicenses liste qui contrôle actuellement cet appareil.
+// HandleListDeviceControlLicenses liste qui contrôle actuellement cet appareil.
 // Réservé au propriétaire de l'appareil.
-func (s *Service) ListDeviceControlLicenses(ctx context.Context, req *pb.ListDeviceControlLicensesRequest) (*pb.ListDeviceControlLicensesResponse, error) {
+func (s *Service) HandleListDeviceControlLicenses(ctx context.Context, req *pb.ListDeviceControlLicensesRequest) (*pb.ListDeviceControlLicensesResponse, error) {
 	if req.GetDeviceId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "device_id is required")
 	}

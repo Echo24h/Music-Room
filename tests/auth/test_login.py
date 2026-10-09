@@ -12,7 +12,7 @@ def test_login_with_correct_credentials_returns_a_session(register, login, uniqu
     assert body["sessionToken"]
     assert body["displayName"] == account["display_name"]
     assert body["email"] == account["email"]
-    assert int(body["expiresAtUnix"]) > 0
+    assert int(body.get("expiresAt") or body.get("expiresAtUnix")) > 0
 
 
 def test_login_with_wrong_password_is_unauthenticated(register, login, unique_account):

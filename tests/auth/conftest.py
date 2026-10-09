@@ -34,7 +34,12 @@ class GrpcApi:
         cmd = ["grpcurl", "-plaintext"]
         if token:
             cmd += ["-H", f"authorization: Bearer {token}"]
-        cmd += ["-d", json.dumps(payload), self.addr, f"music_room.v1.AuthService/{method}"]
+        service = (
+            "gooddogs.v1.SyncService"
+            if method in ("Register", "Login", "Logout", "ValidateSession")
+            else "music_room.v1.AuthService"
+        )
+        cmd += ["-d", json.dumps(payload), self.addr, f"{service}/{method}"]
 
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
         if proc.returncode == 0:

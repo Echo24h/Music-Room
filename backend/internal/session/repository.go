@@ -28,13 +28,14 @@ type Details struct {
 	// users) : le graphe de permissions ne parle que d'UUID publics, les
 	// handlers et le SQL ne parlent que d'ids internes. Les resoudre ici evite
 	// un aller-retour par requete authentifiee.
-	UserID       int64
-	UserPublicID string
-	ExpiresAt    time.Time
-	LastUsedAt   time.Time
-	RevokedAt    time.Time
-	IsRevoked    bool
-	UserStatus   string
+	UserID          int64
+	UserPublicID    string
+	SessionPublicID string
+	ExpiresAt       time.Time
+	LastUsedAt      time.Time
+	RevokedAt       time.Time
+	IsRevoked       bool
+	UserStatus      string
 }
 
 type Repository struct {
@@ -90,14 +91,15 @@ func (r *Repository) FindByHash(ctx context.Context, tokenHash []byte) (Details,
 	}
 
 	return Details{
-		ID:           row.UserSession.ID,
-		UserID:       row.UserSession.UserID,
-		UserPublicID: row.UserPublicID.String(),
-		ExpiresAt:    row.UserSession.ExpiresAt.Time,
-		LastUsedAt:   row.UserSession.LastUsedAt.Time,
-		RevokedAt:    row.UserSession.RevokedAt.Time,
-		IsRevoked:    row.UserSession.RevokedAt.Valid,
-		UserStatus:   string(row.UserStatus),
+		ID:              row.UserSession.ID,
+		UserID:          row.UserSession.UserID,
+		UserPublicID:    row.UserPublicID.String(),
+		SessionPublicID: row.UserSession.PublicID.String(),
+		ExpiresAt:       row.UserSession.ExpiresAt.Time,
+		LastUsedAt:      row.UserSession.LastUsedAt.Time,
+		RevokedAt:       row.UserSession.RevokedAt.Time,
+		IsRevoked:       row.UserSession.RevokedAt.Valid,
+		UserStatus:      string(row.UserStatus),
 	}, nil
 }
 

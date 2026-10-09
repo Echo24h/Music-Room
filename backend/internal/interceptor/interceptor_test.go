@@ -97,8 +97,8 @@ func TestPublicMethodNeedsNoToken(t *testing.T) {
 	i, _ := harness(t)
 
 	handler := func(context.Context, any) (any, error) { return nil, nil }
-	_, err := i.Unary()(context.Background(), &pb.LoginRequest{},
-		&grpc.UnaryServerInfo{FullMethod: "/music_room.v1.AuthService/Login"}, handler)
+	_, err := i.Unary()(context.Background(), nil,
+		&grpc.UnaryServerInfo{FullMethod: "/gooddogs.v1.SyncService/Login"}, handler)
 	if err != nil {
 		t.Fatalf("Login must work without a session: %v", err)
 	}
@@ -361,3 +361,33 @@ func TestStreamsAreDeniedExceptReflection(t *testing.T) {
 		t.Errorf("reflection must stay usable: %v", err)
 	}
 }
+
+func TestClaimingUnknownUserIsNotFound(t *testing.T) {
+	i, _ := harness(t)
+	i.ids = fakeResolver{err: ErrUnknownObject}
+
+	req := &pb.UpdateUserProfileRequest{UserPublicId: otherPublicID}
+	_, err := run(t, i, "/music_room.v1.UserService/UpdateUserProfile", req)
+	assertCode(t, err, codes.NotFound)
+}
+
+func TestAntiEnumerationProtectsMutations(t *testing.T) {
+	i, _ := harness(t)
+	i.ids = fakeResolver{err: ErrUnknownObject}
+
+	// SetPlaylistCover on unknown playlist returns NotFound
+	_, err := run(t, i, "/music_room.v1.PlaylistService/SetPlaylistCover",
+		&pb.SetPlaylistCoverRequest{PlaylistPublicId: otherPublicID})
+	assertCode(t, err, codes.NotFound)
+
+	// RevokeDeviceControl on unknown device returns NotFound
+	_, err = run(t, i, "/music_room.v1.DelegationService/RevokeDeviceControl",
+		&pb.RevokeDeviceControlRequest{DevicePublicId: otherPublicID})
+	assertCode(t, err, codes.NotFound)
+
+	// SendFriendRequest to unknown addressee returns NotFound
+	_, err = run(t, i, "/music_room.v1.UserService/SendFriendRequest",
+		&pb.SendFriendRequestRequest{AddresseePublicId: otherPublicID})
+	assertCode(t, err, codes.NotFound)
+}
+

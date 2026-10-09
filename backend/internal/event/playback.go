@@ -15,7 +15,7 @@ import (
 // GetEventPlayback est la "radio station" : ce qui joue actuellement pour cet
 // événement, avec la position de lecture au moment de updated_at.
 // Si aucun morceau n'est en cours, current_queue_entry_id vaut 0 et current_song est nil.
-func (s *Service) GetEventPlayback(ctx context.Context, req *pb.GetEventPlaybackRequest) (*pb.GetEventPlaybackResponse, error) {
+func (s *Service) HandleGetEventPlayback(ctx context.Context, req *pb.GetEventPlaybackRequest) (*pb.GetEventPlaybackResponse, error) {
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
@@ -32,7 +32,7 @@ func (s *Service) GetEventPlayback(ctx context.Context, req *pb.GetEventPlayback
 // PlayNextInEventQueue termine le morceau en cours (s'il y en a un) et lance
 // le morceau le mieux voté de la file, faisant réellement jouer la playlist
 // en direct.
-func (s *Service) PlayNextInEventQueue(ctx context.Context, req *pb.PlayNextInEventQueueRequest) (*pb.PlayNextInEventQueueResponse, error) {
+func (s *Service) HandlePlayNextInEventQueue(ctx context.Context, req *pb.PlayNextInEventQueueRequest) (*pb.PlayNextInEventQueueResponse, error) {
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}
@@ -152,7 +152,7 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64,
 
 // SetEventPlayback met en pause, reprend ou déplace la tête de lecture du
 // morceau en cours.
-func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlaybackRequest) (*pb.SetEventPlaybackResponse, error) {
+func (s *Service) HandleSetEventPlayback(ctx context.Context, req *pb.SetEventPlaybackRequest) (*pb.SetEventPlaybackResponse, error) {
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
 	}

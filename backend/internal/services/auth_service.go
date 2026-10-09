@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"errors"
-	"log"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"example.com/music-app/internal/auth/authn"
@@ -12,7 +11,6 @@ import (
 	"example.com/music-app/internal/auth/logout"
 	"example.com/music-app/internal/auth/oauth"
 	"example.com/music-app/internal/auth/onetimecode"
-	"example.com/music-app/internal/auth/passwordreset"
 	"example.com/music-app/internal/auth/register"
 	"example.com/music-app/internal/user"
 	"google.golang.org/grpc/codes"
@@ -20,50 +18,22 @@ import (
 )
 
 // AuthServer traduit entre le protobuf et le domaine, et transforme les
-// erreurs métier en codes gRPC. Aucune règle métier, aucun SQL.
+// erreurs métier en codes gRPC pour les opérations de compte restantes
+// (vérification d'email et liaison OAuth). Le cycle de vie de session est
+// géré par gooddogs.v1.SyncService / Dobermann.
 type AuthServer struct {
 	pb.UnimplementedAuthServiceServer
-	register      *register.Service
-	login         *login.Service
-	logout        *logout.Service
-	emailVerif    *emailverif.Service
-	oauth         *oauth.Service
-	passwordReset *passwordreset.Service
+	emailVerif *emailverif.Service
+	oauth      *oauth.Service
 }
 
-func NewAuthServer(registerSvc *register.Service, loginSvc *login.Service, logoutSvc *logout.Service, emailVerifSvc *emailverif.Service, oauthSvc *oauth.Service, passwordResetSvc *passwordreset.Service) *AuthServer {
+func NewAuthServer(emailVerifSvc *emailverif.Service, oauthSvc *oauth.Service) *AuthServer {
 	return &AuthServer{
-		register:      registerSvc,
-		login:         loginSvc,
-		logout:        logoutSvc,
-		emailVerif:    emailVerifSvc,
-		oauth:         oauthSvc,
-		passwordReset: passwordResetSvc,
+		emailVerif: emailVerifSvc,
+		oauth:      oauthSvc,
 	}
 }
 
-func (s *AuthServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
-	created, err := s.register.Register(ctx, req.GetEmail(), req.GetPassword(), req.GetDisplayName())
-	if err != nil {
-		return nil, toGRPCError(err)
-	}
-
-	// Le premier code part a l'inscription (sujet V.1 : "the application must
-	// demand a mail validation"). Un echec d'envoi ne defait pas le compte :
-	// il existe, et RequestEmailVerification renvoie un code une fois connecte.
-	if err := s.emailVerif.RequestCode(ctx, created.ID, created.Email); err != nil {
-		log.Printf("auth: register: verification code for user %d: %v", created.ID, err)
-	}
-
-	return &pb.RegisterResponse{
-		UserPublicId: created.PublicID,
-		DisplayName:  created.DisplayName,
-		Email:        created.Email,
-	}, nil
-}
-
-// toGRPCError est la frontière : les erreurs du domaine deviennent des codes
-// que le client comprend. Une erreur inconnue reste volontairement opaque.
 func toGRPCError(err error) error {
 	switch {
 	case errors.Is(err, user.ErrEmailTaken),
@@ -97,35 +67,6 @@ func toGRPCError(err error) error {
 	}
 }
 
-func (s *AuthServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.LoginResponse, error) {
-	res, err := s.login.Login(ctx, req.GetEmail(), req.GetPassword())
-	if err != nil {
-		return nil, toGRPCError(err)
-	}
-
-	return &pb.LoginResponse{
-		SessionToken:  res.SessionToken,
-		ExpiresAtUnix: res.ExpiresAt.Unix(),
-		UserPublicId:  res.UserPublicID,
-		DisplayName:   res.DisplayName,
-		Email:         res.Email,
-		EmailVerified: res.EmailVerified,
-	}, nil
-}
-
-func (s *AuthServer) Logout(ctx context.Context, req *pb.LogoutRequest) (*pb.LogoutResponse, error) {
-	token, err := bearerToken(ctx)
-	if err != nil {
-		return nil, status.Error(codes.Unauthenticated, "missing session token")
-	}
-
-	if err := s.logout.Logout(ctx, token); err != nil {
-		return nil, toGRPCError(err)
-	}
-
-	return &pb.LogoutResponse{}, nil
-}
-
 func (s *AuthServer) RequestEmailVerification(ctx context.Context, req *pb.RequestEmailVerificationRequest) (*pb.RequestEmailVerificationResponse, error) {
 	identity, ok := authn.FromContext(ctx)
 	if !ok {
@@ -146,36 +87,6 @@ func (s *AuthServer) VerifyEmail(ctx context.Context, req *pb.VerifyEmailRequest
 		return nil, toGRPCError(err)
 	}
 	return &pb.VerifyEmailResponse{}, nil
-}
-
-func (s *AuthServer) OAuthLogin(ctx context.Context, req *pb.OAuthLoginRequest) (*pb.OAuthLoginResponse, error) {
-	res, err := s.oauth.Login(ctx, req.GetProvider(), req.GetCode(), req.GetRedirectUri())
-	if err != nil {
-		return nil, toGRPCError(err)
-	}
-
-	return &pb.OAuthLoginResponse{
-		SessionToken:  res.SessionToken,
-		ExpiresAtUnix: res.ExpiresAt.Unix(),
-		UserPublicId:  res.UserPublicID,
-		DisplayName:   res.DisplayName,
-		Email:         res.Email,
-		EmailVerified: res.EmailVerified,
-	}, nil
-}
-
-func (s *AuthServer) RequestPasswordReset(ctx context.Context, req *pb.RequestPasswordResetRequest) (*pb.RequestPasswordResetResponse, error) {
-	if err := s.passwordReset.RequestReset(ctx, req.GetEmail()); err != nil {
-		log.Printf("auth: password reset request: %v", err)
-	}
-	return &pb.RequestPasswordResetResponse{}, nil
-}
-
-func (s *AuthServer) ResetPassword(ctx context.Context, req *pb.ResetPasswordRequest) (*pb.ResetPasswordResponse, error) {
-	if err := s.passwordReset.Reset(ctx, req.GetEmail(), req.GetCode(), req.GetNewPassword()); err != nil {
-		return nil, toGRPCError(err)
-	}
-	return &pb.ResetPasswordResponse{}, nil
 }
 
 func (s *AuthServer) LinkOAuthAccount(ctx context.Context, req *pb.LinkOAuthAccountRequest) (*pb.LinkOAuthAccountResponse, error) {
@@ -215,4 +126,20 @@ func (s *AuthServer) UnlinkOAuthAccount(ctx context.Context, req *pb.UnlinkOAuth
 	default:
 		return nil, toGRPCError(err)
 	}
+}
+
+func (s *AuthServer) HandleRequestEmailVerification(ctx context.Context, req *pb.RequestEmailVerificationRequest) (*pb.RequestEmailVerificationResponse, error) {
+	return s.RequestEmailVerification(ctx, req)
+}
+
+func (s *AuthServer) HandleVerifyEmail(ctx context.Context, req *pb.VerifyEmailRequest) (*pb.VerifyEmailResponse, error) {
+	return s.VerifyEmail(ctx, req)
+}
+
+func (s *AuthServer) HandleLinkOAuthAccount(ctx context.Context, req *pb.LinkOAuthAccountRequest) (*pb.LinkOAuthAccountResponse, error) {
+	return s.LinkOAuthAccount(ctx, req)
+}
+
+func (s *AuthServer) HandleUnlinkOAuthAccount(ctx context.Context, req *pb.UnlinkOAuthAccountRequest) (*pb.UnlinkOAuthAccountResponse, error) {
+	return s.UnlinkOAuthAccount(ctx, req)
 }

@@ -2,9 +2,12 @@ syntax = "proto3";
 
 package music_room.v1;
 
+import "models/models.proto";
+
 option go_package = "music_room/v1;pbv1";
 
 message SongDTO {
+  option (models.generate) = true;
   int64 id = 1;
   int64 deezer_song_id = 2;
   string title = 3;

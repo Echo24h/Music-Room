@@ -13,6 +13,10 @@ def _set_last_used(db_conn, user_id: int, interval: str):
             "UPDATE user_sessions SET last_used_at = NOW() - %s::interval WHERE user_id = %s",
             (interval, user_id),
         )
+        cur.execute(
+            "DELETE FROM user_tokens WHERE user_id = %s",
+            (user_id,),
+        )
 
 
 def _last_used_age_seconds(db_conn, user_id: int) -> float:
