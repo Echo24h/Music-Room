@@ -5,7 +5,9 @@ minuteur (donc lent, ~3s) -- ici tout est déclenché à la main, donc rapide et
 déterministe."""
 
 
-def test_host_can_skip_to_the_next_song(api, make_user, make_song, create_event, suggest):
+def test_host_can_skip_to_the_next_song(
+    make_user, make_song, create_event, suggest, play_next
+):
     """L'hôte peut passer au morceau suivant avant même que le morceau en
     cours soit terminé (un vrai "skip", pas juste l'avance automatique en
     fin de morceau) : le morceau sauté est marqué joué et disparaît de la
@@ -18,7 +20,7 @@ def test_host_can_skip_to_the_next_song(api, make_user, make_song, create_event,
     suggest(event_id, host, first_song)  # devient "current" tout de suite (radio silencieuse).
     suggest(event_id, host, second_song)  # reste en file, prêt à prendre le relais.
 
-    status, body = api.post(f"/v1/events/{event_id}/playback/next", json={"user_id": host})
+    status, body = play_next(event_id, host)
     assert status == 200
     assert int(body["playback"]["currentSong"]["id"]) == second_song["id"]
     # The song that was skipped is gone from the queue (it's "played" now),
@@ -27,7 +29,7 @@ def test_host_can_skip_to_the_next_song(api, make_user, make_song, create_event,
 
 
 def test_skip_with_nothing_queued_fails_and_leaves_playback_untouched(
-    api, make_user, create_event
+    make_user, create_event, play_next, get_playback
 ):
     """Demander explicitement "morceau suivant" alors qu'il n'y a jamais eu
     de morceau du tout (rien ne joue, rien n'est en file) doit échouer
@@ -37,16 +39,16 @@ def test_skip_with_nothing_queued_fails_and_leaves_playback_untouched(
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
 
-    status, _ = api.post(f"/v1/events/{event_id}/playback/next", json={"user_id": host})
+    status, _ = play_next(event_id, host)
     assert status == 400  # FailedPrecondition: "the queue is empty"
 
-    status, body = api.get(f"/v1/events/{event_id}/playback", viewer_id=host)
+    status, body = get_playback(event_id, host)
     assert status == 200
     assert int(body["playback"]["currentQueueEntryId"]) == 0
 
 
 def test_radio_restarts_when_a_song_is_suggested_after_the_queue_ran_dry(
-    api, make_user, make_song, create_event, suggest
+    make_user, make_song, create_event, suggest, play_next, get_playback
 ):
     """Version rapide (sans attendre de vrai temps, contrairement à
     test_radio.py) du même scénario "la radio s'arrête proprement puis
@@ -62,10 +64,10 @@ def test_radio_restarts_when_a_song_is_suggested_after_the_queue_ran_dry(
     # Explicit skip with nothing queued behind it: the radio stops cleanly
     # (current_song cleared) instead of leaving a finished song looking
     # "current" forever.
-    status, _ = api.post(f"/v1/events/{event_id}/playback/next", json={"user_id": host})
+    status, _ = play_next(event_id, host)
     assert status == 400
 
-    status, body = api.get(f"/v1/events/{event_id}/playback", viewer_id=host)
+    status, body = get_playback(event_id, host)
     assert body["playback"]["currentSong"] is None
     assert body["playback"]["isPaused"] is True
 

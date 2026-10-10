@@ -1,0 +1,155 @@
+import '../schemas/playlist.drift';
+import '../schemas/playlist_views.drift';
+import '../schemas/track.drift';
+import '../schemas/clocks.drift';
+import '../../../../gen/music_room/v1/dto/playlist.model.dart';
+import '../../../../gen/music_room/v1/services/playlist/playlist_state.dart';
+
+-- -----------------------------------------------------------------------------
+-- Clock Barrier Generic Helpers
+-- -----------------------------------------------------------------------------
+
+upsertClock: INSERT INTO clocks (id, barrier)
+VALUES (:id, :barrier)
+ON CONFLICT(id) DO UPDATE SET barrier = :barrier;
+
+deleteClock: DELETE FROM clocks
+WHERE id = :id;
+
+-- -----------------------------------------------------------------------------
+-- Playlist Root Commands
+-- -----------------------------------------------------------------------------
+
+insertPlaylist: INSERT INTO playlists (
+  aggregate_id, is_deleted, status, 
+  title, visibility, edit_license, is_loading
+) VALUES (
+  :aggregateId, :isDeleted, :status, 
+  :title, :visibility, :editLicense, :isLoading
+);
+
+updatePlaylistTitle: UPDATE playlists 
+SET title = :newTitle 
+WHERE aggregate_id = :playlistId;
+
+updatePlaylistVisibility: UPDATE playlists 
+SET visibility = :newVisibility 
+WHERE aggregate_id = :playlistId;
+
+updatePlaylistEditLicense: UPDATE playlists 
+SET edit_license = :newEditLicense 
+WHERE aggregate_id = :playlistId;
+
+getPlaylistById WITH PlaylistState.fromDb: SELECT 
+  p.aggregate_id AS aggregateId,
+  p.is_deleted AS isDeleted,
+  p.status AS status,
+  c.barrier AS lamportClock,
+  p.title AS title,
+  p.visibility AS visibility,
+  p.edit_license AS editLicense,
+  p.is_loading AS isLoading
+FROM playlists p
+INNER JOIN clocks c ON c.id = (p.aggregate_id || ':root')
+WHERE p.aggregate_id = :playlistId;
+
+-- -----------------------------------------------------------------------------
+-- Track Commands
+-- -----------------------------------------------------------------------------
+
+insertTrack: INSERT INTO tracks (
+  track_id, playlist_id, title, artist, duration_ms, position_ms,
+  is_deleted, is_archived, is_over, restore_sequence, fractional_key
+) VALUES (
+  :trackId, :playlistId, :title, :artist, :durationMs, :positionMs,
+  :isDeleted, :isArchived, :isOver, :restoreSequence, :fractionalKey
+);
+
+updateTrackTitle: UPDATE tracks 
+SET title = :newTitle 
+WHERE track_id = :trackId AND playlist_id = :playlistId;
+
+removeTrack: DELETE FROM tracks 
+WHERE track_id = :trackId AND playlist_id = :playlistId;
+
+getTracksForPlaylist: SELECT 
+  t.*,
+  c.barrier AS barrier
+FROM tracks t
+INNER JOIN clocks c ON c.id = (t.playlist_id || ':' || t.track_id)
+WHERE t.playlist_id = :playlistId;
+
+-- -----------------------------------------------------------------------------
+-- Playlist View Commands & Queries
+-- -----------------------------------------------------------------------------
+
+getPlaylistViewById WITH PlaylistState.fromDb: SELECT 
+  pv.aggregate_id AS aggregateId,
+  pv.is_deleted AS isDeleted,
+  pv.status AS status,
+  c.barrier AS lamportClock,
+  pv.title AS title,
+  pv.visibility AS visibility,
+  pv.edit_license AS editLicense,
+  pv.is_loading AS isLoading
+FROM playlist_views pv
+INNER JOIN clocks c ON c.id = (pv.aggregate_id || ':root')
+WHERE pv.aggregate_id = :playlistId;
+
+getTrackViewsForPlaylist: SELECT 
+  tv.*,
+  c.barrier AS barrier
+FROM track_views tv
+INNER JOIN clocks c ON c.id = (tv.playlist_id || ':' || tv.track_id)
+WHERE tv.playlist_id = :playlistId;
+
+clearPlaylistViews: DELETE FROM playlist_views;
+
+clearTrackViews: DELETE FROM track_views;
+
+copyCanonicalPlaylistsToViews: INSERT INTO playlist_views (
+  aggregate_id, is_deleted, status, 
+  title, visibility, edit_license, is_loading, capabilities
+)
+SELECT 
+  aggregate_id, is_deleted, status, 
+  title, visibility, edit_license, is_loading, capabilities
+FROM playlists;
+
+copyCanonicalTracksToViews: INSERT INTO track_views (
+  track_id, playlist_id, title, artist, duration_ms, 
+  position_ms, is_deleted, is_archived, is_over, 
+  restore_sequence, fractional_key
+)
+SELECT 
+  track_id, playlist_id, title, artist, duration_ms, 
+  position_ms, is_deleted, is_archived, is_over, 
+  restore_sequence, fractional_key
+FROM tracks;
+
+upsertPlaylistView: INSERT INTO playlist_views (
+  aggregate_id, is_deleted, status, 
+  title, visibility, edit_license, is_loading
+) VALUES (
+  :aggregateId, :isDeleted, :status, 
+  :title, :visibility, :editLicense, :isLoading
+) ON CONFLICT(aggregate_id) DO UPDATE SET
+  is_deleted = excluded.is_deleted,
+  status = excluded.status,
+  title = excluded.title,
+  visibility = excluded.visibility,
+  edit_license = excluded.edit_license,
+  is_loading = excluded.is_loading;
+
+deleteTrackViewsForPlaylist: DELETE FROM track_views
+WHERE playlist_id = :playlistId;
+
+insertTrackView: INSERT INTO track_views (
+  track_id, playlist_id, title, artist, duration_ms,
+  position_ms, is_deleted, is_archived, is_over,
+  restore_sequence, fractional_key
+) VALUES (
+  :trackId, :playlistId, :title, :artist, :durationMs,
+  :positionMs, :isDeleted, :isArchived, :isOver,
+  :restoreSequence, :fractionalKey
+);

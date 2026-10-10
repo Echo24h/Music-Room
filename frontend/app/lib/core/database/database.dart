@@ -1,9 +1,14 @@
+import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/services.dart' show rootBundle;
-
+import 'package:fixnum/fixnum.dart';
+import 'package:chihuahua/chihuahua.dart';
 import 'package:hydration/hydration.dart';
 import 'queries/hydration_queries.dart';
+import 'package:app/gen/music_room/v1/dto/playlist.model.dart';
+import 'package:app/gen/music_room/v1/services/playlist/playlist_state.dart';
+import 'type_converters.dart';
 
 part 'database.g.dart';
 part 'database.fields.dart';
@@ -13,9 +18,219 @@ part 'database.migrations.dart';
 // DATABASE DEFINITION & LIFECYCLE
 // =============================================================================
 
-@DriftDatabase(include: {'./schemas/_schema.drift'})
-class AppDatabase extends _$AppDatabase implements IHydrationDatabase {
+@DriftDatabase(
+  include: {
+    './schemas/_schema.drift',
+    './sql/queries/session_queries.drift',
+    './sql/commands/playlist_commands.drift',
+    './sql/schemas/playlist.drift',
+    './sql/schemas/playlist_views.drift',
+    './sql/schemas/track.drift',
+    './sql/schemas/session_metadata.drift',
+    './sql/schemas/outbox.drift',
+    './sql/schemas/clocks.drift',
+  },
+)
+class AppDatabase extends _$AppDatabase
+    implements IHydrationDatabase, ChihuahuaOfflineStorage<AppDatabase> {
+  static const String _keyLastSequenceId = 'last_known_sequence_id';
+  static const String _keyLastServerOffset = 'last_server_offset_ms';
+
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
+
+  @override
+  Future<AppDatabase> get database async => this;
+
+  @override
+  Future<void> init() async {
+    await customSelect('SELECT 1').get();
+  }
+
+  @override
+  Future<void> dispose() async {
+    await close();
+  }
+
+  // ============================================================================
+  // Queue Read Operations
+  // ============================================================================
+
+  @override
+  Future<List<ChihuahuaQueuedItem>> getAll() async {
+    final rows = await (select(outboxQueue)
+          ..orderBy([(tbl) => OrderingTerm.asc(tbl.queueSequence)]))
+        .get();
+
+    return rows.map((row) {
+      return QueuedRequest.fromMap({
+        'id': row.id,
+        'queueSequence': row.queueSequence,
+        'commandType': row.commandType,
+        'payloadBytes': row.payloadBytes,
+        'headers': row.headers,
+      });
+    }).toList();
+  }
+
+  @override
+  Future<List<ChihuahuaQueuedItem>> getUnackedByStreamId(String streamId) async {
+    final all = await getAll();
+    return all.where((item) {
+      final h = item.headers;
+      return h.customHeaders['x-stream-id'] == streamId ||
+          h.customHeaders['stream_id'] == streamId ||
+          h.requestId == streamId;
+    }).toList();
+  }
+
+  // ============================================================================
+  // Queue Write & Mutation Operations
+  // ============================================================================
+
+  @override
+  Future<void> enqueue(ChihuahuaQueuedItem item) async {
+    final headersString = jsonEncode(item.headers.toProtoHeaders());
+
+    await into(outboxQueue).insertOnConflictUpdate(
+      OutboxQueueCompanion.insert(
+        id: item.id,
+        commandType: item.commandType,
+        payloadBytes: item.payloadBytes,
+        headers: headersString,
+      ),
+    );
+  }
+
+  @override
+  Future<void> incrementRetryCount(String commandId) async {
+    final query = select(outboxQueue)..where((tbl) => tbl.id.equals(commandId));
+    final existing = await query.getSingleOrNull();
+
+    if (existing != null && existing.headers.isNotEmpty) {
+      try {
+        final headersMap = jsonDecode(existing.headers) as Map<String, dynamic>;
+        final currentRetries =
+            int.tryParse(headersMap[HeaderKeys.retryCount]?.toString() ?? '0') ?? 0;
+        headersMap[HeaderKeys.retryCount] = (currentRetries + 1).toString();
+
+        final updatedHeaders = jsonEncode(headersMap);
+
+        await (update(outboxQueue)..where((tbl) => tbl.id.equals(commandId)))
+            .write(OutboxQueueCompanion(headers: Value(updatedHeaders)));
+      } catch (_) {
+        // Corrupted headers, skip
+      }
+    }
+  }
+
+  @override
+  Future<void> remove(String commandId) async {
+    await (delete(outboxQueue)..where((tbl) => tbl.id.equals(commandId))).go();
+  }
+
+  @override
+  Future<void> clear() async {
+    await transaction(() async {
+      await delete(outboxQueue).go();
+      await delete(sessionMetadata).go();
+    });
+  }
+
+  // ============================================================================
+  // Sequence ID & Clock Watermarks
+  // ============================================================================
+
+  @override
+  Future<Int64> getLastSequenceId() async {
+    final query = select(sessionMetadata)
+      ..where((tbl) => tbl.key.equals(_keyLastSequenceId));
+    final row = await query.getSingleOrNull();
+
+    if (row == null || row.value.isEmpty) return Int64.ZERO;
+    return Int64.tryParseInt(row.value) ?? Int64.ZERO;
+  }
+
+  @override
+  Future<void> saveLastSequenceId(Int64 sequenceId) async {
+    await into(sessionMetadata).insertOnConflictUpdate(
+      SessionMetadataCompanion.insert(
+        key: _keyLastSequenceId,
+        value: sequenceId.toString(),
+      ),
+    );
+  }
+
+  @override
+  Future<Int64> getLastServerOffset() async {
+    final query = select(sessionMetadata)
+      ..where((tbl) => tbl.key.equals(_keyLastServerOffset));
+    final row = await query.getSingleOrNull();
+
+    if (row == null || row.value.isEmpty) return Int64.ZERO;
+    return Int64.tryParseInt(row.value) ?? Int64.ZERO;
+  }
+
+  @override
+  Future<void> saveServerOffset(Int64 serverOffsetMs) async {
+    await into(sessionMetadata).insertOnConflictUpdate(
+      SessionMetadataCompanion.insert(
+        key: _keyLastServerOffset,
+        value: serverOffsetMs.toString(),
+      ),
+    );
+  }
+
+  /// Returns the current local Lamport clock watermark pair (clock + clientId).
+  Future<ClockBarrier<Int64>> getLamportClock() async {
+    final query = select(sessionMetadata)
+      ..where((tbl) => tbl.key.equals('lamport_clock'));
+    final row = await query.getSingleOrNull();
+
+    final clientId = await getClientId();
+    if (row == null || row.value.isEmpty) {
+      return (clock: Int64.ZERO, clientId: clientId);
+    }
+    const converter = ClockBarrierConverter();
+    try {
+      return converter.fromSql(row.value);
+    } catch (_) {
+      final clock = Int64.tryParseInt(row.value) ?? Int64.ZERO;
+      return (clock: clock, clientId: clientId);
+    }
+  }
+
+  /// Atomically updates the Lamport clock watermark pair if [barrier] dominates the current barrier.
+  Future<void> saveLamportClock(ClockBarrier<Int64> barrier) async {
+    const converter = ClockBarrierConverter();
+    await into(sessionMetadata).insertOnConflictUpdate(
+      SessionMetadataCompanion.insert(
+        key: 'lamport_clock',
+        value: converter.toSql(barrier),
+      ),
+    );
+  }
+
+  /// Returns the active clientId from session metadata, falling back to '0'.
+  Future<String> getClientId() async {
+    final query = select(sessionMetadata)
+      ..where((tbl) => tbl.key.equals('clientId'));
+    final row = await query.getSingleOrNull();
+    return (row != null && row.value.isNotEmpty) ? row.value : '0';
+  }
+
+  /// Persists the active clientId to session metadata.
+  Future<void> saveClientId(String clientId) async {
+    await into(sessionMetadata).insertOnConflictUpdate(
+      SessionMetadataCompanion.insert(
+        key: 'clientId',
+        value: clientId,
+      ),
+    );
+  }
+
+  @override
+  Future<R> runInTransaction<R>(Future<R> Function() action) => transaction(action);
+
 
   /// Target schema version derived dynamically from available migration assets.
   @override

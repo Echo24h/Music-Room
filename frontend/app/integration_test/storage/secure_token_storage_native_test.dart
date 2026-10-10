@@ -1,7 +1,6 @@
+import 'package:app/core/storage/token_storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-
-import 'package:app/features/auth/auth_repository.dart';
 
 void main() {
   // Ensures native platform channels (Keychain / KeyStore / DPAPI) are initialized

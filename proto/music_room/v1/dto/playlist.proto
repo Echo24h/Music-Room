@@ -3,36 +3,126 @@ syntax = "proto3";
 package music_room.v1;
 
 import "models/models.proto";
+import "command/command.proto";
 import "music_room/v1/dto/song.proto";
 
 option go_package = "music_room/v1;pbv1";
 
+enum PlaybackStateDTO {
+  option (models.generate_enum) = true;
+  option (models.enum_name) = "PlaybackState";
+  PLAYBACK_STATE_STOPPED = 0;
+  PLAYBACK_STATE_PLAYING = 1;
+  PLAYBACK_STATE_PAUSED = 2;
+}
+
+enum PlaylistLifeCycleStateDTO {
+  option (models.generate_enum) = true;
+  option (models.enum_name) = "PlaylistLifeCycleState";
+  STATUS_UNSPECIFIED = 0;
+  STATUS_ALIVE = 1;
+  STATUS_DELETED = 2;
+  STATUS_SAVED = 3;
+}
+
+message TrackDTO {
+  option (models.generate) = true;
+  option (models.class_name) = "Track";
+
+  string track_id = 1;
+  string title = 2;
+  string artist = 3;
+  int64 duration_ms = 4;
+  int64 position_ms = 5;
+
+  bool is_deleted = 6;
+  bool is_archived = 7;
+
+  int64 lamport_clock = 8 [(command.is_lamport_clock) = true];
+  string client_id = 9;
+
+  int64 is_over = 10 [(command.is_monotonic_counter) = true];
+  int64 restore_sequence = 11 [(command.is_monotonic_counter) = true];
+  string fractional_key = 12 [(command.is_fractional_key) = true];
+}
+
+// A playlist (Music Playlist Editor) as the caller is allowed to see it.
 message PlaylistDTO {
   option (models.generate) = true;
 
-  int64 id = 1;
-  string public_id = 2;
-  int64 owner_id = 3;
+  int64 id = 1; // internal id; clients use public_id.
+  string public_id = 2; // the UUID clients name this playlist by.
+  int64 owner_id = 3; // internal id of the owner.
   string name = 4;
   string cover_storage_key = 5; // empty if no cover; served at GET /media/{cover_storage_key}
   string visibility = 6; // public | private
   int32 song_count = 7;
   int32 total_duration_seconds = 8;
-  int64 deleted_at = 9;
-  int64 created_at = 10;
-  int64 updated_at = 11;
+  int64 deleted_at = 9; // unix seconds; 0 = not deleted.
+  int64 created_at = 10; // unix seconds.
+  int64 updated_at = 11; // unix seconds.
   string edit_license = 12; // everyone | invited_only
-  int64 revision = 13;
+  int64 revision = 13; // latest revision; see PlaylistOpDTO.
+  uint64 lamport_clock = 14 [(command.is_lamport_clock) = true];
+  string client_id = 15;
+
+  string aggregate_id = 16;
+  bool is_deleted = 17;
+  PlaylistLifeCycleStateDTO status = 18;
+  int64 is_over = 19 [(command.is_monotonic_counter) = true];
+  int64 position_ms = 20;
+  PlaybackStateDTO desired_state = 21;
+  string title = 22;
+  bool is_loading = 23;
+  repeated TrackDTO tracks = 24;
 }
 
+// One song at one position in a playlist.
 message PlaylistSongDTO {
   option (models.generate) = true;
 
-  int64 id = 1;
-  int64 playlist_id = 2;
-  int64 song_id = 3;
-  int32 position = 4;
-  int64 added_by_id = 5;
-  int64 created_at = 6;
+  int64 id = 1; // internal id of this entry (the playlist_song_id other RPCs take).
+  int64 playlist_id = 2; // internal id.
+  int64 song_id = 3; // internal id in the song cache, not the Deezer id.
+  int32 position = 4; // 1-based index in the playlist as read; stored positions are sparse.
+  int64 added_by_id = 5; // internal id of the user who added it.
+  int64 created_at = 6; // unix seconds.
   SongDTO song = 7;
+  string fractional_key = 8 [(command.is_fractional_key) = true];
+  bool is_deleted = 9;
+  uint64 lamport_clock = 10 [(command.is_lamport_clock) = true];
+  string client_id = 11;
+  string playlist_song_public_id = 12;
+  string track_id = 13;
+  string title = 14;
+  string artist = 15;
+  int64 duration_ms = 16;
+  int64 position_ms = 17;
+  bool is_archived = 18;
+  int64 is_over = 19 [(command.is_monotonic_counter) = true];
+  int64 restore_sequence = 20 [(command.is_monotonic_counter) = true];
+}
+
+// A member of a playlist: the owner, or a user invited so they can find a
+// private playlist and, if the edit license requires it, edit it.
+message PlaylistMemberDTO {
+  option (models.generate) = true;
+
+  int64 user_id = 1; // internal id.
+  string display_name = 2;
+  string role = 3; // owner | admin | editor | viewer
+  int64 joined_at = 4; // unix seconds.
+}
+
+// One row of playlist_ops -- a single mutation, at the revision it produced.
+message PlaylistOpDTO {
+  option (models.generate) = true;
+
+  int64 id = 1;
+  int64 playlist_id = 2; // internal id.
+  int64 revision = 3; // the playlist revision this op produced.
+  int64 actor_id = 4; // 0 if not recorded.
+  string op_type = 5; // create | rename | add_song | remove_song | move_song | visibility_change | license_change | member_change | ownership_transfer
+  string payload = 6; // JSON text; shape depends on op_type.
+  int64 created_at = 7; // unix seconds.
 }

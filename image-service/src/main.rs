@@ -1,5 +1,5 @@
 use axum::{
-    extract::Json,
+    extract::{DefaultBodyLimit, Json},
     http::StatusCode,
     routing::{get, post},
     Router,
@@ -9,6 +9,13 @@ use image::{DynamicImage, ImageFormat};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 use tracing::info;
+
+/// Largest request body /resize accepts. axum's default (2 MB) is below what
+/// the backend sends: it allows 5 MiB images (media.MaxUploadBytes in
+/// backend/internal/media/client.go) and base64-encodes them into JSON, so
+/// 5 MiB becomes ~6.7 MiB of body. Anything over the limit gets a 413, which
+/// the backend can only report as "could not process image".
+const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct ResizeRequest {
@@ -33,7 +40,8 @@ async fn main() {
 
     let app = Router::new()
         .route("/health", get(health))
-        .route("/resize", post(resize));
+        .route("/resize", post(resize))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES));
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080")
         .await

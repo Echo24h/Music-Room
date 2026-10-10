@@ -1,0 +1,14 @@
+import '../../type_converters.dart';
+import '../../../../gen/music_room/v1/dto/playlist.model.dart';
+
+-- Parent table representing the Playlist aggregate root state
+CREATE TABLE playlists (
+  aggregate_id TEXT NOT NULL PRIMARY KEY,
+  is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+  status ENUM(PlaylistLifeCycleState) NOT NULL,
+  title TEXT NOT NULL,
+  visibility TEXT NOT NULL DEFAULT 'public',
+  edit_license TEXT NOT NULL DEFAULT 'everyone',
+  is_loading BOOLEAN NOT NULL DEFAULT FALSE,
+  capabilities TEXT NOT NULL DEFAULT '{}' MAPPED BY `const LocalCapabilitiesConverter()`
+);

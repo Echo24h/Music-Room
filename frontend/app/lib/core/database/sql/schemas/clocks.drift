@@ -1,0 +1,6 @@
+import '../../type_converters.dart';
+
+CREATE TABLE clocks (
+  id TEXT NOT NULL PRIMARY KEY,
+  barrier TEXT NOT NULL MAPPED BY `const ClockBarrierConverter()`
+);

@@ -74,7 +74,7 @@ class ErrorMapper {
         );
 
       case StatusCode.notFound:
-        return UnknownError(
+        return NotFoundError(
           buildMessage('Requested resource not found'),
           originalError: error,
           stackTrace: stackTrace,

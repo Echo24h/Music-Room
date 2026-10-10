@@ -11,11 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"example.com/music-app/internal/infra/media"
+	infraredis "example.com/music-app/internal/infra/redis"
 	dobermann "github.com/TomWeimer/Dobermann"
 	v1 "github.com/TomWeimer/GoodDogs/gen/go/gooddogs/v1"
-	infraredis "example.com/music-app/internal/infra/redis"
-	"example.com/music-app/internal/media"
-	"example.com/music-app/internal/session"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -45,9 +44,9 @@ type mockGlobalStream struct {
 	domainEvents []proto.Message
 }
 
-func (m *mockGlobalStream) Topic() string             { return "gooddogs.v1.SyncService/ObserveGlobalEvents" }
+func (m *mockGlobalStream) Topic() string            { return "gooddogs.v1.SyncService/ObserveGlobalEvents" }
 func (m *mockGlobalStream) Context() context.Context { return context.Background() }
-func (m *mockGlobalStream) Close() error              { return nil }
+func (m *mockGlobalStream) Close() error             { return nil }
 
 func (m *mockGlobalStream) EmitDomainEvent(payload proto.Message, opts dobermann.DomainEventHeaderOptions) error {
 	m.mu.Lock()
@@ -90,7 +89,7 @@ func TestCluster_ClientRoutingAndInboxDiscovery(t *testing.T) {
 	rdb := getTestRedis(t)
 	ctx := context.Background()
 
-	store := session.NewRedisSessionStore(rdb.Raw())
+	store := infraredis.NewRedisSessionStore(rdb.Raw())
 
 	// Node 1 & Node 2 registries
 	regNode1 := dobermann.NewRegistry()
@@ -135,7 +134,7 @@ func TestCluster_CrossServerRoomEventSync(t *testing.T) {
 	rdb := getTestRedis(t)
 	ctx := context.Background()
 
-	store := session.NewRedisSessionStore(rdb.Raw())
+	store := infraredis.NewRedisSessionStore(rdb.Raw())
 	eventBus := infraredis.NewRedisEventBus(rdb)
 
 	// Server Node 1
@@ -198,7 +197,7 @@ func TestCluster_ServerShutdownAndSessionFailover(t *testing.T) {
 	rdb := getTestRedis(t)
 	ctx := context.Background()
 
-	store := session.NewRedisSessionStore(rdb.Raw())
+	store := infraredis.NewRedisSessionStore(rdb.Raw())
 
 	// Persist authenticated auth session in central Redis (TTL 1 hour)
 	sessionToken := "shared-auth-token-12345"
@@ -353,7 +352,7 @@ func TestCluster_SocketStreamAutoReconnectAndResubscribe(t *testing.T) {
 	rdb := getTestRedis(t)
 	ctx := context.Background()
 
-	store := session.NewRedisSessionStore(rdb.Raw())
+	store := infraredis.NewRedisSessionStore(rdb.Raw())
 	eventBus := infraredis.NewRedisEventBus(rdb)
 
 	sessionToken := "reconnect-token-xyz"
@@ -436,4 +435,3 @@ func TestCluster_SocketStreamAutoReconnectAndResubscribe(t *testing.T) {
 
 	assert.True(t, proto.Equal(evt2, streamNode2.getEvents()[0]))
 }
-

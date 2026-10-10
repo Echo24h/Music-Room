@@ -3,6 +3,2768 @@
 part of 'database.dart';
 
 // ignore_for_file: type=lint
+class Clocks extends Table with TableInfo<Clocks, Clock> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  Clocks(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL PRIMARY KEY');
+  late final GeneratedColumnWithTypeConverter<({String clientId, Int64 clock}),
+      String> barrier = GeneratedColumn<String>('barrier', aliasedName, false,
+          type: DriftSqlType.string,
+          requiredDuringInsert: true,
+          $customConstraints: 'NOT NULL')
+      .withConverter<({String clientId, Int64 clock})>(
+          Clocks.$converterbarrier);
+  @override
+  List<GeneratedColumn> get $columns => [id, barrier];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'clocks';
+  @override
+  VerificationContext validateIntegrity(Insertable<Clock> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Clock map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Clock(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      barrier: Clocks.$converterbarrier.fromSql(attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}barrier'])!),
+    );
+  }
+
+  @override
+  Clocks createAlias(String alias) {
+    return Clocks(attachedDatabase, alias);
+  }
+
+  static TypeConverter<({String clientId, Int64 clock}), String>
+      $converterbarrier = const ClockBarrierConverter();
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class Clock extends DataClass implements Insertable<Clock> {
+  final String id;
+  final ({String clientId, Int64 clock}) barrier;
+  const Clock({required this.id, required this.barrier});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    {
+      map['barrier'] =
+          Variable<String>(Clocks.$converterbarrier.toSql(barrier));
+    }
+    return map;
+  }
+
+  ClocksCompanion toCompanion(bool nullToAbsent) {
+    return ClocksCompanion(
+      id: Value(id),
+      barrier: Value(barrier),
+    );
+  }
+
+  factory Clock.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Clock(
+      id: serializer.fromJson<String>(json['id']),
+      barrier: serializer
+          .fromJson<({String clientId, Int64 clock})>(json['barrier']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'barrier': serializer.toJson<({String clientId, Int64 clock})>(barrier),
+    };
+  }
+
+  Clock copyWith({String? id, ({String clientId, Int64 clock})? barrier}) =>
+      Clock(
+        id: id ?? this.id,
+        barrier: barrier ?? this.barrier,
+      );
+  Clock copyWithCompanion(ClocksCompanion data) {
+    return Clock(
+      id: data.id.present ? data.id.value : this.id,
+      barrier: data.barrier.present ? data.barrier.value : this.barrier,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Clock(')
+          ..write('id: $id, ')
+          ..write('barrier: $barrier')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, barrier);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Clock && other.id == this.id && other.barrier == this.barrier);
+}
+
+class ClocksCompanion extends UpdateCompanion<Clock> {
+  final Value<String> id;
+  final Value<({String clientId, Int64 clock})> barrier;
+  final Value<int> rowid;
+  const ClocksCompanion({
+    this.id = const Value.absent(),
+    this.barrier = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ClocksCompanion.insert({
+    required String id,
+    required ({String clientId, Int64 clock}) barrier,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        barrier = Value(barrier);
+  static Insertable<Clock> custom({
+    Expression<String>? id,
+    Expression<String>? barrier,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (barrier != null) 'barrier': barrier,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ClocksCompanion copyWith(
+      {Value<String>? id,
+      Value<({String clientId, Int64 clock})>? barrier,
+      Value<int>? rowid}) {
+    return ClocksCompanion(
+      id: id ?? this.id,
+      barrier: barrier ?? this.barrier,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (barrier.present) {
+      map['barrier'] =
+          Variable<String>(Clocks.$converterbarrier.toSql(barrier.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ClocksCompanion(')
+          ..write('id: $id, ')
+          ..write('barrier: $barrier, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class OutboxQueue extends Table with TableInfo<OutboxQueue, OutboxQueueData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  OutboxQueue(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _queueSequenceMeta =
+      const VerificationMeta('queueSequence');
+  late final GeneratedColumn<int> queueSequence = GeneratedColumn<int>(
+      'queue_sequence', aliasedName, false,
+      hasAutoIncrement: true,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      $customConstraints: 'NOT NULL PRIMARY KEY AUTOINCREMENT');
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL UNIQUE');
+  static const VerificationMeta _commandTypeMeta =
+      const VerificationMeta('commandType');
+  late final GeneratedColumn<String> commandType = GeneratedColumn<String>(
+      'command_type', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  static const VerificationMeta _payloadBytesMeta =
+      const VerificationMeta('payloadBytes');
+  late final GeneratedColumn<Uint8List> payloadBytes =
+      GeneratedColumn<Uint8List>('payload_bytes', aliasedName, false,
+          type: DriftSqlType.blob,
+          requiredDuringInsert: true,
+          $customConstraints: 'NOT NULL');
+  static const VerificationMeta _headersMeta =
+      const VerificationMeta('headers');
+  late final GeneratedColumn<String> headers = GeneratedColumn<String>(
+      'headers', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  @override
+  List<GeneratedColumn> get $columns =>
+      [queueSequence, id, commandType, payloadBytes, headers];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'outbox_queue';
+  @override
+  VerificationContext validateIntegrity(Insertable<OutboxQueueData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('queue_sequence')) {
+      context.handle(
+          _queueSequenceMeta,
+          queueSequence.isAcceptableOrUnknown(
+              data['queue_sequence']!, _queueSequenceMeta));
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('command_type')) {
+      context.handle(
+          _commandTypeMeta,
+          commandType.isAcceptableOrUnknown(
+              data['command_type']!, _commandTypeMeta));
+    } else if (isInserting) {
+      context.missing(_commandTypeMeta);
+    }
+    if (data.containsKey('payload_bytes')) {
+      context.handle(
+          _payloadBytesMeta,
+          payloadBytes.isAcceptableOrUnknown(
+              data['payload_bytes']!, _payloadBytesMeta));
+    } else if (isInserting) {
+      context.missing(_payloadBytesMeta);
+    }
+    if (data.containsKey('headers')) {
+      context.handle(_headersMeta,
+          headers.isAcceptableOrUnknown(data['headers']!, _headersMeta));
+    } else if (isInserting) {
+      context.missing(_headersMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {queueSequence};
+  @override
+  OutboxQueueData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OutboxQueueData(
+      queueSequence: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}queue_sequence'])!,
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      commandType: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}command_type'])!,
+      payloadBytes: attachedDatabase.typeMapping
+          .read(DriftSqlType.blob, data['${effectivePrefix}payload_bytes'])!,
+      headers: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}headers'])!,
+    );
+  }
+
+  @override
+  OutboxQueue createAlias(String alias) {
+    return OutboxQueue(attachedDatabase, alias);
+  }
+
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class OutboxQueueData extends DataClass implements Insertable<OutboxQueueData> {
+  final int queueSequence;
+  final String id;
+  final String commandType;
+  final Uint8List payloadBytes;
+  final String headers;
+  const OutboxQueueData(
+      {required this.queueSequence,
+      required this.id,
+      required this.commandType,
+      required this.payloadBytes,
+      required this.headers});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['queue_sequence'] = Variable<int>(queueSequence);
+    map['id'] = Variable<String>(id);
+    map['command_type'] = Variable<String>(commandType);
+    map['payload_bytes'] = Variable<Uint8List>(payloadBytes);
+    map['headers'] = Variable<String>(headers);
+    return map;
+  }
+
+  OutboxQueueCompanion toCompanion(bool nullToAbsent) {
+    return OutboxQueueCompanion(
+      queueSequence: Value(queueSequence),
+      id: Value(id),
+      commandType: Value(commandType),
+      payloadBytes: Value(payloadBytes),
+      headers: Value(headers),
+    );
+  }
+
+  factory OutboxQueueData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OutboxQueueData(
+      queueSequence: serializer.fromJson<int>(json['queue_sequence']),
+      id: serializer.fromJson<String>(json['id']),
+      commandType: serializer.fromJson<String>(json['command_type']),
+      payloadBytes: serializer.fromJson<Uint8List>(json['payload_bytes']),
+      headers: serializer.fromJson<String>(json['headers']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'queue_sequence': serializer.toJson<int>(queueSequence),
+      'id': serializer.toJson<String>(id),
+      'command_type': serializer.toJson<String>(commandType),
+      'payload_bytes': serializer.toJson<Uint8List>(payloadBytes),
+      'headers': serializer.toJson<String>(headers),
+    };
+  }
+
+  OutboxQueueData copyWith(
+          {int? queueSequence,
+          String? id,
+          String? commandType,
+          Uint8List? payloadBytes,
+          String? headers}) =>
+      OutboxQueueData(
+        queueSequence: queueSequence ?? this.queueSequence,
+        id: id ?? this.id,
+        commandType: commandType ?? this.commandType,
+        payloadBytes: payloadBytes ?? this.payloadBytes,
+        headers: headers ?? this.headers,
+      );
+  OutboxQueueData copyWithCompanion(OutboxQueueCompanion data) {
+    return OutboxQueueData(
+      queueSequence: data.queueSequence.present
+          ? data.queueSequence.value
+          : this.queueSequence,
+      id: data.id.present ? data.id.value : this.id,
+      commandType:
+          data.commandType.present ? data.commandType.value : this.commandType,
+      payloadBytes: data.payloadBytes.present
+          ? data.payloadBytes.value
+          : this.payloadBytes,
+      headers: data.headers.present ? data.headers.value : this.headers,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutboxQueueData(')
+          ..write('queueSequence: $queueSequence, ')
+          ..write('id: $id, ')
+          ..write('commandType: $commandType, ')
+          ..write('payloadBytes: $payloadBytes, ')
+          ..write('headers: $headers')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(queueSequence, id, commandType,
+      $driftBlobEquality.hash(payloadBytes), headers);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OutboxQueueData &&
+          other.queueSequence == this.queueSequence &&
+          other.id == this.id &&
+          other.commandType == this.commandType &&
+          $driftBlobEquality.equals(other.payloadBytes, this.payloadBytes) &&
+          other.headers == this.headers);
+}
+
+class OutboxQueueCompanion extends UpdateCompanion<OutboxQueueData> {
+  final Value<int> queueSequence;
+  final Value<String> id;
+  final Value<String> commandType;
+  final Value<Uint8List> payloadBytes;
+  final Value<String> headers;
+  const OutboxQueueCompanion({
+    this.queueSequence = const Value.absent(),
+    this.id = const Value.absent(),
+    this.commandType = const Value.absent(),
+    this.payloadBytes = const Value.absent(),
+    this.headers = const Value.absent(),
+  });
+  OutboxQueueCompanion.insert({
+    this.queueSequence = const Value.absent(),
+    required String id,
+    required String commandType,
+    required Uint8List payloadBytes,
+    required String headers,
+  })  : id = Value(id),
+        commandType = Value(commandType),
+        payloadBytes = Value(payloadBytes),
+        headers = Value(headers);
+  static Insertable<OutboxQueueData> custom({
+    Expression<int>? queueSequence,
+    Expression<String>? id,
+    Expression<String>? commandType,
+    Expression<Uint8List>? payloadBytes,
+    Expression<String>? headers,
+  }) {
+    return RawValuesInsertable({
+      if (queueSequence != null) 'queue_sequence': queueSequence,
+      if (id != null) 'id': id,
+      if (commandType != null) 'command_type': commandType,
+      if (payloadBytes != null) 'payload_bytes': payloadBytes,
+      if (headers != null) 'headers': headers,
+    });
+  }
+
+  OutboxQueueCompanion copyWith(
+      {Value<int>? queueSequence,
+      Value<String>? id,
+      Value<String>? commandType,
+      Value<Uint8List>? payloadBytes,
+      Value<String>? headers}) {
+    return OutboxQueueCompanion(
+      queueSequence: queueSequence ?? this.queueSequence,
+      id: id ?? this.id,
+      commandType: commandType ?? this.commandType,
+      payloadBytes: payloadBytes ?? this.payloadBytes,
+      headers: headers ?? this.headers,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (queueSequence.present) {
+      map['queue_sequence'] = Variable<int>(queueSequence.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (commandType.present) {
+      map['command_type'] = Variable<String>(commandType.value);
+    }
+    if (payloadBytes.present) {
+      map['payload_bytes'] = Variable<Uint8List>(payloadBytes.value);
+    }
+    if (headers.present) {
+      map['headers'] = Variable<String>(headers.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutboxQueueCompanion(')
+          ..write('queueSequence: $queueSequence, ')
+          ..write('id: $id, ')
+          ..write('commandType: $commandType, ')
+          ..write('payloadBytes: $payloadBytes, ')
+          ..write('headers: $headers')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class SessionMetadata extends Table
+    with TableInfo<SessionMetadata, SessionMetadataData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  SessionMetadata(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+      'key', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL PRIMARY KEY');
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+      'value', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  @override
+  List<GeneratedColumn> get $columns => [key, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'session_metadata';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<SessionMetadataData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+          _keyMeta, key.isAcceptableOrUnknown(data['key']!, _keyMeta));
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+          _valueMeta, value.isAcceptableOrUnknown(data['value']!, _valueMeta));
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  SessionMetadataData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SessionMetadataData(
+      key: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}key'])!,
+      value: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}value'])!,
+    );
+  }
+
+  @override
+  SessionMetadata createAlias(String alias) {
+    return SessionMetadata(attachedDatabase, alias);
+  }
+
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class SessionMetadataData extends DataClass
+    implements Insertable<SessionMetadataData> {
+  final String key;
+  final String value;
+  const SessionMetadataData({required this.key, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  SessionMetadataCompanion toCompanion(bool nullToAbsent) {
+    return SessionMetadataCompanion(
+      key: Value(key),
+      value: Value(value),
+    );
+  }
+
+  factory SessionMetadataData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SessionMetadataData(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  SessionMetadataData copyWith({String? key, String? value}) =>
+      SessionMetadataData(
+        key: key ?? this.key,
+        value: value ?? this.value,
+      );
+  SessionMetadataData copyWithCompanion(SessionMetadataCompanion data) {
+    return SessionMetadataData(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SessionMetadataData(')
+          ..write('key: $key, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SessionMetadataData &&
+          other.key == this.key &&
+          other.value == this.value);
+}
+
+class SessionMetadataCompanion extends UpdateCompanion<SessionMetadataData> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<int> rowid;
+  const SessionMetadataCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SessionMetadataCompanion.insert({
+    required String key,
+    required String value,
+    this.rowid = const Value.absent(),
+  })  : key = Value(key),
+        value = Value(value);
+  static Insertable<SessionMetadataData> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SessionMetadataCompanion copyWith(
+      {Value<String>? key, Value<String>? value, Value<int>? rowid}) {
+    return SessionMetadataCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SessionMetadataCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class Playlists extends Table with TableInfo<Playlists, Playlist> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  Playlists(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _aggregateIdMeta =
+      const VerificationMeta('aggregateId');
+  late final GeneratedColumn<String> aggregateId = GeneratedColumn<String>(
+      'aggregate_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL PRIMARY KEY');
+  static const VerificationMeta _isDeletedMeta =
+      const VerificationMeta('isDeleted');
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+      'is_deleted', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      $customConstraints: 'NOT NULL DEFAULT FALSE',
+      defaultValue: const CustomExpression('FALSE'));
+  late final GeneratedColumnWithTypeConverter<PlaylistLifeCycleState, int>
+      status = GeneratedColumn<int>('status', aliasedName, false,
+              type: DriftSqlType.int,
+              requiredDuringInsert: true,
+              $customConstraints: 'NOT NULL')
+          .withConverter<PlaylistLifeCycleState>(Playlists.$converterstatus);
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+      'title', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  static const VerificationMeta _visibilityMeta =
+      const VerificationMeta('visibility');
+  late final GeneratedColumn<String> visibility = GeneratedColumn<String>(
+      'visibility', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      $customConstraints: 'NOT NULL DEFAULT \'public\'',
+      defaultValue: const CustomExpression('\'public\''));
+  static const VerificationMeta _editLicenseMeta =
+      const VerificationMeta('editLicense');
+  late final GeneratedColumn<String> editLicense = GeneratedColumn<String>(
+      'edit_license', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      $customConstraints: 'NOT NULL DEFAULT \'everyone\'',
+      defaultValue: const CustomExpression('\'everyone\''));
+  static const VerificationMeta _isLoadingMeta =
+      const VerificationMeta('isLoading');
+  late final GeneratedColumn<bool> isLoading = GeneratedColumn<bool>(
+      'is_loading', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      $customConstraints: 'NOT NULL DEFAULT FALSE',
+      defaultValue: const CustomExpression('FALSE'));
+  late final GeneratedColumnWithTypeConverter<LocalCapabilities, String>
+      capabilities = GeneratedColumn<String>('capabilities', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: false,
+              $customConstraints: 'NOT NULL DEFAULT \'{}\'',
+              defaultValue: const CustomExpression('\'{}\''))
+          .withConverter<LocalCapabilities>(Playlists.$convertercapabilities);
+  @override
+  List<GeneratedColumn> get $columns => [
+        aggregateId,
+        isDeleted,
+        status,
+        title,
+        visibility,
+        editLicense,
+        isLoading,
+        capabilities
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'playlists';
+  @override
+  VerificationContext validateIntegrity(Insertable<Playlist> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('aggregate_id')) {
+      context.handle(
+          _aggregateIdMeta,
+          aggregateId.isAcceptableOrUnknown(
+              data['aggregate_id']!, _aggregateIdMeta));
+    } else if (isInserting) {
+      context.missing(_aggregateIdMeta);
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(_isDeletedMeta,
+          isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta));
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+          _titleMeta, title.isAcceptableOrUnknown(data['title']!, _titleMeta));
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('visibility')) {
+      context.handle(
+          _visibilityMeta,
+          visibility.isAcceptableOrUnknown(
+              data['visibility']!, _visibilityMeta));
+    }
+    if (data.containsKey('edit_license')) {
+      context.handle(
+          _editLicenseMeta,
+          editLicense.isAcceptableOrUnknown(
+              data['edit_license']!, _editLicenseMeta));
+    }
+    if (data.containsKey('is_loading')) {
+      context.handle(_isLoadingMeta,
+          isLoading.isAcceptableOrUnknown(data['is_loading']!, _isLoadingMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {aggregateId};
+  @override
+  Playlist map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Playlist(
+      aggregateId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}aggregate_id'])!,
+      isDeleted: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_deleted'])!,
+      status: Playlists.$converterstatus.fromSql(attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}status'])!),
+      title: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}title'])!,
+      visibility: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}visibility'])!,
+      editLicense: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}edit_license'])!,
+      isLoading: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_loading'])!,
+      capabilities: Playlists.$convertercapabilities.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}capabilities'])!),
+    );
+  }
+
+  @override
+  Playlists createAlias(String alias) {
+    return Playlists(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<PlaylistLifeCycleState, int, int> $converterstatus =
+      const EnumIndexConverter<PlaylistLifeCycleState>(
+          PlaylistLifeCycleState.values);
+  static TypeConverter<LocalCapabilities, String> $convertercapabilities =
+      const LocalCapabilitiesConverter();
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class Playlist extends DataClass implements Insertable<Playlist> {
+  final String aggregateId;
+  final bool isDeleted;
+  final PlaylistLifeCycleState status;
+  final String title;
+  final String visibility;
+  final String editLicense;
+  final bool isLoading;
+  final LocalCapabilities capabilities;
+  const Playlist(
+      {required this.aggregateId,
+      required this.isDeleted,
+      required this.status,
+      required this.title,
+      required this.visibility,
+      required this.editLicense,
+      required this.isLoading,
+      required this.capabilities});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['aggregate_id'] = Variable<String>(aggregateId);
+    map['is_deleted'] = Variable<bool>(isDeleted);
+    {
+      map['status'] = Variable<int>(Playlists.$converterstatus.toSql(status));
+    }
+    map['title'] = Variable<String>(title);
+    map['visibility'] = Variable<String>(visibility);
+    map['edit_license'] = Variable<String>(editLicense);
+    map['is_loading'] = Variable<bool>(isLoading);
+    {
+      map['capabilities'] = Variable<String>(
+          Playlists.$convertercapabilities.toSql(capabilities));
+    }
+    return map;
+  }
+
+  PlaylistsCompanion toCompanion(bool nullToAbsent) {
+    return PlaylistsCompanion(
+      aggregateId: Value(aggregateId),
+      isDeleted: Value(isDeleted),
+      status: Value(status),
+      title: Value(title),
+      visibility: Value(visibility),
+      editLicense: Value(editLicense),
+      isLoading: Value(isLoading),
+      capabilities: Value(capabilities),
+    );
+  }
+
+  factory Playlist.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Playlist(
+      aggregateId: serializer.fromJson<String>(json['aggregate_id']),
+      isDeleted: serializer.fromJson<bool>(json['is_deleted']),
+      status: Playlists.$converterstatus
+          .fromJson(serializer.fromJson<int>(json['status'])),
+      title: serializer.fromJson<String>(json['title']),
+      visibility: serializer.fromJson<String>(json['visibility']),
+      editLicense: serializer.fromJson<String>(json['edit_license']),
+      isLoading: serializer.fromJson<bool>(json['is_loading']),
+      capabilities:
+          serializer.fromJson<LocalCapabilities>(json['capabilities']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'aggregate_id': serializer.toJson<String>(aggregateId),
+      'is_deleted': serializer.toJson<bool>(isDeleted),
+      'status':
+          serializer.toJson<int>(Playlists.$converterstatus.toJson(status)),
+      'title': serializer.toJson<String>(title),
+      'visibility': serializer.toJson<String>(visibility),
+      'edit_license': serializer.toJson<String>(editLicense),
+      'is_loading': serializer.toJson<bool>(isLoading),
+      'capabilities': serializer.toJson<LocalCapabilities>(capabilities),
+    };
+  }
+
+  Playlist copyWith(
+          {String? aggregateId,
+          bool? isDeleted,
+          PlaylistLifeCycleState? status,
+          String? title,
+          String? visibility,
+          String? editLicense,
+          bool? isLoading,
+          LocalCapabilities? capabilities}) =>
+      Playlist(
+        aggregateId: aggregateId ?? this.aggregateId,
+        isDeleted: isDeleted ?? this.isDeleted,
+        status: status ?? this.status,
+        title: title ?? this.title,
+        visibility: visibility ?? this.visibility,
+        editLicense: editLicense ?? this.editLicense,
+        isLoading: isLoading ?? this.isLoading,
+        capabilities: capabilities ?? this.capabilities,
+      );
+  Playlist copyWithCompanion(PlaylistsCompanion data) {
+    return Playlist(
+      aggregateId:
+          data.aggregateId.present ? data.aggregateId.value : this.aggregateId,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
+      status: data.status.present ? data.status.value : this.status,
+      title: data.title.present ? data.title.value : this.title,
+      visibility:
+          data.visibility.present ? data.visibility.value : this.visibility,
+      editLicense:
+          data.editLicense.present ? data.editLicense.value : this.editLicense,
+      isLoading: data.isLoading.present ? data.isLoading.value : this.isLoading,
+      capabilities: data.capabilities.present
+          ? data.capabilities.value
+          : this.capabilities,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Playlist(')
+          ..write('aggregateId: $aggregateId, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('status: $status, ')
+          ..write('title: $title, ')
+          ..write('visibility: $visibility, ')
+          ..write('editLicense: $editLicense, ')
+          ..write('isLoading: $isLoading, ')
+          ..write('capabilities: $capabilities')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(aggregateId, isDeleted, status, title,
+      visibility, editLicense, isLoading, capabilities);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Playlist &&
+          other.aggregateId == this.aggregateId &&
+          other.isDeleted == this.isDeleted &&
+          other.status == this.status &&
+          other.title == this.title &&
+          other.visibility == this.visibility &&
+          other.editLicense == this.editLicense &&
+          other.isLoading == this.isLoading &&
+          other.capabilities == this.capabilities);
+}
+
+class PlaylistsCompanion extends UpdateCompanion<Playlist> {
+  final Value<String> aggregateId;
+  final Value<bool> isDeleted;
+  final Value<PlaylistLifeCycleState> status;
+  final Value<String> title;
+  final Value<String> visibility;
+  final Value<String> editLicense;
+  final Value<bool> isLoading;
+  final Value<LocalCapabilities> capabilities;
+  final Value<int> rowid;
+  const PlaylistsCompanion({
+    this.aggregateId = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.status = const Value.absent(),
+    this.title = const Value.absent(),
+    this.visibility = const Value.absent(),
+    this.editLicense = const Value.absent(),
+    this.isLoading = const Value.absent(),
+    this.capabilities = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlaylistsCompanion.insert({
+    required String aggregateId,
+    this.isDeleted = const Value.absent(),
+    required PlaylistLifeCycleState status,
+    required String title,
+    this.visibility = const Value.absent(),
+    this.editLicense = const Value.absent(),
+    this.isLoading = const Value.absent(),
+    this.capabilities = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : aggregateId = Value(aggregateId),
+        status = Value(status),
+        title = Value(title);
+  static Insertable<Playlist> custom({
+    Expression<String>? aggregateId,
+    Expression<bool>? isDeleted,
+    Expression<int>? status,
+    Expression<String>? title,
+    Expression<String>? visibility,
+    Expression<String>? editLicense,
+    Expression<bool>? isLoading,
+    Expression<String>? capabilities,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (aggregateId != null) 'aggregate_id': aggregateId,
+      if (isDeleted != null) 'is_deleted': isDeleted,
+      if (status != null) 'status': status,
+      if (title != null) 'title': title,
+      if (visibility != null) 'visibility': visibility,
+      if (editLicense != null) 'edit_license': editLicense,
+      if (isLoading != null) 'is_loading': isLoading,
+      if (capabilities != null) 'capabilities': capabilities,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlaylistsCompanion copyWith(
+      {Value<String>? aggregateId,
+      Value<bool>? isDeleted,
+      Value<PlaylistLifeCycleState>? status,
+      Value<String>? title,
+      Value<String>? visibility,
+      Value<String>? editLicense,
+      Value<bool>? isLoading,
+      Value<LocalCapabilities>? capabilities,
+      Value<int>? rowid}) {
+    return PlaylistsCompanion(
+      aggregateId: aggregateId ?? this.aggregateId,
+      isDeleted: isDeleted ?? this.isDeleted,
+      status: status ?? this.status,
+      title: title ?? this.title,
+      visibility: visibility ?? this.visibility,
+      editLicense: editLicense ?? this.editLicense,
+      isLoading: isLoading ?? this.isLoading,
+      capabilities: capabilities ?? this.capabilities,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (aggregateId.present) {
+      map['aggregate_id'] = Variable<String>(aggregateId.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
+    if (status.present) {
+      map['status'] =
+          Variable<int>(Playlists.$converterstatus.toSql(status.value));
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (visibility.present) {
+      map['visibility'] = Variable<String>(visibility.value);
+    }
+    if (editLicense.present) {
+      map['edit_license'] = Variable<String>(editLicense.value);
+    }
+    if (isLoading.present) {
+      map['is_loading'] = Variable<bool>(isLoading.value);
+    }
+    if (capabilities.present) {
+      map['capabilities'] = Variable<String>(
+          Playlists.$convertercapabilities.toSql(capabilities.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlaylistsCompanion(')
+          ..write('aggregateId: $aggregateId, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('status: $status, ')
+          ..write('title: $title, ')
+          ..write('visibility: $visibility, ')
+          ..write('editLicense: $editLicense, ')
+          ..write('isLoading: $isLoading, ')
+          ..write('capabilities: $capabilities, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class Tracks extends Table with TableInfo<Tracks, TrackData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  Tracks(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _trackIdMeta =
+      const VerificationMeta('trackId');
+  late final GeneratedColumn<String> trackId = GeneratedColumn<String>(
+      'track_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL PRIMARY KEY');
+  static const VerificationMeta _playlistIdMeta =
+      const VerificationMeta('playlistId');
+  late final GeneratedColumn<String> playlistId = GeneratedColumn<String>(
+      'playlist_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints:
+          'NOT NULL REFERENCES playlists(aggregate_id)ON DELETE CASCADE');
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+      'title', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  static const VerificationMeta _artistMeta = const VerificationMeta('artist');
+  late final GeneratedColumn<String> artist = GeneratedColumn<String>(
+      'artist', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  late final GeneratedColumnWithTypeConverter<Int64, String> durationMs =
+      GeneratedColumn<String>('duration_ms', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: true,
+              $customConstraints: 'NOT NULL')
+          .withConverter<Int64>(Tracks.$converterdurationMs);
+  late final GeneratedColumnWithTypeConverter<Int64, String> positionMs =
+      GeneratedColumn<String>('position_ms', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: true,
+              $customConstraints: 'NOT NULL')
+          .withConverter<Int64>(Tracks.$converterpositionMs);
+  static const VerificationMeta _isDeletedMeta =
+      const VerificationMeta('isDeleted');
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+      'is_deleted', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  static const VerificationMeta _isArchivedMeta =
+      const VerificationMeta('isArchived');
+  late final GeneratedColumn<bool> isArchived = GeneratedColumn<bool>(
+      'is_archived', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  late final GeneratedColumnWithTypeConverter<Int64, String> isOver =
+      GeneratedColumn<String>('is_over', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: true,
+              $customConstraints: 'NOT NULL')
+          .withConverter<Int64>(Tracks.$converterisOver);
+  late final GeneratedColumnWithTypeConverter<Int64, String> restoreSequence =
+      GeneratedColumn<String>('restore_sequence', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: true,
+              $customConstraints: 'NOT NULL')
+          .withConverter<Int64>(Tracks.$converterrestoreSequence);
+  static const VerificationMeta _fractionalKeyMeta =
+      const VerificationMeta('fractionalKey');
+  late final GeneratedColumn<String> fractionalKey = GeneratedColumn<String>(
+      'fractional_key', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  @override
+  List<GeneratedColumn> get $columns => [
+        trackId,
+        playlistId,
+        title,
+        artist,
+        durationMs,
+        positionMs,
+        isDeleted,
+        isArchived,
+        isOver,
+        restoreSequence,
+        fractionalKey
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'tracks';
+  @override
+  VerificationContext validateIntegrity(Insertable<TrackData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('track_id')) {
+      context.handle(_trackIdMeta,
+          trackId.isAcceptableOrUnknown(data['track_id']!, _trackIdMeta));
+    } else if (isInserting) {
+      context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('playlist_id')) {
+      context.handle(
+          _playlistIdMeta,
+          playlistId.isAcceptableOrUnknown(
+              data['playlist_id']!, _playlistIdMeta));
+    } else if (isInserting) {
+      context.missing(_playlistIdMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+          _titleMeta, title.isAcceptableOrUnknown(data['title']!, _titleMeta));
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('artist')) {
+      context.handle(_artistMeta,
+          artist.isAcceptableOrUnknown(data['artist']!, _artistMeta));
+    } else if (isInserting) {
+      context.missing(_artistMeta);
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(_isDeletedMeta,
+          isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta));
+    } else if (isInserting) {
+      context.missing(_isDeletedMeta);
+    }
+    if (data.containsKey('is_archived')) {
+      context.handle(
+          _isArchivedMeta,
+          isArchived.isAcceptableOrUnknown(
+              data['is_archived']!, _isArchivedMeta));
+    } else if (isInserting) {
+      context.missing(_isArchivedMeta);
+    }
+    if (data.containsKey('fractional_key')) {
+      context.handle(
+          _fractionalKeyMeta,
+          fractionalKey.isAcceptableOrUnknown(
+              data['fractional_key']!, _fractionalKeyMeta));
+    } else if (isInserting) {
+      context.missing(_fractionalKeyMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {trackId};
+  @override
+  TrackData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TrackData(
+      trackId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}track_id'])!,
+      playlistId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}playlist_id'])!,
+      title: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}title'])!,
+      artist: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}artist'])!,
+      durationMs: Tracks.$converterdurationMs.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}duration_ms'])!),
+      positionMs: Tracks.$converterpositionMs.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}position_ms'])!),
+      isDeleted: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_deleted'])!,
+      isArchived: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_archived'])!,
+      isOver: Tracks.$converterisOver.fromSql(attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}is_over'])!),
+      restoreSequence: Tracks.$converterrestoreSequence.fromSql(
+          attachedDatabase.typeMapping.read(DriftSqlType.string,
+              data['${effectivePrefix}restore_sequence'])!),
+      fractionalKey: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}fractional_key'])!,
+    );
+  }
+
+  @override
+  Tracks createAlias(String alias) {
+    return Tracks(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Int64, String> $converterdurationMs =
+      const Int64StringConverter();
+  static TypeConverter<Int64, String> $converterpositionMs =
+      const Int64StringConverter();
+  static TypeConverter<Int64, String> $converterisOver =
+      const Int64StringConverter();
+  static TypeConverter<Int64, String> $converterrestoreSequence =
+      const Int64StringConverter();
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class TrackData extends DataClass implements Insertable<TrackData> {
+  final String trackId;
+  final String playlistId;
+  final String title;
+  final String artist;
+  final Int64 durationMs;
+  final Int64 positionMs;
+  final bool isDeleted;
+  final bool isArchived;
+  final Int64 isOver;
+  final Int64 restoreSequence;
+  final String fractionalKey;
+  const TrackData(
+      {required this.trackId,
+      required this.playlistId,
+      required this.title,
+      required this.artist,
+      required this.durationMs,
+      required this.positionMs,
+      required this.isDeleted,
+      required this.isArchived,
+      required this.isOver,
+      required this.restoreSequence,
+      required this.fractionalKey});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['track_id'] = Variable<String>(trackId);
+    map['playlist_id'] = Variable<String>(playlistId);
+    map['title'] = Variable<String>(title);
+    map['artist'] = Variable<String>(artist);
+    {
+      map['duration_ms'] =
+          Variable<String>(Tracks.$converterdurationMs.toSql(durationMs));
+    }
+    {
+      map['position_ms'] =
+          Variable<String>(Tracks.$converterpositionMs.toSql(positionMs));
+    }
+    map['is_deleted'] = Variable<bool>(isDeleted);
+    map['is_archived'] = Variable<bool>(isArchived);
+    {
+      map['is_over'] = Variable<String>(Tracks.$converterisOver.toSql(isOver));
+    }
+    {
+      map['restore_sequence'] = Variable<String>(
+          Tracks.$converterrestoreSequence.toSql(restoreSequence));
+    }
+    map['fractional_key'] = Variable<String>(fractionalKey);
+    return map;
+  }
+
+  TracksCompanion toCompanion(bool nullToAbsent) {
+    return TracksCompanion(
+      trackId: Value(trackId),
+      playlistId: Value(playlistId),
+      title: Value(title),
+      artist: Value(artist),
+      durationMs: Value(durationMs),
+      positionMs: Value(positionMs),
+      isDeleted: Value(isDeleted),
+      isArchived: Value(isArchived),
+      isOver: Value(isOver),
+      restoreSequence: Value(restoreSequence),
+      fractionalKey: Value(fractionalKey),
+    );
+  }
+
+  factory TrackData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TrackData(
+      trackId: serializer.fromJson<String>(json['track_id']),
+      playlistId: serializer.fromJson<String>(json['playlist_id']),
+      title: serializer.fromJson<String>(json['title']),
+      artist: serializer.fromJson<String>(json['artist']),
+      durationMs: serializer.fromJson<Int64>(json['duration_ms']),
+      positionMs: serializer.fromJson<Int64>(json['position_ms']),
+      isDeleted: serializer.fromJson<bool>(json['is_deleted']),
+      isArchived: serializer.fromJson<bool>(json['is_archived']),
+      isOver: serializer.fromJson<Int64>(json['is_over']),
+      restoreSequence: serializer.fromJson<Int64>(json['restore_sequence']),
+      fractionalKey: serializer.fromJson<String>(json['fractional_key']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'track_id': serializer.toJson<String>(trackId),
+      'playlist_id': serializer.toJson<String>(playlistId),
+      'title': serializer.toJson<String>(title),
+      'artist': serializer.toJson<String>(artist),
+      'duration_ms': serializer.toJson<Int64>(durationMs),
+      'position_ms': serializer.toJson<Int64>(positionMs),
+      'is_deleted': serializer.toJson<bool>(isDeleted),
+      'is_archived': serializer.toJson<bool>(isArchived),
+      'is_over': serializer.toJson<Int64>(isOver),
+      'restore_sequence': serializer.toJson<Int64>(restoreSequence),
+      'fractional_key': serializer.toJson<String>(fractionalKey),
+    };
+  }
+
+  TrackData copyWith(
+          {String? trackId,
+          String? playlistId,
+          String? title,
+          String? artist,
+          Int64? durationMs,
+          Int64? positionMs,
+          bool? isDeleted,
+          bool? isArchived,
+          Int64? isOver,
+          Int64? restoreSequence,
+          String? fractionalKey}) =>
+      TrackData(
+        trackId: trackId ?? this.trackId,
+        playlistId: playlistId ?? this.playlistId,
+        title: title ?? this.title,
+        artist: artist ?? this.artist,
+        durationMs: durationMs ?? this.durationMs,
+        positionMs: positionMs ?? this.positionMs,
+        isDeleted: isDeleted ?? this.isDeleted,
+        isArchived: isArchived ?? this.isArchived,
+        isOver: isOver ?? this.isOver,
+        restoreSequence: restoreSequence ?? this.restoreSequence,
+        fractionalKey: fractionalKey ?? this.fractionalKey,
+      );
+  TrackData copyWithCompanion(TracksCompanion data) {
+    return TrackData(
+      trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      playlistId:
+          data.playlistId.present ? data.playlistId.value : this.playlistId,
+      title: data.title.present ? data.title.value : this.title,
+      artist: data.artist.present ? data.artist.value : this.artist,
+      durationMs:
+          data.durationMs.present ? data.durationMs.value : this.durationMs,
+      positionMs:
+          data.positionMs.present ? data.positionMs.value : this.positionMs,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
+      isArchived:
+          data.isArchived.present ? data.isArchived.value : this.isArchived,
+      isOver: data.isOver.present ? data.isOver.value : this.isOver,
+      restoreSequence: data.restoreSequence.present
+          ? data.restoreSequence.value
+          : this.restoreSequence,
+      fractionalKey: data.fractionalKey.present
+          ? data.fractionalKey.value
+          : this.fractionalKey,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TrackData(')
+          ..write('trackId: $trackId, ')
+          ..write('playlistId: $playlistId, ')
+          ..write('title: $title, ')
+          ..write('artist: $artist, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('positionMs: $positionMs, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('isArchived: $isArchived, ')
+          ..write('isOver: $isOver, ')
+          ..write('restoreSequence: $restoreSequence, ')
+          ..write('fractionalKey: $fractionalKey')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      trackId,
+      playlistId,
+      title,
+      artist,
+      durationMs,
+      positionMs,
+      isDeleted,
+      isArchived,
+      isOver,
+      restoreSequence,
+      fractionalKey);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TrackData &&
+          other.trackId == this.trackId &&
+          other.playlistId == this.playlistId &&
+          other.title == this.title &&
+          other.artist == this.artist &&
+          other.durationMs == this.durationMs &&
+          other.positionMs == this.positionMs &&
+          other.isDeleted == this.isDeleted &&
+          other.isArchived == this.isArchived &&
+          other.isOver == this.isOver &&
+          other.restoreSequence == this.restoreSequence &&
+          other.fractionalKey == this.fractionalKey);
+}
+
+class TracksCompanion extends UpdateCompanion<TrackData> {
+  final Value<String> trackId;
+  final Value<String> playlistId;
+  final Value<String> title;
+  final Value<String> artist;
+  final Value<Int64> durationMs;
+  final Value<Int64> positionMs;
+  final Value<bool> isDeleted;
+  final Value<bool> isArchived;
+  final Value<Int64> isOver;
+  final Value<Int64> restoreSequence;
+  final Value<String> fractionalKey;
+  final Value<int> rowid;
+  const TracksCompanion({
+    this.trackId = const Value.absent(),
+    this.playlistId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.artist = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.positionMs = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.isArchived = const Value.absent(),
+    this.isOver = const Value.absent(),
+    this.restoreSequence = const Value.absent(),
+    this.fractionalKey = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TracksCompanion.insert({
+    required String trackId,
+    required String playlistId,
+    required String title,
+    required String artist,
+    required Int64 durationMs,
+    required Int64 positionMs,
+    required bool isDeleted,
+    required bool isArchived,
+    required Int64 isOver,
+    required Int64 restoreSequence,
+    required String fractionalKey,
+    this.rowid = const Value.absent(),
+  })  : trackId = Value(trackId),
+        playlistId = Value(playlistId),
+        title = Value(title),
+        artist = Value(artist),
+        durationMs = Value(durationMs),
+        positionMs = Value(positionMs),
+        isDeleted = Value(isDeleted),
+        isArchived = Value(isArchived),
+        isOver = Value(isOver),
+        restoreSequence = Value(restoreSequence),
+        fractionalKey = Value(fractionalKey);
+  static Insertable<TrackData> custom({
+    Expression<String>? trackId,
+    Expression<String>? playlistId,
+    Expression<String>? title,
+    Expression<String>? artist,
+    Expression<String>? durationMs,
+    Expression<String>? positionMs,
+    Expression<bool>? isDeleted,
+    Expression<bool>? isArchived,
+    Expression<String>? isOver,
+    Expression<String>? restoreSequence,
+    Expression<String>? fractionalKey,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (trackId != null) 'track_id': trackId,
+      if (playlistId != null) 'playlist_id': playlistId,
+      if (title != null) 'title': title,
+      if (artist != null) 'artist': artist,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (positionMs != null) 'position_ms': positionMs,
+      if (isDeleted != null) 'is_deleted': isDeleted,
+      if (isArchived != null) 'is_archived': isArchived,
+      if (isOver != null) 'is_over': isOver,
+      if (restoreSequence != null) 'restore_sequence': restoreSequence,
+      if (fractionalKey != null) 'fractional_key': fractionalKey,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TracksCompanion copyWith(
+      {Value<String>? trackId,
+      Value<String>? playlistId,
+      Value<String>? title,
+      Value<String>? artist,
+      Value<Int64>? durationMs,
+      Value<Int64>? positionMs,
+      Value<bool>? isDeleted,
+      Value<bool>? isArchived,
+      Value<Int64>? isOver,
+      Value<Int64>? restoreSequence,
+      Value<String>? fractionalKey,
+      Value<int>? rowid}) {
+    return TracksCompanion(
+      trackId: trackId ?? this.trackId,
+      playlistId: playlistId ?? this.playlistId,
+      title: title ?? this.title,
+      artist: artist ?? this.artist,
+      durationMs: durationMs ?? this.durationMs,
+      positionMs: positionMs ?? this.positionMs,
+      isDeleted: isDeleted ?? this.isDeleted,
+      isArchived: isArchived ?? this.isArchived,
+      isOver: isOver ?? this.isOver,
+      restoreSequence: restoreSequence ?? this.restoreSequence,
+      fractionalKey: fractionalKey ?? this.fractionalKey,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (trackId.present) {
+      map['track_id'] = Variable<String>(trackId.value);
+    }
+    if (playlistId.present) {
+      map['playlist_id'] = Variable<String>(playlistId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (artist.present) {
+      map['artist'] = Variable<String>(artist.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] =
+          Variable<String>(Tracks.$converterdurationMs.toSql(durationMs.value));
+    }
+    if (positionMs.present) {
+      map['position_ms'] =
+          Variable<String>(Tracks.$converterpositionMs.toSql(positionMs.value));
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
+    if (isArchived.present) {
+      map['is_archived'] = Variable<bool>(isArchived.value);
+    }
+    if (isOver.present) {
+      map['is_over'] =
+          Variable<String>(Tracks.$converterisOver.toSql(isOver.value));
+    }
+    if (restoreSequence.present) {
+      map['restore_sequence'] = Variable<String>(
+          Tracks.$converterrestoreSequence.toSql(restoreSequence.value));
+    }
+    if (fractionalKey.present) {
+      map['fractional_key'] = Variable<String>(fractionalKey.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TracksCompanion(')
+          ..write('trackId: $trackId, ')
+          ..write('playlistId: $playlistId, ')
+          ..write('title: $title, ')
+          ..write('artist: $artist, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('positionMs: $positionMs, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('isArchived: $isArchived, ')
+          ..write('isOver: $isOver, ')
+          ..write('restoreSequence: $restoreSequence, ')
+          ..write('fractionalKey: $fractionalKey, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class PlaylistViews extends Table with TableInfo<PlaylistViews, PlaylistView> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  PlaylistViews(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _aggregateIdMeta =
+      const VerificationMeta('aggregateId');
+  late final GeneratedColumn<String> aggregateId = GeneratedColumn<String>(
+      'aggregate_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL PRIMARY KEY');
+  static const VerificationMeta _isDeletedMeta =
+      const VerificationMeta('isDeleted');
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+      'is_deleted', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      $customConstraints: 'NOT NULL DEFAULT FALSE',
+      defaultValue: const CustomExpression('FALSE'));
+  late final GeneratedColumnWithTypeConverter<PlaylistLifeCycleState, int>
+      status = GeneratedColumn<int>('status', aliasedName, false,
+              type: DriftSqlType.int,
+              requiredDuringInsert: true,
+              $customConstraints: 'NOT NULL')
+          .withConverter<PlaylistLifeCycleState>(
+              PlaylistViews.$converterstatus);
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+      'title', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  static const VerificationMeta _visibilityMeta =
+      const VerificationMeta('visibility');
+  late final GeneratedColumn<String> visibility = GeneratedColumn<String>(
+      'visibility', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      $customConstraints: 'NOT NULL DEFAULT \'public\'',
+      defaultValue: const CustomExpression('\'public\''));
+  static const VerificationMeta _editLicenseMeta =
+      const VerificationMeta('editLicense');
+  late final GeneratedColumn<String> editLicense = GeneratedColumn<String>(
+      'edit_license', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      $customConstraints: 'NOT NULL DEFAULT \'everyone\'',
+      defaultValue: const CustomExpression('\'everyone\''));
+  static const VerificationMeta _isLoadingMeta =
+      const VerificationMeta('isLoading');
+  late final GeneratedColumn<bool> isLoading = GeneratedColumn<bool>(
+      'is_loading', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      $customConstraints: 'NOT NULL DEFAULT FALSE',
+      defaultValue: const CustomExpression('FALSE'));
+  late final GeneratedColumnWithTypeConverter<LocalCapabilities, String>
+      capabilities = GeneratedColumn<String>('capabilities', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: false,
+              $customConstraints: 'NOT NULL DEFAULT \'{}\'',
+              defaultValue: const CustomExpression('\'{}\''))
+          .withConverter<LocalCapabilities>(
+              PlaylistViews.$convertercapabilities);
+  @override
+  List<GeneratedColumn> get $columns => [
+        aggregateId,
+        isDeleted,
+        status,
+        title,
+        visibility,
+        editLicense,
+        isLoading,
+        capabilities
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'playlist_views';
+  @override
+  VerificationContext validateIntegrity(Insertable<PlaylistView> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('aggregate_id')) {
+      context.handle(
+          _aggregateIdMeta,
+          aggregateId.isAcceptableOrUnknown(
+              data['aggregate_id']!, _aggregateIdMeta));
+    } else if (isInserting) {
+      context.missing(_aggregateIdMeta);
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(_isDeletedMeta,
+          isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta));
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+          _titleMeta, title.isAcceptableOrUnknown(data['title']!, _titleMeta));
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('visibility')) {
+      context.handle(
+          _visibilityMeta,
+          visibility.isAcceptableOrUnknown(
+              data['visibility']!, _visibilityMeta));
+    }
+    if (data.containsKey('edit_license')) {
+      context.handle(
+          _editLicenseMeta,
+          editLicense.isAcceptableOrUnknown(
+              data['edit_license']!, _editLicenseMeta));
+    }
+    if (data.containsKey('is_loading')) {
+      context.handle(_isLoadingMeta,
+          isLoading.isAcceptableOrUnknown(data['is_loading']!, _isLoadingMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {aggregateId};
+  @override
+  PlaylistView map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlaylistView(
+      aggregateId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}aggregate_id'])!,
+      isDeleted: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_deleted'])!,
+      status: PlaylistViews.$converterstatus.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}status'])!),
+      title: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}title'])!,
+      visibility: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}visibility'])!,
+      editLicense: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}edit_license'])!,
+      isLoading: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_loading'])!,
+      capabilities: PlaylistViews.$convertercapabilities.fromSql(
+          attachedDatabase.typeMapping.read(
+              DriftSqlType.string, data['${effectivePrefix}capabilities'])!),
+    );
+  }
+
+  @override
+  PlaylistViews createAlias(String alias) {
+    return PlaylistViews(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<PlaylistLifeCycleState, int, int> $converterstatus =
+      const EnumIndexConverter<PlaylistLifeCycleState>(
+          PlaylistLifeCycleState.values);
+  static TypeConverter<LocalCapabilities, String> $convertercapabilities =
+      const LocalCapabilitiesConverter();
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class PlaylistView extends DataClass implements Insertable<PlaylistView> {
+  final String aggregateId;
+  final bool isDeleted;
+  final PlaylistLifeCycleState status;
+  final String title;
+  final String visibility;
+  final String editLicense;
+  final bool isLoading;
+  final LocalCapabilities capabilities;
+  const PlaylistView(
+      {required this.aggregateId,
+      required this.isDeleted,
+      required this.status,
+      required this.title,
+      required this.visibility,
+      required this.editLicense,
+      required this.isLoading,
+      required this.capabilities});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['aggregate_id'] = Variable<String>(aggregateId);
+    map['is_deleted'] = Variable<bool>(isDeleted);
+    {
+      map['status'] =
+          Variable<int>(PlaylistViews.$converterstatus.toSql(status));
+    }
+    map['title'] = Variable<String>(title);
+    map['visibility'] = Variable<String>(visibility);
+    map['edit_license'] = Variable<String>(editLicense);
+    map['is_loading'] = Variable<bool>(isLoading);
+    {
+      map['capabilities'] = Variable<String>(
+          PlaylistViews.$convertercapabilities.toSql(capabilities));
+    }
+    return map;
+  }
+
+  PlaylistViewsCompanion toCompanion(bool nullToAbsent) {
+    return PlaylistViewsCompanion(
+      aggregateId: Value(aggregateId),
+      isDeleted: Value(isDeleted),
+      status: Value(status),
+      title: Value(title),
+      visibility: Value(visibility),
+      editLicense: Value(editLicense),
+      isLoading: Value(isLoading),
+      capabilities: Value(capabilities),
+    );
+  }
+
+  factory PlaylistView.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlaylistView(
+      aggregateId: serializer.fromJson<String>(json['aggregate_id']),
+      isDeleted: serializer.fromJson<bool>(json['is_deleted']),
+      status: PlaylistViews.$converterstatus
+          .fromJson(serializer.fromJson<int>(json['status'])),
+      title: serializer.fromJson<String>(json['title']),
+      visibility: serializer.fromJson<String>(json['visibility']),
+      editLicense: serializer.fromJson<String>(json['edit_license']),
+      isLoading: serializer.fromJson<bool>(json['is_loading']),
+      capabilities:
+          serializer.fromJson<LocalCapabilities>(json['capabilities']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'aggregate_id': serializer.toJson<String>(aggregateId),
+      'is_deleted': serializer.toJson<bool>(isDeleted),
+      'status':
+          serializer.toJson<int>(PlaylistViews.$converterstatus.toJson(status)),
+      'title': serializer.toJson<String>(title),
+      'visibility': serializer.toJson<String>(visibility),
+      'edit_license': serializer.toJson<String>(editLicense),
+      'is_loading': serializer.toJson<bool>(isLoading),
+      'capabilities': serializer.toJson<LocalCapabilities>(capabilities),
+    };
+  }
+
+  PlaylistView copyWith(
+          {String? aggregateId,
+          bool? isDeleted,
+          PlaylistLifeCycleState? status,
+          String? title,
+          String? visibility,
+          String? editLicense,
+          bool? isLoading,
+          LocalCapabilities? capabilities}) =>
+      PlaylistView(
+        aggregateId: aggregateId ?? this.aggregateId,
+        isDeleted: isDeleted ?? this.isDeleted,
+        status: status ?? this.status,
+        title: title ?? this.title,
+        visibility: visibility ?? this.visibility,
+        editLicense: editLicense ?? this.editLicense,
+        isLoading: isLoading ?? this.isLoading,
+        capabilities: capabilities ?? this.capabilities,
+      );
+  PlaylistView copyWithCompanion(PlaylistViewsCompanion data) {
+    return PlaylistView(
+      aggregateId:
+          data.aggregateId.present ? data.aggregateId.value : this.aggregateId,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
+      status: data.status.present ? data.status.value : this.status,
+      title: data.title.present ? data.title.value : this.title,
+      visibility:
+          data.visibility.present ? data.visibility.value : this.visibility,
+      editLicense:
+          data.editLicense.present ? data.editLicense.value : this.editLicense,
+      isLoading: data.isLoading.present ? data.isLoading.value : this.isLoading,
+      capabilities: data.capabilities.present
+          ? data.capabilities.value
+          : this.capabilities,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlaylistView(')
+          ..write('aggregateId: $aggregateId, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('status: $status, ')
+          ..write('title: $title, ')
+          ..write('visibility: $visibility, ')
+          ..write('editLicense: $editLicense, ')
+          ..write('isLoading: $isLoading, ')
+          ..write('capabilities: $capabilities')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(aggregateId, isDeleted, status, title,
+      visibility, editLicense, isLoading, capabilities);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlaylistView &&
+          other.aggregateId == this.aggregateId &&
+          other.isDeleted == this.isDeleted &&
+          other.status == this.status &&
+          other.title == this.title &&
+          other.visibility == this.visibility &&
+          other.editLicense == this.editLicense &&
+          other.isLoading == this.isLoading &&
+          other.capabilities == this.capabilities);
+}
+
+class PlaylistViewsCompanion extends UpdateCompanion<PlaylistView> {
+  final Value<String> aggregateId;
+  final Value<bool> isDeleted;
+  final Value<PlaylistLifeCycleState> status;
+  final Value<String> title;
+  final Value<String> visibility;
+  final Value<String> editLicense;
+  final Value<bool> isLoading;
+  final Value<LocalCapabilities> capabilities;
+  final Value<int> rowid;
+  const PlaylistViewsCompanion({
+    this.aggregateId = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.status = const Value.absent(),
+    this.title = const Value.absent(),
+    this.visibility = const Value.absent(),
+    this.editLicense = const Value.absent(),
+    this.isLoading = const Value.absent(),
+    this.capabilities = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlaylistViewsCompanion.insert({
+    required String aggregateId,
+    this.isDeleted = const Value.absent(),
+    required PlaylistLifeCycleState status,
+    required String title,
+    this.visibility = const Value.absent(),
+    this.editLicense = const Value.absent(),
+    this.isLoading = const Value.absent(),
+    this.capabilities = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : aggregateId = Value(aggregateId),
+        status = Value(status),
+        title = Value(title);
+  static Insertable<PlaylistView> custom({
+    Expression<String>? aggregateId,
+    Expression<bool>? isDeleted,
+    Expression<int>? status,
+    Expression<String>? title,
+    Expression<String>? visibility,
+    Expression<String>? editLicense,
+    Expression<bool>? isLoading,
+    Expression<String>? capabilities,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (aggregateId != null) 'aggregate_id': aggregateId,
+      if (isDeleted != null) 'is_deleted': isDeleted,
+      if (status != null) 'status': status,
+      if (title != null) 'title': title,
+      if (visibility != null) 'visibility': visibility,
+      if (editLicense != null) 'edit_license': editLicense,
+      if (isLoading != null) 'is_loading': isLoading,
+      if (capabilities != null) 'capabilities': capabilities,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlaylistViewsCompanion copyWith(
+      {Value<String>? aggregateId,
+      Value<bool>? isDeleted,
+      Value<PlaylistLifeCycleState>? status,
+      Value<String>? title,
+      Value<String>? visibility,
+      Value<String>? editLicense,
+      Value<bool>? isLoading,
+      Value<LocalCapabilities>? capabilities,
+      Value<int>? rowid}) {
+    return PlaylistViewsCompanion(
+      aggregateId: aggregateId ?? this.aggregateId,
+      isDeleted: isDeleted ?? this.isDeleted,
+      status: status ?? this.status,
+      title: title ?? this.title,
+      visibility: visibility ?? this.visibility,
+      editLicense: editLicense ?? this.editLicense,
+      isLoading: isLoading ?? this.isLoading,
+      capabilities: capabilities ?? this.capabilities,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (aggregateId.present) {
+      map['aggregate_id'] = Variable<String>(aggregateId.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
+    if (status.present) {
+      map['status'] =
+          Variable<int>(PlaylistViews.$converterstatus.toSql(status.value));
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (visibility.present) {
+      map['visibility'] = Variable<String>(visibility.value);
+    }
+    if (editLicense.present) {
+      map['edit_license'] = Variable<String>(editLicense.value);
+    }
+    if (isLoading.present) {
+      map['is_loading'] = Variable<bool>(isLoading.value);
+    }
+    if (capabilities.present) {
+      map['capabilities'] = Variable<String>(
+          PlaylistViews.$convertercapabilities.toSql(capabilities.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlaylistViewsCompanion(')
+          ..write('aggregateId: $aggregateId, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('status: $status, ')
+          ..write('title: $title, ')
+          ..write('visibility: $visibility, ')
+          ..write('editLicense: $editLicense, ')
+          ..write('isLoading: $isLoading, ')
+          ..write('capabilities: $capabilities, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class TrackViews extends Table with TableInfo<TrackViews, TrackView> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  TrackViews(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _trackIdMeta =
+      const VerificationMeta('trackId');
+  late final GeneratedColumn<String> trackId = GeneratedColumn<String>(
+      'track_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL PRIMARY KEY');
+  static const VerificationMeta _playlistIdMeta =
+      const VerificationMeta('playlistId');
+  late final GeneratedColumn<String> playlistId = GeneratedColumn<String>(
+      'playlist_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints:
+          'NOT NULL REFERENCES playlist_views(aggregate_id)ON DELETE CASCADE');
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+      'title', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  static const VerificationMeta _artistMeta = const VerificationMeta('artist');
+  late final GeneratedColumn<String> artist = GeneratedColumn<String>(
+      'artist', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  late final GeneratedColumnWithTypeConverter<Int64, String> durationMs =
+      GeneratedColumn<String>('duration_ms', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: true,
+              $customConstraints: 'NOT NULL')
+          .withConverter<Int64>(TrackViews.$converterdurationMs);
+  late final GeneratedColumnWithTypeConverter<Int64, String> positionMs =
+      GeneratedColumn<String>('position_ms', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: true,
+              $customConstraints: 'NOT NULL')
+          .withConverter<Int64>(TrackViews.$converterpositionMs);
+  static const VerificationMeta _isDeletedMeta =
+      const VerificationMeta('isDeleted');
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+      'is_deleted', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  static const VerificationMeta _isArchivedMeta =
+      const VerificationMeta('isArchived');
+  late final GeneratedColumn<bool> isArchived = GeneratedColumn<bool>(
+      'is_archived', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  late final GeneratedColumnWithTypeConverter<Int64, String> isOver =
+      GeneratedColumn<String>('is_over', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: true,
+              $customConstraints: 'NOT NULL')
+          .withConverter<Int64>(TrackViews.$converterisOver);
+  late final GeneratedColumnWithTypeConverter<Int64, String> restoreSequence =
+      GeneratedColumn<String>('restore_sequence', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: true,
+              $customConstraints: 'NOT NULL')
+          .withConverter<Int64>(TrackViews.$converterrestoreSequence);
+  static const VerificationMeta _fractionalKeyMeta =
+      const VerificationMeta('fractionalKey');
+  late final GeneratedColumn<String> fractionalKey = GeneratedColumn<String>(
+      'fractional_key', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL');
+  @override
+  List<GeneratedColumn> get $columns => [
+        trackId,
+        playlistId,
+        title,
+        artist,
+        durationMs,
+        positionMs,
+        isDeleted,
+        isArchived,
+        isOver,
+        restoreSequence,
+        fractionalKey
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'track_views';
+  @override
+  VerificationContext validateIntegrity(Insertable<TrackView> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('track_id')) {
+      context.handle(_trackIdMeta,
+          trackId.isAcceptableOrUnknown(data['track_id']!, _trackIdMeta));
+    } else if (isInserting) {
+      context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('playlist_id')) {
+      context.handle(
+          _playlistIdMeta,
+          playlistId.isAcceptableOrUnknown(
+              data['playlist_id']!, _playlistIdMeta));
+    } else if (isInserting) {
+      context.missing(_playlistIdMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+          _titleMeta, title.isAcceptableOrUnknown(data['title']!, _titleMeta));
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('artist')) {
+      context.handle(_artistMeta,
+          artist.isAcceptableOrUnknown(data['artist']!, _artistMeta));
+    } else if (isInserting) {
+      context.missing(_artistMeta);
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(_isDeletedMeta,
+          isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta));
+    } else if (isInserting) {
+      context.missing(_isDeletedMeta);
+    }
+    if (data.containsKey('is_archived')) {
+      context.handle(
+          _isArchivedMeta,
+          isArchived.isAcceptableOrUnknown(
+              data['is_archived']!, _isArchivedMeta));
+    } else if (isInserting) {
+      context.missing(_isArchivedMeta);
+    }
+    if (data.containsKey('fractional_key')) {
+      context.handle(
+          _fractionalKeyMeta,
+          fractionalKey.isAcceptableOrUnknown(
+              data['fractional_key']!, _fractionalKeyMeta));
+    } else if (isInserting) {
+      context.missing(_fractionalKeyMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {trackId};
+  @override
+  TrackView map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TrackView(
+      trackId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}track_id'])!,
+      playlistId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}playlist_id'])!,
+      title: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}title'])!,
+      artist: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}artist'])!,
+      durationMs: TrackViews.$converterdurationMs.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}duration_ms'])!),
+      positionMs: TrackViews.$converterpositionMs.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}position_ms'])!),
+      isDeleted: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_deleted'])!,
+      isArchived: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_archived'])!,
+      isOver: TrackViews.$converterisOver.fromSql(attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}is_over'])!),
+      restoreSequence: TrackViews.$converterrestoreSequence.fromSql(
+          attachedDatabase.typeMapping.read(DriftSqlType.string,
+              data['${effectivePrefix}restore_sequence'])!),
+      fractionalKey: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}fractional_key'])!,
+    );
+  }
+
+  @override
+  TrackViews createAlias(String alias) {
+    return TrackViews(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Int64, String> $converterdurationMs =
+      const Int64StringConverter();
+  static TypeConverter<Int64, String> $converterpositionMs =
+      const Int64StringConverter();
+  static TypeConverter<Int64, String> $converterisOver =
+      const Int64StringConverter();
+  static TypeConverter<Int64, String> $converterrestoreSequence =
+      const Int64StringConverter();
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class TrackView extends DataClass implements Insertable<TrackView> {
+  final String trackId;
+  final String playlistId;
+  final String title;
+  final String artist;
+  final Int64 durationMs;
+  final Int64 positionMs;
+  final bool isDeleted;
+  final bool isArchived;
+  final Int64 isOver;
+  final Int64 restoreSequence;
+  final String fractionalKey;
+  const TrackView(
+      {required this.trackId,
+      required this.playlistId,
+      required this.title,
+      required this.artist,
+      required this.durationMs,
+      required this.positionMs,
+      required this.isDeleted,
+      required this.isArchived,
+      required this.isOver,
+      required this.restoreSequence,
+      required this.fractionalKey});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['track_id'] = Variable<String>(trackId);
+    map['playlist_id'] = Variable<String>(playlistId);
+    map['title'] = Variable<String>(title);
+    map['artist'] = Variable<String>(artist);
+    {
+      map['duration_ms'] =
+          Variable<String>(TrackViews.$converterdurationMs.toSql(durationMs));
+    }
+    {
+      map['position_ms'] =
+          Variable<String>(TrackViews.$converterpositionMs.toSql(positionMs));
+    }
+    map['is_deleted'] = Variable<bool>(isDeleted);
+    map['is_archived'] = Variable<bool>(isArchived);
+    {
+      map['is_over'] =
+          Variable<String>(TrackViews.$converterisOver.toSql(isOver));
+    }
+    {
+      map['restore_sequence'] = Variable<String>(
+          TrackViews.$converterrestoreSequence.toSql(restoreSequence));
+    }
+    map['fractional_key'] = Variable<String>(fractionalKey);
+    return map;
+  }
+
+  TrackViewsCompanion toCompanion(bool nullToAbsent) {
+    return TrackViewsCompanion(
+      trackId: Value(trackId),
+      playlistId: Value(playlistId),
+      title: Value(title),
+      artist: Value(artist),
+      durationMs: Value(durationMs),
+      positionMs: Value(positionMs),
+      isDeleted: Value(isDeleted),
+      isArchived: Value(isArchived),
+      isOver: Value(isOver),
+      restoreSequence: Value(restoreSequence),
+      fractionalKey: Value(fractionalKey),
+    );
+  }
+
+  factory TrackView.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TrackView(
+      trackId: serializer.fromJson<String>(json['track_id']),
+      playlistId: serializer.fromJson<String>(json['playlist_id']),
+      title: serializer.fromJson<String>(json['title']),
+      artist: serializer.fromJson<String>(json['artist']),
+      durationMs: serializer.fromJson<Int64>(json['duration_ms']),
+      positionMs: serializer.fromJson<Int64>(json['position_ms']),
+      isDeleted: serializer.fromJson<bool>(json['is_deleted']),
+      isArchived: serializer.fromJson<bool>(json['is_archived']),
+      isOver: serializer.fromJson<Int64>(json['is_over']),
+      restoreSequence: serializer.fromJson<Int64>(json['restore_sequence']),
+      fractionalKey: serializer.fromJson<String>(json['fractional_key']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'track_id': serializer.toJson<String>(trackId),
+      'playlist_id': serializer.toJson<String>(playlistId),
+      'title': serializer.toJson<String>(title),
+      'artist': serializer.toJson<String>(artist),
+      'duration_ms': serializer.toJson<Int64>(durationMs),
+      'position_ms': serializer.toJson<Int64>(positionMs),
+      'is_deleted': serializer.toJson<bool>(isDeleted),
+      'is_archived': serializer.toJson<bool>(isArchived),
+      'is_over': serializer.toJson<Int64>(isOver),
+      'restore_sequence': serializer.toJson<Int64>(restoreSequence),
+      'fractional_key': serializer.toJson<String>(fractionalKey),
+    };
+  }
+
+  TrackView copyWith(
+          {String? trackId,
+          String? playlistId,
+          String? title,
+          String? artist,
+          Int64? durationMs,
+          Int64? positionMs,
+          bool? isDeleted,
+          bool? isArchived,
+          Int64? isOver,
+          Int64? restoreSequence,
+          String? fractionalKey}) =>
+      TrackView(
+        trackId: trackId ?? this.trackId,
+        playlistId: playlistId ?? this.playlistId,
+        title: title ?? this.title,
+        artist: artist ?? this.artist,
+        durationMs: durationMs ?? this.durationMs,
+        positionMs: positionMs ?? this.positionMs,
+        isDeleted: isDeleted ?? this.isDeleted,
+        isArchived: isArchived ?? this.isArchived,
+        isOver: isOver ?? this.isOver,
+        restoreSequence: restoreSequence ?? this.restoreSequence,
+        fractionalKey: fractionalKey ?? this.fractionalKey,
+      );
+  TrackView copyWithCompanion(TrackViewsCompanion data) {
+    return TrackView(
+      trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      playlistId:
+          data.playlistId.present ? data.playlistId.value : this.playlistId,
+      title: data.title.present ? data.title.value : this.title,
+      artist: data.artist.present ? data.artist.value : this.artist,
+      durationMs:
+          data.durationMs.present ? data.durationMs.value : this.durationMs,
+      positionMs:
+          data.positionMs.present ? data.positionMs.value : this.positionMs,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
+      isArchived:
+          data.isArchived.present ? data.isArchived.value : this.isArchived,
+      isOver: data.isOver.present ? data.isOver.value : this.isOver,
+      restoreSequence: data.restoreSequence.present
+          ? data.restoreSequence.value
+          : this.restoreSequence,
+      fractionalKey: data.fractionalKey.present
+          ? data.fractionalKey.value
+          : this.fractionalKey,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TrackView(')
+          ..write('trackId: $trackId, ')
+          ..write('playlistId: $playlistId, ')
+          ..write('title: $title, ')
+          ..write('artist: $artist, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('positionMs: $positionMs, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('isArchived: $isArchived, ')
+          ..write('isOver: $isOver, ')
+          ..write('restoreSequence: $restoreSequence, ')
+          ..write('fractionalKey: $fractionalKey')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      trackId,
+      playlistId,
+      title,
+      artist,
+      durationMs,
+      positionMs,
+      isDeleted,
+      isArchived,
+      isOver,
+      restoreSequence,
+      fractionalKey);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TrackView &&
+          other.trackId == this.trackId &&
+          other.playlistId == this.playlistId &&
+          other.title == this.title &&
+          other.artist == this.artist &&
+          other.durationMs == this.durationMs &&
+          other.positionMs == this.positionMs &&
+          other.isDeleted == this.isDeleted &&
+          other.isArchived == this.isArchived &&
+          other.isOver == this.isOver &&
+          other.restoreSequence == this.restoreSequence &&
+          other.fractionalKey == this.fractionalKey);
+}
+
+class TrackViewsCompanion extends UpdateCompanion<TrackView> {
+  final Value<String> trackId;
+  final Value<String> playlistId;
+  final Value<String> title;
+  final Value<String> artist;
+  final Value<Int64> durationMs;
+  final Value<Int64> positionMs;
+  final Value<bool> isDeleted;
+  final Value<bool> isArchived;
+  final Value<Int64> isOver;
+  final Value<Int64> restoreSequence;
+  final Value<String> fractionalKey;
+  final Value<int> rowid;
+  const TrackViewsCompanion({
+    this.trackId = const Value.absent(),
+    this.playlistId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.artist = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.positionMs = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.isArchived = const Value.absent(),
+    this.isOver = const Value.absent(),
+    this.restoreSequence = const Value.absent(),
+    this.fractionalKey = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TrackViewsCompanion.insert({
+    required String trackId,
+    required String playlistId,
+    required String title,
+    required String artist,
+    required Int64 durationMs,
+    required Int64 positionMs,
+    required bool isDeleted,
+    required bool isArchived,
+    required Int64 isOver,
+    required Int64 restoreSequence,
+    required String fractionalKey,
+    this.rowid = const Value.absent(),
+  })  : trackId = Value(trackId),
+        playlistId = Value(playlistId),
+        title = Value(title),
+        artist = Value(artist),
+        durationMs = Value(durationMs),
+        positionMs = Value(positionMs),
+        isDeleted = Value(isDeleted),
+        isArchived = Value(isArchived),
+        isOver = Value(isOver),
+        restoreSequence = Value(restoreSequence),
+        fractionalKey = Value(fractionalKey);
+  static Insertable<TrackView> custom({
+    Expression<String>? trackId,
+    Expression<String>? playlistId,
+    Expression<String>? title,
+    Expression<String>? artist,
+    Expression<String>? durationMs,
+    Expression<String>? positionMs,
+    Expression<bool>? isDeleted,
+    Expression<bool>? isArchived,
+    Expression<String>? isOver,
+    Expression<String>? restoreSequence,
+    Expression<String>? fractionalKey,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (trackId != null) 'track_id': trackId,
+      if (playlistId != null) 'playlist_id': playlistId,
+      if (title != null) 'title': title,
+      if (artist != null) 'artist': artist,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (positionMs != null) 'position_ms': positionMs,
+      if (isDeleted != null) 'is_deleted': isDeleted,
+      if (isArchived != null) 'is_archived': isArchived,
+      if (isOver != null) 'is_over': isOver,
+      if (restoreSequence != null) 'restore_sequence': restoreSequence,
+      if (fractionalKey != null) 'fractional_key': fractionalKey,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TrackViewsCompanion copyWith(
+      {Value<String>? trackId,
+      Value<String>? playlistId,
+      Value<String>? title,
+      Value<String>? artist,
+      Value<Int64>? durationMs,
+      Value<Int64>? positionMs,
+      Value<bool>? isDeleted,
+      Value<bool>? isArchived,
+      Value<Int64>? isOver,
+      Value<Int64>? restoreSequence,
+      Value<String>? fractionalKey,
+      Value<int>? rowid}) {
+    return TrackViewsCompanion(
+      trackId: trackId ?? this.trackId,
+      playlistId: playlistId ?? this.playlistId,
+      title: title ?? this.title,
+      artist: artist ?? this.artist,
+      durationMs: durationMs ?? this.durationMs,
+      positionMs: positionMs ?? this.positionMs,
+      isDeleted: isDeleted ?? this.isDeleted,
+      isArchived: isArchived ?? this.isArchived,
+      isOver: isOver ?? this.isOver,
+      restoreSequence: restoreSequence ?? this.restoreSequence,
+      fractionalKey: fractionalKey ?? this.fractionalKey,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (trackId.present) {
+      map['track_id'] = Variable<String>(trackId.value);
+    }
+    if (playlistId.present) {
+      map['playlist_id'] = Variable<String>(playlistId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (artist.present) {
+      map['artist'] = Variable<String>(artist.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<String>(
+          TrackViews.$converterdurationMs.toSql(durationMs.value));
+    }
+    if (positionMs.present) {
+      map['position_ms'] = Variable<String>(
+          TrackViews.$converterpositionMs.toSql(positionMs.value));
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
+    if (isArchived.present) {
+      map['is_archived'] = Variable<bool>(isArchived.value);
+    }
+    if (isOver.present) {
+      map['is_over'] =
+          Variable<String>(TrackViews.$converterisOver.toSql(isOver.value));
+    }
+    if (restoreSequence.present) {
+      map['restore_sequence'] = Variable<String>(
+          TrackViews.$converterrestoreSequence.toSql(restoreSequence.value));
+    }
+    if (fractionalKey.present) {
+      map['fractional_key'] = Variable<String>(fractionalKey.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TrackViewsCompanion(')
+          ..write('trackId: $trackId, ')
+          ..write('playlistId: $playlistId, ')
+          ..write('title: $title, ')
+          ..write('artist: $artist, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('positionMs: $positionMs, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('isArchived: $isArchived, ')
+          ..write('isOver: $isOver, ')
+          ..write('restoreSequence: $restoreSequence, ')
+          ..write('fractionalKey: $fractionalKey, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class UserProfiles extends Table with TableInfo<UserProfiles, UserProfile> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -1488,1095 +4250,2206 @@ class SongsCompanion extends UpdateCompanion<Song> {
   }
 }
 
-class Artists extends Table with TableInfo<Artists, Artist> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  Artists(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _idMeta = const VerificationMeta('id');
-  late final GeneratedColumn<String> id = GeneratedColumn<String>(
-      'id', aliasedName, false,
-      type: DriftSqlType.string,
-      requiredDuringInsert: true,
-      $customConstraints: 'PRIMARY KEY NOT NULL');
-  static const VerificationMeta _nameMeta = const VerificationMeta('name');
-  late final GeneratedColumn<String> name = GeneratedColumn<String>(
-      'name', aliasedName, false,
-      type: DriftSqlType.string,
-      requiredDuringInsert: true,
-      $customConstraints: 'NOT NULL');
-  static const VerificationMeta _countryCodeMeta =
-      const VerificationMeta('countryCode');
-  late final GeneratedColumn<String> countryCode = GeneratedColumn<String>(
-      'country_code', aliasedName, true,
-      type: DriftSqlType.string,
-      requiredDuringInsert: false,
-      $customConstraints: '');
-  static const VerificationMeta _monthlyListenersMeta =
-      const VerificationMeta('monthlyListeners');
-  late final GeneratedColumn<int> monthlyListeners = GeneratedColumn<int>(
-      'monthly_listeners', aliasedName, true,
-      type: DriftSqlType.int,
-      requiredDuringInsert: false,
-      $customConstraints: '');
-  static const VerificationMeta _verifiedBadgeMeta =
-      const VerificationMeta('verifiedBadge');
-  late final GeneratedColumn<bool> verifiedBadge = GeneratedColumn<bool>(
-      'verified_badge', aliasedName, true,
-      type: DriftSqlType.bool,
-      requiredDuringInsert: false,
-      $customConstraints: '');
-  static const VerificationMeta _biographyJsonMeta =
-      const VerificationMeta('biographyJson');
-  late final GeneratedColumn<String> biographyJson = GeneratedColumn<String>(
-      'biography_json', aliasedName, true,
-      type: DriftSqlType.string,
-      requiredDuringInsert: false,
-      $customConstraints: '');
-  static const VerificationMeta _socialLinksMeta =
-      const VerificationMeta('socialLinks');
-  late final GeneratedColumn<String> socialLinks = GeneratedColumn<String>(
-      'social_links', aliasedName, true,
-      type: DriftSqlType.string,
-      requiredDuringInsert: false,
-      $customConstraints: '');
-  static const VerificationMeta _avatarImageMeta =
-      const VerificationMeta('avatarImage');
-  late final GeneratedColumn<Uint8List> avatarImage =
-      GeneratedColumn<Uint8List>('avatar_image', aliasedName, true,
-          type: DriftSqlType.blob,
-          requiredDuringInsert: false,
-          $customConstraints: '');
-  static const VerificationMeta _headerBannerImageMeta =
-      const VerificationMeta('headerBannerImage');
-  late final GeneratedColumn<Uint8List> headerBannerImage =
-      GeneratedColumn<Uint8List>('header_banner_image', aliasedName, true,
-          type: DriftSqlType.blob,
-          requiredDuringInsert: false,
-          $customConstraints: '');
-  @override
-  List<GeneratedColumn> get $columns => [
-        id,
-        name,
-        countryCode,
-        monthlyListeners,
-        verifiedBadge,
-        biographyJson,
-        socialLinks,
-        avatarImage,
-        headerBannerImage
-      ];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'artists';
-  @override
-  VerificationContext validateIntegrity(Insertable<Artist> instance,
-      {bool isInserting = false}) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('id')) {
-      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
-    } else if (isInserting) {
-      context.missing(_idMeta);
-    }
-    if (data.containsKey('name')) {
-      context.handle(
-          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
-    } else if (isInserting) {
-      context.missing(_nameMeta);
-    }
-    if (data.containsKey('country_code')) {
-      context.handle(
-          _countryCodeMeta,
-          countryCode.isAcceptableOrUnknown(
-              data['country_code']!, _countryCodeMeta));
-    }
-    if (data.containsKey('monthly_listeners')) {
-      context.handle(
-          _monthlyListenersMeta,
-          monthlyListeners.isAcceptableOrUnknown(
-              data['monthly_listeners']!, _monthlyListenersMeta));
-    }
-    if (data.containsKey('verified_badge')) {
-      context.handle(
-          _verifiedBadgeMeta,
-          verifiedBadge.isAcceptableOrUnknown(
-              data['verified_badge']!, _verifiedBadgeMeta));
-    }
-    if (data.containsKey('biography_json')) {
-      context.handle(
-          _biographyJsonMeta,
-          biographyJson.isAcceptableOrUnknown(
-              data['biography_json']!, _biographyJsonMeta));
-    }
-    if (data.containsKey('social_links')) {
-      context.handle(
-          _socialLinksMeta,
-          socialLinks.isAcceptableOrUnknown(
-              data['social_links']!, _socialLinksMeta));
-    }
-    if (data.containsKey('avatar_image')) {
-      context.handle(
-          _avatarImageMeta,
-          avatarImage.isAcceptableOrUnknown(
-              data['avatar_image']!, _avatarImageMeta));
-    }
-    if (data.containsKey('header_banner_image')) {
-      context.handle(
-          _headerBannerImageMeta,
-          headerBannerImage.isAcceptableOrUnknown(
-              data['header_banner_image']!, _headerBannerImageMeta));
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {id};
-  @override
-  Artist map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return Artist(
-      id: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
-      name: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
-      countryCode: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}country_code']),
-      monthlyListeners: attachedDatabase.typeMapping
-          .read(DriftSqlType.int, data['${effectivePrefix}monthly_listeners']),
-      verifiedBadge: attachedDatabase.typeMapping
-          .read(DriftSqlType.bool, data['${effectivePrefix}verified_badge']),
-      biographyJson: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}biography_json']),
-      socialLinks: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}social_links']),
-      avatarImage: attachedDatabase.typeMapping
-          .read(DriftSqlType.blob, data['${effectivePrefix}avatar_image']),
-      headerBannerImage: attachedDatabase.typeMapping.read(
-          DriftSqlType.blob, data['${effectivePrefix}header_banner_image']),
-    );
-  }
-
-  @override
-  Artists createAlias(String alias) {
-    return Artists(attachedDatabase, alias);
-  }
-
-  @override
-  bool get dontWriteConstraints => true;
-}
-
-class Artist extends DataClass implements Insertable<Artist> {
-  final String id;
-  final String name;
-  final String? countryCode;
-
-  /// Hydrated scalars
-  final int? monthlyListeners;
-
-  /// @hydrate
-  final bool? verifiedBadge;
-
-  /// @hydrate
-  /// Hydrated composite (JSON / rich text)
-  final String? biographyJson;
-
-  /// @hydrate, weight: composite
-  final String? socialLinks;
-
-  /// @hydrate, weight: composite
-  /// Hydrated heavy assets (Images & banners)
-  final Uint8List? avatarImage;
-
-  /// @hydrate
-  final Uint8List? headerBannerImage;
-  const Artist(
-      {required this.id,
-      required this.name,
-      this.countryCode,
-      this.monthlyListeners,
-      this.verifiedBadge,
-      this.biographyJson,
-      this.socialLinks,
-      this.avatarImage,
-      this.headerBannerImage});
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['id'] = Variable<String>(id);
-    map['name'] = Variable<String>(name);
-    if (!nullToAbsent || countryCode != null) {
-      map['country_code'] = Variable<String>(countryCode);
-    }
-    if (!nullToAbsent || monthlyListeners != null) {
-      map['monthly_listeners'] = Variable<int>(monthlyListeners);
-    }
-    if (!nullToAbsent || verifiedBadge != null) {
-      map['verified_badge'] = Variable<bool>(verifiedBadge);
-    }
-    if (!nullToAbsent || biographyJson != null) {
-      map['biography_json'] = Variable<String>(biographyJson);
-    }
-    if (!nullToAbsent || socialLinks != null) {
-      map['social_links'] = Variable<String>(socialLinks);
-    }
-    if (!nullToAbsent || avatarImage != null) {
-      map['avatar_image'] = Variable<Uint8List>(avatarImage);
-    }
-    if (!nullToAbsent || headerBannerImage != null) {
-      map['header_banner_image'] = Variable<Uint8List>(headerBannerImage);
-    }
-    return map;
-  }
-
-  ArtistsCompanion toCompanion(bool nullToAbsent) {
-    return ArtistsCompanion(
-      id: Value(id),
-      name: Value(name),
-      countryCode: countryCode == null && nullToAbsent
-          ? const Value.absent()
-          : Value(countryCode),
-      monthlyListeners: monthlyListeners == null && nullToAbsent
-          ? const Value.absent()
-          : Value(monthlyListeners),
-      verifiedBadge: verifiedBadge == null && nullToAbsent
-          ? const Value.absent()
-          : Value(verifiedBadge),
-      biographyJson: biographyJson == null && nullToAbsent
-          ? const Value.absent()
-          : Value(biographyJson),
-      socialLinks: socialLinks == null && nullToAbsent
-          ? const Value.absent()
-          : Value(socialLinks),
-      avatarImage: avatarImage == null && nullToAbsent
-          ? const Value.absent()
-          : Value(avatarImage),
-      headerBannerImage: headerBannerImage == null && nullToAbsent
-          ? const Value.absent()
-          : Value(headerBannerImage),
-    );
-  }
-
-  factory Artist.fromJson(Map<String, dynamic> json,
-      {ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return Artist(
-      id: serializer.fromJson<String>(json['id']),
-      name: serializer.fromJson<String>(json['name']),
-      countryCode: serializer.fromJson<String?>(json['country_code']),
-      monthlyListeners: serializer.fromJson<int?>(json['monthly_listeners']),
-      verifiedBadge: serializer.fromJson<bool?>(json['verified_badge']),
-      biographyJson: serializer.fromJson<String?>(json['biography_json']),
-      socialLinks: serializer.fromJson<String?>(json['social_links']),
-      avatarImage: serializer.fromJson<Uint8List?>(json['avatar_image']),
-      headerBannerImage:
-          serializer.fromJson<Uint8List?>(json['header_banner_image']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'id': serializer.toJson<String>(id),
-      'name': serializer.toJson<String>(name),
-      'country_code': serializer.toJson<String?>(countryCode),
-      'monthly_listeners': serializer.toJson<int?>(monthlyListeners),
-      'verified_badge': serializer.toJson<bool?>(verifiedBadge),
-      'biography_json': serializer.toJson<String?>(biographyJson),
-      'social_links': serializer.toJson<String?>(socialLinks),
-      'avatar_image': serializer.toJson<Uint8List?>(avatarImage),
-      'header_banner_image': serializer.toJson<Uint8List?>(headerBannerImage),
-    };
-  }
-
-  Artist copyWith(
-          {String? id,
-          String? name,
-          Value<String?> countryCode = const Value.absent(),
-          Value<int?> monthlyListeners = const Value.absent(),
-          Value<bool?> verifiedBadge = const Value.absent(),
-          Value<String?> biographyJson = const Value.absent(),
-          Value<String?> socialLinks = const Value.absent(),
-          Value<Uint8List?> avatarImage = const Value.absent(),
-          Value<Uint8List?> headerBannerImage = const Value.absent()}) =>
-      Artist(
-        id: id ?? this.id,
-        name: name ?? this.name,
-        countryCode: countryCode.present ? countryCode.value : this.countryCode,
-        monthlyListeners: monthlyListeners.present
-            ? monthlyListeners.value
-            : this.monthlyListeners,
-        verifiedBadge:
-            verifiedBadge.present ? verifiedBadge.value : this.verifiedBadge,
-        biographyJson:
-            biographyJson.present ? biographyJson.value : this.biographyJson,
-        socialLinks: socialLinks.present ? socialLinks.value : this.socialLinks,
-        avatarImage: avatarImage.present ? avatarImage.value : this.avatarImage,
-        headerBannerImage: headerBannerImage.present
-            ? headerBannerImage.value
-            : this.headerBannerImage,
-      );
-  Artist copyWithCompanion(ArtistsCompanion data) {
-    return Artist(
-      id: data.id.present ? data.id.value : this.id,
-      name: data.name.present ? data.name.value : this.name,
-      countryCode:
-          data.countryCode.present ? data.countryCode.value : this.countryCode,
-      monthlyListeners: data.monthlyListeners.present
-          ? data.monthlyListeners.value
-          : this.monthlyListeners,
-      verifiedBadge: data.verifiedBadge.present
-          ? data.verifiedBadge.value
-          : this.verifiedBadge,
-      biographyJson: data.biographyJson.present
-          ? data.biographyJson.value
-          : this.biographyJson,
-      socialLinks:
-          data.socialLinks.present ? data.socialLinks.value : this.socialLinks,
-      avatarImage:
-          data.avatarImage.present ? data.avatarImage.value : this.avatarImage,
-      headerBannerImage: data.headerBannerImage.present
-          ? data.headerBannerImage.value
-          : this.headerBannerImage,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('Artist(')
-          ..write('id: $id, ')
-          ..write('name: $name, ')
-          ..write('countryCode: $countryCode, ')
-          ..write('monthlyListeners: $monthlyListeners, ')
-          ..write('verifiedBadge: $verifiedBadge, ')
-          ..write('biographyJson: $biographyJson, ')
-          ..write('socialLinks: $socialLinks, ')
-          ..write('avatarImage: $avatarImage, ')
-          ..write('headerBannerImage: $headerBannerImage')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => Object.hash(
-      id,
-      name,
-      countryCode,
-      monthlyListeners,
-      verifiedBadge,
-      biographyJson,
-      socialLinks,
-      $driftBlobEquality.hash(avatarImage),
-      $driftBlobEquality.hash(headerBannerImage));
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is Artist &&
-          other.id == this.id &&
-          other.name == this.name &&
-          other.countryCode == this.countryCode &&
-          other.monthlyListeners == this.monthlyListeners &&
-          other.verifiedBadge == this.verifiedBadge &&
-          other.biographyJson == this.biographyJson &&
-          other.socialLinks == this.socialLinks &&
-          $driftBlobEquality.equals(other.avatarImage, this.avatarImage) &&
-          $driftBlobEquality.equals(
-              other.headerBannerImage, this.headerBannerImage));
-}
-
-class ArtistsCompanion extends UpdateCompanion<Artist> {
-  final Value<String> id;
-  final Value<String> name;
-  final Value<String?> countryCode;
-  final Value<int?> monthlyListeners;
-  final Value<bool?> verifiedBadge;
-  final Value<String?> biographyJson;
-  final Value<String?> socialLinks;
-  final Value<Uint8List?> avatarImage;
-  final Value<Uint8List?> headerBannerImage;
-  final Value<int> rowid;
-  const ArtistsCompanion({
-    this.id = const Value.absent(),
-    this.name = const Value.absent(),
-    this.countryCode = const Value.absent(),
-    this.monthlyListeners = const Value.absent(),
-    this.verifiedBadge = const Value.absent(),
-    this.biographyJson = const Value.absent(),
-    this.socialLinks = const Value.absent(),
-    this.avatarImage = const Value.absent(),
-    this.headerBannerImage = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  ArtistsCompanion.insert({
-    required String id,
-    required String name,
-    this.countryCode = const Value.absent(),
-    this.monthlyListeners = const Value.absent(),
-    this.verifiedBadge = const Value.absent(),
-    this.biographyJson = const Value.absent(),
-    this.socialLinks = const Value.absent(),
-    this.avatarImage = const Value.absent(),
-    this.headerBannerImage = const Value.absent(),
-    this.rowid = const Value.absent(),
-  })  : id = Value(id),
-        name = Value(name);
-  static Insertable<Artist> custom({
-    Expression<String>? id,
-    Expression<String>? name,
-    Expression<String>? countryCode,
-    Expression<int>? monthlyListeners,
-    Expression<bool>? verifiedBadge,
-    Expression<String>? biographyJson,
-    Expression<String>? socialLinks,
-    Expression<Uint8List>? avatarImage,
-    Expression<Uint8List>? headerBannerImage,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (name != null) 'name': name,
-      if (countryCode != null) 'country_code': countryCode,
-      if (monthlyListeners != null) 'monthly_listeners': monthlyListeners,
-      if (verifiedBadge != null) 'verified_badge': verifiedBadge,
-      if (biographyJson != null) 'biography_json': biographyJson,
-      if (socialLinks != null) 'social_links': socialLinks,
-      if (avatarImage != null) 'avatar_image': avatarImage,
-      if (headerBannerImage != null) 'header_banner_image': headerBannerImage,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  ArtistsCompanion copyWith(
-      {Value<String>? id,
-      Value<String>? name,
-      Value<String?>? countryCode,
-      Value<int?>? monthlyListeners,
-      Value<bool?>? verifiedBadge,
-      Value<String?>? biographyJson,
-      Value<String?>? socialLinks,
-      Value<Uint8List?>? avatarImage,
-      Value<Uint8List?>? headerBannerImage,
-      Value<int>? rowid}) {
-    return ArtistsCompanion(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      countryCode: countryCode ?? this.countryCode,
-      monthlyListeners: monthlyListeners ?? this.monthlyListeners,
-      verifiedBadge: verifiedBadge ?? this.verifiedBadge,
-      biographyJson: biographyJson ?? this.biographyJson,
-      socialLinks: socialLinks ?? this.socialLinks,
-      avatarImage: avatarImage ?? this.avatarImage,
-      headerBannerImage: headerBannerImage ?? this.headerBannerImage,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (id.present) {
-      map['id'] = Variable<String>(id.value);
-    }
-    if (name.present) {
-      map['name'] = Variable<String>(name.value);
-    }
-    if (countryCode.present) {
-      map['country_code'] = Variable<String>(countryCode.value);
-    }
-    if (monthlyListeners.present) {
-      map['monthly_listeners'] = Variable<int>(monthlyListeners.value);
-    }
-    if (verifiedBadge.present) {
-      map['verified_badge'] = Variable<bool>(verifiedBadge.value);
-    }
-    if (biographyJson.present) {
-      map['biography_json'] = Variable<String>(biographyJson.value);
-    }
-    if (socialLinks.present) {
-      map['social_links'] = Variable<String>(socialLinks.value);
-    }
-    if (avatarImage.present) {
-      map['avatar_image'] = Variable<Uint8List>(avatarImage.value);
-    }
-    if (headerBannerImage.present) {
-      map['header_banner_image'] = Variable<Uint8List>(headerBannerImage.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('ArtistsCompanion(')
-          ..write('id: $id, ')
-          ..write('name: $name, ')
-          ..write('countryCode: $countryCode, ')
-          ..write('monthlyListeners: $monthlyListeners, ')
-          ..write('verifiedBadge: $verifiedBadge, ')
-          ..write('biographyJson: $biographyJson, ')
-          ..write('socialLinks: $socialLinks, ')
-          ..write('avatarImage: $avatarImage, ')
-          ..write('headerBannerImage: $headerBannerImage, ')
-          ..write('rowid: $rowid')
-          ..write(')'))
-        .toString();
-  }
-}
-
-class Albums extends Table with TableInfo<Albums, Album> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  Albums(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _idMeta = const VerificationMeta('id');
-  late final GeneratedColumn<String> id = GeneratedColumn<String>(
-      'id', aliasedName, false,
-      type: DriftSqlType.string,
-      requiredDuringInsert: true,
-      $customConstraints: 'PRIMARY KEY NOT NULL');
-  static const VerificationMeta _artistIdMeta =
-      const VerificationMeta('artistId');
-  late final GeneratedColumn<String> artistId = GeneratedColumn<String>(
-      'artist_id', aliasedName, false,
-      type: DriftSqlType.string,
-      requiredDuringInsert: true,
-      $customConstraints: 'NOT NULL');
-  static const VerificationMeta _titleMeta = const VerificationMeta('title');
-  late final GeneratedColumn<String> title = GeneratedColumn<String>(
-      'title', aliasedName, false,
-      type: DriftSqlType.string,
-      requiredDuringInsert: true,
-      $customConstraints: 'NOT NULL');
-  static const VerificationMeta _releaseYearMeta =
-      const VerificationMeta('releaseYear');
-  late final GeneratedColumn<int> releaseYear = GeneratedColumn<int>(
-      'release_year', aliasedName, true,
-      type: DriftSqlType.int,
-      requiredDuringInsert: false,
-      $customConstraints: '');
-  static const VerificationMeta _totalTracksMeta =
-      const VerificationMeta('totalTracks');
-  late final GeneratedColumn<int> totalTracks = GeneratedColumn<int>(
-      'total_tracks', aliasedName, true,
-      type: DriftSqlType.int,
-      requiredDuringInsert: false,
-      $customConstraints: '');
-  static const VerificationMeta _explicitContentMeta =
-      const VerificationMeta('explicitContent');
-  late final GeneratedColumn<bool> explicitContent = GeneratedColumn<bool>(
-      'explicit_content', aliasedName, true,
-      type: DriftSqlType.bool,
-      requiredDuringInsert: false,
-      $customConstraints: '');
-  static const VerificationMeta _genreTagsMeta =
-      const VerificationMeta('genreTags');
-  late final GeneratedColumn<String> genreTags = GeneratedColumn<String>(
-      'genre_tags', aliasedName, true,
-      type: DriftSqlType.string,
-      requiredDuringInsert: false,
-      $customConstraints: '');
-  static const VerificationMeta _editorialNotesMeta =
-      const VerificationMeta('editorialNotes');
-  late final GeneratedColumn<String> editorialNotes = GeneratedColumn<String>(
-      'editorial_notes', aliasedName, true,
-      type: DriftSqlType.string,
-      requiredDuringInsert: false,
-      $customConstraints: '');
-  static const VerificationMeta _coverArtHiResMeta =
-      const VerificationMeta('coverArtHiRes');
-  late final GeneratedColumn<Uint8List> coverArtHiRes =
-      GeneratedColumn<Uint8List>('cover_art_hi_res', aliasedName, true,
-          type: DriftSqlType.blob,
-          requiredDuringInsert: false,
-          $customConstraints: '');
-  @override
-  List<GeneratedColumn> get $columns => [
-        id,
-        artistId,
-        title,
-        releaseYear,
-        totalTracks,
-        explicitContent,
-        genreTags,
-        editorialNotes,
-        coverArtHiRes
-      ];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'albums';
-  @override
-  VerificationContext validateIntegrity(Insertable<Album> instance,
-      {bool isInserting = false}) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('id')) {
-      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
-    } else if (isInserting) {
-      context.missing(_idMeta);
-    }
-    if (data.containsKey('artist_id')) {
-      context.handle(_artistIdMeta,
-          artistId.isAcceptableOrUnknown(data['artist_id']!, _artistIdMeta));
-    } else if (isInserting) {
-      context.missing(_artistIdMeta);
-    }
-    if (data.containsKey('title')) {
-      context.handle(
-          _titleMeta, title.isAcceptableOrUnknown(data['title']!, _titleMeta));
-    } else if (isInserting) {
-      context.missing(_titleMeta);
-    }
-    if (data.containsKey('release_year')) {
-      context.handle(
-          _releaseYearMeta,
-          releaseYear.isAcceptableOrUnknown(
-              data['release_year']!, _releaseYearMeta));
-    }
-    if (data.containsKey('total_tracks')) {
-      context.handle(
-          _totalTracksMeta,
-          totalTracks.isAcceptableOrUnknown(
-              data['total_tracks']!, _totalTracksMeta));
-    }
-    if (data.containsKey('explicit_content')) {
-      context.handle(
-          _explicitContentMeta,
-          explicitContent.isAcceptableOrUnknown(
-              data['explicit_content']!, _explicitContentMeta));
-    }
-    if (data.containsKey('genre_tags')) {
-      context.handle(_genreTagsMeta,
-          genreTags.isAcceptableOrUnknown(data['genre_tags']!, _genreTagsMeta));
-    }
-    if (data.containsKey('editorial_notes')) {
-      context.handle(
-          _editorialNotesMeta,
-          editorialNotes.isAcceptableOrUnknown(
-              data['editorial_notes']!, _editorialNotesMeta));
-    }
-    if (data.containsKey('cover_art_hi_res')) {
-      context.handle(
-          _coverArtHiResMeta,
-          coverArtHiRes.isAcceptableOrUnknown(
-              data['cover_art_hi_res']!, _coverArtHiResMeta));
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {id};
-  @override
-  Album map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return Album(
-      id: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
-      artistId: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}artist_id'])!,
-      title: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}title'])!,
-      releaseYear: attachedDatabase.typeMapping
-          .read(DriftSqlType.int, data['${effectivePrefix}release_year']),
-      totalTracks: attachedDatabase.typeMapping
-          .read(DriftSqlType.int, data['${effectivePrefix}total_tracks']),
-      explicitContent: attachedDatabase.typeMapping
-          .read(DriftSqlType.bool, data['${effectivePrefix}explicit_content']),
-      genreTags: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}genre_tags']),
-      editorialNotes: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}editorial_notes']),
-      coverArtHiRes: attachedDatabase.typeMapping
-          .read(DriftSqlType.blob, data['${effectivePrefix}cover_art_hi_res']),
-    );
-  }
-
-  @override
-  Albums createAlias(String alias) {
-    return Albums(attachedDatabase, alias);
-  }
-
-  @override
-  bool get dontWriteConstraints => true;
-}
-
-class Album extends DataClass implements Insertable<Album> {
-  final String id;
-  final String artistId;
-  final String title;
-  final int? releaseYear;
-
-  /// Hydrated scalar
-  final int? totalTracks;
-
-  /// @hydrate
-  final bool? explicitContent;
-
-  /// @hydrate
-  /// Hydrated composite
-  final String? genreTags;
-
-  /// @hydrate, weight: composite
-  final String? editorialNotes;
-
-  /// @hydrate, weight: composite
-  /// Hydrated heavy asset
-  final Uint8List? coverArtHiRes;
-  const Album(
-      {required this.id,
-      required this.artistId,
-      required this.title,
-      this.releaseYear,
-      this.totalTracks,
-      this.explicitContent,
-      this.genreTags,
-      this.editorialNotes,
-      this.coverArtHiRes});
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['id'] = Variable<String>(id);
-    map['artist_id'] = Variable<String>(artistId);
-    map['title'] = Variable<String>(title);
-    if (!nullToAbsent || releaseYear != null) {
-      map['release_year'] = Variable<int>(releaseYear);
-    }
-    if (!nullToAbsent || totalTracks != null) {
-      map['total_tracks'] = Variable<int>(totalTracks);
-    }
-    if (!nullToAbsent || explicitContent != null) {
-      map['explicit_content'] = Variable<bool>(explicitContent);
-    }
-    if (!nullToAbsent || genreTags != null) {
-      map['genre_tags'] = Variable<String>(genreTags);
-    }
-    if (!nullToAbsent || editorialNotes != null) {
-      map['editorial_notes'] = Variable<String>(editorialNotes);
-    }
-    if (!nullToAbsent || coverArtHiRes != null) {
-      map['cover_art_hi_res'] = Variable<Uint8List>(coverArtHiRes);
-    }
-    return map;
-  }
-
-  AlbumsCompanion toCompanion(bool nullToAbsent) {
-    return AlbumsCompanion(
-      id: Value(id),
-      artistId: Value(artistId),
-      title: Value(title),
-      releaseYear: releaseYear == null && nullToAbsent
-          ? const Value.absent()
-          : Value(releaseYear),
-      totalTracks: totalTracks == null && nullToAbsent
-          ? const Value.absent()
-          : Value(totalTracks),
-      explicitContent: explicitContent == null && nullToAbsent
-          ? const Value.absent()
-          : Value(explicitContent),
-      genreTags: genreTags == null && nullToAbsent
-          ? const Value.absent()
-          : Value(genreTags),
-      editorialNotes: editorialNotes == null && nullToAbsent
-          ? const Value.absent()
-          : Value(editorialNotes),
-      coverArtHiRes: coverArtHiRes == null && nullToAbsent
-          ? const Value.absent()
-          : Value(coverArtHiRes),
-    );
-  }
-
-  factory Album.fromJson(Map<String, dynamic> json,
-      {ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return Album(
-      id: serializer.fromJson<String>(json['id']),
-      artistId: serializer.fromJson<String>(json['artist_id']),
-      title: serializer.fromJson<String>(json['title']),
-      releaseYear: serializer.fromJson<int?>(json['release_year']),
-      totalTracks: serializer.fromJson<int?>(json['total_tracks']),
-      explicitContent: serializer.fromJson<bool?>(json['explicit_content']),
-      genreTags: serializer.fromJson<String?>(json['genre_tags']),
-      editorialNotes: serializer.fromJson<String?>(json['editorial_notes']),
-      coverArtHiRes: serializer.fromJson<Uint8List?>(json['cover_art_hi_res']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'id': serializer.toJson<String>(id),
-      'artist_id': serializer.toJson<String>(artistId),
-      'title': serializer.toJson<String>(title),
-      'release_year': serializer.toJson<int?>(releaseYear),
-      'total_tracks': serializer.toJson<int?>(totalTracks),
-      'explicit_content': serializer.toJson<bool?>(explicitContent),
-      'genre_tags': serializer.toJson<String?>(genreTags),
-      'editorial_notes': serializer.toJson<String?>(editorialNotes),
-      'cover_art_hi_res': serializer.toJson<Uint8List?>(coverArtHiRes),
-    };
-  }
-
-  Album copyWith(
-          {String? id,
-          String? artistId,
-          String? title,
-          Value<int?> releaseYear = const Value.absent(),
-          Value<int?> totalTracks = const Value.absent(),
-          Value<bool?> explicitContent = const Value.absent(),
-          Value<String?> genreTags = const Value.absent(),
-          Value<String?> editorialNotes = const Value.absent(),
-          Value<Uint8List?> coverArtHiRes = const Value.absent()}) =>
-      Album(
-        id: id ?? this.id,
-        artistId: artistId ?? this.artistId,
-        title: title ?? this.title,
-        releaseYear: releaseYear.present ? releaseYear.value : this.releaseYear,
-        totalTracks: totalTracks.present ? totalTracks.value : this.totalTracks,
-        explicitContent: explicitContent.present
-            ? explicitContent.value
-            : this.explicitContent,
-        genreTags: genreTags.present ? genreTags.value : this.genreTags,
-        editorialNotes:
-            editorialNotes.present ? editorialNotes.value : this.editorialNotes,
-        coverArtHiRes:
-            coverArtHiRes.present ? coverArtHiRes.value : this.coverArtHiRes,
-      );
-  Album copyWithCompanion(AlbumsCompanion data) {
-    return Album(
-      id: data.id.present ? data.id.value : this.id,
-      artistId: data.artistId.present ? data.artistId.value : this.artistId,
-      title: data.title.present ? data.title.value : this.title,
-      releaseYear:
-          data.releaseYear.present ? data.releaseYear.value : this.releaseYear,
-      totalTracks:
-          data.totalTracks.present ? data.totalTracks.value : this.totalTracks,
-      explicitContent: data.explicitContent.present
-          ? data.explicitContent.value
-          : this.explicitContent,
-      genreTags: data.genreTags.present ? data.genreTags.value : this.genreTags,
-      editorialNotes: data.editorialNotes.present
-          ? data.editorialNotes.value
-          : this.editorialNotes,
-      coverArtHiRes: data.coverArtHiRes.present
-          ? data.coverArtHiRes.value
-          : this.coverArtHiRes,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('Album(')
-          ..write('id: $id, ')
-          ..write('artistId: $artistId, ')
-          ..write('title: $title, ')
-          ..write('releaseYear: $releaseYear, ')
-          ..write('totalTracks: $totalTracks, ')
-          ..write('explicitContent: $explicitContent, ')
-          ..write('genreTags: $genreTags, ')
-          ..write('editorialNotes: $editorialNotes, ')
-          ..write('coverArtHiRes: $coverArtHiRes')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => Object.hash(
-      id,
-      artistId,
-      title,
-      releaseYear,
-      totalTracks,
-      explicitContent,
-      genreTags,
-      editorialNotes,
-      $driftBlobEquality.hash(coverArtHiRes));
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is Album &&
-          other.id == this.id &&
-          other.artistId == this.artistId &&
-          other.title == this.title &&
-          other.releaseYear == this.releaseYear &&
-          other.totalTracks == this.totalTracks &&
-          other.explicitContent == this.explicitContent &&
-          other.genreTags == this.genreTags &&
-          other.editorialNotes == this.editorialNotes &&
-          $driftBlobEquality.equals(other.coverArtHiRes, this.coverArtHiRes));
-}
-
-class AlbumsCompanion extends UpdateCompanion<Album> {
-  final Value<String> id;
-  final Value<String> artistId;
-  final Value<String> title;
-  final Value<int?> releaseYear;
-  final Value<int?> totalTracks;
-  final Value<bool?> explicitContent;
-  final Value<String?> genreTags;
-  final Value<String?> editorialNotes;
-  final Value<Uint8List?> coverArtHiRes;
-  final Value<int> rowid;
-  const AlbumsCompanion({
-    this.id = const Value.absent(),
-    this.artistId = const Value.absent(),
-    this.title = const Value.absent(),
-    this.releaseYear = const Value.absent(),
-    this.totalTracks = const Value.absent(),
-    this.explicitContent = const Value.absent(),
-    this.genreTags = const Value.absent(),
-    this.editorialNotes = const Value.absent(),
-    this.coverArtHiRes = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  AlbumsCompanion.insert({
-    required String id,
-    required String artistId,
-    required String title,
-    this.releaseYear = const Value.absent(),
-    this.totalTracks = const Value.absent(),
-    this.explicitContent = const Value.absent(),
-    this.genreTags = const Value.absent(),
-    this.editorialNotes = const Value.absent(),
-    this.coverArtHiRes = const Value.absent(),
-    this.rowid = const Value.absent(),
-  })  : id = Value(id),
-        artistId = Value(artistId),
-        title = Value(title);
-  static Insertable<Album> custom({
-    Expression<String>? id,
-    Expression<String>? artistId,
-    Expression<String>? title,
-    Expression<int>? releaseYear,
-    Expression<int>? totalTracks,
-    Expression<bool>? explicitContent,
-    Expression<String>? genreTags,
-    Expression<String>? editorialNotes,
-    Expression<Uint8List>? coverArtHiRes,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (artistId != null) 'artist_id': artistId,
-      if (title != null) 'title': title,
-      if (releaseYear != null) 'release_year': releaseYear,
-      if (totalTracks != null) 'total_tracks': totalTracks,
-      if (explicitContent != null) 'explicit_content': explicitContent,
-      if (genreTags != null) 'genre_tags': genreTags,
-      if (editorialNotes != null) 'editorial_notes': editorialNotes,
-      if (coverArtHiRes != null) 'cover_art_hi_res': coverArtHiRes,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  AlbumsCompanion copyWith(
-      {Value<String>? id,
-      Value<String>? artistId,
-      Value<String>? title,
-      Value<int?>? releaseYear,
-      Value<int?>? totalTracks,
-      Value<bool?>? explicitContent,
-      Value<String?>? genreTags,
-      Value<String?>? editorialNotes,
-      Value<Uint8List?>? coverArtHiRes,
-      Value<int>? rowid}) {
-    return AlbumsCompanion(
-      id: id ?? this.id,
-      artistId: artistId ?? this.artistId,
-      title: title ?? this.title,
-      releaseYear: releaseYear ?? this.releaseYear,
-      totalTracks: totalTracks ?? this.totalTracks,
-      explicitContent: explicitContent ?? this.explicitContent,
-      genreTags: genreTags ?? this.genreTags,
-      editorialNotes: editorialNotes ?? this.editorialNotes,
-      coverArtHiRes: coverArtHiRes ?? this.coverArtHiRes,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (id.present) {
-      map['id'] = Variable<String>(id.value);
-    }
-    if (artistId.present) {
-      map['artist_id'] = Variable<String>(artistId.value);
-    }
-    if (title.present) {
-      map['title'] = Variable<String>(title.value);
-    }
-    if (releaseYear.present) {
-      map['release_year'] = Variable<int>(releaseYear.value);
-    }
-    if (totalTracks.present) {
-      map['total_tracks'] = Variable<int>(totalTracks.value);
-    }
-    if (explicitContent.present) {
-      map['explicit_content'] = Variable<bool>(explicitContent.value);
-    }
-    if (genreTags.present) {
-      map['genre_tags'] = Variable<String>(genreTags.value);
-    }
-    if (editorialNotes.present) {
-      map['editorial_notes'] = Variable<String>(editorialNotes.value);
-    }
-    if (coverArtHiRes.present) {
-      map['cover_art_hi_res'] = Variable<Uint8List>(coverArtHiRes.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('AlbumsCompanion(')
-          ..write('id: $id, ')
-          ..write('artistId: $artistId, ')
-          ..write('title: $title, ')
-          ..write('releaseYear: $releaseYear, ')
-          ..write('totalTracks: $totalTracks, ')
-          ..write('explicitContent: $explicitContent, ')
-          ..write('genreTags: $genreTags, ')
-          ..write('editorialNotes: $editorialNotes, ')
-          ..write('coverArtHiRes: $coverArtHiRes, ')
-          ..write('rowid: $rowid')
-          ..write(')'))
-        .toString();
-  }
-}
-
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
+  late final Clocks clocks = Clocks(this);
+  late final OutboxQueue outboxQueue = OutboxQueue(this);
+  late final SessionMetadata sessionMetadata = SessionMetadata(this);
+  late final Playlists playlists = Playlists(this);
+  late final Tracks tracks = Tracks(this);
+  late final Index idxTracksPlaylist = Index('idx_tracks_playlist',
+      'CREATE INDEX idx_tracks_playlist ON tracks (playlist_id)');
+  late final PlaylistViews playlistViews = PlaylistViews(this);
+  late final TrackViews trackViews = TrackViews(this);
   late final UserProfiles userProfiles = UserProfiles(this);
   late final HydrationQueue hydrationQueue = HydrationQueue(this);
   late final Index idxHydrationQueuePending = Index(
       'idx_hydration_queue_pending',
       'CREATE INDEX idx_hydration_queue_pending ON hydration_queue (status, next_retry_at, mode, target_table)');
   late final Songs songs = Songs(this);
-  late final Artists artists = Artists(this);
-  late final Albums albums = Albums(this);
+  Future<int> upsertClock(String id, ({String clientId, Int64 clock}) barrier) {
+    return customInsert(
+      'INSERT INTO clocks (id, barrier) VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET barrier = ?2',
+      variables: [
+        Variable<String>(id),
+        Variable<String>(Clocks.$converterbarrier.toSql(barrier))
+      ],
+      updates: {this.clocks},
+    );
+  }
+
+  Future<int> deleteClock(String id) {
+    return customUpdate(
+      'DELETE FROM clocks WHERE id = ?1',
+      variables: [Variable<String>(id)],
+      updates: {this.clocks},
+      updateKind: UpdateKind.delete,
+    );
+  }
+
+  Future<int> insertPlaylist(
+      String aggregateId,
+      bool isDeleted,
+      PlaylistLifeCycleState status,
+      String title,
+      String visibility,
+      String editLicense,
+      bool isLoading) {
+    return customInsert(
+      'INSERT INTO playlists (aggregate_id, is_deleted, status, title, visibility, edit_license, is_loading) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+      variables: [
+        Variable<String>(aggregateId),
+        Variable<bool>(isDeleted),
+        Variable<int>(Playlists.$converterstatus.toSql(status)),
+        Variable<String>(title),
+        Variable<String>(visibility),
+        Variable<String>(editLicense),
+        Variable<bool>(isLoading)
+      ],
+      updates: {this.playlists},
+    );
+  }
+
+  Future<int> updatePlaylistTitle(String newTitle, String playlistId) {
+    return customUpdate(
+      'UPDATE playlists SET title = ?1 WHERE aggregate_id = ?2',
+      variables: [Variable<String>(newTitle), Variable<String>(playlistId)],
+      updates: {this.playlists},
+      updateKind: UpdateKind.update,
+    );
+  }
+
+  Future<int> updatePlaylistVisibility(
+      String newVisibility, String playlistId) {
+    return customUpdate(
+      'UPDATE playlists SET visibility = ?1 WHERE aggregate_id = ?2',
+      variables: [
+        Variable<String>(newVisibility),
+        Variable<String>(playlistId)
+      ],
+      updates: {this.playlists},
+      updateKind: UpdateKind.update,
+    );
+  }
+
+  Future<int> updatePlaylistEditLicense(
+      String newEditLicense, String playlistId) {
+    return customUpdate(
+      'UPDATE playlists SET edit_license = ?1 WHERE aggregate_id = ?2',
+      variables: [
+        Variable<String>(newEditLicense),
+        Variable<String>(playlistId)
+      ],
+      updates: {this.playlists},
+      updateKind: UpdateKind.update,
+    );
+  }
+
+  Selectable<PlaylistState> getPlaylistById(String playlistId) {
+    return customSelect(
+        'SELECT p.aggregate_id AS aggregateId, p.is_deleted AS isDeleted, p.status AS status, c.barrier AS lamportClock, p.title AS title, p.visibility AS visibility, p.edit_license AS editLicense, p.is_loading AS isLoading FROM playlists AS p INNER JOIN clocks AS c ON c.id =(p.aggregate_id || \':root\')WHERE p.aggregate_id = ?1',
+        variables: [
+          Variable<String>(playlistId)
+        ],
+        readsFrom: {
+          this.playlists,
+          this.clocks,
+        }).map((QueryRow row) => PlaylistState.fromDb(
+          aggregateId: row.read<String>('aggregateId'),
+          isDeleted: row.read<bool>('isDeleted'),
+          status: Playlists.$converterstatus.fromSql(row.read<int>('status')),
+          lamportClock: Clocks.$converterbarrier
+              .fromSql(row.read<String>('lamportClock')),
+          title: row.read<String>('title'),
+          visibility: row.read<String>('visibility'),
+          editLicense: row.read<String>('editLicense'),
+          isLoading: row.read<bool>('isLoading'),
+        ));
+  }
+
+  Future<int> insertTrack(
+      String trackId,
+      String playlistId,
+      String title,
+      String artist,
+      Int64 durationMs,
+      Int64 positionMs,
+      bool isDeleted,
+      bool isArchived,
+      Int64 isOver,
+      Int64 restoreSequence,
+      String fractionalKey) {
+    return customInsert(
+      'INSERT INTO tracks (track_id, playlist_id, title, artist, duration_ms, position_ms, is_deleted, is_archived, is_over, restore_sequence, fractional_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)',
+      variables: [
+        Variable<String>(trackId),
+        Variable<String>(playlistId),
+        Variable<String>(title),
+        Variable<String>(artist),
+        Variable<String>(Tracks.$converterdurationMs.toSql(durationMs)),
+        Variable<String>(Tracks.$converterpositionMs.toSql(positionMs)),
+        Variable<bool>(isDeleted),
+        Variable<bool>(isArchived),
+        Variable<String>(Tracks.$converterisOver.toSql(isOver)),
+        Variable<String>(
+            Tracks.$converterrestoreSequence.toSql(restoreSequence)),
+        Variable<String>(fractionalKey)
+      ],
+      updates: {this.tracks},
+    );
+  }
+
+  Future<int> updateTrackTitle(
+      String newTitle, String trackId, String playlistId) {
+    return customUpdate(
+      'UPDATE tracks SET title = ?1 WHERE track_id = ?2 AND playlist_id = ?3',
+      variables: [
+        Variable<String>(newTitle),
+        Variable<String>(trackId),
+        Variable<String>(playlistId)
+      ],
+      updates: {this.tracks},
+      updateKind: UpdateKind.update,
+    );
+  }
+
+  Future<int> removeTrack(String trackId, String playlistId) {
+    return customUpdate(
+      'DELETE FROM tracks WHERE track_id = ?1 AND playlist_id = ?2',
+      variables: [Variable<String>(trackId), Variable<String>(playlistId)],
+      updates: {this.tracks},
+      updateKind: UpdateKind.delete,
+    );
+  }
+
+  Selectable<GetTracksForPlaylistResult> getTracksForPlaylist(
+      String playlistId) {
+    return customSelect(
+        'SELECT t.*, c.barrier AS barrier FROM tracks AS t INNER JOIN clocks AS c ON c.id =(t.playlist_id || \':\' || t.track_id)WHERE t.playlist_id = ?1',
+        variables: [
+          Variable<String>(playlistId)
+        ],
+        readsFrom: {
+          this.clocks,
+          this.tracks,
+        }).map((QueryRow row) => GetTracksForPlaylistResult(
+          trackId: row.read<String>('track_id'),
+          playlistId: row.read<String>('playlist_id'),
+          title: row.read<String>('title'),
+          artist: row.read<String>('artist'),
+          durationMs: Tracks.$converterdurationMs
+              .fromSql(row.read<String>('duration_ms')),
+          positionMs: Tracks.$converterpositionMs
+              .fromSql(row.read<String>('position_ms')),
+          isDeleted: row.read<bool>('is_deleted'),
+          isArchived: row.read<bool>('is_archived'),
+          isOver: Tracks.$converterisOver.fromSql(row.read<String>('is_over')),
+          restoreSequence: Tracks.$converterrestoreSequence
+              .fromSql(row.read<String>('restore_sequence')),
+          fractionalKey: row.read<String>('fractional_key'),
+          barrier:
+              Clocks.$converterbarrier.fromSql(row.read<String>('barrier')),
+        ));
+  }
+
+  Selectable<PlaylistState> getPlaylistViewById(String playlistId) {
+    return customSelect(
+        'SELECT pv.aggregate_id AS aggregateId, pv.is_deleted AS isDeleted, pv.status AS status, c.barrier AS lamportClock, pv.title AS title, pv.visibility AS visibility, pv.edit_license AS editLicense, pv.is_loading AS isLoading FROM playlist_views AS pv INNER JOIN clocks AS c ON c.id =(pv.aggregate_id || \':root\')WHERE pv.aggregate_id = ?1',
+        variables: [
+          Variable<String>(playlistId)
+        ],
+        readsFrom: {
+          this.playlistViews,
+          this.clocks,
+        }).map((QueryRow row) => PlaylistState.fromDb(
+          aggregateId: row.read<String>('aggregateId'),
+          isDeleted: row.read<bool>('isDeleted'),
+          status:
+              PlaylistViews.$converterstatus.fromSql(row.read<int>('status')),
+          lamportClock: Clocks.$converterbarrier
+              .fromSql(row.read<String>('lamportClock')),
+          title: row.read<String>('title'),
+          visibility: row.read<String>('visibility'),
+          editLicense: row.read<String>('editLicense'),
+          isLoading: row.read<bool>('isLoading'),
+        ));
+  }
+
+  Selectable<GetTrackViewsForPlaylistResult> getTrackViewsForPlaylist(
+      String playlistId) {
+    return customSelect(
+        'SELECT tv.*, c.barrier AS barrier FROM track_views AS tv INNER JOIN clocks AS c ON c.id =(tv.playlist_id || \':\' || tv.track_id)WHERE tv.playlist_id = ?1',
+        variables: [
+          Variable<String>(playlistId)
+        ],
+        readsFrom: {
+          this.clocks,
+          this.trackViews,
+        }).map((QueryRow row) => GetTrackViewsForPlaylistResult(
+          trackId: row.read<String>('track_id'),
+          playlistId: row.read<String>('playlist_id'),
+          title: row.read<String>('title'),
+          artist: row.read<String>('artist'),
+          durationMs: TrackViews.$converterdurationMs
+              .fromSql(row.read<String>('duration_ms')),
+          positionMs: TrackViews.$converterpositionMs
+              .fromSql(row.read<String>('position_ms')),
+          isDeleted: row.read<bool>('is_deleted'),
+          isArchived: row.read<bool>('is_archived'),
+          isOver:
+              TrackViews.$converterisOver.fromSql(row.read<String>('is_over')),
+          restoreSequence: TrackViews.$converterrestoreSequence
+              .fromSql(row.read<String>('restore_sequence')),
+          fractionalKey: row.read<String>('fractional_key'),
+          barrier:
+              Clocks.$converterbarrier.fromSql(row.read<String>('barrier')),
+        ));
+  }
+
+  Future<int> clearPlaylistViews() {
+    return customUpdate(
+      'DELETE FROM playlist_views',
+      variables: [],
+      updates: {this.playlistViews},
+      updateKind: UpdateKind.delete,
+    );
+  }
+
+  Future<int> clearTrackViews() {
+    return customUpdate(
+      'DELETE FROM track_views',
+      variables: [],
+      updates: {this.trackViews},
+      updateKind: UpdateKind.delete,
+    );
+  }
+
+  Future<int> copyCanonicalPlaylistsToViews() {
+    return customInsert(
+      'INSERT INTO playlist_views (aggregate_id, is_deleted, status, title, visibility, edit_license, is_loading, capabilities) SELECT aggregate_id, is_deleted, status, title, visibility, edit_license, is_loading, capabilities FROM playlists',
+      variables: [],
+      updates: {this.playlistViews},
+    );
+  }
+
+  Future<int> copyCanonicalTracksToViews() {
+    return customInsert(
+      'INSERT INTO track_views (track_id, playlist_id, title, artist, duration_ms, position_ms, is_deleted, is_archived, is_over, restore_sequence, fractional_key) SELECT track_id, playlist_id, title, artist, duration_ms, position_ms, is_deleted, is_archived, is_over, restore_sequence, fractional_key FROM tracks',
+      variables: [],
+      updates: {this.trackViews},
+    );
+  }
+
+  Future<int> upsertPlaylistView(
+      String aggregateId,
+      bool isDeleted,
+      PlaylistLifeCycleState status,
+      String title,
+      String visibility,
+      String editLicense,
+      bool isLoading) {
+    return customInsert(
+      'INSERT INTO playlist_views (aggregate_id, is_deleted, status, title, visibility, edit_license, is_loading) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (aggregate_id) DO UPDATE SET is_deleted = excluded.is_deleted, status = excluded.status, title = excluded.title, visibility = excluded.visibility, edit_license = excluded.edit_license, is_loading = excluded.is_loading',
+      variables: [
+        Variable<String>(aggregateId),
+        Variable<bool>(isDeleted),
+        Variable<int>(PlaylistViews.$converterstatus.toSql(status)),
+        Variable<String>(title),
+        Variable<String>(visibility),
+        Variable<String>(editLicense),
+        Variable<bool>(isLoading)
+      ],
+      updates: {this.playlistViews},
+    );
+  }
+
+  Future<int> deleteTrackViewsForPlaylist(String playlistId) {
+    return customUpdate(
+      'DELETE FROM track_views WHERE playlist_id = ?1',
+      variables: [Variable<String>(playlistId)],
+      updates: {this.trackViews},
+      updateKind: UpdateKind.delete,
+    );
+  }
+
+  Future<int> insertTrackView(
+      String trackId,
+      String playlistId,
+      String title,
+      String artist,
+      Int64 durationMs,
+      Int64 positionMs,
+      bool isDeleted,
+      bool isArchived,
+      Int64 isOver,
+      Int64 restoreSequence,
+      String fractionalKey) {
+    return customInsert(
+      'INSERT INTO track_views (track_id, playlist_id, title, artist, duration_ms, position_ms, is_deleted, is_archived, is_over, restore_sequence, fractional_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)',
+      variables: [
+        Variable<String>(trackId),
+        Variable<String>(playlistId),
+        Variable<String>(title),
+        Variable<String>(artist),
+        Variable<String>(TrackViews.$converterdurationMs.toSql(durationMs)),
+        Variable<String>(TrackViews.$converterpositionMs.toSql(positionMs)),
+        Variable<bool>(isDeleted),
+        Variable<bool>(isArchived),
+        Variable<String>(TrackViews.$converterisOver.toSql(isOver)),
+        Variable<String>(
+            TrackViews.$converterrestoreSequence.toSql(restoreSequence)),
+        Variable<String>(fractionalKey)
+      ],
+      updates: {this.trackViews},
+    );
+  }
+
+  Selectable<String> getSessionMetadata(String key) {
+    return customSelect('SELECT value FROM session_metadata WHERE "key" = ?1',
+        variables: [
+          Variable<String>(key)
+        ],
+        readsFrom: {
+          this.sessionMetadata,
+        }).map((QueryRow row) => row.read<String>('value'));
+  }
+
+  Future<int> setSessionMetadata(String key, String value) {
+    return customInsert(
+      'INSERT INTO session_metadata ("key", value) VALUES (?1, ?2) ON CONFLICT ("key") DO UPDATE SET value = excluded.value',
+      variables: [Variable<String>(key), Variable<String>(value)],
+      updates: {this.sessionMetadata},
+    );
+  }
+
+  Future<int> updatePlaylistCapabilities(
+      LocalCapabilities capabilities, String aggregateId) {
+    return customUpdate(
+      'UPDATE playlists SET capabilities = ?1 WHERE aggregate_id = ?2',
+      variables: [
+        Variable<String>(Playlists.$convertercapabilities.toSql(capabilities)),
+        Variable<String>(aggregateId)
+      ],
+      updates: {this.playlists},
+      updateKind: UpdateKind.update,
+    );
+  }
+
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+        clocks,
+        outboxQueue,
+        sessionMetadata,
+        playlists,
+        tracks,
+        idxTracksPlaylist,
+        playlistViews,
+        trackViews,
         userProfiles,
         hydrationQueue,
         idxHydrationQueuePending,
-        songs,
-        artists,
-        albums
+        songs
       ];
+  @override
+  StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules(
+        [
+          WritePropagation(
+            on: TableUpdateQuery.onTableName('playlists',
+                limitUpdateKind: UpdateKind.delete),
+            result: [
+              TableUpdate('tracks', kind: UpdateKind.delete),
+            ],
+          ),
+          WritePropagation(
+            on: TableUpdateQuery.onTableName('playlist_views',
+                limitUpdateKind: UpdateKind.delete),
+            result: [
+              TableUpdate('track_views', kind: UpdateKind.delete),
+            ],
+          ),
+        ],
+      );
 }
 
+typedef $ClocksCreateCompanionBuilder = ClocksCompanion Function({
+  required String id,
+  required ({String clientId, Int64 clock}) barrier,
+  Value<int> rowid,
+});
+typedef $ClocksUpdateCompanionBuilder = ClocksCompanion Function({
+  Value<String> id,
+  Value<({String clientId, Int64 clock})> barrier,
+  Value<int> rowid,
+});
+
+class $ClocksFilterComposer extends Composer<_$AppDatabase, Clocks> {
+  $ClocksFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<({String clientId, Int64 clock}),
+          ({String clientId, Int64 clock}), String>
+      get barrier => $composableBuilder(
+          column: $table.barrier,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $ClocksOrderingComposer extends Composer<_$AppDatabase, Clocks> {
+  $ClocksOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get barrier => $composableBuilder(
+      column: $table.barrier, builder: (column) => ColumnOrderings(column));
+}
+
+class $ClocksAnnotationComposer extends Composer<_$AppDatabase, Clocks> {
+  $ClocksAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<({String clientId, Int64 clock}), String>
+      get barrier => $composableBuilder(
+          column: $table.barrier, builder: (column) => column);
+}
+
+class $ClocksTableManager extends RootTableManager<
+    _$AppDatabase,
+    Clocks,
+    Clock,
+    $ClocksFilterComposer,
+    $ClocksOrderingComposer,
+    $ClocksAnnotationComposer,
+    $ClocksCreateCompanionBuilder,
+    $ClocksUpdateCompanionBuilder,
+    (Clock, BaseReferences<_$AppDatabase, Clocks, Clock>),
+    Clock,
+    PrefetchHooks Function()> {
+  $ClocksTableManager(_$AppDatabase db, Clocks table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $ClocksFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $ClocksOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $ClocksAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<({String clientId, Int64 clock})> barrier =
+                const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              ClocksCompanion(
+            id: id,
+            barrier: barrier,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required ({String clientId, Int64 clock}) barrier,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              ClocksCompanion.insert(
+            id: id,
+            barrier: barrier,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<Clocks, Clock>(table),
+                    BaseReferences<_$AppDatabase, Clocks, Clock>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $ClocksProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    Clocks,
+    Clock,
+    $ClocksFilterComposer,
+    $ClocksOrderingComposer,
+    $ClocksAnnotationComposer,
+    $ClocksCreateCompanionBuilder,
+    $ClocksUpdateCompanionBuilder,
+    (Clock, BaseReferences<_$AppDatabase, Clocks, Clock>),
+    Clock,
+    PrefetchHooks Function()>;
+typedef $OutboxQueueCreateCompanionBuilder = OutboxQueueCompanion Function({
+  Value<int> queueSequence,
+  required String id,
+  required String commandType,
+  required Uint8List payloadBytes,
+  required String headers,
+});
+typedef $OutboxQueueUpdateCompanionBuilder = OutboxQueueCompanion Function({
+  Value<int> queueSequence,
+  Value<String> id,
+  Value<String> commandType,
+  Value<Uint8List> payloadBytes,
+  Value<String> headers,
+});
+
+class $OutboxQueueFilterComposer extends Composer<_$AppDatabase, OutboxQueue> {
+  $OutboxQueueFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get queueSequence => $composableBuilder(
+      column: $table.queueSequence, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get commandType => $composableBuilder(
+      column: $table.commandType, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<Uint8List> get payloadBytes => $composableBuilder(
+      column: $table.payloadBytes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get headers => $composableBuilder(
+      column: $table.headers, builder: (column) => ColumnFilters(column));
+}
+
+class $OutboxQueueOrderingComposer
+    extends Composer<_$AppDatabase, OutboxQueue> {
+  $OutboxQueueOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get queueSequence => $composableBuilder(
+      column: $table.queueSequence,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get commandType => $composableBuilder(
+      column: $table.commandType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<Uint8List> get payloadBytes => $composableBuilder(
+      column: $table.payloadBytes,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get headers => $composableBuilder(
+      column: $table.headers, builder: (column) => ColumnOrderings(column));
+}
+
+class $OutboxQueueAnnotationComposer
+    extends Composer<_$AppDatabase, OutboxQueue> {
+  $OutboxQueueAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get queueSequence => $composableBuilder(
+      column: $table.queueSequence, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get commandType => $composableBuilder(
+      column: $table.commandType, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get payloadBytes => $composableBuilder(
+      column: $table.payloadBytes, builder: (column) => column);
+
+  GeneratedColumn<String> get headers =>
+      $composableBuilder(column: $table.headers, builder: (column) => column);
+}
+
+class $OutboxQueueTableManager extends RootTableManager<
+    _$AppDatabase,
+    OutboxQueue,
+    OutboxQueueData,
+    $OutboxQueueFilterComposer,
+    $OutboxQueueOrderingComposer,
+    $OutboxQueueAnnotationComposer,
+    $OutboxQueueCreateCompanionBuilder,
+    $OutboxQueueUpdateCompanionBuilder,
+    (
+      OutboxQueueData,
+      BaseReferences<_$AppDatabase, OutboxQueue, OutboxQueueData>
+    ),
+    OutboxQueueData,
+    PrefetchHooks Function()> {
+  $OutboxQueueTableManager(_$AppDatabase db, OutboxQueue table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $OutboxQueueFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $OutboxQueueOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $OutboxQueueAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> queueSequence = const Value.absent(),
+            Value<String> id = const Value.absent(),
+            Value<String> commandType = const Value.absent(),
+            Value<Uint8List> payloadBytes = const Value.absent(),
+            Value<String> headers = const Value.absent(),
+          }) =>
+              OutboxQueueCompanion(
+            queueSequence: queueSequence,
+            id: id,
+            commandType: commandType,
+            payloadBytes: payloadBytes,
+            headers: headers,
+          ),
+          createCompanionCallback: ({
+            Value<int> queueSequence = const Value.absent(),
+            required String id,
+            required String commandType,
+            required Uint8List payloadBytes,
+            required String headers,
+          }) =>
+              OutboxQueueCompanion.insert(
+            queueSequence: queueSequence,
+            id: id,
+            commandType: commandType,
+            payloadBytes: payloadBytes,
+            headers: headers,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<OutboxQueue, OutboxQueueData>(table),
+                    BaseReferences<_$AppDatabase, OutboxQueue, OutboxQueueData>(
+                        db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $OutboxQueueProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    OutboxQueue,
+    OutboxQueueData,
+    $OutboxQueueFilterComposer,
+    $OutboxQueueOrderingComposer,
+    $OutboxQueueAnnotationComposer,
+    $OutboxQueueCreateCompanionBuilder,
+    $OutboxQueueUpdateCompanionBuilder,
+    (
+      OutboxQueueData,
+      BaseReferences<_$AppDatabase, OutboxQueue, OutboxQueueData>
+    ),
+    OutboxQueueData,
+    PrefetchHooks Function()>;
+typedef $SessionMetadataCreateCompanionBuilder = SessionMetadataCompanion
+    Function({
+  required String key,
+  required String value,
+  Value<int> rowid,
+});
+typedef $SessionMetadataUpdateCompanionBuilder = SessionMetadataCompanion
+    Function({
+  Value<String> key,
+  Value<String> value,
+  Value<int> rowid,
+});
+
+class $SessionMetadataFilterComposer
+    extends Composer<_$AppDatabase, SessionMetadata> {
+  $SessionMetadataFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+      column: $table.key, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get value => $composableBuilder(
+      column: $table.value, builder: (column) => ColumnFilters(column));
+}
+
+class $SessionMetadataOrderingComposer
+    extends Composer<_$AppDatabase, SessionMetadata> {
+  $SessionMetadataOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+      column: $table.key, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get value => $composableBuilder(
+      column: $table.value, builder: (column) => ColumnOrderings(column));
+}
+
+class $SessionMetadataAnnotationComposer
+    extends Composer<_$AppDatabase, SessionMetadata> {
+  $SessionMetadataAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $SessionMetadataTableManager extends RootTableManager<
+    _$AppDatabase,
+    SessionMetadata,
+    SessionMetadataData,
+    $SessionMetadataFilterComposer,
+    $SessionMetadataOrderingComposer,
+    $SessionMetadataAnnotationComposer,
+    $SessionMetadataCreateCompanionBuilder,
+    $SessionMetadataUpdateCompanionBuilder,
+    (
+      SessionMetadataData,
+      BaseReferences<_$AppDatabase, SessionMetadata, SessionMetadataData>
+    ),
+    SessionMetadataData,
+    PrefetchHooks Function()> {
+  $SessionMetadataTableManager(_$AppDatabase db, SessionMetadata table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $SessionMetadataFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $SessionMetadataOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $SessionMetadataAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SessionMetadataCompanion(
+            key: key,
+            value: value,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String key,
+            required String value,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SessionMetadataCompanion.insert(
+            key: key,
+            value: value,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<SessionMetadata, SessionMetadataData>(table),
+                    BaseReferences<_$AppDatabase, SessionMetadata,
+                        SessionMetadataData>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $SessionMetadataProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    SessionMetadata,
+    SessionMetadataData,
+    $SessionMetadataFilterComposer,
+    $SessionMetadataOrderingComposer,
+    $SessionMetadataAnnotationComposer,
+    $SessionMetadataCreateCompanionBuilder,
+    $SessionMetadataUpdateCompanionBuilder,
+    (
+      SessionMetadataData,
+      BaseReferences<_$AppDatabase, SessionMetadata, SessionMetadataData>
+    ),
+    SessionMetadataData,
+    PrefetchHooks Function()>;
+typedef $PlaylistsCreateCompanionBuilder = PlaylistsCompanion Function({
+  required String aggregateId,
+  Value<bool> isDeleted,
+  required PlaylistLifeCycleState status,
+  required String title,
+  Value<String> visibility,
+  Value<String> editLicense,
+  Value<bool> isLoading,
+  Value<LocalCapabilities> capabilities,
+  Value<int> rowid,
+});
+typedef $PlaylistsUpdateCompanionBuilder = PlaylistsCompanion Function({
+  Value<String> aggregateId,
+  Value<bool> isDeleted,
+  Value<PlaylistLifeCycleState> status,
+  Value<String> title,
+  Value<String> visibility,
+  Value<String> editLicense,
+  Value<bool> isLoading,
+  Value<LocalCapabilities> capabilities,
+  Value<int> rowid,
+});
+
+final class $PlaylistsReferences
+    extends BaseReferences<_$AppDatabase, Playlists, Playlist> {
+  $PlaylistsReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<Tracks, List<TrackData>> _tracksRefsTable(
+          _$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(db.tracks,
+          aliasName: 'playlists__aggregate_id__tracks__playlist_id');
+
+  $TracksProcessedTableManager get tracksRefs {
+    final manager = $TracksTableManager($_db, $_db.tracks).filter((f) => f
+        .playlistId.aggregateId
+        .sqlEquals($_itemColumn<String>('aggregate_id')!));
+
+    final cache = $_typedResult.readTableOrNull(_tracksRefsTable($_db));
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: cache));
+  }
+}
+
+class $PlaylistsFilterComposer extends Composer<_$AppDatabase, Playlists> {
+  $PlaylistsFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get aggregateId => $composableBuilder(
+      column: $table.aggregateId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+      column: $table.isDeleted, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<PlaylistLifeCycleState, PlaylistLifeCycleState,
+          int>
+      get status => $composableBuilder(
+          column: $table.status,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<String> get title => $composableBuilder(
+      column: $table.title, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get visibility => $composableBuilder(
+      column: $table.visibility, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get editLicense => $composableBuilder(
+      column: $table.editLicense, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isLoading => $composableBuilder(
+      column: $table.isLoading, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<LocalCapabilities, LocalCapabilities, String>
+      get capabilities => $composableBuilder(
+          column: $table.capabilities,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  Expression<bool> tracksRefs(
+      Expression<bool> Function($TracksFilterComposer f) f) {
+    final $TracksFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.aggregateId,
+        referencedTable: $db.tracks,
+        getReferencedColumn: (t) => t.playlistId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $TracksFilterComposer(
+              $db: $db,
+              $table: $db.tracks,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+}
+
+class $PlaylistsOrderingComposer extends Composer<_$AppDatabase, Playlists> {
+  $PlaylistsOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get aggregateId => $composableBuilder(
+      column: $table.aggregateId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+      column: $table.isDeleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get title => $composableBuilder(
+      column: $table.title, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get visibility => $composableBuilder(
+      column: $table.visibility, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get editLicense => $composableBuilder(
+      column: $table.editLicense, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isLoading => $composableBuilder(
+      column: $table.isLoading, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get capabilities => $composableBuilder(
+      column: $table.capabilities,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $PlaylistsAnnotationComposer extends Composer<_$AppDatabase, Playlists> {
+  $PlaylistsAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get aggregateId => $composableBuilder(
+      column: $table.aggregateId, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<PlaylistLifeCycleState, int> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get visibility => $composableBuilder(
+      column: $table.visibility, builder: (column) => column);
+
+  GeneratedColumn<String> get editLicense => $composableBuilder(
+      column: $table.editLicense, builder: (column) => column);
+
+  GeneratedColumn<bool> get isLoading =>
+      $composableBuilder(column: $table.isLoading, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<LocalCapabilities, String>
+      get capabilities => $composableBuilder(
+          column: $table.capabilities, builder: (column) => column);
+
+  Expression<T> tracksRefs<T extends Object>(
+      Expression<T> Function($TracksAnnotationComposer a) f) {
+    final $TracksAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.aggregateId,
+        referencedTable: $db.tracks,
+        getReferencedColumn: (t) => t.playlistId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $TracksAnnotationComposer(
+              $db: $db,
+              $table: $db.tracks,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+}
+
+class $PlaylistsTableManager extends RootTableManager<
+    _$AppDatabase,
+    Playlists,
+    Playlist,
+    $PlaylistsFilterComposer,
+    $PlaylistsOrderingComposer,
+    $PlaylistsAnnotationComposer,
+    $PlaylistsCreateCompanionBuilder,
+    $PlaylistsUpdateCompanionBuilder,
+    (Playlist, $PlaylistsReferences),
+    Playlist,
+    PrefetchHooks Function({bool tracksRefs})> {
+  $PlaylistsTableManager(_$AppDatabase db, Playlists table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $PlaylistsFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $PlaylistsOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $PlaylistsAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> aggregateId = const Value.absent(),
+            Value<bool> isDeleted = const Value.absent(),
+            Value<PlaylistLifeCycleState> status = const Value.absent(),
+            Value<String> title = const Value.absent(),
+            Value<String> visibility = const Value.absent(),
+            Value<String> editLicense = const Value.absent(),
+            Value<bool> isLoading = const Value.absent(),
+            Value<LocalCapabilities> capabilities = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PlaylistsCompanion(
+            aggregateId: aggregateId,
+            isDeleted: isDeleted,
+            status: status,
+            title: title,
+            visibility: visibility,
+            editLicense: editLicense,
+            isLoading: isLoading,
+            capabilities: capabilities,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String aggregateId,
+            Value<bool> isDeleted = const Value.absent(),
+            required PlaylistLifeCycleState status,
+            required String title,
+            Value<String> visibility = const Value.absent(),
+            Value<String> editLicense = const Value.absent(),
+            Value<bool> isLoading = const Value.absent(),
+            Value<LocalCapabilities> capabilities = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PlaylistsCompanion.insert(
+            aggregateId: aggregateId,
+            isDeleted: isDeleted,
+            status: status,
+            title: title,
+            visibility: visibility,
+            editLicense: editLicense,
+            isLoading: isLoading,
+            capabilities: capabilities,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<Playlists, Playlist>(table),
+                    $PlaylistsReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: ({tracksRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (tracksRefs) db.tracks],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (tracksRefs)
+                    await $_getPrefetchedData<Playlist, Playlists, TrackData>(
+                        currentTable: table,
+                        referencedTable:
+                            $PlaylistsReferences._tracksRefsTable(db),
+                        managerFromTypedResult: (p0) =>
+                            $PlaylistsReferences(db, table, p0).tracksRefs,
+                        referencedItemsForCurrentItem:
+                            (item, referencedItems) => referencedItems
+                                .where((e) => e.playlistId == item.aggregateId),
+                        typedResults: items)
+                ];
+              },
+            );
+          },
+        ));
+}
+
+typedef $PlaylistsProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    Playlists,
+    Playlist,
+    $PlaylistsFilterComposer,
+    $PlaylistsOrderingComposer,
+    $PlaylistsAnnotationComposer,
+    $PlaylistsCreateCompanionBuilder,
+    $PlaylistsUpdateCompanionBuilder,
+    (Playlist, $PlaylistsReferences),
+    Playlist,
+    PrefetchHooks Function({bool tracksRefs})>;
+typedef $TracksCreateCompanionBuilder = TracksCompanion Function({
+  required String trackId,
+  required String playlistId,
+  required String title,
+  required String artist,
+  required Int64 durationMs,
+  required Int64 positionMs,
+  required bool isDeleted,
+  required bool isArchived,
+  required Int64 isOver,
+  required Int64 restoreSequence,
+  required String fractionalKey,
+  Value<int> rowid,
+});
+typedef $TracksUpdateCompanionBuilder = TracksCompanion Function({
+  Value<String> trackId,
+  Value<String> playlistId,
+  Value<String> title,
+  Value<String> artist,
+  Value<Int64> durationMs,
+  Value<Int64> positionMs,
+  Value<bool> isDeleted,
+  Value<bool> isArchived,
+  Value<Int64> isOver,
+  Value<Int64> restoreSequence,
+  Value<String> fractionalKey,
+  Value<int> rowid,
+});
+
+final class $TracksReferences
+    extends BaseReferences<_$AppDatabase, Tracks, TrackData> {
+  $TracksReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static Playlists _playlistIdTable(_$AppDatabase db) =>
+      db.playlists.createAlias('tracks__playlist_id__playlists__aggregate_id');
+
+  $PlaylistsProcessedTableManager get playlistId {
+    final $_column = $_itemColumn<String>('playlist_id')!;
+
+    final manager = $PlaylistsTableManager($_db, $_db.playlists)
+        .filter((f) => f.aggregateId.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_playlistIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $TracksFilterComposer extends Composer<_$AppDatabase, Tracks> {
+  $TracksFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get trackId => $composableBuilder(
+      column: $table.trackId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get title => $composableBuilder(
+      column: $table.title, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get artist => $composableBuilder(
+      column: $table.artist, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Int64, Int64, String> get durationMs =>
+      $composableBuilder(
+          column: $table.durationMs,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<Int64, Int64, String> get positionMs =>
+      $composableBuilder(
+          column: $table.positionMs,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+      column: $table.isDeleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Int64, Int64, String> get isOver =>
+      $composableBuilder(
+          column: $table.isOver,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<Int64, Int64, String> get restoreSequence =>
+      $composableBuilder(
+          column: $table.restoreSequence,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<String> get fractionalKey => $composableBuilder(
+      column: $table.fractionalKey, builder: (column) => ColumnFilters(column));
+
+  $PlaylistsFilterComposer get playlistId {
+    final $PlaylistsFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.playlistId,
+        referencedTable: $db.playlists,
+        getReferencedColumn: (t) => t.aggregateId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $PlaylistsFilterComposer(
+              $db: $db,
+              $table: $db.playlists,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $TracksOrderingComposer extends Composer<_$AppDatabase, Tracks> {
+  $TracksOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get trackId => $composableBuilder(
+      column: $table.trackId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get title => $composableBuilder(
+      column: $table.title, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get artist => $composableBuilder(
+      column: $table.artist, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get durationMs => $composableBuilder(
+      column: $table.durationMs, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get positionMs => $composableBuilder(
+      column: $table.positionMs, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+      column: $table.isDeleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get isOver => $composableBuilder(
+      column: $table.isOver, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get restoreSequence => $composableBuilder(
+      column: $table.restoreSequence,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get fractionalKey => $composableBuilder(
+      column: $table.fractionalKey,
+      builder: (column) => ColumnOrderings(column));
+
+  $PlaylistsOrderingComposer get playlistId {
+    final $PlaylistsOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.playlistId,
+        referencedTable: $db.playlists,
+        getReferencedColumn: (t) => t.aggregateId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $PlaylistsOrderingComposer(
+              $db: $db,
+              $table: $db.playlists,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $TracksAnnotationComposer extends Composer<_$AppDatabase, Tracks> {
+  $TracksAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get trackId =>
+      $composableBuilder(column: $table.trackId, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get artist =>
+      $composableBuilder(column: $table.artist, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Int64, String> get durationMs =>
+      $composableBuilder(
+          column: $table.durationMs, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Int64, String> get positionMs =>
+      $composableBuilder(
+          column: $table.positionMs, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Int64, String> get isOver =>
+      $composableBuilder(column: $table.isOver, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Int64, String> get restoreSequence =>
+      $composableBuilder(
+          column: $table.restoreSequence, builder: (column) => column);
+
+  GeneratedColumn<String> get fractionalKey => $composableBuilder(
+      column: $table.fractionalKey, builder: (column) => column);
+
+  $PlaylistsAnnotationComposer get playlistId {
+    final $PlaylistsAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.playlistId,
+        referencedTable: $db.playlists,
+        getReferencedColumn: (t) => t.aggregateId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $PlaylistsAnnotationComposer(
+              $db: $db,
+              $table: $db.playlists,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $TracksTableManager extends RootTableManager<
+    _$AppDatabase,
+    Tracks,
+    TrackData,
+    $TracksFilterComposer,
+    $TracksOrderingComposer,
+    $TracksAnnotationComposer,
+    $TracksCreateCompanionBuilder,
+    $TracksUpdateCompanionBuilder,
+    (TrackData, $TracksReferences),
+    TrackData,
+    PrefetchHooks Function({bool playlistId})> {
+  $TracksTableManager(_$AppDatabase db, Tracks table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $TracksFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $TracksOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $TracksAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> trackId = const Value.absent(),
+            Value<String> playlistId = const Value.absent(),
+            Value<String> title = const Value.absent(),
+            Value<String> artist = const Value.absent(),
+            Value<Int64> durationMs = const Value.absent(),
+            Value<Int64> positionMs = const Value.absent(),
+            Value<bool> isDeleted = const Value.absent(),
+            Value<bool> isArchived = const Value.absent(),
+            Value<Int64> isOver = const Value.absent(),
+            Value<Int64> restoreSequence = const Value.absent(),
+            Value<String> fractionalKey = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              TracksCompanion(
+            trackId: trackId,
+            playlistId: playlistId,
+            title: title,
+            artist: artist,
+            durationMs: durationMs,
+            positionMs: positionMs,
+            isDeleted: isDeleted,
+            isArchived: isArchived,
+            isOver: isOver,
+            restoreSequence: restoreSequence,
+            fractionalKey: fractionalKey,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String trackId,
+            required String playlistId,
+            required String title,
+            required String artist,
+            required Int64 durationMs,
+            required Int64 positionMs,
+            required bool isDeleted,
+            required bool isArchived,
+            required Int64 isOver,
+            required Int64 restoreSequence,
+            required String fractionalKey,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              TracksCompanion.insert(
+            trackId: trackId,
+            playlistId: playlistId,
+            title: title,
+            artist: artist,
+            durationMs: durationMs,
+            positionMs: positionMs,
+            isDeleted: isDeleted,
+            isArchived: isArchived,
+            isOver: isOver,
+            restoreSequence: restoreSequence,
+            fractionalKey: fractionalKey,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<Tracks, TrackData>(table),
+                    $TracksReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: ({playlistId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins: <
+                  T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic>>(state) {
+                if (playlistId) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.playlistId,
+                    referencedTable: $TracksReferences._playlistIdTable(db),
+                    referencedColumn:
+                        $TracksReferences._playlistIdTable(db).aggregateId,
+                  ) as T;
+                }
+
+                return state;
+              },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ));
+}
+
+typedef $TracksProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    Tracks,
+    TrackData,
+    $TracksFilterComposer,
+    $TracksOrderingComposer,
+    $TracksAnnotationComposer,
+    $TracksCreateCompanionBuilder,
+    $TracksUpdateCompanionBuilder,
+    (TrackData, $TracksReferences),
+    TrackData,
+    PrefetchHooks Function({bool playlistId})>;
+typedef $PlaylistViewsCreateCompanionBuilder = PlaylistViewsCompanion Function({
+  required String aggregateId,
+  Value<bool> isDeleted,
+  required PlaylistLifeCycleState status,
+  required String title,
+  Value<String> visibility,
+  Value<String> editLicense,
+  Value<bool> isLoading,
+  Value<LocalCapabilities> capabilities,
+  Value<int> rowid,
+});
+typedef $PlaylistViewsUpdateCompanionBuilder = PlaylistViewsCompanion Function({
+  Value<String> aggregateId,
+  Value<bool> isDeleted,
+  Value<PlaylistLifeCycleState> status,
+  Value<String> title,
+  Value<String> visibility,
+  Value<String> editLicense,
+  Value<bool> isLoading,
+  Value<LocalCapabilities> capabilities,
+  Value<int> rowid,
+});
+
+final class $PlaylistViewsReferences
+    extends BaseReferences<_$AppDatabase, PlaylistViews, PlaylistView> {
+  $PlaylistViewsReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<TrackViews, List<TrackView>> _trackViewsRefsTable(
+          _$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(db.trackViews,
+          aliasName: 'playlist_views__aggregate_id__track_views__playlist_id');
+
+  $TrackViewsProcessedTableManager get trackViewsRefs {
+    final manager = $TrackViewsTableManager($_db, $_db.trackViews).filter((f) =>
+        f.playlistId.aggregateId
+            .sqlEquals($_itemColumn<String>('aggregate_id')!));
+
+    final cache = $_typedResult.readTableOrNull(_trackViewsRefsTable($_db));
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: cache));
+  }
+}
+
+class $PlaylistViewsFilterComposer
+    extends Composer<_$AppDatabase, PlaylistViews> {
+  $PlaylistViewsFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get aggregateId => $composableBuilder(
+      column: $table.aggregateId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+      column: $table.isDeleted, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<PlaylistLifeCycleState, PlaylistLifeCycleState,
+          int>
+      get status => $composableBuilder(
+          column: $table.status,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<String> get title => $composableBuilder(
+      column: $table.title, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get visibility => $composableBuilder(
+      column: $table.visibility, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get editLicense => $composableBuilder(
+      column: $table.editLicense, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isLoading => $composableBuilder(
+      column: $table.isLoading, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<LocalCapabilities, LocalCapabilities, String>
+      get capabilities => $composableBuilder(
+          column: $table.capabilities,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  Expression<bool> trackViewsRefs(
+      Expression<bool> Function($TrackViewsFilterComposer f) f) {
+    final $TrackViewsFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.aggregateId,
+        referencedTable: $db.trackViews,
+        getReferencedColumn: (t) => t.playlistId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $TrackViewsFilterComposer(
+              $db: $db,
+              $table: $db.trackViews,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+}
+
+class $PlaylistViewsOrderingComposer
+    extends Composer<_$AppDatabase, PlaylistViews> {
+  $PlaylistViewsOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get aggregateId => $composableBuilder(
+      column: $table.aggregateId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+      column: $table.isDeleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get title => $composableBuilder(
+      column: $table.title, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get visibility => $composableBuilder(
+      column: $table.visibility, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get editLicense => $composableBuilder(
+      column: $table.editLicense, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isLoading => $composableBuilder(
+      column: $table.isLoading, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get capabilities => $composableBuilder(
+      column: $table.capabilities,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $PlaylistViewsAnnotationComposer
+    extends Composer<_$AppDatabase, PlaylistViews> {
+  $PlaylistViewsAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get aggregateId => $composableBuilder(
+      column: $table.aggregateId, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<PlaylistLifeCycleState, int> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get visibility => $composableBuilder(
+      column: $table.visibility, builder: (column) => column);
+
+  GeneratedColumn<String> get editLicense => $composableBuilder(
+      column: $table.editLicense, builder: (column) => column);
+
+  GeneratedColumn<bool> get isLoading =>
+      $composableBuilder(column: $table.isLoading, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<LocalCapabilities, String>
+      get capabilities => $composableBuilder(
+          column: $table.capabilities, builder: (column) => column);
+
+  Expression<T> trackViewsRefs<T extends Object>(
+      Expression<T> Function($TrackViewsAnnotationComposer a) f) {
+    final $TrackViewsAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.aggregateId,
+        referencedTable: $db.trackViews,
+        getReferencedColumn: (t) => t.playlistId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $TrackViewsAnnotationComposer(
+              $db: $db,
+              $table: $db.trackViews,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+}
+
+class $PlaylistViewsTableManager extends RootTableManager<
+    _$AppDatabase,
+    PlaylistViews,
+    PlaylistView,
+    $PlaylistViewsFilterComposer,
+    $PlaylistViewsOrderingComposer,
+    $PlaylistViewsAnnotationComposer,
+    $PlaylistViewsCreateCompanionBuilder,
+    $PlaylistViewsUpdateCompanionBuilder,
+    (PlaylistView, $PlaylistViewsReferences),
+    PlaylistView,
+    PrefetchHooks Function({bool trackViewsRefs})> {
+  $PlaylistViewsTableManager(_$AppDatabase db, PlaylistViews table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $PlaylistViewsFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $PlaylistViewsOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $PlaylistViewsAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> aggregateId = const Value.absent(),
+            Value<bool> isDeleted = const Value.absent(),
+            Value<PlaylistLifeCycleState> status = const Value.absent(),
+            Value<String> title = const Value.absent(),
+            Value<String> visibility = const Value.absent(),
+            Value<String> editLicense = const Value.absent(),
+            Value<bool> isLoading = const Value.absent(),
+            Value<LocalCapabilities> capabilities = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PlaylistViewsCompanion(
+            aggregateId: aggregateId,
+            isDeleted: isDeleted,
+            status: status,
+            title: title,
+            visibility: visibility,
+            editLicense: editLicense,
+            isLoading: isLoading,
+            capabilities: capabilities,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String aggregateId,
+            Value<bool> isDeleted = const Value.absent(),
+            required PlaylistLifeCycleState status,
+            required String title,
+            Value<String> visibility = const Value.absent(),
+            Value<String> editLicense = const Value.absent(),
+            Value<bool> isLoading = const Value.absent(),
+            Value<LocalCapabilities> capabilities = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PlaylistViewsCompanion.insert(
+            aggregateId: aggregateId,
+            isDeleted: isDeleted,
+            status: status,
+            title: title,
+            visibility: visibility,
+            editLicense: editLicense,
+            isLoading: isLoading,
+            capabilities: capabilities,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<PlaylistViews, PlaylistView>(table),
+                    $PlaylistViewsReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: ({trackViewsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (trackViewsRefs) db.trackViews],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (trackViewsRefs)
+                    await $_getPrefetchedData<PlaylistView, PlaylistViews,
+                            TrackView>(
+                        currentTable: table,
+                        referencedTable:
+                            $PlaylistViewsReferences._trackViewsRefsTable(db),
+                        managerFromTypedResult: (p0) =>
+                            $PlaylistViewsReferences(db, table, p0)
+                                .trackViewsRefs,
+                        referencedItemsForCurrentItem:
+                            (item, referencedItems) => referencedItems
+                                .where((e) => e.playlistId == item.aggregateId),
+                        typedResults: items)
+                ];
+              },
+            );
+          },
+        ));
+}
+
+typedef $PlaylistViewsProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    PlaylistViews,
+    PlaylistView,
+    $PlaylistViewsFilterComposer,
+    $PlaylistViewsOrderingComposer,
+    $PlaylistViewsAnnotationComposer,
+    $PlaylistViewsCreateCompanionBuilder,
+    $PlaylistViewsUpdateCompanionBuilder,
+    (PlaylistView, $PlaylistViewsReferences),
+    PlaylistView,
+    PrefetchHooks Function({bool trackViewsRefs})>;
+typedef $TrackViewsCreateCompanionBuilder = TrackViewsCompanion Function({
+  required String trackId,
+  required String playlistId,
+  required String title,
+  required String artist,
+  required Int64 durationMs,
+  required Int64 positionMs,
+  required bool isDeleted,
+  required bool isArchived,
+  required Int64 isOver,
+  required Int64 restoreSequence,
+  required String fractionalKey,
+  Value<int> rowid,
+});
+typedef $TrackViewsUpdateCompanionBuilder = TrackViewsCompanion Function({
+  Value<String> trackId,
+  Value<String> playlistId,
+  Value<String> title,
+  Value<String> artist,
+  Value<Int64> durationMs,
+  Value<Int64> positionMs,
+  Value<bool> isDeleted,
+  Value<bool> isArchived,
+  Value<Int64> isOver,
+  Value<Int64> restoreSequence,
+  Value<String> fractionalKey,
+  Value<int> rowid,
+});
+
+final class $TrackViewsReferences
+    extends BaseReferences<_$AppDatabase, TrackViews, TrackView> {
+  $TrackViewsReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static PlaylistViews _playlistIdTable(_$AppDatabase db) => db.playlistViews
+      .createAlias('track_views__playlist_id__playlist_views__aggregate_id');
+
+  $PlaylistViewsProcessedTableManager get playlistId {
+    final $_column = $_itemColumn<String>('playlist_id')!;
+
+    final manager = $PlaylistViewsTableManager($_db, $_db.playlistViews)
+        .filter((f) => f.aggregateId.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_playlistIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $TrackViewsFilterComposer extends Composer<_$AppDatabase, TrackViews> {
+  $TrackViewsFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get trackId => $composableBuilder(
+      column: $table.trackId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get title => $composableBuilder(
+      column: $table.title, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get artist => $composableBuilder(
+      column: $table.artist, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Int64, Int64, String> get durationMs =>
+      $composableBuilder(
+          column: $table.durationMs,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<Int64, Int64, String> get positionMs =>
+      $composableBuilder(
+          column: $table.positionMs,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+      column: $table.isDeleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Int64, Int64, String> get isOver =>
+      $composableBuilder(
+          column: $table.isOver,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<Int64, Int64, String> get restoreSequence =>
+      $composableBuilder(
+          column: $table.restoreSequence,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<String> get fractionalKey => $composableBuilder(
+      column: $table.fractionalKey, builder: (column) => ColumnFilters(column));
+
+  $PlaylistViewsFilterComposer get playlistId {
+    final $PlaylistViewsFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.playlistId,
+        referencedTable: $db.playlistViews,
+        getReferencedColumn: (t) => t.aggregateId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $PlaylistViewsFilterComposer(
+              $db: $db,
+              $table: $db.playlistViews,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $TrackViewsOrderingComposer extends Composer<_$AppDatabase, TrackViews> {
+  $TrackViewsOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get trackId => $composableBuilder(
+      column: $table.trackId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get title => $composableBuilder(
+      column: $table.title, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get artist => $composableBuilder(
+      column: $table.artist, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get durationMs => $composableBuilder(
+      column: $table.durationMs, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get positionMs => $composableBuilder(
+      column: $table.positionMs, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+      column: $table.isDeleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get isOver => $composableBuilder(
+      column: $table.isOver, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get restoreSequence => $composableBuilder(
+      column: $table.restoreSequence,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get fractionalKey => $composableBuilder(
+      column: $table.fractionalKey,
+      builder: (column) => ColumnOrderings(column));
+
+  $PlaylistViewsOrderingComposer get playlistId {
+    final $PlaylistViewsOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.playlistId,
+        referencedTable: $db.playlistViews,
+        getReferencedColumn: (t) => t.aggregateId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $PlaylistViewsOrderingComposer(
+              $db: $db,
+              $table: $db.playlistViews,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $TrackViewsAnnotationComposer
+    extends Composer<_$AppDatabase, TrackViews> {
+  $TrackViewsAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get trackId =>
+      $composableBuilder(column: $table.trackId, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get artist =>
+      $composableBuilder(column: $table.artist, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Int64, String> get durationMs =>
+      $composableBuilder(
+          column: $table.durationMs, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Int64, String> get positionMs =>
+      $composableBuilder(
+          column: $table.positionMs, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Int64, String> get isOver =>
+      $composableBuilder(column: $table.isOver, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Int64, String> get restoreSequence =>
+      $composableBuilder(
+          column: $table.restoreSequence, builder: (column) => column);
+
+  GeneratedColumn<String> get fractionalKey => $composableBuilder(
+      column: $table.fractionalKey, builder: (column) => column);
+
+  $PlaylistViewsAnnotationComposer get playlistId {
+    final $PlaylistViewsAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.playlistId,
+        referencedTable: $db.playlistViews,
+        getReferencedColumn: (t) => t.aggregateId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $PlaylistViewsAnnotationComposer(
+              $db: $db,
+              $table: $db.playlistViews,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $TrackViewsTableManager extends RootTableManager<
+    _$AppDatabase,
+    TrackViews,
+    TrackView,
+    $TrackViewsFilterComposer,
+    $TrackViewsOrderingComposer,
+    $TrackViewsAnnotationComposer,
+    $TrackViewsCreateCompanionBuilder,
+    $TrackViewsUpdateCompanionBuilder,
+    (TrackView, $TrackViewsReferences),
+    TrackView,
+    PrefetchHooks Function({bool playlistId})> {
+  $TrackViewsTableManager(_$AppDatabase db, TrackViews table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $TrackViewsFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $TrackViewsOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $TrackViewsAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> trackId = const Value.absent(),
+            Value<String> playlistId = const Value.absent(),
+            Value<String> title = const Value.absent(),
+            Value<String> artist = const Value.absent(),
+            Value<Int64> durationMs = const Value.absent(),
+            Value<Int64> positionMs = const Value.absent(),
+            Value<bool> isDeleted = const Value.absent(),
+            Value<bool> isArchived = const Value.absent(),
+            Value<Int64> isOver = const Value.absent(),
+            Value<Int64> restoreSequence = const Value.absent(),
+            Value<String> fractionalKey = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              TrackViewsCompanion(
+            trackId: trackId,
+            playlistId: playlistId,
+            title: title,
+            artist: artist,
+            durationMs: durationMs,
+            positionMs: positionMs,
+            isDeleted: isDeleted,
+            isArchived: isArchived,
+            isOver: isOver,
+            restoreSequence: restoreSequence,
+            fractionalKey: fractionalKey,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String trackId,
+            required String playlistId,
+            required String title,
+            required String artist,
+            required Int64 durationMs,
+            required Int64 positionMs,
+            required bool isDeleted,
+            required bool isArchived,
+            required Int64 isOver,
+            required Int64 restoreSequence,
+            required String fractionalKey,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              TrackViewsCompanion.insert(
+            trackId: trackId,
+            playlistId: playlistId,
+            title: title,
+            artist: artist,
+            durationMs: durationMs,
+            positionMs: positionMs,
+            isDeleted: isDeleted,
+            isArchived: isArchived,
+            isOver: isOver,
+            restoreSequence: restoreSequence,
+            fractionalKey: fractionalKey,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<TrackViews, TrackView>(table),
+                    $TrackViewsReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: ({playlistId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins: <
+                  T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic>>(state) {
+                if (playlistId) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.playlistId,
+                    referencedTable: $TrackViewsReferences._playlistIdTable(db),
+                    referencedColumn:
+                        $TrackViewsReferences._playlistIdTable(db).aggregateId,
+                  ) as T;
+                }
+
+                return state;
+              },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ));
+}
+
+typedef $TrackViewsProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    TrackViews,
+    TrackView,
+    $TrackViewsFilterComposer,
+    $TrackViewsOrderingComposer,
+    $TrackViewsAnnotationComposer,
+    $TrackViewsCreateCompanionBuilder,
+    $TrackViewsUpdateCompanionBuilder,
+    (TrackView, $TrackViewsReferences),
+    TrackView,
+    PrefetchHooks Function({bool playlistId})>;
 typedef $UserProfilesCreateCompanionBuilder = UserProfilesCompanion Function({
   required String id,
   required String handle,
@@ -3279,476 +7152,83 @@ typedef $SongsProcessedTableManager = ProcessedTableManager<
     (Song, BaseReferences<_$AppDatabase, Songs, Song>),
     Song,
     PrefetchHooks Function()>;
-typedef $ArtistsCreateCompanionBuilder = ArtistsCompanion Function({
-  required String id,
-  required String name,
-  Value<String?> countryCode,
-  Value<int?> monthlyListeners,
-  Value<bool?> verifiedBadge,
-  Value<String?> biographyJson,
-  Value<String?> socialLinks,
-  Value<Uint8List?> avatarImage,
-  Value<Uint8List?> headerBannerImage,
-  Value<int> rowid,
-});
-typedef $ArtistsUpdateCompanionBuilder = ArtistsCompanion Function({
-  Value<String> id,
-  Value<String> name,
-  Value<String?> countryCode,
-  Value<int?> monthlyListeners,
-  Value<bool?> verifiedBadge,
-  Value<String?> biographyJson,
-  Value<String?> socialLinks,
-  Value<Uint8List?> avatarImage,
-  Value<Uint8List?> headerBannerImage,
-  Value<int> rowid,
-});
-
-class $ArtistsFilterComposer extends Composer<_$AppDatabase, Artists> {
-  $ArtistsFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get id => $composableBuilder(
-      column: $table.id, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<String> get name => $composableBuilder(
-      column: $table.name, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<String> get countryCode => $composableBuilder(
-      column: $table.countryCode, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<int> get monthlyListeners => $composableBuilder(
-      column: $table.monthlyListeners,
-      builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<bool> get verifiedBadge => $composableBuilder(
-      column: $table.verifiedBadge, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<String> get biographyJson => $composableBuilder(
-      column: $table.biographyJson, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<String> get socialLinks => $composableBuilder(
-      column: $table.socialLinks, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<Uint8List> get avatarImage => $composableBuilder(
-      column: $table.avatarImage, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<Uint8List> get headerBannerImage => $composableBuilder(
-      column: $table.headerBannerImage,
-      builder: (column) => ColumnFilters(column));
-}
-
-class $ArtistsOrderingComposer extends Composer<_$AppDatabase, Artists> {
-  $ArtistsOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get id => $composableBuilder(
-      column: $table.id, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<String> get name => $composableBuilder(
-      column: $table.name, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<String> get countryCode => $composableBuilder(
-      column: $table.countryCode, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<int> get monthlyListeners => $composableBuilder(
-      column: $table.monthlyListeners,
-      builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<bool> get verifiedBadge => $composableBuilder(
-      column: $table.verifiedBadge,
-      builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<String> get biographyJson => $composableBuilder(
-      column: $table.biographyJson,
-      builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<String> get socialLinks => $composableBuilder(
-      column: $table.socialLinks, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<Uint8List> get avatarImage => $composableBuilder(
-      column: $table.avatarImage, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<Uint8List> get headerBannerImage => $composableBuilder(
-      column: $table.headerBannerImage,
-      builder: (column) => ColumnOrderings(column));
-}
-
-class $ArtistsAnnotationComposer extends Composer<_$AppDatabase, Artists> {
-  $ArtistsAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get id =>
-      $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get name =>
-      $composableBuilder(column: $table.name, builder: (column) => column);
-
-  GeneratedColumn<String> get countryCode => $composableBuilder(
-      column: $table.countryCode, builder: (column) => column);
-
-  GeneratedColumn<int> get monthlyListeners => $composableBuilder(
-      column: $table.monthlyListeners, builder: (column) => column);
-
-  GeneratedColumn<bool> get verifiedBadge => $composableBuilder(
-      column: $table.verifiedBadge, builder: (column) => column);
-
-  GeneratedColumn<String> get biographyJson => $composableBuilder(
-      column: $table.biographyJson, builder: (column) => column);
-
-  GeneratedColumn<String> get socialLinks => $composableBuilder(
-      column: $table.socialLinks, builder: (column) => column);
-
-  GeneratedColumn<Uint8List> get avatarImage => $composableBuilder(
-      column: $table.avatarImage, builder: (column) => column);
-
-  GeneratedColumn<Uint8List> get headerBannerImage => $composableBuilder(
-      column: $table.headerBannerImage, builder: (column) => column);
-}
-
-class $ArtistsTableManager extends RootTableManager<
-    _$AppDatabase,
-    Artists,
-    Artist,
-    $ArtistsFilterComposer,
-    $ArtistsOrderingComposer,
-    $ArtistsAnnotationComposer,
-    $ArtistsCreateCompanionBuilder,
-    $ArtistsUpdateCompanionBuilder,
-    (Artist, BaseReferences<_$AppDatabase, Artists, Artist>),
-    Artist,
-    PrefetchHooks Function()> {
-  $ArtistsTableManager(_$AppDatabase db, Artists table)
-      : super(TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $ArtistsFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $ArtistsOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () =>
-              $ArtistsAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<String> id = const Value.absent(),
-            Value<String> name = const Value.absent(),
-            Value<String?> countryCode = const Value.absent(),
-            Value<int?> monthlyListeners = const Value.absent(),
-            Value<bool?> verifiedBadge = const Value.absent(),
-            Value<String?> biographyJson = const Value.absent(),
-            Value<String?> socialLinks = const Value.absent(),
-            Value<Uint8List?> avatarImage = const Value.absent(),
-            Value<Uint8List?> headerBannerImage = const Value.absent(),
-            Value<int> rowid = const Value.absent(),
-          }) =>
-              ArtistsCompanion(
-            id: id,
-            name: name,
-            countryCode: countryCode,
-            monthlyListeners: monthlyListeners,
-            verifiedBadge: verifiedBadge,
-            biographyJson: biographyJson,
-            socialLinks: socialLinks,
-            avatarImage: avatarImage,
-            headerBannerImage: headerBannerImage,
-            rowid: rowid,
-          ),
-          createCompanionCallback: ({
-            required String id,
-            required String name,
-            Value<String?> countryCode = const Value.absent(),
-            Value<int?> monthlyListeners = const Value.absent(),
-            Value<bool?> verifiedBadge = const Value.absent(),
-            Value<String?> biographyJson = const Value.absent(),
-            Value<String?> socialLinks = const Value.absent(),
-            Value<Uint8List?> avatarImage = const Value.absent(),
-            Value<Uint8List?> headerBannerImage = const Value.absent(),
-            Value<int> rowid = const Value.absent(),
-          }) =>
-              ArtistsCompanion.insert(
-            id: id,
-            name: name,
-            countryCode: countryCode,
-            monthlyListeners: monthlyListeners,
-            verifiedBadge: verifiedBadge,
-            biographyJson: biographyJson,
-            socialLinks: socialLinks,
-            avatarImage: avatarImage,
-            headerBannerImage: headerBannerImage,
-            rowid: rowid,
-          ),
-          withReferenceMapper: (p0) => p0
-              .map((e) => (
-                    e.readTable<Artists, Artist>(table),
-                    BaseReferences<_$AppDatabase, Artists, Artist>(db, table, e)
-                  ))
-              .toList(),
-          prefetchHooksCallback: null,
-        ));
-}
-
-typedef $ArtistsProcessedTableManager = ProcessedTableManager<
-    _$AppDatabase,
-    Artists,
-    Artist,
-    $ArtistsFilterComposer,
-    $ArtistsOrderingComposer,
-    $ArtistsAnnotationComposer,
-    $ArtistsCreateCompanionBuilder,
-    $ArtistsUpdateCompanionBuilder,
-    (Artist, BaseReferences<_$AppDatabase, Artists, Artist>),
-    Artist,
-    PrefetchHooks Function()>;
-typedef $AlbumsCreateCompanionBuilder = AlbumsCompanion Function({
-  required String id,
-  required String artistId,
-  required String title,
-  Value<int?> releaseYear,
-  Value<int?> totalTracks,
-  Value<bool?> explicitContent,
-  Value<String?> genreTags,
-  Value<String?> editorialNotes,
-  Value<Uint8List?> coverArtHiRes,
-  Value<int> rowid,
-});
-typedef $AlbumsUpdateCompanionBuilder = AlbumsCompanion Function({
-  Value<String> id,
-  Value<String> artistId,
-  Value<String> title,
-  Value<int?> releaseYear,
-  Value<int?> totalTracks,
-  Value<bool?> explicitContent,
-  Value<String?> genreTags,
-  Value<String?> editorialNotes,
-  Value<Uint8List?> coverArtHiRes,
-  Value<int> rowid,
-});
-
-class $AlbumsFilterComposer extends Composer<_$AppDatabase, Albums> {
-  $AlbumsFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get id => $composableBuilder(
-      column: $table.id, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<String> get artistId => $composableBuilder(
-      column: $table.artistId, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<String> get title => $composableBuilder(
-      column: $table.title, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<int> get releaseYear => $composableBuilder(
-      column: $table.releaseYear, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<int> get totalTracks => $composableBuilder(
-      column: $table.totalTracks, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<bool> get explicitContent => $composableBuilder(
-      column: $table.explicitContent,
-      builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<String> get genreTags => $composableBuilder(
-      column: $table.genreTags, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<String> get editorialNotes => $composableBuilder(
-      column: $table.editorialNotes,
-      builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<Uint8List> get coverArtHiRes => $composableBuilder(
-      column: $table.coverArtHiRes, builder: (column) => ColumnFilters(column));
-}
-
-class $AlbumsOrderingComposer extends Composer<_$AppDatabase, Albums> {
-  $AlbumsOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get id => $composableBuilder(
-      column: $table.id, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<String> get artistId => $composableBuilder(
-      column: $table.artistId, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<String> get title => $composableBuilder(
-      column: $table.title, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<int> get releaseYear => $composableBuilder(
-      column: $table.releaseYear, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<int> get totalTracks => $composableBuilder(
-      column: $table.totalTracks, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<bool> get explicitContent => $composableBuilder(
-      column: $table.explicitContent,
-      builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<String> get genreTags => $composableBuilder(
-      column: $table.genreTags, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<String> get editorialNotes => $composableBuilder(
-      column: $table.editorialNotes,
-      builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<Uint8List> get coverArtHiRes => $composableBuilder(
-      column: $table.coverArtHiRes,
-      builder: (column) => ColumnOrderings(column));
-}
-
-class $AlbumsAnnotationComposer extends Composer<_$AppDatabase, Albums> {
-  $AlbumsAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get id =>
-      $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get artistId =>
-      $composableBuilder(column: $table.artistId, builder: (column) => column);
-
-  GeneratedColumn<String> get title =>
-      $composableBuilder(column: $table.title, builder: (column) => column);
-
-  GeneratedColumn<int> get releaseYear => $composableBuilder(
-      column: $table.releaseYear, builder: (column) => column);
-
-  GeneratedColumn<int> get totalTracks => $composableBuilder(
-      column: $table.totalTracks, builder: (column) => column);
-
-  GeneratedColumn<bool> get explicitContent => $composableBuilder(
-      column: $table.explicitContent, builder: (column) => column);
-
-  GeneratedColumn<String> get genreTags =>
-      $composableBuilder(column: $table.genreTags, builder: (column) => column);
-
-  GeneratedColumn<String> get editorialNotes => $composableBuilder(
-      column: $table.editorialNotes, builder: (column) => column);
-
-  GeneratedColumn<Uint8List> get coverArtHiRes => $composableBuilder(
-      column: $table.coverArtHiRes, builder: (column) => column);
-}
-
-class $AlbumsTableManager extends RootTableManager<
-    _$AppDatabase,
-    Albums,
-    Album,
-    $AlbumsFilterComposer,
-    $AlbumsOrderingComposer,
-    $AlbumsAnnotationComposer,
-    $AlbumsCreateCompanionBuilder,
-    $AlbumsUpdateCompanionBuilder,
-    (Album, BaseReferences<_$AppDatabase, Albums, Album>),
-    Album,
-    PrefetchHooks Function()> {
-  $AlbumsTableManager(_$AppDatabase db, Albums table)
-      : super(TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $AlbumsFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $AlbumsOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () =>
-              $AlbumsAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<String> id = const Value.absent(),
-            Value<String> artistId = const Value.absent(),
-            Value<String> title = const Value.absent(),
-            Value<int?> releaseYear = const Value.absent(),
-            Value<int?> totalTracks = const Value.absent(),
-            Value<bool?> explicitContent = const Value.absent(),
-            Value<String?> genreTags = const Value.absent(),
-            Value<String?> editorialNotes = const Value.absent(),
-            Value<Uint8List?> coverArtHiRes = const Value.absent(),
-            Value<int> rowid = const Value.absent(),
-          }) =>
-              AlbumsCompanion(
-            id: id,
-            artistId: artistId,
-            title: title,
-            releaseYear: releaseYear,
-            totalTracks: totalTracks,
-            explicitContent: explicitContent,
-            genreTags: genreTags,
-            editorialNotes: editorialNotes,
-            coverArtHiRes: coverArtHiRes,
-            rowid: rowid,
-          ),
-          createCompanionCallback: ({
-            required String id,
-            required String artistId,
-            required String title,
-            Value<int?> releaseYear = const Value.absent(),
-            Value<int?> totalTracks = const Value.absent(),
-            Value<bool?> explicitContent = const Value.absent(),
-            Value<String?> genreTags = const Value.absent(),
-            Value<String?> editorialNotes = const Value.absent(),
-            Value<Uint8List?> coverArtHiRes = const Value.absent(),
-            Value<int> rowid = const Value.absent(),
-          }) =>
-              AlbumsCompanion.insert(
-            id: id,
-            artistId: artistId,
-            title: title,
-            releaseYear: releaseYear,
-            totalTracks: totalTracks,
-            explicitContent: explicitContent,
-            genreTags: genreTags,
-            editorialNotes: editorialNotes,
-            coverArtHiRes: coverArtHiRes,
-            rowid: rowid,
-          ),
-          withReferenceMapper: (p0) => p0
-              .map((e) => (
-                    e.readTable<Albums, Album>(table),
-                    BaseReferences<_$AppDatabase, Albums, Album>(db, table, e)
-                  ))
-              .toList(),
-          prefetchHooksCallback: null,
-        ));
-}
-
-typedef $AlbumsProcessedTableManager = ProcessedTableManager<
-    _$AppDatabase,
-    Albums,
-    Album,
-    $AlbumsFilterComposer,
-    $AlbumsOrderingComposer,
-    $AlbumsAnnotationComposer,
-    $AlbumsCreateCompanionBuilder,
-    $AlbumsUpdateCompanionBuilder,
-    (Album, BaseReferences<_$AppDatabase, Albums, Album>),
-    Album,
-    PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
   $AppDatabaseManager(this._db);
+  $ClocksTableManager get clocks => $ClocksTableManager(_db, _db.clocks);
+  $OutboxQueueTableManager get outboxQueue =>
+      $OutboxQueueTableManager(_db, _db.outboxQueue);
+  $SessionMetadataTableManager get sessionMetadata =>
+      $SessionMetadataTableManager(_db, _db.sessionMetadata);
+  $PlaylistsTableManager get playlists =>
+      $PlaylistsTableManager(_db, _db.playlists);
+  $TracksTableManager get tracks => $TracksTableManager(_db, _db.tracks);
+  $PlaylistViewsTableManager get playlistViews =>
+      $PlaylistViewsTableManager(_db, _db.playlistViews);
+  $TrackViewsTableManager get trackViews =>
+      $TrackViewsTableManager(_db, _db.trackViews);
   $UserProfilesTableManager get userProfiles =>
       $UserProfilesTableManager(_db, _db.userProfiles);
   $HydrationQueueTableManager get hydrationQueue =>
       $HydrationQueueTableManager(_db, _db.hydrationQueue);
   $SongsTableManager get songs => $SongsTableManager(_db, _db.songs);
-  $ArtistsTableManager get artists => $ArtistsTableManager(_db, _db.artists);
-  $AlbumsTableManager get albums => $AlbumsTableManager(_db, _db.albums);
+}
+
+class GetTracksForPlaylistResult {
+  final String trackId;
+  final String playlistId;
+  final String title;
+  final String artist;
+  final Int64 durationMs;
+  final Int64 positionMs;
+  final bool isDeleted;
+  final bool isArchived;
+  final Int64 isOver;
+  final Int64 restoreSequence;
+  final String fractionalKey;
+  final ({String clientId, Int64 clock}) barrier;
+  GetTracksForPlaylistResult({
+    required this.trackId,
+    required this.playlistId,
+    required this.title,
+    required this.artist,
+    required this.durationMs,
+    required this.positionMs,
+    required this.isDeleted,
+    required this.isArchived,
+    required this.isOver,
+    required this.restoreSequence,
+    required this.fractionalKey,
+    required this.barrier,
+  });
+}
+
+class GetTrackViewsForPlaylistResult {
+  final String trackId;
+  final String playlistId;
+  final String title;
+  final String artist;
+  final Int64 durationMs;
+  final Int64 positionMs;
+  final bool isDeleted;
+  final bool isArchived;
+  final Int64 isOver;
+  final Int64 restoreSequence;
+  final String fractionalKey;
+  final ({String clientId, Int64 clock}) barrier;
+  GetTrackViewsForPlaylistResult({
+    required this.trackId,
+    required this.playlistId,
+    required this.title,
+    required this.artist,
+    required this.durationMs,
+    required this.positionMs,
+    required this.isDeleted,
+    required this.isArchived,
+    required this.isOver,
+    required this.restoreSequence,
+    required this.fractionalKey,
+    required this.barrier,
+  });
 }

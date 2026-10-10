@@ -3,7 +3,9 @@ délégué -- voir tests/control_delegation/test_playback_delegation.py pour le
 scénario complet de délégation."""
 
 
-def test_requires_host_or_delegation(api, make_user, make_song, create_event, suggest):
+def test_requires_host_or_delegation(
+    make_user, make_song, create_event, suggest, set_playback, play_next
+):
     """Sans device_id délégué (V.2.2), seul l'hôte peut agir sur la lecture :
     ni SetEventPlayback (pause/reprise/seek) ni PlayNextInEventQueue (skip)
     ne doivent accepter un utilisateur quelconque. Ce test ne couvre que le
@@ -16,18 +18,14 @@ def test_requires_host_or_delegation(api, make_user, make_song, create_event, su
     suggest(event_id, host, make_song())
 
     # Un inconnu ne peut pas mettre en pause...
-    status, _ = api.patch(
-        f"/v1/events/{event_id}/playback", json={"user_id": stranger, "is_paused": True}
-    )
+    status, _ = set_playback(event_id, stranger, is_paused=True)
     assert status == 403
 
     # ...alors que l'hôte le peut.
-    status, body = api.patch(
-        f"/v1/events/{event_id}/playback", json={"user_id": host, "is_paused": True}
-    )
+    status, body = set_playback(event_id, host, is_paused=True)
     assert status == 200
     assert body["playback"]["isPaused"] is True
 
     # Même chose pour "passer au morceau suivant".
-    status, _ = api.post(f"/v1/events/{event_id}/playback/next", json={"user_id": stranger})
+    status, _ = play_next(event_id, stranger)
     assert status == 403

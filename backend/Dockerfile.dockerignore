@@ -1,0 +1,9 @@
+# Ignore file for backend/Dockerfile, whose context is the repository root.
+*
+!proto
+!backend
+!packages/dobermann
+
+backend/bin
+backend/data
+**/*.log

@@ -1,16 +1,18 @@
-FROM golang:1.26-alpine AS builder
-WORKDIR /app
+FROM golang:alpine AS builder
+WORKDIR /src
+
+ENV GOTOOLCHAIN=auto
 
 RUN apk add --no-cache git ca-certificates
 RUN update-ca-certificates
 
-COPY packages/dobermann /app/packages/dobermann
-COPY backend/go.mod backend/go.sum ./backend/
-WORKDIR /app/backend
-RUN go mod download
+COPY packages/dobermann packages/dobermann
+COPY backend/go.mod backend/go.sum backend/
+RUN cd backend && go mod download
 
-COPY backend/ ./
-RUN CGO_ENABLED=0 GOOS=linux go build -o /music-room-backend ./cmd
+COPY backend backend
+
+RUN cd backend && CGO_ENABLED=0 GOOS=linux go build -o /music-room-backend ./cmd
 
 FROM gcr.io/distroless/static-debian12
 WORKDIR /

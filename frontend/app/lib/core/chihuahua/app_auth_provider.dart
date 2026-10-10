@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:app/core/models/auth/auth_user.dart';
-import 'package:app/features/auth/auth_repository.dart';
+import 'package:app/core/storage/token_storage_service.dart';
 import 'package:app/globals/app_constants.dart';
 import 'package:chihuahua/chihuahua.dart';
 
@@ -23,6 +23,7 @@ class AppAuthProvider implements ChihuahuaAuthProvider {
       : _storage = storage ?? TokenStorageService();
 
   AuthSession? get currentSession => _currentSession;
+  String? get clientId => _clientId;
 
   Future<void> init({String? devToken}) async {
     _clientId = await _storage.getClientId();
@@ -152,6 +153,21 @@ class AppAuthProvider implements ChihuahuaAuthProvider {
 
     if (_sessionToken != null) {
       await _storage.saveToken(_sessionToken!);
+      var existing = await _storage.readSession();
+      if (existing == null || existing.token != _sessionToken) {
+        existing = AuthSession(
+          token: _sessionToken!,
+          expiresAt: DateTime.now().add(const Duration(days: 30)),
+          user: AuthUser(
+            publicId: _userId ?? '',
+            displayName: '',
+            email: '',
+            emailVerified: true,
+          ),
+        );
+        await _storage.saveSession(existing);
+      }
+      _currentSession = existing;
       _currentState = AuthStateAuthenticated(
         sessionToken: _sessionToken!,
         userId: _userId,

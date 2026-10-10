@@ -1,0 +1,22 @@
+import 'playlist.drift';
+import '../../type_converters.dart';
+
+-- Child table representing the collection of tracks belonging to a playlist
+CREATE TABLE tracks (
+  track_id TEXT NOT NULL PRIMARY KEY,
+  playlist_id TEXT NOT NULL REFERENCES playlists(aggregate_id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  artist TEXT NOT NULL,
+  duration_ms TEXT NOT NULL MAPPED BY `const Int64StringConverter()`,
+  position_ms TEXT NOT NULL MAPPED BY `const Int64StringConverter()`,
+  
+  is_deleted BOOLEAN NOT NULL,
+  is_archived BOOLEAN NOT NULL,
+    
+  is_over TEXT NOT NULL MAPPED BY `const Int64StringConverter()`,
+  restore_sequence TEXT NOT NULL MAPPED BY `const Int64StringConverter()`,
+  fractional_key TEXT NOT NULL
+) AS TrackData;
+
+-- Helpful index for fast lookups of tracks within a specific playlist
+CREATE INDEX idx_tracks_playlist ON tracks(playlist_id);

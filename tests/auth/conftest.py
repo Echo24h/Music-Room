@@ -193,3 +193,27 @@ def issue_email_verification_code(db_conn):
         return code
 
     return _issue
+
+
+@pytest.fixture
+def clear_code_rate_limit(db_conn):
+    """Register envoie déjà un code de vérification à l'inscription
+    (internal/services/auth_service.go:Register, `s.emailVerif.RequestCode`).
+    Depuis PR #26 (`feat/auth-rate-limits`), un deuxième code pour le même
+    user_id dans la minute qui suit est refusé en `ResourceExhausted`
+    (`onetimecode.ShortWindowMax`) -- ce qui bloque tout test qui part de
+    `registered_session()` puis appelle `request_email_verification`
+    lui-même, pour une raison sans rapport avec ce qu'il vérifie. Recule le
+    code envoyé par Register largement hors des deux fenêtres (`ShortWindow`
+    1 min, `LongWindow` 1h) pour que l'appel explicite du test reparte comme
+    si c'était le premier."""
+
+    def _clear(user_id: int):
+        with db_conn.cursor() as cur:
+            cur.execute(
+                "UPDATE user_tokens SET created_at = NOW() - INTERVAL '2 hours' "
+                "WHERE user_id = %s AND purpose = 'email_verification'",
+                (user_id,),
+            )
+
+    return _clear

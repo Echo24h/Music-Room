@@ -8,7 +8,8 @@ INSERT INTO events (
     public_id,
     host_id, source_playlist_id, name, description, visibility, vote_license,
     venue_latitude, venue_longitude, venue_radius_meters,
-    vote_window_start, vote_window_end, vote_window_timezone
+    vote_window_start, vote_window_end, vote_window_timezone,
+    starts_at, ends_at
 )
 VALUES (
     COALESCE(NULLIF(sqlc.narg('public_id')::text, '')::uuid, gen_random_uuid()),
@@ -23,7 +24,9 @@ VALUES (
     NULLIF(sqlc.arg('venue_radius_meters')::int, 0),
     sqlc.narg('vote_window_start'),
     sqlc.narg('vote_window_end'),
-    NULLIF(sqlc.arg('vote_window_timezone')::text, '')
+    NULLIF(sqlc.arg('vote_window_timezone')::text, ''),
+    sqlc.narg('starts_at'),
+    sqlc.narg('ends_at')
 )
 ON CONFLICT (public_id) DO UPDATE SET updated_at = events.updated_at
 RETURNING *;
@@ -87,11 +90,105 @@ SELECT * FROM events
 WHERE id = sqlc.arg('id')
   AND deleted_at IS NULL;
 
--- name: ListEventsByHost :many
-SELECT * FROM events
-WHERE host_id = sqlc.arg('host_id')
+-- Lifecycle state machine (docs/todo.md §3, docs/permissions.md §13: "Legal
+-- transitions only: scheduled -> live -> paused <-> live -> ended, and ended
+-- is terminal. State machines are not relationships."). event#can_change_status
+-- (host or admin) says WHO may attempt a transition; the legal-edge check
+-- below is what says WHETHER this particular one is allowed -- the status
+-- column in the WHERE clause doubles as a compare-and-swap, so two
+-- conflicting transitions racing each other (e.g. Pause and End) can't both
+-- land: the second UPDATE affects zero rows once the first has committed,
+-- surfaced by the caller as FailedPrecondition, never silently overwritten.
+--
+-- No `scheduled -> ended`: cancelling an event that never went live is
+-- DeletePlaylist's cousin (DeleteEvent, docs/todo.md), not a status
+-- transition -- `ended` means "a live session that concluded", not
+-- "cancelled before it began".
+-- name: StartEvent :one
+UPDATE events
+SET status = 'live',
+    revision = revision + 1
+WHERE id = $1
   AND deleted_at IS NULL
-ORDER BY created_at DESC;
+  AND status = 'scheduled'
+RETURNING *;
+
+-- name: PauseEvent :one
+UPDATE events
+SET status = 'paused',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status = 'live'
+RETURNING *;
+
+-- name: ResumeEvent :one
+UPDATE events
+SET status = 'live',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status = 'paused'
+RETURNING *;
+
+-- End is legal from EITHER live or paused (docs/todo.md discussion): a host
+-- who paused should be able to end directly, without an artificial
+-- Resume+End round trip.
+-- name: EndEvent :one
+UPDATE events
+SET status = 'ended',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status IN ('live', 'paused')
+RETURNING *;
+
+-- Soft delete. Legal from ANY status (docs/permissions.md §13 states no
+-- restriction, unlike the four transitions above) -- a host can delete a
+-- scheduled event that never happened, or a live one mid-session. No
+-- cascade: same reasoning as PlaylistService's DeletePlaylist
+-- (db/query/playlists.sql) -- deleted_at IS NULL already gates every read
+-- and every id resolution (GetEventIDByPublicID, below), so the event
+-- becomes unreachable through every other RPC the instant this commits,
+-- tuples included. The one thing that does NOT reach through a Postgres
+-- query -- the in-memory auto-advance timer (scheduler.go) -- is cancelled
+-- by the handler after this commits (internal/event/lifecycle.go).
+-- name: DeleteEvent :one
+UPDATE events
+SET deleted_at = NOW()
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- Internal promotion used by playNext (internal/event/playback.go), not
+-- exposed as its own RPC: starting an actual song -- manually via
+-- PlayNextInEventQueue, or automatically via autoStartIfIdle/the
+-- auto-advance scheduler -- is itself what makes an event "live" the first
+-- time, same as a radio station going live the moment it starts
+-- broadcasting rather than requiring the host to flip a separate switch
+-- first. Covers both `scheduled` (first song ever) and `paused` (skipping
+-- while paused resumes, same as pressing play on a paused player) --
+-- `live` itself never reaches here, playNext checks that before calling.
+-- name: MarkEventLive :one
+UPDATE events
+SET status = 'live',
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND status IN ('scheduled', 'paused')
+RETURNING *;
+
+-- GetMusicEvents (docs/todo.md §3): the authorization question -- which ids
+-- may the caller see -- is answered beforehand by OpenFGA ListObjects
+-- (internal/authz.Client.ListObjects, event#can_view), never re-derived
+-- here. This query only hydrates ids ListObjects already vetted -- same
+-- reasoning and same shape as PlaylistService's GetPlaylistsByPublicIDs
+-- (db/query/playlists.sql).
+-- name: GetEventsByPublicIDs :many
+SELECT * FROM events
+WHERE public_id = ANY(sqlc.arg('public_ids')::UUID[])
+  AND deleted_at IS NULL
+ORDER BY created_at DESC, id DESC;
 
 -- Adds a song to an event's live vote queue. The partial unique index
 -- event_queue_entries_one_active_per_song ((event_id, song_id) WHERE status IN
@@ -227,6 +324,25 @@ UPDATE event_queue_entries SET status = 'playing' WHERE id = sqlc.arg('id');
 -- name: MarkQueueEntryPlayed :exec
 UPDATE event_queue_entries SET status = 'played', played_at = NOW() WHERE id = sqlc.arg('id');
 
+-- RemoveQueueEntry (docs/todo.md §3, docs/permissions.md §12):
+-- queue_entry#can_remove (suggester OR can_manage_queue from parent) is
+-- already checked by the interceptor against the entry itself -- no
+-- event_id needed here, same reasoning as CastVote's CastQueueVote just
+-- above it not taking one either. A genuine DELETE, not a status flag: no
+-- audit trail is needed for a live vote queue (event_ops -- unused for any
+-- mutation today, see docs/todo.md -- would be the place for one), and
+-- deleting is what makes event_queue_entries_one_active_per_song allow the
+-- same song to be re-suggested right away.
+--
+-- status = 'queued' in the WHERE is the compare-and-swap: "already playing
+-- or played" -- docs/permissions.md's "you cannot un-suggest a song that is
+-- already playing" -- surfaces as zero rows affected, not a race the
+-- caller can win against a concurrent PlayNextInEventQueue.
+-- name: RemoveQueueEntry :execrows
+DELETE FROM event_queue_entries
+WHERE id = $1
+  AND status = 'queued';
+
 -- Advances the radio station to a new song: reset the playhead, unpause, and
 -- record who (if anyone) triggered it.
 -- name: StartEventPlayback :one
@@ -259,6 +375,54 @@ SET current_entry_id = NULL,
     position_ms       = 0
 WHERE event_id = sqlc.arg('event_id')
 RETURNING *;
+
+-- The recap's song list: what the event played, in the order it played it.
+-- played_at is set when a song is marked played, so it IS the play order;
+-- NULLS LAST and the id keep a row without one (a skip, should skipping ever
+-- stop setting it) in a stable place instead of first. LEFT JOIN on users:
+-- suggested_by_id is SET NULL when the account goes, and the song still played.
+-- vote_count is the entry's final count -- votes are refused once an entry
+-- leaves 'queued', so it is what the song had when it played.
+-- name: ListEventPlayedEntries :many
+SELECT e.vote_count,
+       e.played_at,
+       e.status,
+       sqlc.embed(s),
+       COALESCE(u.display_name, '')::text AS suggested_by_name
+FROM event_queue_entries e
+JOIN songs s ON s.id = e.song_id
+LEFT JOIN users u ON u.id = e.suggested_by_id
+WHERE e.event_id = sqlc.arg('event_id')
+  AND e.status IN ('played', 'skipped')
+ORDER BY e.played_at NULLS LAST, e.id;
+
+-- The recap's totals, one round trip. Scalar subqueries rather than joins: the
+-- four counts are over different tables, and joining them would multiply rows
+-- (every vote times every member) before counting. participants is everyone
+-- who did something -- suggested a song or voted -- whether or not they were
+-- invited: on a public event most people taking part are not members.
+-- name: GetEventRecapTotals :one
+SELECT
+    (SELECT COUNT(*)
+       FROM event_queue_entries e
+      WHERE e.event_id = sqlc.arg('event_id'))::bigint AS songs_suggested,
+    (SELECT COUNT(*)
+       FROM event_queue_votes v
+       JOIN event_queue_entries e ON e.id = v.queue_entry_id
+      WHERE e.event_id = sqlc.arg('event_id'))::bigint AS votes_cast,
+    (SELECT COUNT(DISTINCT p.user_id)
+       FROM (SELECT e.suggested_by_id AS user_id
+               FROM event_queue_entries e
+              WHERE e.event_id = sqlc.arg('event_id')
+                AND e.suggested_by_id IS NOT NULL
+             UNION
+             SELECT v.user_id
+               FROM event_queue_votes v
+               JOIN event_queue_entries e ON e.id = v.queue_entry_id
+              WHERE e.event_id = sqlc.arg('event_id')) p)::bigint AS participants,
+    (SELECT COUNT(*)
+       FROM event_members m
+      WHERE m.event_id = sqlc.arg('event_id'))::bigint AS members;
 
 -- Resolution for the authorization interceptor. See GetPlaylistIDByPublicID for
 -- why deleted_at is filtered here.

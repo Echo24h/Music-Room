@@ -85,7 +85,6 @@ LEFT JOIN users adder ON adder.id = ps.added_by_id
 WHERE ps.playlist_id = $1
 ORDER BY ps.position;
 
-
 -- name: AddPlaylistOwner :exec
 INSERT INTO playlist_members (playlist_id, user_id, role)
 VALUES ($1, $2, 'owner')
@@ -97,11 +96,26 @@ INSERT INTO playlist_members (playlist_id, user_id, role)
 VALUES (sqlc.arg('playlist_id'), sqlc.arg('user_id'), 'editor')
 ON CONFLICT (playlist_id, user_id) DO NOTHING;
 
+-- Changes an existing member's role. Excludes the owner row on purpose:
+-- reassigning ownership is a separate, owner-only operation
+-- (can_transfer_ownership), not a role a manage_members admin can hand out
+-- or take away -- so "target is the owner" and "target isn't a member at
+-- all" both come back as zero rows here, same NotFound either way.
+-- name: SetPlaylistMemberRole :one
+UPDATE playlist_members m
+SET role = sqlc.arg('role')
+FROM users u
+WHERE m.playlist_id = sqlc.arg('playlist_id')
+  AND m.user_id = sqlc.arg('user_id')
+  AND m.role != 'owner'
+  AND u.id = m.user_id
+RETURNING m.user_id, u.display_name, m.role, m.joined_at;
+
 -- Appends a song at the end (current max position + 1) in the "proper"
 -- concurrency pattern (BumpPlaylistRevision -> this -> AppendPlaylistOp).
--- position stays NUMERIC in storage (playlist_songs comment: gap-based, for a
--- future move-song op) but is cast to bigint here since nothing yet inserts
--- anywhere but the end.
+-- position stays NUMERIC in storage (gap-based, see MovePlaylistSong). The
+-- bigint in RETURNING is not read for ordering: the handler answers with the
+-- whole list, whose position is the row's index.
 -- name: AppendSongToPlaylist :one
 INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
 SELECT sqlc.arg('playlist_id'),
@@ -112,9 +126,89 @@ SELECT sqlc.arg('playlist_id'),
        sqlc.arg('added_by_id')
 RETURNING id, playlist_id, song_id, position::bigint AS position, added_by_id, created_at;
 
+-- revision = revision + 1 in the same UPDATE as the column it journals,
+-- rather than a separate BumpPlaylistRevision call: this statement already
+-- takes the row lock the bump exists to take, so a second UPDATE would only
+-- lock the row twice for one mutation. Repository.SetVisibility appends the
+-- matching playlist_ops row (visibility_change) right after, at the revision
+-- this RETURNING hands back.
 -- name: SetPlaylistVisibility :one
 UPDATE playlists
-SET visibility = $2
+SET visibility = $2,
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- Same reasoning as SetPlaylistVisibility just above.
+-- name: SetPlaylistEditLicense :one
+UPDATE playlists
+SET edit_license = $2,
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- Same reasoning as SetPlaylistVisibility above -- revision folded into the
+-- same UPDATE, journalled by the caller as 'rename' right after.
+-- name: RenamePlaylist :one
+UPDATE playlists
+SET name = $2,
+    revision = revision + 1
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- Transfers ownership. Three statements, one transaction (see
+-- Repository.TransferOwnership): promote the new owner's existing
+-- membership row, demote the current owner's to admin (product decision:
+-- the person who created the playlist keeps full day-to-day management,
+-- just not can_delete/can_transfer_ownership), then move the authority
+-- column itself. The first statement's affected-row count is the "is
+-- new_owner actually a member?" check -- 0 rows means they are not, which
+-- the caller reads as NotFound rather than silently doing nothing.
+-- name: PromotePlaylistMemberToOwner :execrows
+UPDATE playlist_members
+SET role = 'owner'
+WHERE playlist_id = sqlc.arg('playlist_id')
+  AND user_id = sqlc.arg('user_id')
+  AND role != 'owner';
+
+-- name: DemotePlaylistOwnerToAdmin :exec
+UPDATE playlist_members
+SET role = 'admin'
+WHERE playlist_id = sqlc.arg('playlist_id')
+  AND user_id = sqlc.arg('user_id')
+  AND role = 'owner';
+
+-- current_owner_id in the WHERE is a belt-and-suspenders check: the
+-- interceptor already confirmed the caller holds playlist#can_transfer_ownership
+-- (owner) via the graph before this runs, but tying the column update to the
+-- id that Check was actually about costs nothing and closes the (largely
+-- theoretical) gap between "the graph said so" and "the row still agrees".
+-- revision = revision + 1 here too, same reasoning as SetPlaylistVisibility
+-- above: this UPDATE already locks the row, so the journalled revision
+-- (Repository.TransferOwnership appends ownership_transfer right after)
+-- rides along instead of costing a second lock.
+-- name: TransferPlaylistOwnership :one
+UPDATE playlists
+SET owner_id = sqlc.arg('new_owner_id'),
+    revision = revision + 1
+WHERE id = sqlc.arg('playlist_id')
+  AND owner_id = sqlc.arg('current_owner_id')
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- Soft delete. No cascade to playlist_ops/playlist_songs/playlist_members --
+-- deleted_at IS NULL already gates every read and every id resolution
+-- (GetPlaylistIDByPublicID, below), so the row becomes unreachable through
+-- every existing RPC the instant this commits, tuples included: the
+-- interceptor cannot resolve a deleted playlist's public_id at all, so it
+-- never gets far enough to ask the graph anything. Nothing left over to
+-- clean up there for that reason -- see internal/playlist/service.go:DeletePlaylist.
+-- name: DeletePlaylist :one
+UPDATE playlists
+SET deleted_at = NOW()
 WHERE id = $1
   AND deleted_at IS NULL
 RETURNING *;
@@ -152,18 +246,92 @@ SELECT * FROM playlists
 WHERE id = $1
   AND deleted_at IS NULL;
 
+-- ListPlaylists (docs/todo.md §2): the authorization question -- which ids
+-- may the caller see -- is answered beforehand by OpenFGA ListObjects
+-- (internal/authz.Client.ListObjects), never re-derived here. This query only
+-- hydrates ids ListObjects already vetted; a WHERE clause that tried to
+-- reconstruct "owner OR admin OR ... OR public" in SQL is exactly the drift
+-- the todo item warns against -- one relation added to model.fga and not
+-- mirrored here silently leaks or hides playlists.
+--
+-- ORDER BY created_at DESC does NOT use playlists_public_idx -- that index is
+-- partial (WHERE visibility = 'public'), built for a "browse public
+-- playlists" scan this query never does (it always starts from a known set
+-- of ids, via playlists_public_id_key instead). The result set still needs
+-- an explicit sort; id as a tiebreaker makes it fully deterministic (two rows
+-- can share a created_at down to the microsecond under concurrent inserts),
+-- which matters for a client diffing two responses and for tests asserting
+-- on order.
+-- name: GetPlaylistsByPublicIDs :many
+SELECT * FROM playlists
+WHERE public_id = ANY(sqlc.arg('public_ids')::UUID[])
+  AND deleted_at IS NULL
+ORDER BY created_at DESC, id DESC;
+
+-- position comes back as the row's 1-based index, not the stored value: after
+-- a move the stored value is a midpoint such as 2.75, which a bigint cast
+-- would round onto its neighbour. id breaks ties, which MovePlaylistSong never
+-- creates, so the order is the same on every read regardless.
 -- name: GetPlaylistSongsByPlaylistID :many
 SELECT ps.id,
        ps.playlist_id,
        ps.song_id,
-       ps.position::bigint AS position,
+       ROW_NUMBER() OVER (ORDER BY ps.position, ps.id)::bigint AS position,
        ps.added_by_id,
        ps.created_at,
        sqlc.embed(s)
 FROM playlist_songs ps
 JOIN songs s ON s.id = ps.song_id
 WHERE ps.playlist_id = $1
-ORDER BY ps.position;
+ORDER BY ps.position, ps.id;
+
+-- Step 2 of a move: puts song `id` right after song `after_id`, or at the top
+-- when after_id is 0. Only the moved row is written.
+--
+--   between two songs  (anchor + next) * 0.5
+--   after the last one anchor + 1
+--   at the top         first - 1 (or unchanged when it is the only song)
+--
+-- `* 0.5`, never `/ 2`: NUMERIC division rounds its result to a fixed scale
+-- (20 digits here), so after ~65 moves into the same gap the midpoint rounds
+-- onto its neighbour and two positions are equal (measured:
+-- TestMovePlaylistSongMidpointsNeverCollide fails at move 69 with `/ 2`). Multiplication is exact -- the scale grows by one digit per
+-- halving -- so midpoints never collide and nothing has to rebalance.
+--
+-- Every lookup is scoped to playlist_id and excludes the moved row. No row is
+-- updated (0 affected) when the song or the anchor is not in this playlist,
+-- which the handler reports as NotFound: one of them was removed meanwhile.
+-- name: MovePlaylistSong :execrows
+WITH anchor AS (
+    SELECT position
+    FROM playlist_songs
+    WHERE id = sqlc.arg('after_id')
+      AND playlist_id = sqlc.arg('playlist_id')
+),
+next_after_anchor AS (
+    SELECT MIN(ps.position) AS position
+    FROM playlist_songs ps, anchor
+    WHERE ps.playlist_id = sqlc.arg('playlist_id')
+      AND ps.id <> sqlc.arg('id')
+      AND ps.position > anchor.position
+),
+first_song AS (
+    SELECT MIN(position) AS position
+    FROM playlist_songs
+    WHERE playlist_id = sqlc.arg('playlist_id')
+      AND id <> sqlc.arg('id')
+)
+UPDATE playlist_songs AS moved
+SET position = CASE
+    WHEN sqlc.arg('after_id')::bigint = 0 THEN
+        COALESCE((SELECT position FROM first_song) - 1, moved.position)
+    ELSE
+        COALESCE(((SELECT position FROM anchor) + (SELECT position FROM next_after_anchor)) * 0.5,
+                 (SELECT position FROM anchor) + 1)
+END
+WHERE moved.id = sqlc.arg('id')
+  AND moved.playlist_id = sqlc.arg('playlist_id')
+  AND (sqlc.arg('after_id')::bigint = 0 OR EXISTS (SELECT 1 FROM anchor));
 
 -- name: PlaylistSongExists :one
 SELECT EXISTS(
@@ -201,8 +369,38 @@ FROM playlists
 WHERE public_id = $1
   AND deleted_at IS NULL;
 
--- name: GetPlaylistsByPublicIDs :many
-SELECT *
-FROM playlists
-WHERE public_id = ANY($1::uuid[]);
+-- name: CountActiveSongsInPlaylist :one
+SELECT COUNT(*)::BIGINT
+FROM playlist_songs
+WHERE playlist_id = $1
+  AND is_deleted = FALSE;
+
+-- name: InsertPlaylistSongCRDT :one
+INSERT INTO playlist_songs (
+    playlist_id, song_id, fractional_key, client_id, lamport_clock, is_deleted
+) VALUES (
+    $1, $2, $3, $4, $5, FALSE
+)
+RETURNING *;
+
+-- name: SoftDeletePlaylistSongCRDT :one
+UPDATE playlist_songs
+SET is_deleted = TRUE,
+    deleted_at = NOW(),
+    lamport_clock = GREATEST(lamport_clock, sqlc.arg('lamport_clock')),
+    client_id = sqlc.arg('client_id')
+WHERE playlist_id = sqlc.arg('playlist_id')
+  AND id = sqlc.arg('playlist_song_id')
+  AND is_deleted = FALSE
+RETURNING *;
+
+-- name: UpdatePlaylistSongFractionalKeyCRDT :one
+UPDATE playlist_songs
+SET fractional_key = sqlc.arg('fractional_key'),
+    lamport_clock = GREATEST(lamport_clock, sqlc.arg('lamport_clock')),
+    client_id = sqlc.arg('client_id')
+WHERE playlist_id = sqlc.arg('playlist_id')
+  AND id = sqlc.arg('playlist_song_id')
+  AND is_deleted = FALSE
+RETURNING *;
 

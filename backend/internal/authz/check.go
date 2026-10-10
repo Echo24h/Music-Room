@@ -3,6 +3,7 @@ package authz
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/openfga/go-sdk/client"
@@ -36,21 +37,29 @@ const (
 	PermUserReceiveInvitation Permission = "can_receive_invitation"
 
 	// --- playlist -----------------------------------------------------------
-	PermPlaylistView             Permission = "can_view"
-	PermPlaylistEditSongs        Permission = "can_edit_songs"
-	PermPlaylistSetCover         Permission = "can_set_cover"
-	PermPlaylistChangeVisibility Permission = "can_change_visibility"
-	PermPlaylistInvite           Permission = "can_invite"
+	PermPlaylistView              Permission = "can_view"
+	PermPlaylistRename            Permission = "can_rename"
+	PermPlaylistEditSongs         Permission = "can_edit_songs"
+	PermPlaylistSetCover          Permission = "can_set_cover"
+	PermPlaylistChangeVisibility  Permission = "can_change_visibility"
+	PermPlaylistChangeLicense     Permission = "can_change_license"
+	PermPlaylistInvite            Permission = "can_invite"
+	PermPlaylistManageMembers     Permission = "can_manage_members"
+	PermPlaylistDelete            Permission = "can_delete"
+	PermPlaylistTransferOwnership Permission = "can_transfer_ownership"
 
 	// --- event --------------------------------------------------------------
 	PermEventView           Permission = "can_view"
 	PermEventVote           Permission = "can_vote"
 	PermEventSuggestSong    Permission = "can_suggest_song"
 	PermEventChangeSettings Permission = "can_change_settings"
+	PermEventChangeStatus   Permission = "can_change_status"
 	PermEventInvite         Permission = "can_invite"
+	PermEventDelete         Permission = "can_delete"
 
 	// --- queue_entry --------------------------------------------------------
-	PermQueueEntryVote Permission = "can_vote"
+	PermQueueEntryVote   Permission = "can_vote"
+	PermQueueEntryRemove Permission = "can_remove"
 
 	// --- device -------------------------------------------------------------
 	PermDeviceView          Permission = "can_view"
@@ -99,6 +108,38 @@ func (c *Client) Check(ctx context.Context, req CheckRequest) (bool, error) {
 			req.Object, req.Permission, req.Subject, err)
 	}
 	return response.GetAllowed(), nil
+}
+
+// ListObjects answers a different question than Check: not "may this subject
+// act on this one object", but "which objects of this type does the subject
+// hold the permission on at all" -- the ids come back already filtered by
+// OpenFGA, and Postgres is only asked to hydrate them (see
+// PlaylistService.ListPlaylists and its GetPlaylistsByPublicIDs query).
+//
+// It returns bare public ids, not "type:id" -- every caller immediately wants
+// the id alone to feed a SQL `= ANY(...)`, and stripping the prefix once here
+// beats every call site doing it.
+//
+// Same fail-closed shape as Check: an OpenFGA error must not read as "no
+// objects", so it is returned rather than swallowed into an empty slice --
+// the caller decides, exactly as documented on Check.
+func (c *Client) ListObjects(ctx context.Context, subject string, permission Permission, objectType ObjectType) ([]string, error) {
+	response, err := c.fga.ListObjects(ctx).Body(client.ClientListObjectsRequest{
+		User:     subject,
+		Relation: string(permission),
+		Type:     string(objectType),
+	}).Execute()
+	if err != nil {
+		return nil, fmt.Errorf("openfga list_objects %s#%s@%s: %w", objectType, permission, subject, err)
+	}
+
+	objects := response.GetObjects()
+	prefix := string(objectType) + ":"
+	ids := make([]string, len(objects))
+	for i, object := range objects {
+		ids[i] = strings.TrimPrefix(object, prefix)
+	}
+	return ids, nil
 }
 
 // RequestTime formats now the way the conditions expect it.

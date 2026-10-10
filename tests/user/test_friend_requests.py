@@ -1,6 +1,8 @@
 """V.1 réseau social : envoyer / accepter / refuser une demande d'ami
 (friend_requests -> friendships, docs/data-model.md §7)."""
 
+import uuid
+
 
 def test_send_then_accept_creates_a_friendship(
     send_friend_request, accept_friend_request, list_friend_requests, get_user, update_profile, make_user
@@ -39,10 +41,22 @@ def test_cannot_send_a_request_to_yourself(send_friend_request, make_user):
     assert status == 400
 
 
-def test_request_to_nonexistent_user_is_not_found(send_friend_request, make_user):
+def test_request_to_a_nonexistent_user_is_denied(api, make_user, public_id_of, auth_headers):
+    """La Requirement d'addressee_public_id (policy.go) ne porte pas
+    NotFound:true (contrairement à BlockUser) : un public_id qui ne résout
+    aucune tuple `anyone` échoue le Check can_send_friend_request comme
+    n'importe quel refus de permission, donc 403 et non 404 -- l'intercepteur
+    ne peut pas distinguer "n'existe pas" de "existe mais bloqué" ici. La
+    fixture send_friend_request ne peut pas construire ce cas (elle résout
+    addressee_id via public_id_of, qui suppose un make_user existant), d'où
+    l'appel direct avec un UUID syntaxiquement valide mais inconnu."""
     user = make_user()
-    status, _ = send_friend_request(user, 999_999_999)
-    assert status == 404
+    status, _ = api.post(
+        f"/v1/users/{public_id_of(user)}/friend-requests",
+        json={"addressee_public_id": str(uuid.uuid4())},
+        headers=auth_headers(user),
+    )
+    assert status == 403
 
 
 def test_duplicate_pending_request_conflicts(send_friend_request, make_user):

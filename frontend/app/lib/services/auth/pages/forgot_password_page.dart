@@ -1,0 +1,147 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import 'package:app/core/validation/validators.dart';
+import 'package:app/core/widgets/app_text_field.dart';
+import 'package:app/core/widgets/app_wordmark.dart';
+import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/form_page.dart';
+import 'package:app/core/widgets/loading_button.dart';
+import 'package:app/services/auth/widgets/auth_error_messages.dart';
+import 'package:app/services/auth/stores/session_store.dart';
+import 'package:app/core/router/app_router.dart';
+
+/// Password reset in two steps on one page: ask for a code by email, then
+/// enter it with a new password. Success signs in, and the router moves on.
+///
+/// The first step always "succeeds": the server answers the same whether or
+/// not the address has an account, so the page can't tell and doesn't try.
+class ForgotPasswordPage extends StatefulWidget {
+  const ForgotPasswordPage({super.key});
+
+  @override
+  State<ForgotPasswordPage> createState() => _ForgotPasswordPageState();
+}
+
+class _ForgotPasswordPageState extends State<ForgotPasswordPage>
+    with BusyState<ForgotPasswordPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _code = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+
+  bool _codeSent = false;
+
+  @override
+  void dispose() {
+    for (final c in [_email, _code, _password, _confirm]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _sendCode() async {
+    // On a resend the form holds the (still empty) code fields instead; the
+    // email was validated the first time.
+    if (!_codeSent && !(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    final store = context.read<SessionStore>();
+    final sent = await run(
+      () => store.requestPasswordReset(_email.text),
+      message: (error) => authErrorMessage(error, AuthAction.requestReset),
+    );
+    if (!sent || !mounted) {
+      return;
+    }
+    if (_codeSent) {
+      showInfo('A new code is on its way.');
+    } else {
+      setState(() => _codeSent = true);
+    }
+  }
+
+  Future<void> _reset() async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    final store = context.read<SessionStore>();
+    await run(
+      () => store.resetPassword(
+        email: _email.text,
+        code: _code.text,
+        newPassword: _password.text,
+      ),
+      message: (error) => authErrorMessage(error, AuthAction.resetPassword),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FormPage(
+      formKey: _formKey,
+      children: [
+        AppWordmark(
+          subtitle: _codeSent
+              ? 'If ${_email.text.trim()} has an account, a 6-digit code is on its way.'
+              : 'Enter your email and we will send you a code to reset your password.',
+        ),
+        FormGap.large,
+        // Locked once the code is sent: the code is only valid for this address.
+        if (!_codeSent)
+          EmailField(
+            controller: _email,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _sendCode(),
+          )
+        else ...[
+          AppTextField(
+            controller: _code,
+            label: 'Code',
+            icon: Icons.pin_outlined,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            validator: Validators.digits(6, 'The code is 6 digits'),
+          ),
+          FormGap.field,
+          PasswordField(
+            controller: _password,
+            label: 'New password',
+            isNew: true,
+            textInputAction: TextInputAction.next,
+            validator: Validators.compose([
+              Validators.required('Choose a password'),
+              Validators.minLength(8, 'At least 8 characters'),
+            ]),
+          ),
+          FormGap.field,
+          PasswordField(
+            controller: _confirm,
+            label: 'Confirm new password',
+            isNew: true,
+            onSubmitted: (_) => _reset(),
+            validator: Validators.matches(_password, 'Passwords do not match'),
+          ),
+        ],
+        FormGap.section,
+        LoadingButton(
+          label: _codeSent ? 'Reset password' : 'Send code',
+          busy: busy,
+          onPressed: _codeSent ? _reset : _sendCode,
+        ),
+        if (_codeSent)
+          TextButton(
+            onPressed: busy ? null : _sendCode,
+            child: const Text('Send a new code'),
+          ),
+        TextButton(
+          onPressed: busy ? null : () => context.go(loginRoute),
+          child: const Text('Back to sign in'),
+        ),
+      ],
+    );
+  }
+}

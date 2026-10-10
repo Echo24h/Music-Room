@@ -3,7 +3,7 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 
 // Adjust these imports to match your project package structure
 import 'package:app/core/storage/secure_token_storage.dart';
-import 'package:app/features/auth/auth_repository.dart';
+import 'package:app/core/storage/token_storage_service.dart';
 
 import '../mocks/mock_flutter_secure_storage.dart';
 

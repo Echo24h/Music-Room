@@ -14,7 +14,6 @@ export 'database_contracts.dart';
 /// Predicate determining whether an entity is currently pending deletion (e.g. in Outbox or CRDT soft tombstone).
 typedef DeletionPredicate = FutureOr<bool> Function(String table, String id);
 
-// TODO: Change the json to protobuf type
 abstract interface class PatchApiClient {
   /// Fetches sparse column patches for records within a target table.
   ///

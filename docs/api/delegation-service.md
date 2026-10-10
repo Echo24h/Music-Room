@@ -5,17 +5,24 @@ déléguer le contrôle de la lecture sur l'un d'eux à un ami, en licence
 permanente ou limitée à un événement. Implémenté dans
 `internal/delegation/service.go`.
 
-> **Authentification et identifiants (changé).** Chaque RPC de ce service exige
+> **Authentification et identifiants.** Chaque RPC de ce service exige
 > `authorization: Bearer <session_token>` ; sans token c'est `Unauthenticated`
 > (401 en REST), et l'autorisation est décidée avant le handler par
 > `internal/interceptor` ([`docs/authz-enforcement.md`](../authz-enforcement.md)).
 >
-> Les objets se nomment désormais par **UUID public** (`*_public_id`) et non par
-> id interne : les chemins REST ci-dessous le reflètent. Les champs `int64` des
-> requêtes sont **remplis par le serveur** — l'appelant, lui, vient de la
-> session, et un `*_public_id` qui désigne quelqu'un d'autre est refusé. Les
-> tableaux de champs par RPC, plus bas, n'ont pas encore été réécrits dans ce
-> sens ([`docs/todo.md`](../todo.md) §2.2) ; le `.proto` est la référence exacte.
+> Les objets se nomment par **UUID public** (`*_public_id`), jamais par id
+> interne : c'est ce que les chemins REST ci-dessous portent, et ce que le
+> client envoie. Le champ `int64` correspondant (`device_id`, `user_id`...)
+> existe toujours dans le message proto mais n'est **plus envoyé par le
+> client** — il est rempli par le serveur après résolution et vérification du
+> `*_public_id`. Un champ qui désigne l'appelant peut être omis : rempli
+> depuis la session ; y mettre l'UUID de quelqu'un d'autre est refusé en
+> `PermissionDenied`. L'amitié entre `granter`/`grantee` (V.2.2 : *"give the
+> music control to different friends"*) reste une précondition vérifiée dans
+> le **handler**, pas dans le graphe OpenFGA : rien à re-vérifier à la
+> lecture, donc rien à encoder en tuple, mais une conséquence à assumer
+> ailleurs — se désamis ou se bloquer doit activement révoquer les
+> délégations existantes (`policy.go`, Residual de `GrantDeviceControl`).
 
 | RPC | REST | Sujet |
 | --- | --- | --- |
@@ -62,13 +69,15 @@ Une délégation de contrôle de lecture sur un appareil, à un ami.
 Rattache un appareil au compte. Ré-appeler avec le même
 `device_identifier` **met à jour** la ligne existante (upsert) plutôt que
 d'en créer une seconde — pratique pour renommer un appareil ou changer sa
-plateforme déclarée sans le "réenregistrer".
+plateforme déclarée sans le "réenregistrer". **Self-only** :
+`user_public_id` est à la fois le champ vérifié par l'intercepteur
+(`can_manage_devices: self`) et celui qui identifie l'appelant.
 
 **Request** (`RegisterDeviceRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_id` | `int64` (partie de l'URL) | |
+| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
 | `device_identifier` | `string` | Id stable choisi par le client (ex. un UUID généré et stocké localement à l'installation). |
 | `name` | `string` | |
 | `platform` | `string` (`ios`\|`android`\|`web`\|`desktop`) | |
@@ -83,17 +92,22 @@ plateforme déclarée sans le "réenregistrer".
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `user_id <= 0`, `device_identifier`/`name` vide, ou `platform` hors des 4 valeurs listées. |
+| `PermissionDenied` | `user_public_id` fourni ne correspond pas à la session. |
+| `InvalidArgument` | `device_identifier`/`name` vide, ou `platform` hors des 4 valeurs listées. |
 
 ---
 
 ## `ListMyDevices`
 
+**Self-only** (pas de `Require` séparé, juste `user_public_id` en
+`CallerPublicIDField`) : impossible de lister les appareils de quelqu'un
+d'autre, quel que soit son id.
+
 **Request** (`ListMyDevicesRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_id` | `int64` (partie de l'URL) | |
+| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
 
 **Response** (`ListMyDevicesResponse`)
 
@@ -105,7 +119,7 @@ plateforme déclarée sans le "réenregistrer".
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `user_id <= 0`. |
+| `PermissionDenied` | `user_public_id` fourni ne correspond pas à la session. |
 
 ---
 
@@ -114,14 +128,16 @@ plateforme déclarée sans le "réenregistrer".
 Délègue le contrôle d'un appareil à un ami. Réservé aux amis (sujet V.2.2 :
 *"give the music control to different friends"*).
 
-**Request** (`GrantDeviceControlRequest`)
+**Request** (`GrantDeviceControlRequest`) — trois objets nommés, trois
+`Requirement` (`policy.go`) qui ne se comportent **pas pareil** sur un id
+inconnu :
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `device_id` | `int64` (partie de l'URL) | |
-| `granter_user_id` | `int64` | Doit être le propriétaire de l'appareil. |
-| `grantee_user_id` | `int64` | Doit être un ami de `granter_user_id` (`friendships`), et différent de lui. |
-| `event_id` | `int64` | `0` = délégation permanente. Sinon, limitée à cet événement. |
+| `device_public_id` | `string` (UUID, partie de l'URL) | |
+| `granter_user_public_id` | `string` (UUID) | Doit être le propriétaire de l'appareil. Peut être omis (rempli depuis la session). |
+| `grantee_user_public_id` | `string` (UUID) | Doit être un ami du granter (`friendships`), et différent de lui. |
+| `event_public_id` | `string` (UUID) | Vide = délégation permanente. Sinon, limitée à cet événement — doit exister. |
 
 **Response** (`GrantDeviceControlResponse`)
 
@@ -133,9 +149,10 @@ Délègue le contrôle d'un appareil à un ami. Réservé aux amis (sujet V.2.2 
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | Un des trois ids requis `<= 0`, ou `granter_user_id == grantee_user_id`. |
-| `PermissionDenied` | `granter_user_id` n'est pas le propriétaire de l'appareil, **ou** `grantee_user_id` n'est pas un ami de `granter_user_id`. |
-| `AlreadyExists` | Une délégation active existe déjà pour ce triplet (appareil, ami, portée) — `device_control_licenses_one_live_per_scope` empêche deux licences actives simultanées identiques. |
+| `InvalidArgument` | `granter_user_public_id == grantee_user_public_id`. |
+| `PermissionDenied` | L'appelant n'est pas le propriétaire de l'appareil (ou `device_public_id` n'existe pas — pas de `NotFound:true` sur cette `Requirement`), **ou** `grantee_user_public_id` n'est pas un ami du granter (précondition vérifiée dans le handler, pas dans le graphe — voir la note en tête de page). |
+| `NotFound` | `grantee_user_public_id` n'existe pas (cette `Requirement`-là n'a pas de `Permission`, juste une résolution + `NotFound:true`), **ou** `event_public_id` fourni mais inexistant. |
+| `AlreadyExists` | Une délégation active existe déjà pour ce triplet (appareil, ami, portée) — `device_control_licenses_one_live_per_scope` empêche deux licences actives simultanées identiques, y compris sous accès concurrent (`tests/control_delegation/test_concurrency.py`). |
 
 ---
 
@@ -145,9 +162,9 @@ Délègue le contrôle d'un appareil à un ami. Réservé aux amis (sujet V.2.2 
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `device_id` | `int64` (partie de l'URL) | |
-| `license_id` | `int64` (partie de l'URL) | |
-| `revoker_user_id` | `int64` (`?revoker_user_id=`) | Doit être le propriétaire de l'appareil. |
+| `device_public_id` | `string` (UUID, partie de l'URL) | |
+| `license_id` | `int64` (partie de l'URL) | Id interne, **pas** un `*_public_id` : aucune `Requirement` ne le vérifie, sa portée vient de la requête SQL ("appartient-il à `device_public_id` ?" — `policy.go`, Residual). |
+| `revoker_user_public_id` | `string` (UUID, `?revoker_user_public_id=`) | Doit être le propriétaire de l'appareil. Peut être omis (rempli depuis la session). |
 
 **Response** (`RevokeDeviceControlResponse`) — vide.
 
@@ -155,9 +172,8 @@ Délègue le contrôle d'un appareil à un ami. Réservé aux amis (sujet V.2.2 
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | Un des trois ids `<= 0`. |
-| `PermissionDenied` | `revoker_user_id` n'est pas le propriétaire de l'appareil. |
-| `NotFound` | Aucune délégation active avec ce `license_id` pour cet appareil (déjà révoquée, ou id inconnu). |
+| `PermissionDenied` | L'appelant n'est pas le propriétaire de l'appareil, **ou `device_public_id` n'existe pas** (pas de `NotFound:true` sur cette `Requirement`) — vérifié désormais par l'intercepteur, **avant** le handler : un non-propriétaire n'atteint plus le `WHERE` SQL qui répondait 404 avant l'intercepteur (`tests/control_delegation/test_revoking.py`). |
+| `NotFound` | `license_id` n'appartient pas à `device_public_id`, ou n'est plus active (déjà révoquée) — la portée SQL, elle, n'a pas changé. |
 
 ---
 
@@ -167,8 +183,8 @@ Délègue le contrôle d'un appareil à un ami. Réservé aux amis (sujet V.2.2 
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `device_id` | `int64` (partie de l'URL) | |
-| `viewer_user_id` | `int64` (`?viewer_user_id=`) | Doit être le propriétaire de l'appareil — contrairement à d'autres RPC de lecture, il n'y a pas de "n'importe qui peut voir les délégations actives d'un appareil qu'il ne possède pas". |
+| `device_public_id` | `string` (UUID, partie de l'URL) | |
+| `viewer_user_public_id` | `string` (UUID, `?viewer_user_public_id=`) | Doit être le propriétaire de l'appareil — contrairement à d'autres RPC de lecture, il n'y a pas de "n'importe qui peut voir les délégations actives d'un appareil qu'il ne possède pas". Peut être omis (rempli depuis la session). |
 
 **Response** (`ListDeviceControlLicensesResponse`)
 
@@ -180,5 +196,4 @@ Délègue le contrôle d'un appareil à un ami. Réservé aux amis (sujet V.2.2 
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `device_id <= 0`. |
-| `PermissionDenied` | `viewer_user_id` n'est pas le propriétaire de l'appareil. |
+| `NotFound` | L'appelant n'est pas le propriétaire de l'appareil, **ou `device_public_id` n'existe pas** — cette `Requirement` porte `NotFound:true` (c'est une lecture, `can_view: owner`), contrairement à [`RevokeDeviceControl`](#revokedevicecontrol) juste au-dessus (même objet `device`, permission différente, comportement différent) : un appareil qui n'est pas le vôtre se comporte comme un appareil inexistant, pas comme un refus qui confirmerait qu'il existe. |

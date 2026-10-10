@@ -163,6 +163,7 @@ const (
 	OriginRegister      = "register"
 	OriginProfileUpdate = "profile_update"
 	OriginFriendAccept  = "friend_accept"
+	OriginUnfriend      = "unfriend"
 	OriginBlock         = "block"
 	OriginUnblock       = "unblock"
 	OriginAvatarUpload  = "avatar_upload"
@@ -170,6 +171,7 @@ const (
 
 	OriginPlaylistCreate     = "playlist_create"
 	OriginPlaylistVisibility = "playlist_visibility"
+	OriginPlaylistLicense    = "playlist_license"
 	OriginPlaylistMember     = "playlist_member"
 	OriginPlaylistCover      = "playlist_cover"
 	OriginPlaylistCoverClear = "playlist_cover_clear"

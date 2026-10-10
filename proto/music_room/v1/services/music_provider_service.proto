@@ -9,42 +9,46 @@ import "music_room/v1/dto/song.proto";
 
 option go_package = "music_room/v1;pbv1";
 
+// Read-only access to the Deezer catalogue: song lookup and search. The
+// catalogue has no owner or visibility, so a valid session is the whole rule.
 service MusicProviderService {
+  // Gets one song from Deezer by its Deezer id.
+  //
+  // Any signed-in user. Queries the Deezer API live; nothing is cached, so the
+  // returned song's `id` is -1.
   rpc GetSong(GetSongRequest) returns (GetSongResponse) {
     option (google.api.http) = {get: "/v1/songs/{id}"};
   }
+  // Searches the Deezer catalogue.
+  //
+  // Any signed-in user. Nothing is cached: a result is persisted only when it
+  // is added to a playlist or suggested to an event, so every `id` is -1.
   rpc SearchSongs(SearchSongsRequest) returns (SearchSongsResponse) {
     option (google.api.http) = {get: "/v1/songs/search"};
   }
 }
 
-// Get a specific song by ID
-
+// A song to look up on Deezer.
 message GetSongRequest {
-  option (command.generate_command) = true;
-  option (command.aggregate_name) = "Song";
-  option (command.is_read_only) = true;
   option (models.generate) = true;
 
-  string id = 1;
+  string id = 1; // the song's Deezer id, not our internal id.
 }
 
+// The song as Deezer describes it.
 message GetSongResponse {
   option (models.generate) = true;
   SongDTO song = 1;
 }
 
-// Search for songs by query
-
+// A free-text Deezer search.
 message SearchSongsRequest {
-  option (command.generate_command) = true;
-  option (command.aggregate_name) = "Song";
-  option (command.is_read_only) = true;
   option (models.generate) = true;
 
-  string query = 1;
+  string query = 1; // empty returns no songs without calling Deezer.
 }
 
+// The matching songs.
 message SearchSongsResponse {
   option (models.generate) = true;
   repeated SongDTO songs = 1;

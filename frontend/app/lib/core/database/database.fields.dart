@@ -2,56 +2,6 @@
 
 part of 'database.dart';
 
-enum AlbumField implements DatabaseField {
-  id('id', PayloadWeight.scalar),
-  artistId('artist_id', PayloadWeight.scalar),
-  title('title', PayloadWeight.scalar),
-  releaseYear('release_year', PayloadWeight.scalar),
-  totalTracks('total_tracks', PayloadWeight.scalar),
-  explicitContent('explicit_content', PayloadWeight.scalar),
-  genreTags('genre_tags', PayloadWeight.composite),
-  editorialNotes('editorial_notes', PayloadWeight.composite),
-  coverArtHiRes('cover_art_hi_res', PayloadWeight.heavyBlob),
-  hydrationStatus('hydration_status', PayloadWeight.scalar),
-;
-
-  const AlbumField(this.columnName, this.weight);
-
-  @override
-  String get tableName => 'albums';
-
-  @override
-  final String columnName;
-
-  @override
-  final PayloadWeight weight;
-}
-
-enum ArtistField implements DatabaseField {
-  id('id', PayloadWeight.scalar),
-  name('name', PayloadWeight.scalar),
-  countryCode('country_code', PayloadWeight.scalar),
-  monthlyListeners('monthly_listeners', PayloadWeight.scalar),
-  verifiedBadge('verified_badge', PayloadWeight.scalar),
-  biographyJson('biography_json', PayloadWeight.composite),
-  socialLinks('social_links', PayloadWeight.composite),
-  avatarImage('avatar_image', PayloadWeight.heavyBlob),
-  headerBannerImage('header_banner_image', PayloadWeight.heavyBlob),
-  hydrationStatus('hydration_status', PayloadWeight.scalar),
-;
-
-  const ArtistField(this.columnName, this.weight);
-
-  @override
-  String get tableName => 'artists';
-
-  @override
-  final String columnName;
-
-  @override
-  final PayloadWeight weight;
-}
-
 enum SongField implements DatabaseField {
   id('id', PayloadWeight.scalar),
   title('title', PayloadWeight.scalar),
@@ -98,14 +48,156 @@ enum UserProfileField implements DatabaseField {
   final PayloadWeight weight;
 }
 
+enum ClockField implements DatabaseField {
+  id('id', PayloadWeight.scalar),
+  barrier('barrier', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const ClockField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'clocks';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
+enum PlaylistField implements DatabaseField {
+  aggregateId('aggregate_id', PayloadWeight.scalar),
+  isDeleted('is_deleted', PayloadWeight.scalar),
+  status('status', PayloadWeight.scalar),
+  title('title', PayloadWeight.scalar),
+  visibility('visibility', PayloadWeight.scalar),
+  editLicense('edit_license', PayloadWeight.scalar),
+  isLoading('is_loading', PayloadWeight.scalar),
+  capabilities('capabilities', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const PlaylistField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'playlists';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
+enum PlaylistViewField implements DatabaseField {
+  aggregateId('aggregate_id', PayloadWeight.scalar),
+  isDeleted('is_deleted', PayloadWeight.scalar),
+  status('status', PayloadWeight.scalar),
+  title('title', PayloadWeight.scalar),
+  visibility('visibility', PayloadWeight.scalar),
+  editLicense('edit_license', PayloadWeight.scalar),
+  isLoading('is_loading', PayloadWeight.scalar),
+  capabilities('capabilities', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const PlaylistViewField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'playlist_views';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
+enum TrackViewField implements DatabaseField {
+  trackId('track_id', PayloadWeight.scalar),
+  playlistId('playlist_id', PayloadWeight.scalar),
+  title('title', PayloadWeight.scalar),
+  artist('artist', PayloadWeight.scalar),
+  durationMs('duration_ms', PayloadWeight.scalar),
+  positionMs('position_ms', PayloadWeight.scalar),
+  isDeleted('is_deleted', PayloadWeight.scalar),
+  isArchived('is_archived', PayloadWeight.scalar),
+  isOver('is_over', PayloadWeight.scalar),
+  restoreSequence('restore_sequence', PayloadWeight.scalar),
+  fractionalKey('fractional_key', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const TrackViewField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'track_views';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
+enum SessionMetadataField implements DatabaseField {
+  key('key', PayloadWeight.scalar),
+  value('value', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const SessionMetadataField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'session_metadata';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
+enum TrackField implements DatabaseField {
+  trackId('track_id', PayloadWeight.scalar),
+  playlistId('playlist_id', PayloadWeight.scalar),
+  title('title', PayloadWeight.scalar),
+  artist('artist', PayloadWeight.scalar),
+  durationMs('duration_ms', PayloadWeight.scalar),
+  positionMs('position_ms', PayloadWeight.scalar),
+  isDeleted('is_deleted', PayloadWeight.scalar),
+  isArchived('is_archived', PayloadWeight.scalar),
+  isOver('is_over', PayloadWeight.scalar),
+  restoreSequence('restore_sequence', PayloadWeight.scalar),
+  fractionalKey('fractional_key', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const TrackField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'tracks';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
 typedef DriftTableSelector = TableInfo<Table, dynamic> Function(AppDatabase db);
 
 abstract final class GeneratedTableSelectors {
   static final Map<String, DriftTableSelector> tableMap = {
-    'albums': (db) => db.albums,
-    'artists': (db) => db.artists,
     'songs': (db) => db.songs,
     'user_profiles': (db) => db.userProfiles,
+    'clocks': (db) => db.clocks,
+    'playlists': (db) => db.playlists,
+    'playlist_views': (db) => db.playlistViews,
+    'track_views': (db) => db.trackViews,
+    'session_metadata': (db) => db.sessionMetadata,
+    'tracks': (db) => db.tracks,
   };
 
   static DriftTableSelector resolve(String tableName) {
@@ -120,10 +212,14 @@ abstract final class GeneratedTableSelectors {
 abstract final class GeneratedTableRegistry {
   /// All registered DatabaseField enum values grouped by SQL table name.
   static final Map<String, List<DatabaseField>> fieldsByTable = {
-    'albums': AlbumField.values,
-    'artists': ArtistField.values,
     'songs': SongField.values,
     'user_profiles': UserProfileField.values,
+    'clocks': ClockField.values,
+    'playlists': PlaylistField.values,
+    'playlist_views': PlaylistViewField.values,
+    'track_views': TrackViewField.values,
+    'session_metadata': SessionMetadataField.values,
+    'tracks': TrackField.values,
   };
 
   /// Resolves a typed DatabaseField from table name and column name.
@@ -139,15 +235,6 @@ abstract final class GeneratedTableRegistry {
   /// Generates default non-null insert values for sparse records of [tableName].
   static Map<String, dynamic> generateSparseDefaults(String tableName, String id) {
     switch (tableName) {
-      case 'albums':
-        return {
-          'artist_id': '',
-          'title': 'Album $id',
-        };
-      case 'artists':
-        return {
-          'name': 'Artist $id',
-        };
       case 'songs':
         return {
           'title': 'Track $id',
@@ -158,6 +245,60 @@ abstract final class GeneratedTableRegistry {
         return {
           'handle': 'user_$id',
           'created_at': DateTime.now().millisecondsSinceEpoch,
+        };
+      case 'clocks':
+        return {
+          'barrier': '',
+        };
+      case 'playlists':
+        return {
+          'is_deleted': false,
+          'status': '',
+          'title': 'Playlist $id',
+          'visibility': '',
+          'edit_license': '',
+          'is_loading': false,
+          'capabilities': '',
+        };
+      case 'playlist_views':
+        return {
+          'is_deleted': false,
+          'status': '',
+          'title': 'PlaylistView $id',
+          'visibility': '',
+          'edit_license': '',
+          'is_loading': false,
+          'capabilities': '',
+        };
+      case 'track_views':
+        return {
+          'playlist_id': '',
+          'title': 'TrackView $id',
+          'artist': 'Unknown Artist',
+          'duration_ms': 0,
+          'position_ms': 0,
+          'is_deleted': false,
+          'is_archived': false,
+          'is_over': 0,
+          'restore_sequence': 0,
+          'fractional_key': '',
+        };
+      case 'session_metadata':
+        return {
+          'value': '',
+        };
+      case 'tracks':
+        return {
+          'playlist_id': '',
+          'title': 'Track $id',
+          'artist': 'Unknown Artist',
+          'duration_ms': 0,
+          'position_ms': 0,
+          'is_deleted': false,
+          'is_archived': false,
+          'is_over': 0,
+          'restore_sequence': 0,
+          'fractional_key': '',
         };
       default:
         return const <String, dynamic>{};

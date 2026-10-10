@@ -5,17 +5,23 @@ visibilité et la validation d'upload). Distinct de
 `internal/user/repository.go`, qui sert les besoins internes de
 `Register`/`OAuthLogin` (`AuthService`) et n'est exposé par aucune RPC.
 
-> **Authentification et identifiants (changé).** Chaque RPC de ce service exige
+> **Authentification et identifiants.** Chaque RPC de ce service exige
 > `authorization: Bearer <session_token>` ; sans token c'est `Unauthenticated`
 > (401 en REST), et l'autorisation est décidée avant le handler par
 > `internal/interceptor` ([`docs/authz-enforcement.md`](../authz-enforcement.md)).
 >
-> Les objets se nomment désormais par **UUID public** (`*_public_id`) et non par
-> id interne : les chemins REST ci-dessous le reflètent. Les champs `int64` des
-> requêtes sont **remplis par le serveur** — l'appelant, lui, vient de la
-> session, et un `*_public_id` qui désigne quelqu'un d'autre est refusé. Les
-> tableaux de champs par RPC, plus bas, n'ont pas encore été réécrits dans ce
-> sens ([`docs/todo.md`](../todo.md) §2.2) ; le `.proto` est la référence exacte.
+> Les objets se nomment par **UUID public** (`*_public_id`), jamais par id
+> interne : c'est ce que les chemins REST ci-dessous portent, et ce que le
+> client envoie dans le corps/la requête. Le champ `int64` correspondant
+> (`user_id`, `blocker_id`...) existe toujours dans le message proto mais
+> n'est **plus envoyé par le client** — il est rempli par le serveur après
+> résolution et vérification du `*_public_id`. Un champ qui désigne
+> l'appelant (ex. `user_public_id` sur les routes self-only) peut être omis :
+> rempli depuis la session ; y mettre l'UUID de quelqu'un d'autre est refusé
+> en `PermissionDenied`. Deux routes gardent un id entier **non converti**,
+> parce que l'objet qu'elles nomment n'est vérifié par aucune permission
+> (juste scopé par la requête SQL) : le `id` de [`GetFriend`](#getfriend) et
+> le `request_id` d'[`AcceptFriendRequest`](#acceptfriendrequest)/[`DeclineFriendRequest`](#declinefriendrequest).
 
 | RPC | REST | Sujet |
 | --- | --- | --- |
@@ -114,17 +120,18 @@ Renvoyé par `ListBlockedUsers`.
 
 ## `GetUser`
 
-Lit un profil, filtré champ par champ selon la relation entre `viewer_id`
-et `id` — c'est cette RPC qui implémente les "3 niveaux de confidentialité"
-du sujet (`public`/`friends`/`private`, voir
+Lit un profil, filtré champ par champ selon la relation entre le viewer
+(l'appelant, toujours authentifié — plus de notion de viewer anonyme, voir
+ci-dessous) et `public_id` — c'est cette RPC qui implémente les "3 niveaux
+de confidentialité" du sujet (`public`/`friends`/`private`, voir
 [§Visibilité](#visibilité-du-profil)).
 
 **Request** (`GetUserRequest`)
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `id` | `int64` (partie de l'URL) | oui | Utilisateur consulté. |
-| `viewer_id` | `int64` (`?viewer_id=`) | non | `0` (ou absent) = viewer anonyme : seuls les champs `public` passent, comme pour un stranger. |
+| `public_id` | `string` (UUID, partie de l'URL) | oui | Utilisateur consulté. |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | L'appelant ; peut être omis (rempli depuis la session), mais y mettre l'UUID de quelqu'un d'autre est refusé (`PermissionDenied`). |
 
 **Response** (`GetUserResponse`)
 
@@ -136,8 +143,9 @@ du sujet (`public`/`friends`/`private`, voir
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `id <= 0`. |
-| `NotFound` | Aucun utilisateur actif avec cet id (compte supprimé compris). |
+| `Unauthenticated` | Pas de token de session valide — il n'existe plus de lecture "anonyme" : chaque appel authentifie un viewer réel (voir [`tests/test_interceptor.py`](../../tests/test_interceptor.py)). |
+| `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | Aucun utilisateur actif avec ce `public_id` (compte supprimé compris), **ou** viewer et cible se sont mutuellement bloqués (`can_view_profile: anyone but not blocked`) — même confusion volontaire "n'existe pas"/"pas visible" que sur les autres services. |
 
 ### Visibilité du profil
 
@@ -146,9 +154,9 @@ Trois niveaux (`user_profiles.*_visibility`, un enum par champ) : `public`,
 
 | Relation | Condition |
 | --- | --- |
-| `self` | `viewer_id == id` (et `viewer_id != 0`) — voit **toujours tout**, quelle que soit la visibilité configurée. |
-| `friend` | `viewer_id != id`, et `friendships` contient la paire (`AreFriends`). |
-| `stranger` | tout le reste, y compris `viewer_id == 0` (anonyme). |
+| `self` | le viewer (résolu depuis la session) consulte son propre profil — voit **toujours tout**, quelle que soit la visibilité configurée. |
+| `friend` | viewer différent de la cible, et `friendships` contient la paire (`AreFriends`). |
+| `stranger` | tout le reste — n'importe quel autre compte authentifié. Il n'y a plus de relation "anonyme" : voir [`GetUser`](#getuser). |
 
 Un champ passe si `visibility == public`, ou si `visibility == friends` **et**
 `relation == friend`, ou si `relation == self` (`access.go:visibleTo`).
@@ -171,26 +179,35 @@ ligne `user_profiles` n'est créée à l'inscription) :
 
 ## `UpdateUserProfile`
 
-Met à jour le profil et/ou sa visibilité, par le propriétaire uniquement
-(implicite : `user_id` c'est le viewer, toujours vu en `self`). Upsert :
+Met à jour le profil et/ou sa visibilité — **self-only** : `user_public_id`
+est à la fois le champ vérifié par l'intercepteur et celui qui identifie
+l'appelant (`policy.go`), donc il ne peut jamais désigner que la session
+elle-même ; il n'y a pas de "propriétaire ≠ appelant" à ce niveau. Upsert :
 crée la ligne `user_profiles` au premier appel.
 
-**Request** (`UpdateUserProfileRequest`) — **mise à jour partielle : une
-chaîne vide sur n'importe quel champ veut dire "inchangé", pas "vider"**
-(même compromis que `db/query/profiles.sql:UpsertUserProfile`, qui pose
-chaque paramètre en `COALESCE(param, colonne_actuelle)`). Il n'existe pas
-aujourd'hui de moyen d'effacer un champ déjà renseigné.
+**Request** (`UpdateUserProfileRequest`) — **mise à jour partielle.** Les
+sept champs du profil sont `optional` (présence explicite) :
+
+- **absent** (non envoyé, ou omis du JSON) : la colonne est inchangée ;
+- **présent et vide** (`""`) : la colonne est **effacée** (NULL) ;
+- **présent avec une valeur** : la colonne prend cette valeur.
+
+Côté SQL, `db/query/profiles.sql:UpsertUserProfile` reçoit un booléen
+`set_<champ>` par champ, en plus de sa valeur, au lieu de l'ancien
+`COALESCE(param, colonne_actuelle)` qui ne permettait jamais de vider un champ.
+Les visibilités restent des chaînes simples où `""` veut dire « inchangé » :
+une portée a toujours une valeur.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_id` | `int64` (partie de l'URL) | Propriétaire du profil. |
-| `first_name` | `string` | |
-| `last_name` | `string` | |
-| `bio` | `string` | |
-| `birth_date` | `string` (`YYYY-MM-DD`) | Rejeté (`InvalidArgument`) si non vide et mal formé. |
-| `city` | `string` | |
-| `country_code` | `string` | Contrainte base : deux lettres majuscules (`user_profiles_country_code_check`) — violée, `InvalidArgument`. |
-| `phone_number` | `string` | |
+| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session) ; y mettre l'UUID de quelqu'un d'autre est refusé. |
+| `first_name` | `optional string` | |
+| `last_name` | `optional string` | |
+| `bio` | `optional string` | |
+| `birth_date` | `optional string` (`YYYY-MM-DD`) | Rejeté (`InvalidArgument`) si non vide et mal formé ; `""` l'efface. |
+| `city` | `optional string` | |
+| `country_code` | `optional string` | Contrainte base : deux lettres majuscules (`user_profiles_country_code_check`) — violée, `InvalidArgument`. `""` l'efface. |
+| `phone_number` | `optional string` | |
 | `first_name_visibility` | `string` (`public`\|`friends`\|`private`) | |
 | `last_name_visibility` | `string` | |
 | `bio_visibility` | `string` | |
@@ -209,8 +226,8 @@ aujourd'hui de moyen d'effacer un champ déjà renseigné.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `user_id <= 0` ; une valeur de `*_visibility` hors de `public`/`friends`/`private` ; `birth_date` mal formée. |
-| `NotFound` | `user_id` inexistant. |
+| `PermissionDenied` | `user_public_id` fourni ne correspond pas à la session — refusé avant même d'atteindre le profil, donc il n'y a plus de "cible inconnue" distincte : voir [`tests/user/test_not_found.py`](../../tests/user/test_not_found.py). |
+| `InvalidArgument` | Une valeur de `*_visibility` hors de `public`/`friends`/`private` ; `birth_date` mal formée. |
 
 ---
 
@@ -219,13 +236,13 @@ aujourd'hui de moyen d'effacer un champ déjà renseigné.
 Remplace **tout** l'ensemble de préférences (delete + reinsert dans une
 transaction) — ce n'est jamais un ajout ni une mise à jour d'une seule
 préférence : le client renvoie l'état complet de son sélecteur de genres à
-chaque appel.
+chaque appel. **Self-only**, même raisonnement qu'[`UpdateUserProfile`](#updateuserprofile).
 
 **Request** (`SetMusicPreferencesRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_id` | `int64` (partie de l'URL) | |
+| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
 | `preferences` | `MusicPreferenceDTO[]` | `deezer_genre_id` et `genre_name` obligatoires (mais `id` du DTO n'est pas utilisé en entrée) ; `weight` doit être entre 1 et 5. Liste vide = tout effacer. |
 
 **Response** (`SetMusicPreferencesResponse`)
@@ -238,18 +255,20 @@ chaque appel.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `user_id <= 0` ; un élément a `deezer_genre_id <= 0` ou `weight` hors `[1,5]`. |
-| `NotFound` | `user_id` inexistant. |
+| `PermissionDenied` | `user_public_id` fourni ne correspond pas à la session. |
+| `InvalidArgument` | Un élément a `deezer_genre_id <= 0` ou `weight` hors `[1,5]`. |
 
 ---
 
 ## `UploadAvatar`
 
+**Self-only**, même raisonnement qu'[`UpdateUserProfile`](#updateuserprofile).
+
 **Request** (`UploadAvatarRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_id` | `int64` (partie de l'URL) | |
+| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
 | `image_data` | `bytes` (base64 en JSON) | L'image originale, telle qu'envoyée par le client. |
 | `content_type` | `string` | `image/png` \| `image/jpeg` \| `image/webp` uniquement. |
 
@@ -263,8 +282,8 @@ chaque appel.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `user_id <= 0` ; `content_type` non supporté ; `image_data` vide ou > 5 Mio ; ou octets qui ne décodent pas comme une image (refusés par `image-service`). |
-| `NotFound` | `user_id` inexistant. |
+| `PermissionDenied` | `user_public_id` fourni ne correspond pas à la session. |
+| `InvalidArgument` | `content_type` non supporté ; `image_data` vide ou > 5 Mio ; ou octets qui ne décodent pas comme une image (refusés par `image-service`). |
 | `Internal` | `image-service` injoignable, ou échec d'écriture disque/base. |
 
 ### Avatar
@@ -294,13 +313,13 @@ par le backend sous `GET /media/{avatar_storage_key}`.
 ## `DeleteAvatar`
 
 Retire l'avatar courant. Idempotent : appeler sans avatar existant reste un
-succès.
+succès. **Self-only**, même raisonnement qu'[`UpdateUserProfile`](#updateuserprofile).
 
 **Request** (`DeleteAvatarRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_id` | `int64` (partie de l'URL) | |
+| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
 
 **Response** (`DeleteAvatarResponse`)
 
@@ -312,23 +331,24 @@ succès.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `user_id <= 0`. |
-| `NotFound` | `user_id` inexistant. |
+| `PermissionDenied` | `user_public_id` fourni ne correspond pas à la session. |
 
 ---
 
 ## `GetFriends`
 
-Liste des amis de `user_id`. Pas de filtrage par visibilité : être dans la
-liste d'amis de quelqu'un n'est pas lui-même un champ soumis à
-`*_visibility` (écart potentiel — voir la note d'authentification globale,
-n'importe qui connaissant `user_id` peut appeler cette RPC).
+Liste des amis de l'appelant. **Self-only** : `user_public_id` identifie
+l'appelant (pas de `Require` séparé dans `policy.go`, juste le champ
+caller), donc il ne reste plus possible de lister la liste d'amis de
+quelqu'un d'autre en changeant l'id dans l'URL — contrairement à l'ancien
+comportement avant l'intercepteur (l'"écart potentiel" que cette section
+mentionnait est refermé).
 
 **Request** (`GetFriendsRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_id` | `int64` (partie de l'URL) | |
+| `user_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
 
 **Response** (`GetFriendsResponse`)
 
@@ -340,23 +360,30 @@ n'importe qui connaissant `user_id` peut appeler cette RPC).
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `user_id <= 0`. |
+| `PermissionDenied` | `user_public_id` fourni ne correspond pas à la session. |
 
 ---
 
 ## `GetFriend`
 
-Détail d'**un** ami, scopé aux propres amitiés de `viewer_id` — "pas mon
-ami" et "n'existe pas" reviennent tous les deux en `NotFound`, comme
+Détail d'**un** ami, scopé aux propres amitiés du viewer — "pas mon ami" et
+"n'existe pas" reviennent tous les deux en `NotFound`, comme
 `PlaylistService.GetPlaylist` confond "playlist privée" et "playlist
 inexistante".
+
+**La seule route de ce service dont l'id "objet" n'est pas un `*_public_id`** :
+`id` reste l'id interne de l'AMI consulté, en clair dans le chemin — parce
+qu'aucune permission OpenFGA ne le vérifie (`policy.go` : pas de `Require`,
+juste `viewer_public_id` en `CallerPublicIDField`), la portée vient
+entièrement de la requête SQL ("cette amitié appartient-elle au viewer ?"),
+qui n'a pas besoin de l'UUID public pour ça.
 
 **Request** (`GetFriendRequest`)
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `id` | `int64` (partie de l'URL) | oui | L'ami consulté. |
-| `viewer_id` | `int64` (`?viewer_id=`) | oui | Celui qui consulte — contrairement à `GetUser`, `0` n'est pas une valeur valable ici (on ne peut pas être "l'ami" de personne). |
+| `id` | `int64` (partie de l'URL) | oui | L'ami consulté — id interne, **pas** un `*_public_id` (voir ci-dessus). |
+| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Celui qui consulte ; peut être omis (rempli depuis la session). |
 
 **Response** (`GetFriendResponse`)
 
@@ -368,8 +395,9 @@ inexistante".
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `id <= 0` ou `viewer_id <= 0`. |
-| `NotFound` | `id` n'existe pas, ou n'est pas ami avec `viewer_id`. |
+| `InvalidArgument` | `id <= 0`. |
+| `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | `id` n'existe pas, ou n'est pas ami avec le viewer. |
 
 ---
 
@@ -384,8 +412,8 @@ partiel `friend_requests_one_open_per_pair` rejeter une demande croisée
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `requester_id` | `int64` (partie de l'URL) | Qui envoie. |
-| `addressee_id` | `int64` | Qui reçoit. Doit être un utilisateur actif existant, et différent de `requester_id`. |
+| `requester_public_id` | `string` (UUID, partie de l'URL) | Qui envoie ; peut être omis (rempli depuis la session). |
+| `addressee_public_id` | `string` (UUID) | Qui reçoit. Doit être un utilisateur actif existant, et différent du requester. |
 | `message` | `string` | Optionnel, joint à la demande. |
 
 **Response** (`SendFriendRequestResponse`)
@@ -398,20 +426,21 @@ partiel `friend_requests_one_open_per_pair` rejeter une demande croisée
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `requester_id`/`addressee_id` manquants, ou `requester_id == addressee_id`. |
-| `NotFound` | `addressee_id` inexistant. |
+| `InvalidArgument` | `requester_public_id == addressee_public_id`. |
+| `PermissionDenied` | `can_send_friend_request` refusé sur `addressee_public_id` — soit l'un des deux a bloqué l'autre (`user_blocks`, dans n'importe quel sens, l'appelant ne sait pas lequel), **soit `addressee_public_id` n'existe pas** : sa `Requirement` (`policy.go`) ne porte pas `NotFound:true`, contrairement à la plupart des lectures — un destinataire inconnu se comporte donc comme un blocage, pas comme un 404. |
 | `AlreadyExists` | Déjà amis, **ou** une demande `pending` existe déjà entre les deux, dans n'importe quel sens. |
-| `PermissionDenied` | L'un des deux a bloqué l'autre (`user_blocks`, dans n'importe quel sens) — l'appelant ne sait pas lequel. |
 
 ---
 
 ## `ListFriendRequests`
 
+**Self-only**, même raisonnement que [`GetFriends`](#getfriends).
+
 **Request** (`ListFriendRequestsRequest`)
 
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
-| `user_id` | `int64` (partie de l'URL) | oui | |
+| `user_public_id` | `string` (UUID, partie de l'URL) | non | Peut être omis (rempli depuis la session). |
 | `direction` | `string` (`?direction=`) | non | `incoming` (défaut si omis) ou `outgoing`. Toute autre valeur → `InvalidArgument`. |
 
 **Response** (`ListFriendRequestsResponse`)
@@ -424,22 +453,26 @@ partiel `friend_requests_one_open_per_pair` rejeter une demande croisée
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `user_id <= 0` ; `direction` ni `incoming` ni `outgoing`. |
+| `PermissionDenied` | `user_public_id` fourni ne correspond pas à la session. |
+| `InvalidArgument` | `direction` ni `incoming` ni `outgoing`. |
 
 ---
 
 ## `AcceptFriendRequest`
 
-Accepte une demande **encore pending**, adressée à `addressee_id` — deux
+Accepte une demande **encore pending**, adressée à l'appelant — deux
 opérations dans la même transaction : marquer la demande acceptée, puis
-créer la ligne `friendships` canonique (`user_a_id < user_b_id`).
+créer la ligne `friendships` canonique (`user_a_id < user_b_id`). `request_id`
+reste un id interne en clair dans le chemin, même raison que
+[`GetFriend`](#getfriend) : pas de `Require` OpenFGA dessus, la portée vient
+de la requête SQL ("cette demande est-elle adressée à l'appelant ?").
 
 **Request** (`AcceptFriendRequestRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `request_id` | `int64` (partie de l'URL) | |
-| `addressee_id` | `int64` | Doit être l'addressee de **cette** demande. |
+| `request_id` | `int64` (partie de l'URL) | Id interne, pas un `*_public_id`. |
+| `addressee_public_id` | `string` (UUID) | Peut être omis (rempli depuis la session) ; doit être l'addressee de **cette** demande. |
 
 **Response** (`AcceptFriendRequestResponse`)
 
@@ -451,8 +484,9 @@ créer la ligne `friendships` canonique (`user_a_id < user_b_id`).
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `request_id`/`addressee_id` manquants. |
-| `NotFound` | `request_id` inexistant, `addressee_id` n'est pas l'addressee de cette demande, ou la demande n'est plus `pending` (déjà acceptée/refusée/annulée) — une seule erreur pour les trois cas, la requête SQL sous-jacente ne distingue pas. |
+| `InvalidArgument` | `request_id` manquant. |
+| `PermissionDenied` | `addressee_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | `request_id` inexistant, l'appelant n'est pas l'addressee de cette demande, ou la demande n'est plus `pending` (déjà acceptée/refusée/annulée) — une seule erreur pour les trois cas, la requête SQL sous-jacente ne distingue pas. |
 
 ---
 
@@ -465,8 +499,8 @@ de créer une amitié.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `request_id` | `int64` (partie de l'URL) | |
-| `addressee_id` | `int64` | |
+| `request_id` | `int64` (partie de l'URL) | Id interne, pas un `*_public_id`. |
+| `addressee_public_id` | `string` (UUID) | Peut être omis (rempli depuis la session). |
 
 **Response** (`DeclineFriendRequestResponse`) — vide.
 
@@ -474,7 +508,8 @@ de créer une amitié.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `request_id`/`addressee_id` manquants. |
+| `InvalidArgument` | `request_id` manquant. |
+| `PermissionDenied` | `addressee_public_id` fourni ne correspond pas à la session. |
 | `NotFound` | Même cas qu'`AcceptFriendRequest`. |
 
 ---
@@ -488,8 +523,8 @@ pas une erreur, c'est l'état que l'appelant voulait.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `blocker_id` | `int64` (partie de l'URL) | |
-| `blocked_id` | `int64` | Doit exister, et être différent de `blocker_id`. |
+| `blocker_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
+| `blocked_public_id` | `string` (UUID) | Doit exister, et être différent de `blocker_public_id`. |
 
 **Response** (`BlockUserResponse`) — vide.
 
@@ -497,8 +532,9 @@ pas une erreur, c'est l'état que l'appelant voulait.
 
 | Code | Quand |
 | --- | --- |
-| `InvalidArgument` | `blocker_id`/`blocked_id` manquants, ou égaux (on ne peut pas se bloquer soi-même). |
-| `NotFound` | `blocked_id` inexistant. |
+| `PermissionDenied` | `blocker_public_id` fourni ne correspond pas à la session. |
+| `InvalidArgument` | `blocker_public_id == blocked_public_id` (on ne peut pas se bloquer soi-même). |
+| `NotFound` | `blocked_public_id` inexistant — cette `Requirement` porte bien `NotFound:true` (`policy.go`), contrairement à celle de [`SendFriendRequest`](#sendfriendrequest) : pas de permission à vérifier ici (bloquer est inconditionnel), juste l'existence de la cible. |
 
 Dans une seule transaction, **dans cet ordre** : rupture de l'amitié
 existante entre les deux (s'il y en avait une), annulation (`status =
@@ -516,26 +552,38 @@ deux sens avant de laisser passer une nouvelle demande.
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `blocker_id` | `int64` (partie de l'URL) | |
-| `blocked_id` | `int64` (partie de l'URL) | |
+| `blocker_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
+| `blocked_public_id` | `string` (UUID, partie de l'URL) | |
 
 **Response** (`UnblockUserResponse`) — vide.
 
-**Erreurs** — aucune : supprimer un blocage inexistant reste un succès
-silencieux (même raisonnement que `Logout` sur un token inconnu).
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | `blocker_public_id` fourni ne correspond pas à la session. |
+| `NotFound` | `blocked_public_id` inexistant (même `NotFound:true` que `BlockUser`). Supprimer un blocage qui n'existait pas (mais dont la cible existe) reste, lui, un succès silencieux — même raisonnement que `Logout` sur un token inconnu. |
 
 ---
 
 ## `ListBlockedUsers`
 
+**Self-only**, même raisonnement que [`GetFriends`](#getfriends).
+
 **Request** (`ListBlockedUsersRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `blocker_id` | `int64` (partie de l'URL) | |
+| `blocker_public_id` | `string` (UUID, partie de l'URL) | Peut être omis (rempli depuis la session). |
 
 **Response** (`ListBlockedUsersResponse`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
 | `blocked_users` | `BlockedUserDTO[]` | Triés par date de blocage décroissante. Le blocage n'est pas symétrique : la liste de `blocked_id` ne contient pas `blocker_id`. |
+
+**Erreurs**
+
+| Code | Quand |
+| --- | --- |
+| `PermissionDenied` | `blocker_public_id` fourni ne correspond pas à la session. |

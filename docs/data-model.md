@@ -464,7 +464,7 @@ The `UPDATE ... RETURNING` takes a row lock on the playlist, which makes revisio
 
 ### 9.3 Concurrent reordering
 
-`position` is `NUMERIC` and set to the **midpoint** of its neighbours, so inserting or moving a song writes exactly one row and never renumbers the rest — two users moving different songs simultaneously do not conflict at all. Two users moving the *same* song are serialised by the revision lock; the loser's client sees the op and rebases. A background job rebalances positions for a playlist when the smallest gap drops below a threshold (repeated midpoints exhaust precision after ~50 inserts into the same slot).
+`position` is `NUMERIC` and set to the **midpoint** of its neighbours, so inserting or moving a song writes exactly one row and never renumbers the rest — two users moving different songs simultaneously do not conflict at all. Two users moving the *same* song are serialised by the revision lock; the loser's client sees the op and rebases. Midpoints are computed as `(a + b) * 0.5`, never `(a + b) / 2`: `NUMERIC` division rounds to a fixed scale (20 digits here), so about 65 moves into the same slot would produce two equal positions, while multiplication is exact (one more digit per halving). No gap ever runs out, so there is no rebalancing job. A move names its place relatively ("after song Y", `MoveSongInPlaylist`), so it stays meaningful after other people's edits and is refused only when the song or its anchor was removed.
 
 Index `(playlist_id, position)`. Duplicate songs in a playlist are **allowed** (no unique on `(playlist_id, song_id)`) — it is legitimate in a DJ set; add the unique index if product decides otherwise.
 

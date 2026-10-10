@@ -23,32 +23,143 @@ option go_package = "music_room/v1;pbv1";
 // docs/permissions.md.
 
 service PlaylistService {
+  // Bidirectional real-time stream: pushes client mutations, receives collaborator events
+  rpc SynchronizePlaylist(stream PlaylistStreamEvent) returns (stream PlaylistStreamEvent);
+
+  // Creates a playlist owned by the caller.
+  //
+  // Any signed-in user. The caller is added as the `owner` member in the same
+  // transaction. Empty visibility means `public`, empty edit_license means
+  // `everyone`.
   rpc CreatePlaylist(CreatePlaylistRequest) returns (CreatePlaylistResponse) {
     option (google.api.http) = {
       post: "/v1/playlists"
       body: "*"
     };
   }
+  // Makes a playlist public or private.
+  //
+  // Owner or admin of the playlist (playlist#can_change_visibility). An
+  // unknown playlist is refused as PERMISSION_DENIED, not NOT_FOUND.
   rpc SetPlaylistVisibility(SetPlaylistVisibilityRequest) returns (SetPlaylistVisibilityResponse) {
     option (google.api.http) = {
       patch: "/v1/playlists/{playlist_public_id}/visibility"
       body: "*"
     };
   }
+  // Sets who may edit the songs: anyone who can view it, or members only.
+  //
+  // Owner or admin of the playlist (playlist#can_change_license). An unknown
+  // playlist is refused as PERMISSION_DENIED. `everyone` never opens a
+  // private playlist: editing still requires being able to view it.
+  rpc SetPlaylistEditLicense(SetPlaylistEditLicenseRequest) returns (SetPlaylistEditLicenseResponse) {
+    option (google.api.http) = {
+      patch: "/v1/playlists/{playlist_public_id}/edit-license"
+      body: "*"
+    };
+  }
+  // Renames the playlist.
+  //
+  // Owner or admin (playlist#can_rename) -- same audience as
+  // SetPlaylistEditLicense/SetPlaylistVisibility, not owner-only. Logs a
+  // `rename` op.
+  rpc RenamePlaylist(RenamePlaylistRequest) returns (RenamePlaylistResponse) {
+    option (google.api.http) = {
+      patch: "/v1/playlists/{playlist_public_id}/name"
+      body: "*"
+    };
+  }
+  // Changes an existing member's role.
+  //
+  // The role is admin | editor | viewer -- never owner, see
+  // TransferPlaylistOwnership. Owner or admin only (playlist#can_manage_members).
+  // The owner's own role cannot be changed here, not even by the owner.
+  rpc SetPlaylistMemberRole(SetPlaylistMemberRoleRequest) returns (SetPlaylistMemberRoleResponse) {
+    option (google.api.http) = {
+      patch: "/v1/playlists/{playlist_public_id}/members/{member_user_public_id}"
+      body: "*"
+    };
+  }
+  // Adds a song from the music provider to the end of the playlist.
+  //
+  // Anyone who may edit the songs (playlist#can_edit_songs: owner, admin,
+  // editor, or any viewer when the edit license is `everyone`). The song is
+  // fetched from Deezer and cached if it is not known yet. Bumps the playlist
+  // revision and logs an `add_song` op.
   rpc AddSongToPlaylist(AddSongToPlaylistRequest) returns (AddSongToPlaylistResponse) {
     option (google.api.http) = {
       post: "/v1/playlists/{playlist_public_id}/songs"
       body: "*"
     };
   }
+  // Removes one entry from the playlist.
+  //
+  // Same edit guard as AddSongToPlaylist. Bumps the revision and logs a
+  // `remove_song` op. An unknown playlist is refused as PERMISSION_DENIED.
   rpc RemoveSongFromPlaylist(RemoveSongFromPlaylistRequest) returns (RemoveSongFromPlaylistResponse) {
     option (google.api.http) = {delete: "/v1/playlists/{playlist_public_id}/songs/{playlist_song_id}"};
   }
+  // Moves one song to just after another, or to the top.
+  //
+  // The subject's own example of concurrent editing. The move is relative,
+  // not "to index N": see MoveSongInPlaylistRequest. Same edit guard as
+  // AddSongToPlaylist; logs a `move_song` op.
+  rpc MoveSongInPlaylist(MoveSongInPlaylistRequest) returns (MoveSongInPlaylistResponse) {
+    option (google.api.http) = {
+      patch: "/v1/playlists/{playlist_public_id}/songs/{playlist_song_id}/position"
+      body: "*"
+    };
+  }
+  // Reorders a song within the playlist using CRDT fractional indexing.
+  rpc ReorderPlaylistSong(ReorderPlaylistSongRequest) returns (ReorderPlaylistSongResponse) {
+    option (google.api.http) = {
+      patch: "/v1/playlists/{playlist_public_id}/songs/{playlist_song_id}/reorder"
+      body: "*"
+    };
+  }
+  // Returns a playlist and its songs in order.
+  //
+  // Anyone who may view it (playlist#can_view: a member, or anyone when it is
+  // public). A missing playlist and a private one the caller cannot see both
+  // answer NOT_FOUND, so the reply never confirms that it exists.
   rpc GetPlaylist(GetPlaylistRequest) returns (GetPlaylistResponse) {
     option (google.api.http) = {get: "/v1/playlists/{playlist_public_id}"};
   }
-  // Invites a user to a private/invited_only playlist so they can find it
-  // and, if the license requires it, edit it. Owner-only.
+  // Lists every playlist the caller may view.
+  //
+  // Their own (any role) plus every public one, site-wide. The authorization
+  // question IS the query -- OpenFGA ListObjects(can_view), not a Go WHERE
+  // clause -- so a playlist this service does not yet know how to check for
+  // is a playlist this RPC cannot leak (docs/todo.md §2). Not paginated.
+  rpc ListPlaylists(ListPlaylistsRequest) returns (ListPlaylistsResponse) {
+    option (google.api.http) = {get: "/v1/playlists"};
+  }
+  // Soft-deletes the playlist.
+  //
+  // Sets deleted_at. Owner-only -- can_delete does not extend to admins,
+  // unlike most other playlist permissions. No cascade: every read and every
+  // id resolution already filters on deleted_at IS NULL, so the playlist
+  // becomes unreachable through every other RPC the instant this commits.
+  rpc DeletePlaylist(DeletePlaylistRequest) returns (DeletePlaylistResponse) {
+    option (google.api.http) = {delete: "/v1/playlists/{playlist_public_id}"};
+  }
+  // Hands the playlist to an existing member.
+  //
+  // Owner-only. The current owner is demoted to admin, not removed -- they
+  // keep day-to-day management, just not can_delete/can_transfer_ownership.
+  rpc TransferPlaylistOwnership(TransferPlaylistOwnershipRequest) returns (TransferPlaylistOwnershipResponse) {
+    option (google.api.http) = {
+      post: "/v1/playlists/{playlist_public_id}/ownership-transfer"
+      body: "*"
+    };
+  }
+  // Invites a user to the playlist.
+  //
+  // The invitee becomes a member, so they can find a private playlist and,
+  // if the license is invited_only, edit it. Owner, admin or editor
+  // (playlist#can_invite); the invitee must be able to receive an invitation
+  // from the caller, so a block between them stops it. No separate accept
+  // step.
   rpc InviteToPlaylist(InviteToPlaylistRequest) returns (InviteToPlaylistResponse) {
     option (google.api.http) = {
       post: "/v1/playlists/{playlist_public_id}/members"
@@ -56,156 +167,364 @@ service PlaylistService {
     };
   }
 
-  // Uploads a cover: image_data goes through the Rust image-service to
-  // produce a square thumbnail, both the original and the thumbnail are
-  // stored, and any previous cover is replaced. Owner-only. Same pattern as
-  // UserService.UploadAvatar (internal/user/service.go).
+  // Uploads or replaces the playlist cover.
+  //
+  // image_data goes through the Rust image-service to produce a square
+  // thumbnail, both the original and the thumbnail are stored, and any
+  // previous cover is replaced. Owner or admin (playlist#can_set_cover).
+  // Same pattern as UserService.UploadAvatar (internal/user/service.go).
   rpc SetPlaylistCover(SetPlaylistCoverRequest) returns (SetPlaylistCoverResponse) {
     option (google.api.http) = {
       post: "/v1/playlists/{playlist_public_id}/cover"
       body: "*"
     };
   }
+  // Removes the playlist cover.
+  //
+  // Owner or admin (playlist#can_set_cover). Idempotent: succeeds when there
+  // is no cover.
   rpc DeletePlaylistCover(DeletePlaylistCoverRequest) returns (DeletePlaylistCoverResponse) {
     option (google.api.http) = {delete: "/v1/playlists/{playlist_public_id}/cover"};
   }
+
+  // Replays the playlist's change log after a given revision.
+  //
+  // Reconnect replay (docs/todo.md §2): a client that was at since_revision
+  // asks for everything after it and applies it in order -- revisions are
+  // gapless, so receiving N+1..N+k proves nothing was missed. Same
+  // visibility gate as GetPlaylist: the op log is not more exposed than the
+  // playlist itself.
+  rpc ListPlaylistOpsSince(ListPlaylistOpsSinceRequest) returns (ListPlaylistOpsSinceResponse) {
+    option (google.api.http) = {get: "/v1/playlists/{playlist_public_id}/ops"};
+  }
 }
 
+// Creates a playlist owned by the caller.
 message CreatePlaylistRequest {
   option (command.generate_command) = true;
   option (command.is_create_aggregate) = true;
   option (command.aggregate_name) = "Playlist";
-  option (models.generate) = true;
 
-  int64 owner_id = 1;
-  string name = 2;
-  string visibility = 3;
+  int64 owner_id = 1; // Filled by the server; clients leave it unset.
+  string name = 2; // must not be empty.
+  string visibility = 3; // public | private, defaults to "public" when empty.
   string edit_license = 4; // everyone | invited_only, defaults to "everyone" when empty.
   string owner_public_id = 5; // the caller; must match the session.
   string playlist_public_id = 6; // client-supplied UUID for offline creation idempotency (optional).
+  string playlist_id = 7;
 }
+
+// The new playlist, with zero songs and revision 0.
 message CreatePlaylistResponse {
-  option (models.generate) = true;
   PlaylistDTO playlist = 1;
 }
 
+// Makes a playlist public or private.
 message SetPlaylistVisibilityRequest {
   option (command.generate_command) = true;
   option (command.aggregate_name) = "Playlist";
   option (command.parent_entity_id_field) = "playlist_public_id";
-  option (models.generate) = true;
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_LWW_REGISTER;
 
-  int64 playlist_id = 1;
-  string visibility = 2;
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  string visibility = 2 [(command.is_mutation) = true]; // public | private
   string playlist_public_id = 3;
+  uint64 lamport_clock = 4 [(command.is_lamport_clock) = true];
+  string client_id = 5;
 }
+
+// The playlist after the change.
 message SetPlaylistVisibilityResponse {
-  option (models.generate) = true;
   PlaylistDTO playlist = 1;
 }
 
+// Sets the playlist's edit license.
+message SetPlaylistEditLicenseRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (command.parent_entity_id_field) = "playlist_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_LWW_REGISTER;
+
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  string edit_license = 2 [(command.is_mutation) = true]; // everyone | invited_only
+  string playlist_public_id = 3;
+  uint64 lamport_clock = 4 [(command.is_lamport_clock) = true];
+  string client_id = 5;
+}
+
+// The playlist after the change.
+message SetPlaylistEditLicenseResponse {
+  PlaylistDTO playlist = 1;
+}
+
+// Renames a playlist.
+message RenamePlaylistRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (command.parent_entity_id_field) = "playlist_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_LWW_REGISTER;
+  option (command.required_all_permissions) = "can_rename";
+
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  string name = 2; // must not be empty.
+  string playlist_public_id = 3;
+  uint64 lamport_clock = 4 [(command.is_lamport_clock) = true];
+  string client_id = 5;
+  string title = 6 [(command.is_mutation) = true];
+}
+
+// The playlist after the rename.
+message RenamePlaylistResponse {
+  PlaylistDTO playlist = 1;
+}
+
+// Changes the role of an existing, non-owner member.
+message SetPlaylistMemberRoleRequest {
+
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  int64 member_user_id = 2; // Filled by the server; clients leave it unset.
+  string role = 3; // admin | editor | viewer
+  string playlist_public_id = 4;
+  string member_user_public_id = 5; // the member whose role changes.
+}
+
+// The member with their new role.
+message SetPlaylistMemberRoleResponse {
+  PlaylistMemberDTO member = 1;
+}
+
+// Adds a song to the end of a playlist.
 message AddSongToPlaylistRequest {
   option (command.generate_command) = true;
   option (command.aggregate_name) = "Playlist";
   option (command.parent_entity_id_field) = "playlist_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_TOMBSTONE_ORSET;
   option (command.is_collection_add) = true;
-  option (models.generate) = true;
+  option (command.target_entity_id_field) = "track_id";
+  option (command.rule) = "maxTracksRule";
+  option (command.required_all_permissions) = "can_edit_songs";
 
-  int64 playlist_id = 1;
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
   int64 deezer_song_id = 2; // The ID of the song from the music provider service, not the internal song ID.
-  int64 user_id = 3;
+  int64 user_id = 3; // Filled by the server; clients leave it unset.
   string playlist_public_id = 4;
   string user_public_id = 5; // the caller; must match the session.
-}
-message AddSongToPlaylistResponse {
-  option (models.generate) = true;
-  PlaylistDTO playlist = 1;
-  repeated PlaylistSongDTO songs = 2;
+  bool allow_duplicate = 6;
+  uint64 lamport_clock = 7 [(command.is_lamport_clock) = true];
+  string client_id = 8;
+  string fractional_key = 9;
+  string playlist_song_id = 10;
+  TrackDTO track_payload = 11 [(command.is_mutation) = true];
+  string track_id = 12;
 }
 
+// The playlist and its songs after the add.
+message AddSongToPlaylistResponse {
+  PlaylistDTO playlist = 1; // counters and revision updated.
+  repeated PlaylistSongDTO songs = 2; // the whole playlist after the add, in order.
+}
+
+// Removes one entry from a playlist.
 message RemoveSongFromPlaylistRequest {
   option (command.generate_command) = true;
   option (command.aggregate_name) = "Playlist";
   option (command.parent_entity_id_field) = "playlist_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_TOMBSTONE_ORSET;
   option (command.is_collection_add) = false;
-  option (models.generate) = true;
+  option (command.target_entity_id_field) = "track_id";
+  option (command.required_all_permissions) = "can_edit_songs";
 
-  int64 playlist_id = 1;
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
   int64 playlist_song_id = 2;
-  int64 user_id = 3;
+  int64 user_id = 3; // Filled by the server; clients leave it unset.
   string playlist_public_id = 4;
   string user_public_id = 5; // the caller; must match the session.
-}
-message RemoveSongFromPlaylistResponse {
-  option (models.generate) = true;
-  PlaylistDTO playlist = 1;
-  repeated PlaylistSongDTO songs = 2;
+  uint64 lamport_clock = 6 [(command.is_lamport_clock) = true];
+  string client_id = 7;
+  string track_id = 8;
 }
 
+// The playlist and its remaining songs after the removal.
+message RemoveSongFromPlaylistResponse {
+  PlaylistDTO playlist = 1; // counters and revision updated.
+  repeated PlaylistSongDTO songs = 2; // every remaining song, in order.
+}
+
+// "Put playlist_song_id right after after_playlist_song_id", 0 meaning the top.
+message MoveSongInPlaylistRequest {
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  int64 playlist_song_id = 2; // PlaylistSongDTO.id
+  int64 after_playlist_song_id = 3; // PlaylistSongDTO.id, 0 = to the top.
+  int64 user_id = 4; // Filled by the server; clients leave it unset.
+  string playlist_public_id = 5;
+  string user_public_id = 6; // the caller; must match the session.
+}
+
+// The playlist and its songs after the move.
+message MoveSongInPlaylistResponse {
+  PlaylistDTO playlist = 1; // revision updated.
+  repeated PlaylistSongDTO songs = 2; // the whole playlist after the move, in order.
+}
+
+// Reorders a song within the playlist using CRDT fractional indexing.
+message ReorderPlaylistSongRequest {
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Playlist";
+  option (command.parent_entity_id_field) = "playlist_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_FRACTIONAL_INDEX;
+  option (command.target_entity_id_field) = "track_id";
+  option (command.required_all_permissions) = "can_edit_songs";
+
+  string playlist_public_id = 1;
+  string playlist_song_id = 2;
+  string fractional_key = 3 [(command.is_fractional_key) = true];
+  uint64 lamport_clock = 4;
+  string client_id = 5;
+  int64 playlist_id = 6;
+  string track_id = 7;
+}
+
+message ReorderPlaylistSongResponse {
+}
+
+message PlaylistStreamEvent {
+  oneof payload {
+    AddSongToPlaylistRequest add_song = 1;
+    RemoveSongFromPlaylistRequest remove_song = 2;
+    ReorderPlaylistSongRequest reorder_song = 3;
+    RenamePlaylistRequest rename_playlist = 4;
+    SetPlaylistVisibilityRequest set_visibility = 5;
+    SetPlaylistEditLicenseRequest set_license = 6;
+  }
+}
+
+// Fetches one playlist with its songs.
 message GetPlaylistRequest {
   option (command.generate_command) = true;
   option (command.aggregate_name) = "Playlist";
+  option (command.parent_entity_id_field) = "playlist_public_id";
   option (command.is_read_only) = true;
-  option (models.generate) = true;
 
-  int64 playlist_id = 1;
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
   int64 viewer_id = 2; // must be able to view the playlist.
   string playlist_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
 }
+
+// A playlist, its songs, and what the caller may do with them.
 message GetPlaylistResponse {
-  option (models.generate) = true;
   PlaylistDTO playlist = 1;
-  repeated PlaylistSongDTO songs = 2;
+  repeated PlaylistSongDTO songs = 2; // ordered by position.
+  // playlist#can_edit_songs for the viewer, so the app shows the add / move /
+  // remove controls only to those who may use them.
+  bool viewer_can_edit_songs = 3;
 }
 
-message InviteToPlaylistRequest {
+// Lists the playlists visible to the caller.
+message ListPlaylistsRequest {
+
+  int64 viewer_id = 1; // Filled by the server; clients leave it unset.
+  string viewer_public_id = 2; // the caller; must match the session.
+}
+
+message ListPlaylistsResponse {
+  repeated PlaylistDTO playlists = 1;
+}
+
+// Soft-deletes a playlist.
+message DeletePlaylistRequest {
   option (command.generate_command) = true;
   option (command.aggregate_name) = "Playlist";
   option (command.parent_entity_id_field) = "playlist_public_id";
-  option (models.generate) = true;
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_PARENT_LIFECYCLE;
+  option (command.target_lifecycle_field) = "status";
+  option (command.lifecycle_field_type) = "PlaylistLifeCycleState";
+  option (command.lifecycle_assigned_value) = "STATUS_DELETED";
+  option (command.required_all_permissions) = "can_delete";
 
-  int64 playlist_id = 1;
-  int64 inviter_user_id = 2; // must be the playlist's owner.
-  int64 invitee_user_id = 3;
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  string playlist_public_id = 2;
+  uint64 lamport_clock = 3 [(command.is_lamport_clock) = true];
+  string client_id = 4;
+}
+
+// The deleted playlist.
+message DeletePlaylistResponse {
+  PlaylistDTO playlist = 1; // deleted_at now set.
+}
+
+// Transfers ownership to an existing member.
+message TransferPlaylistOwnershipRequest {
+
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  int64 new_owner_user_id = 2; // must already be a member (any role but owner).
+  int64 current_owner_user_id = 3; // Filled by the server; clients leave it unset.
+  string playlist_public_id = 4;
+  string new_owner_user_public_id = 5; // must already be a member; not the caller.
+  string current_owner_user_public_id = 6; // the caller; must match the session.
+}
+
+// The playlist with its new owner.
+message TransferPlaylistOwnershipResponse {
+  PlaylistDTO playlist = 1; // owner_id updated.
+}
+
+// Invites a user to a playlist.
+message InviteToPlaylistRequest {
+
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  int64 inviter_user_id = 2; // must be the owner, an admin or an editor.
+  int64 invitee_user_id = 3; // Filled by the server; clients leave it unset.
   string playlist_public_id = 4;
   string inviter_user_public_id = 5; // the caller; must match the session.
-  string invitee_user_public_id = 6;
+  string invitee_user_public_id = 6; // the user to invite; must exist.
 }
+
+// Empty on success.
 message InviteToPlaylistResponse {
-  option (models.generate) = true;
 }
 
+// Uploads a new playlist cover.
 message SetPlaylistCoverRequest {
-  option (command.generate_command) = true;
-  option (command.aggregate_name) = "Playlist";
-  option (command.parent_entity_id_field) = "playlist_public_id";
-  option (models.generate) = true;
 
-  int64 playlist_id = 1;
-  int64 user_id = 2; // must be the playlist's owner.
-  bytes image_data = 3;
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  int64 user_id = 2; // must be the playlist's owner or an admin.
+  bytes image_data = 3; // raw image bytes (base64 in JSON), at most 5 MiB.
   string content_type = 4; // image/png | image/jpeg | image/webp
   string playlist_public_id = 5;
   string user_public_id = 6; // the caller; must match the session.
 }
+
+// The playlist with its new cover.
 message SetPlaylistCoverResponse {
-  option (models.generate) = true;
-  PlaylistDTO playlist = 1;
+  PlaylistDTO playlist = 1; // cover_storage_key points at the new thumbnail.
 }
 
+// Removes the playlist cover.
 message DeletePlaylistCoverRequest {
-  option (command.generate_command) = true;
-  option (command.aggregate_name) = "Playlist";
-  option (command.parent_entity_id_field) = "playlist_public_id";
-  option (models.generate) = true;
 
-  int64 playlist_id = 1;
-  int64 user_id = 2; // must be the playlist's owner.
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  int64 user_id = 2; // must be the playlist's owner or an admin.
   string playlist_public_id = 3;
   string user_public_id = 4; // the caller; must match the session.
 }
+
+// The playlist without a cover.
 message DeletePlaylistCoverResponse {
-  option (models.generate) = true;
-  PlaylistDTO playlist = 1;
+  PlaylistDTO playlist = 1; // cover_storage_key empty.
+}
+
+// Asks for the change log after a known revision.
+message ListPlaylistOpsSinceRequest {
+
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  int64 since_revision = 2; // exclusive: returns ops with revision > this value; 0 = full history.
+  int64 viewer_id = 3; // Filled by the server; clients leave it unset.
+  string playlist_public_id = 4;
+  string viewer_public_id = 5; // the caller; must match the session.
+}
+
+// The ops after since_revision, in increasing revision order.
+message ListPlaylistOpsSinceResponse {
+  repeated PlaylistOpDTO ops = 1;
 }

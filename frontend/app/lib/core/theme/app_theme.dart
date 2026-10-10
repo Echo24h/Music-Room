@@ -40,7 +40,7 @@ abstract final class AppTheme {
         centerTitle: true,
       ),
 
-      // Global text field styling (matches the search bar in PlaylistPage)
+      // Global text field styling
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: colorScheme.surfaceContainerLow,

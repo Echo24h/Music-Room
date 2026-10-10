@@ -6,7 +6,7 @@ fast-forward: nothing on `dev` is rewritten or dropped.
 Depth on each topic lives elsewhere: [`permissions.md`](./permissions.md) (the rules),
 [`authz-sync-guide.md`](./authz-sync-guide.md) (writing tuples),
 [`authz-enforcement.md`](./authz-enforcement.md) (reading them),
-[`todo.md`](./todo.md) §2 (what is still missing, with the code).
+[`todo.md`](./todo.md) §4–§6 (what is still missing, with the code).
 
 ```
 56 files changed, ~5650 insertions, ~870 deletions   (+ 18 new files)
@@ -112,12 +112,12 @@ None of these were introduced here; the first made the backend unbootable.
 
 - **The Python API suite is red: 100 of 118, all 401.** Deliberate. Those tests insert users
   straight into Postgres and call REST with no token, and they cannot log in either because
-  `AuthService` is not registered on the gateway. `todo.md` §2.2 has the fix; it is the first
+  `AuthService` is not registered on the gateway. `todo.md` §8 has the fix; it is the first
   item in `project-state.md` §7.
-- **`/ws` sees no interceptor** and gRPC streams are denied wholesale. `todo.md` §2.1a–b.
+- **`/ws` sees no interceptor** and gRPC streams are denied wholesale. `todo.md` §5.
 - **Four residual checks are marked `PLACEHOLDER`, not written**: per-field profile redaction
   (needs `BatchCheck`), delegated playback (a Check on the event OR one on the device),
-  `events.status`, and `ListObjects` for listings. Each has its code in `todo.md` §2.1.
+  `events.status`, and `ListObjects` for listings. Each has its code in `todo.md` §4 and §6.
 - **`backend/db/sqlc/` is half-tracked** — the directory is gitignored but three of its
   seventeen generated files are in the index, so they show as modifications on every
   regeneration and a fresh clone gets three files out of seventeen. Left as-is: making it

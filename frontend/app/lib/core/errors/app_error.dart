@@ -74,6 +74,13 @@ class ConflictError extends AppError {
   const ConflictError(super.message, {super.originalError, super.stackTrace});
 }
 
+/// The thing asked for does not exist, or the caller may not know it does
+/// (gRPC `NOT_FOUND`: the server folds "hidden from you" into it, e.g. a
+/// profile once a block exists).
+class NotFoundError extends AppError {
+  const NotFoundError(super.message, {super.originalError, super.stackTrace});
+}
+
 /// The request is valid but the current state forbids it (gRPC `FAILED_PRECONDITION`).
 class PreconditionFailedError extends AppError {
   const PreconditionFailedError(super.message, {super.originalError, super.stackTrace});

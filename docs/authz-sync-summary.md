@@ -68,7 +68,7 @@ that document.
 
 **Still not built:** the periodic full reconciliation sweep, and tuple sync for soft deletes
 (no `DeletePlaylist` / `DeleteEvent` / unfriend RPC exists to hook). On the read side,
-[`todo.md`](./todo.md) §2.1 has the list — the per-field profile `BatchCheck`, the delegated
+[`todo.md`](./todo.md) §4–§6 has the list — the per-field profile `BatchCheck`, the delegated
 playback `Check` pair, `ListObjects` for listings, and `/ws`, which no interceptor sees.
 
 Delivery is *eventual* — a `Check` can lag a mutation by the retry backoff.

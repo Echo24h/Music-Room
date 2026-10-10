@@ -89,6 +89,20 @@ func Unblock(blockerPublicID, blockedPublicID string) Change {
 	}
 }
 
+// Unfriend removes the pair of `friend` tuples a deleted friendships row owed.
+//
+// Same pair key as Friendship and Block, so an accept, an unfriend and a block of
+// one pair are applied in the order they happened. Like Block, it is not the
+// whole job: the device grants the friendship authorised are on other objects
+// and need their own Changes (see Repository.Unfriend).
+func Unfriend(aPublicID, bPublicID string) Change {
+	return Change{
+		ObjectKey: pairKey(aPublicID, bPublicID),
+		Origin:    OriginUnfriend,
+		Deletes:   mirrored(RelFriend, aPublicID, bPublicID),
+	}
+}
+
 // ProfileVisibilityChange makes every field's flags match the profile row.
 //
 // It rewrites ALL seven fields, not just the ones the request touched. Two

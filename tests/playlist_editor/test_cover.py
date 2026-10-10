@@ -3,6 +3,8 @@
 image-service, remplacement propre -- mais réservée au propriétaire de la
 playlist."""
 
+import uuid
+
 
 def test_owner_can_set_the_cover_and_it_is_served(
     create_playlist, set_playlist_cover, fetch_media, make_user
@@ -50,10 +52,22 @@ def test_set_cover_rejects_bytes_that_are_not_an_image(create_playlist, set_play
     assert status == 400
 
 
-def test_set_cover_of_an_unknown_playlist_is_not_found(set_playlist_cover, make_user):
+def test_set_cover_of_an_unknown_playlist_is_denied(
+    api, make_user, auth_headers, tiny_png_base64
+):
+    """set_playlist_cover (la fixture) résout playlist_id via
+    playlist_public_id_of, qui suppose une playlist réellement créée par
+    create_playlist -- pour un id qui n'a jamais existé, un UUID
+    syntaxiquement valide passé directement fait l'affaire. SetPlaylistCover
+    ne porte pas NotFound:true (policy.go, comme RemoveSongFromPlaylist) :
+    403, pas 404 -- voir test_not_found.py."""
     owner = make_user()
-    status, _ = set_playlist_cover(999_999_999, owner)
-    assert status == 404
+    status, _ = api.post(
+        f"/v1/playlists/{uuid.uuid4()}/cover",
+        json={"image_data": tiny_png_base64, "content_type": "image/png"},
+        headers=auth_headers(owner),
+    )
+    assert status == 403
 
 
 def test_setting_the_cover_again_replaces_the_previous_one(

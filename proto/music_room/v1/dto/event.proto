@@ -3,27 +3,37 @@ syntax = "proto3";
 package music_room.v1;
 
 import "models/models.proto";
+import "command/command.proto";
 import "music_room/v1/dto/song.proto";
 
 option go_package = "music_room/v1;pbv1";
 
 // Data types for the event service (Music Track Vote / live playlist).
 
+// A music event (Music Track Vote): a live, voted queue of songs.
 message MusicEventDTO {
   option (models.generate) = true;
 
-  int64 id = 1;
-  string public_id = 2;
-  int64 host_id = 3;
+  int64 id = 1; // internal id; clients use public_id.
+  string public_id = 2; // the UUID clients name this event by.
+  int64 host_id = 3; // internal id of the host.
   int64 source_playlist_id = 4; // 0 = not derived from a playlist.
   string name = 5;
   string description = 6;
   string visibility = 7; // public | private
   string vote_license = 8; // everyone | invited_only | location_time
   string status = 9; // scheduled | live | paused | ended
-  int64 revision = 10;
-  int64 created_at = 11;
-  int64 updated_at = 12;
+  int64 revision = 10; // bumped on every change to the event.
+  int64 created_at = 11; // unix seconds.
+  int64 updated_at = 12; // unix seconds.
+  // When the event is planned to run, unix seconds; 0 = not set (both are
+  // optional on the row). Clients sort events into past / now / upcoming
+  // with these and `status`.
+  int64 starts_at = 13;
+  int64 ends_at = 14;
+  int64 deleted_at = 15; // 0 = not deleted. Set by DeleteEvent.
+  uint64 lamport_clock = 16 [(command.is_lamport_clock) = true];
+  string client_id = 17;
 }
 
 // A member of an event: the host, or a user invited to a private event so
@@ -31,25 +41,30 @@ message MusicEventDTO {
 message EventMemberDTO {
   option (models.generate) = true;
 
-  int64 user_id = 1;
+  int64 user_id = 1; // internal id.
   string display_name = 2;
   string role = 3; // owner | admin | editor | viewer
-  int64 joined_at = 4;
+  int64 joined_at = 4; // unix seconds.
 }
 
 // One song in the live vote queue of an event.
 message EventQueueEntryDTO {
   option (models.generate) = true;
 
-  int64 id = 1;
+  int64 id = 1; // internal id; clients use public_id.
   // The id a client names this entry by when voting for it.
   string public_id = 8;
-  int64 event_id = 2;
+  int64 event_id = 2; // internal id.
   int64 vote_count = 3;
+  // Unix seconds when vote_count reached its current value; breaks ties
+  // (the entry that reached the score first ranks first).
   int64 score_reached_at = 4;
-  int64 suggested_by_id = 5;
-  bool viewer_has_voted = 6;
+  int64 suggested_by_id = 5; // internal id of the user who suggested it.
+  bool viewer_has_voted = 6; // whether the caller has voted for this entry.
   SongDTO song = 7;
+  bool is_deleted = 9;
+  uint64 lamport_clock = 10 [(command.is_lamport_clock) = true];
+  string client_id = 11;
 }
 
 // The "radio station" for an event: what is currently playing, and where.
@@ -58,12 +73,25 @@ message EventQueueEntryDTO {
 message EventPlaybackDTO {
   option (models.generate) = true;
 
-  int64 event_id = 1;
-  int64 current_queue_entry_id = 2; // 0 = nothing playing yet.
+  int64 event_id = 1; // internal id.
+  int64 current_queue_entry_id = 2; // internal id; 0 = nothing playing yet.
   bool is_paused = 3;
-  int32 position_ms = 4;
-  int64 controller_user_id = 5; // 0 = no one has taken control yet.
-  int64 started_at = 6;
-  int64 updated_at = 7;
+  int32 position_ms = 4; // playhead as of updated_at, milliseconds.
+  int64 controller_user_id = 5; // internal id; 0 = no one has taken control yet.
+  int64 started_at = 6; // unix seconds; 0 = not started.
+  int64 updated_at = 7; // unix seconds.
   SongDTO current_song = 8; // set only when current_queue_entry_id != 0.
+  uint64 lamport_clock = 9 [(command.is_lamport_clock) = true];
+  string client_id = 10;
+}
+
+// A song an event has played (or skipped), for its recap.
+message EventPlayedSongDTO {
+  option (models.generate) = true;
+
+  SongDTO song = 1;
+  int64 vote_count = 2; // the votes it had when it played.
+  int64 played_at = 3; // unix seconds; 0 = not recorded.
+  bool skipped = 4; // true if it was skipped rather than played through.
+  string suggested_by_name = 5; // empty when the suggester's account is gone.
 }

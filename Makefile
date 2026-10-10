@@ -49,7 +49,7 @@ FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
 # Targets
 # ==============================================================================
 
-.PHONY: all help check-docker clean fclean re backend frontend \
+.PHONY: all help check-docker clean fclean re backend backend-node2 frontend frontend-second frontend-linux emulator-setup tools doctor \
         backend-build backend-test backend-test-coverage backend-lint tidy \
 	proto-generate proto-clean proto-rebuild dobermann-generate \
 	buf-dep buf-lint buf-format buf-generate buf-breaking buf-clean buf-rebuild \
@@ -57,11 +57,30 @@ FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
         build-runner build-runner-clean rebuild-runner generate \
 		setup-local-configs provision-macos provision-ios provision-all run-macos run-ios \
 		api-test-up api-test-down api-test-deps api-test \
+		seed seed-reset seed-local seed-doc \
 		docker-backend-build docker-backend-test docker-backend-test-integration \
-		docker-backend-lint docker-generate openfga fga-validate fga-model
+		docker-backend-lint docker-generate openfga fga-validate fga-model \
+		activity-logs
 
-## Default target: Build and start Docker containers in detached mode
-all: check-docker proto-rebuild sqlc-rebuild
+## Tools the host-side generation (buf-rebuild, sqlc-rebuild) runs.
+CODEGEN_TOOLS := buf sqlc protoc-gen-go protoc-gen-go-grpc protoc-gen-grpc-gateway \
+	protoc-gen-openapiv2 protoc-gen-dart
+
+## Default target: generate the code on the host, then build and start the
+## Docker containers. The backend image generates its own code
+## (backend/Dockerfile), so without the tools the stack still comes up; only
+## the host copy (IDE, Flutter stubs, make backend) is skipped, loudly.
+all: check-docker
+	@missing=""; for t in $(CODEGEN_TOOLS); do command -v $$t >/dev/null || missing="$$missing $$t"; done; \
+	if [ -z "$$missing" ]; then \
+		$(MAKE) buf-rebuild sqlc-rebuild || exit 1; \
+	else \
+		echo ""; \
+		echo "WARNING: host code generation skipped, missing:$$missing"; \
+		echo "  The Docker stack still builds, but VS Code will show errors and the"; \
+		echo "  Flutter app will not compile. Install them with 'make tools' (see 'make doctor')."; \
+		echo ""; \
+	fi
 	docker compose up --build -d
 
 ## Help target to display available commands
@@ -69,10 +88,15 @@ help:
 	@echo "Usage: make [target]"
 	@echo ""
 	@echo "Available targets:"
+	@echo "  doctor                Check that every tool the install needs is reachable"
+	@echo "  tools                 Install the code generation tools (buf, sqlc, protoc plugins)"
 	@echo "  all                   Build and start Docker containers (default)"
 	@echo "  backend               Start postgres/redis containers and run Go backend"
 	@echo "  check-docker          Verify Docker Compose version (>= $(MIN_COMPOSE_VERSION))"
-	@echo "  frontend              Run Flutter application"
+	@echo "  frontend              Run the Flutter app on an Android emulator (boots one if needed)"
+	@echo "  frontend-second       Same on a second emulator, to test two accounts at once"
+	@echo "  frontend-linux        Run the Flutter app as a Linux desktop window"
+	@echo "  emulator-setup        Create an Android emulator (AVD) if none exists"
 	@echo "  backend-build         Build the Go backend server binary"
 	@echo "  backend-test          Run Go backend unit tests with race detector"
 	@echo "  backend-test-coverage Run Go backend unit tests with HTML coverage report"
@@ -86,6 +110,11 @@ help:
 	@echo "  openfga               Start the OpenFGA server and its database"
 	@echo "  fga-validate          Validate authz/model.fga locally (requires the fga CLI)"
 	@echo "  fga-model             Push authz/model.fga into the running OpenFGA store"
+	@echo "  seed                  Fill the stack with the demo world (docs/init_script_doc.md)"
+	@echo "  seed-reset            DESTRUCTIVE: wipe the database, OpenFGA and images, then seed"
+	@echo "  seed-local            Seed for a backend run on the host (make backend)"
+	@echo "  seed-doc              Rewrite docs/init_script_doc.md from the seeder"
+	@echo "  activity-logs         Tail the most recent activity_logs rows (N=50 for more)"
 	@echo "  clean                 Stop Docker containers and remove build/test artifacts"
 	@echo "  fclean                Full Docker clean (containers, volumes, images, generated code)"
 	@echo "  re                    Rebuild and restart the Docker environment"
@@ -141,9 +170,77 @@ backend-node2:
 	APP_OPENFGA_API_URL=http://localhost:8082 \
 	go run $(MAIN_FILE)
 
-## Run the Flutter frontend app
-frontend:
-	cd $(FRONTEND_DIR) && flutter run
+## Run the Flutter app on an Android emulator (AVD), creating and booting it
+## first when needed. Inside the emulator localhost is the emulator itself;
+## 10.0.2.2 is the host machine, where docker compose publishes the backend.
+##
+## EMULATOR picks the AVD: the machine's first one other than SECOND_EMULATOR
+## (the list is alphabetical, so that one could come first and both targets
+## would share it), or AVD_NAME when there is none. The system image must match
+## the host CPU: an x86_64 image on an ARM host does not boot.
+AVD_NAME      ?= Music_Room_Pixel
+AVD_DEVICE    ?= pixel_4a
+SECOND_EMULATOR ?= Music_Room_Pixel_2
+EMULATOR      ?= $(or $(shell emulator -list-avds 2>/dev/null | grep -vx '$(SECOND_EMULATOR)' | head -n 1),$(AVD_NAME))
+ANDROID_ABI   ?= $(if $(filter aarch64 arm64,$(shell uname -m)),arm64-v8a,x86_64)
+ANDROID_IMAGE ?= system-images;android-36;google_apis;$(ANDROID_ABI)
+ANDROID_BACKEND_HOST ?= 10.0.2.2
+
+## adb serial (emulator-5554...) of the running instance of $(EMULATOR), if any.
+EMULATOR_SERIAL = for s in $$(adb devices | awk '/^emulator-.*device$$/ {print $$1}'); do \
+	[ "$$(adb -s $$s emu avd name 2>/dev/null | head -n 1 | tr -d '\r')" = "$(EMULATOR)" ] \
+	&& echo $$s && break; done
+
+ANDROID_SDK   ?= $(or $(ANDROID_HOME),$(ANDROID_SDK_ROOT),$(HOME)/Android/Sdk)
+
+## Create the $(EMULATOR) AVD if it does not exist. Needs the Android SDK
+## command-line tools (sdkmanager, avdmanager); the SDK itself is not installed
+## here -- Android Studio's SDK Manager does that.
+##
+## sdkmanager only gets the packages that are missing: given one already
+## installed it upgrades it, swapping the emulator and adb binaries out from
+## under a running emulator, which then dies.
+emulator-setup:
+	@if emulator -list-avds 2>/dev/null | grep -qx "$(EMULATOR)"; then \
+		echo "Android emulator present: $(EMULATOR)"; \
+	else \
+		command -v sdkmanager >/dev/null && command -v avdmanager >/dev/null || { \
+			echo "sdkmanager/avdmanager not found: install the Android SDK command-line tools (Android Studio > SDK Manager)"; exit 1; }; \
+		echo "Creating Android emulator $(EMULATOR) ($(ANDROID_IMAGE))..."; \
+		yes | sdkmanager --licenses >/dev/null; \
+		pkgs=""; \
+		[ -x "$(ANDROID_SDK)/platform-tools/adb" ] || pkgs="$$pkgs platform-tools"; \
+		[ -x "$(ANDROID_SDK)/emulator/emulator" ] || pkgs="$$pkgs emulator"; \
+		[ -d "$(ANDROID_SDK)/$(subst ;,/,$(ANDROID_IMAGE))" ] || pkgs="$$pkgs $(ANDROID_IMAGE)"; \
+		[ -z "$$pkgs" ] || sdkmanager $$pkgs || exit 1; \
+		echo no | avdmanager create avd -n "$(EMULATOR)" -k "$(ANDROID_IMAGE)" -d $(AVD_DEVICE) || exit 1; \
+		echo "hw.keyboard=yes" >> "$$HOME/.android/avd/$(EMULATOR).avd/config.ini"; \
+	fi
+
+frontend: emulator-setup $(OPENAPI_OUT)
+	cd $(FRONTEND_DIR) && flutter pub get
+	@# frontend/app/.env (DEV_SESSION_TOKEN, OAuth ids...) with BACKEND_HOST
+	@# swapped for the emulator's view of the host.
+	cd $(FRONTEND_DIR) && { [ -f .env ] && grep -v '^BACKEND_HOST=' .env; \
+		echo "BACKEND_HOST=$(ANDROID_BACKEND_HOST)"; } > .dart_tool/env.android
+	@serial=$$($(EMULATOR_SERIAL)); \
+	if [ -z "$$serial" ]; then \
+		echo "Starting Android emulator $(EMULATOR)..."; \
+		flutter emulators --launch "$(EMULATOR)" || exit 1; \
+		until serial=$$($(EMULATOR_SERIAL)); [ -n "$$serial" ]; do sleep 2; done; \
+		until [ "$$(adb -s $$serial shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done; \
+	fi; \
+	cd $(FRONTEND_DIR) && flutter run -d $$serial --dart-define-from-file=.dart_tool/env.android
+
+## A second emulator next to the first, e.g. to test with two accounts at once.
+## Run it in another terminal once `make frontend` has finished building.
+frontend-second:
+	$(MAKE) frontend EMULATOR=$(SECOND_EMULATOR)
+
+## Run the Flutter app as a Linux desktop window (backend on localhost)
+frontend-linux: $(OPENAPI_OUT)
+	cd $(FRONTEND_DIR) && flutter pub get && flutter run -d linux \
+		$$([ -f .env ] && echo --dart-define-from-file=.env)
 
 ## Build the Go backend binary
 backend-build:
@@ -196,15 +293,72 @@ docker-backend-lint:
 	$(DOCKER_GO) sh -c 'test -z "$$(gofmt -l .)" || { echo "gofmt wants changes in:"; gofmt -l .; exit 1; }'
 	$(DOCKER_GO) go vet ./...
 
-## Regenerate the Go protobuf stubs and db/sqlc in a container
+# ==============================================================================
+# Host toolchain -- what `make` (code generation) and the frontend need
+# ==============================================================================
+
+## Code generation tool versions, shared by `tools` and `docker-generate`.
+BUF_VERSION                ?= v1.47.2
+PROTOC_GEN_GO_VERSION      ?= v1.36.11
+PROTOC_GEN_GO_GRPC_VERSION ?= v1.5.1
+GRPC_GATEWAY_VERSION       ?= v2.30.0
+SQLC_VERSION               ?= v1.30.0
+PROTOC_PLUGIN_VERSION      ?= 25.0.0
+
+## Install the code generation tools on the host (needs Go and Dart/Flutter).
+## They land in $(go env GOPATH)/bin and ~/.pub-cache/bin, which must be on PATH.
+tools:
+	go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
+	go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
+	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
+	go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@$(GRPC_GATEWAY_VERSION)
+	go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-openapiv2@$(GRPC_GATEWAY_VERSION)
+	go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
+	dart pub global activate protoc_plugin $(PROTOC_PLUGIN_VERSION)
+	@echo ""
+	@echo "Done. If 'make doctor' still reports them missing, add to ~/.bashrc:"
+	@echo '  export PATH="$$PATH:$$(go env GOPATH)/bin:$$HOME/.pub-cache/bin"'
+
+## Check that every tool the install guide (INSTALLATION.md) needs is reachable.
+doctor:
+	@ok=1; \
+	check() { if command -v "$$1" >/dev/null 2>&1; then printf '  ok       %s\n' "$$1"; \
+		else printf '  MISSING  %-26s -> %s\n' "$$1" "$$2"; ok=0; fi; }; \
+	echo "Backend:"; \
+	check docker "https://docs.docker.com/engine/install/"; \
+	if docker info >/dev/null 2>&1; then echo "  ok       docker daemon reachable"; \
+		else echo "  FAIL     docker daemon not reachable (started? user in the docker group?)"; ok=0; fi; \
+	check go "https://go.dev/doc/install (only needed for make tools)"; \
+	for t in buf sqlc protoc-gen-go protoc-gen-go-grpc protoc-gen-grpc-gateway protoc-gen-openapiv2 protoc-gen-dart; do \
+		check $$t "make tools"; done; \
+	echo "Frontend:"; \
+	check flutter "https://docs.flutter.dev/get-started/install/linux"; \
+	check adb "Android Studio > SDK Manager > Android SDK Platform-Tools"; \
+	check emulator "Android Studio > SDK Manager > Android Emulator"; \
+	check sdkmanager "Android Studio > SDK Manager > Android SDK Command-line Tools"; \
+	check avdmanager "Android Studio > SDK Manager > Android SDK Command-line Tools"; \
+	if [ -w /dev/kvm ]; then echo "  ok       /dev/kvm (emulator acceleration)"; \
+		else echo "  WARN     /dev/kvm not writable: the emulator will be very slow (sudo usermod -aG kvm \$$USER)"; fi; \
+	[ $$ok = 1 ] && echo "All good." || { echo "Some tools are missing, see INSTALLATION.md."; exit 1; }
+
+## Regenerate the Go protobuf stubs, the served OpenAPI spec and db/sqlc in a
+## container
 ##
-## The Go half of `make generate` only: the Dart stubs and the OpenAPI client
-## need protoc-gen-dart, dart and openapi-generator on the host.
+## The backend half of `make generate` only (buf.gen.backend.yaml, the same
+## template the backend image runs): the Dart stubs and the OpenAPI client
+## need protoc-gen-dart, dart and openapi-generator on the host. The spec is
+## not optional here: internal/apidocs go:embeds it, so go build fails without.
 docker-generate:
 	docker run --rm -v "$(CURDIR):/work" -v $(GO_MOD_VOLUME):/go/pkg/mod \
-		-v $(GO_BUILD_CACHE):/root/.cache/go-build -w /work $(GO_IMAGE) sh -c '\ 		go install github.com/bufbuild/buf/cmd/buf@v1.47.2 && \ 		go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11 && \ 		go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1 && \ 		go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@v2.30.0 && \ 		go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0 && \ 		export PATH=$$PATH:/go/bin && \
-		printf "version: v2\\nplugins:\\n  - local: protoc-gen-go\\n    out: backend/gen/go\\n  - local: protoc-gen-go-grpc\\n    out: backend/gen/go\\n  - local: protoc-gen-grpc-gateway\\n    out: backend/gen/go\\n    opt:\\n      - generate_unbound_methods=true\\n" > /tmp/buf.gen.go.yaml && \
-		buf generate --template /tmp/buf.gen.go.yaml && \
+		-v $(GO_BUILD_CACHE):/root/.cache/go-build -w /work $(GO_IMAGE) sh -c '\
+		go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION) && \
+		go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION) && \
+		go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION) && \
+		go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@$(GRPC_GATEWAY_VERSION) && \
+		go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-openapiv2@$(GRPC_GATEWAY_VERSION) && \
+		go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) && \
+		export PATH=$$PATH:/go/bin && \
+		buf generate --template buf.gen.backend.yaml && \
 		cd backend && sqlc generate'
 
 # ==============================================================================
@@ -227,6 +381,59 @@ fga-model: openfga
 	docker run --rm --network music-room_default -v "$(CURDIR)/authz:/authz" \
 		openfga/cli:latest --api-url http://openfga:8080 \
 		model write --store-id $(FGA_STORE_ID) --file /authz/model.fga
+
+## Tail the most recent activity_logs rows (V.6, docs/authz-enforcement.md
+## §Activity logging). N overrides the row count: make activity-logs N=50
+##
+## resource_type/resource_id are the object a Requirement resolved (never
+## the raw request body -- see the doc for why). platform_snapshot/
+## app_version_snapshot, not selected here, stay NULL: they are derived
+## from device_id, which the interceptor never resolves; metadata carries
+## the raw x-platform/x-device-model/x-app-version headers instead.
+N ?= 20
+activity-logs:
+	docker compose exec postgres psql -U postgres -d music_room -c \
+		"SELECT created_at, action, user_id, resource_type, resource_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(N);"
+
+# ==============================================================================
+# Demo data (backend/cmd/seed) -- docs/init_script_doc.md lists what it creates
+# ==============================================================================
+
+# DOCKER_GO_NET plus the image volume the backend serves /media from, so the
+# seeded avatars and covers land where the backend container reads them.
+DOCKER_GO_SEED = docker run --rm \
+	--network music-room_default \
+	-v "$(CURDIR):/work" \
+	-v $(GO_MOD_VOLUME):/go/pkg/mod \
+	-v $(GO_BUILD_CACHE):/root/.cache/go-build \
+	-v music-room_image_data:/data/images \
+	-e APP_DATABASE_URL=postgres://postgres:secret@postgres:5432/music_room?sslmode=disable \
+	-e APP_OPENFGA_API_URL=http://openfga:8080 \
+	-e APP_IMAGE_STORAGE_DIR=/data/images \
+	-w /work/$(BACKEND_DIR) $(GO_IMAGE)
+
+## Fill the database, OpenFGA and the image volume with the demo world.
+## Refuses if it is already there. SEED_ARGS=-offline skips Deezer.
+seed: openfga
+	docker compose up -d --wait postgres
+	$(DOCKER_GO_SEED) go run ./cmd/seed $(SEED_ARGS)
+
+## DESTRUCTIVE: empty every table, every OpenFGA tuple and the image folders,
+## then seed again. Accounts made by hand go too.
+seed-reset: openfga
+	docker compose up -d --wait postgres
+	$(DOCKER_GO_SEED) go run ./cmd/seed -reset $(SEED_ARGS)
+
+## The same as `seed`, for a backend run on the host with `make backend`
+## (localhost URLs, images in backend/data/images). Add SEED_ARGS=-reset to wipe.
+seed-local:
+	docker compose up -d --wait postgres
+	docker compose up -d openfga-init
+	cd $(BACKEND_DIR) && APP_OPENFGA_API_URL=http://localhost:8082 go run ./cmd/seed $(SEED_ARGS)
+
+## Rewrite docs/init_script_doc.md from the seeder (no database needed)
+seed-doc:
+	$(DOCKER_GO) go run ./cmd/seed -doc ../docs/init_script_doc.md
 
 # ==============================================================================
 # Python API integration tests (tests/) -- black-box, over the REST gateway
@@ -271,7 +478,7 @@ re: fclean all
 # Protocol Buffers & Dobermann Code Generation
 # ==============================================================================
 PROTOC            ?= protoc
-PROTO_INCLUDES    := -I proto -I third_party/googleapis -I packages/dobermann/submodules/gooddogs/annotations -I packages/dobermann/submodules/gooddogs/proto
+PROTO_INCLUDES    := -I proto -I third_party -I third_party/googleapis -I packages/dobermann/submodules/gooddogs/annotations -I packages/dobermann/submodules/gooddogs/proto
 PROTO_FILES       := $(shell find proto -name "*.proto")
 SERVICE_PROTOS    := $(shell find proto -name "*_service.proto")
 DOBERMANN_PLUGIN  := packages/dobermann/plugin/generate_handlers.py
@@ -279,15 +486,20 @@ DOBERMANN_GEN_DIR := $(BACKEND_DIR)/gen/dobermann_gen
 
 ## Generate code from proto using protoc (Go backend, Dart stubs, and Dobermann adapters)
 proto-generate:
-	@mkdir -p $(BACKEND_DIR)/gen/go $(FRONTEND_DIR)/lib/gen
+	@mkdir -p $(BACKEND_DIR)/gen/go $(FRONTEND_DIR)/lib/gen $(BACKEND_DIR)/internal/apidocs
 	$(PROTOC) $(PROTO_INCLUDES) \
 		--go_out=$(BACKEND_DIR)/gen/go \
 		--go-grpc_out=$(BACKEND_DIR)/gen/go \
 		--grpc-gateway_out=$(BACKEND_DIR)/gen/go \
 		--grpc-gateway_opt=generate_unbound_methods=true \
 		--dart_out=grpc:$(FRONTEND_DIR)/lib/gen \
+		--openapiv2_out=$(FRONTEND_DIR)/lib/gen \
+		--openapiv2_opt=allow_merge=true,merge_file_name=api_spec,json_names_for_fields=false \
+		--openapiv2_out=$(BACKEND_DIR)/internal/apidocs \
+		--openapiv2_opt=allow_merge=true,merge_file_name=api_spec,json_names_for_fields=false \
 		$(PROTO_FILES)
 	@$(MAKE) dobermann-generate
+	@$(MAKE) chihuahua-generate
 
 ## Generate Dobermann transport adapters for all services
 dobermann-generate:
@@ -303,6 +515,31 @@ dobermann-generate:
 		--dobermann_out=. \
 		$(SERVICE_PROTOS)
 	@gofmt -w $(DOBERMANN_GEN_DIR)/*.go
+
+## Generate Chihuahua domain models, commands, mappers, and registry
+chihuahua-generate:
+	@mkdir -p $(FRONTEND_DIR)/lib/gen
+	@echo "Generating Chihuahua domain models, commands, mappers, and registry..."
+	@TMP_FILE=$$(mktemp /tmp/drift_commands.XXXXXX.json); \
+	FGA_TMP_FILE=$$(mktemp /tmp/fga_rules.XXXXXX.json); \
+	trap 'rm -f "$$TMP_FILE" "$$FGA_TMP_FILE"' EXIT; \
+	packages/chihuahua/.venv/bin/python packages/chihuahua/plugin/obtain_sql_commands.py $(FRONTEND_DIR)/lib/core/database/sql -o "$$TMP_FILE"; \
+	packages/chihuahua/.venv/bin/python packages/chihuahua/plugin/obtain_fga_permissions.py authz/model.fga -o "$$FGA_TMP_FILE"; \
+	DRIFT_COMMANDS_PATH="$$TMP_FILE" \
+	FGA_RULES_PATH="$$FGA_TMP_FILE" \
+	DRIFT_FOLDER="$(FRONTEND_DIR)/lib/core/database/sql" \
+	FGA_MODEL_FILE="authz/model.fga" \
+	$(PROTOC) $(PROTO_INCLUDES) \
+		--plugin=protoc-gen-dart_model=packages/chihuahua/plugin/protoc-gen-dart_model.sh \
+		--dart_model_out=$(FRONTEND_DIR)/lib/gen \
+		--plugin=protoc-gen-dart_commands=packages/chihuahua/plugin/protoc-gen-dart_commands.sh \
+		--dart_commands_out=$(FRONTEND_DIR)/lib/gen \
+		--plugin=protoc-gen-dart_mappers=packages/chihuahua/plugin/protoc-gen-dart_mappers.sh \
+		--dart_mappers_out=$(FRONTEND_DIR)/lib/gen \
+		--plugin=protoc-gen-dart_registry=packages/chihuahua/plugin/protoc-gen-dart_registry.sh \
+		--dart_registry_out=$(FRONTEND_DIR)/lib/gen \
+		$(PROTO_FILES); \
+	dart format $(FRONTEND_DIR)/lib/gen 2>/dev/null || true
 
 ## Clean generated code and artifacts from proto-generate and dobermann
 proto-clean:
@@ -335,6 +572,33 @@ sqlc-rebuild: sqlc-clean sqlc-generate
 # Frontend Code Generation
 # ==============================================================================
 
+SWAGGER_PATH      ?= $(FRONTEND_DIR)/lib/gen/api_spec.swagger.json
+OPENAPI_OUT       ?= $(FRONTEND_DIR)/lib/gen/openapi_client
+PUB_NAME          ?= openapi_client
+
+## openapi-generator from the host if installed, otherwise its Docker image
+## (run as the current user so the generated files are not root-owned).
+OPENAPI_GENERATOR ?= $(if $(shell command -v openapi-generator),openapi-generator,\
+	docker run --rm -u $(shell id -u):$(shell id -g) -v "$(CURDIR):/work" -w /work \
+	openapitools/openapi-generator-cli:v7.25.0)
+
+## Generate Dart client using openapi-generator
+generate-openapi:
+	$(OPENAPI_GENERATOR) generate \
+		-i $(SWAGGER_PATH) \
+		-g dart \
+		-o $(OPENAPI_OUT) \
+		--additional-properties=pubName=$(PUB_NAME) \
+		--additional-properties=nullableFields=false,legacyDiscriminatorBehavior=false \
+		--global-property=apiTests=false,modelTests=false,apiDocs=false,modelDocs=false
+
+## The app imports the generated client, so frontend targets need it; `make`
+## wipes lib/gen (buf-clean) and only regenerates the proto stubs.
+$(SWAGGER_PATH):
+	$(MAKE) buf-generate
+
+$(OPENAPI_OUT): $(SWAGGER_PATH)
+	$(MAKE) generate-openapi
 ## Generate code using build_runner in the frontend app directory
 build-runner:
 	cd $(FRONTEND_DIR) && dart run build_runner build --delete-conflicting-outputs

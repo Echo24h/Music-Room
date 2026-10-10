@@ -169,17 +169,80 @@ backend:
 The other six are the pre-existing mocked secure-storage tests. The on-device
 keychain test (`integration_test/`) still needs a real device.
 
+## Social sign-in (OAuth)
+
+"Continue with Google / Facebook / 42" is the OAuth authorization-code flow.
+The app does the browser half, the server does the half that needs the client
+secret:
+
+```
+app      1. open the provider's login page   OAuthBrowserFlow.authorize
+                (client_id, redirect_uri, scope, state)  (flutter_web_auth_2)
+provider 2. user logs in, clicks Allow
+provider 3. redirect to redirect_uri?code=…&state=…
+backend     GET /oauth/callback -> 302 musicroom://oauth?code=…&state=…
+                                             internal/auth/oauth/callback.go
+app         flutter_web_auth_2 catches musicroom://, the app checks `state`
+app      4. OAuthLogin(provider, code, redirect_uri)  SessionStore.oauthLogin
+backend  5. code -> access token, with the client secret   oauth/client.go
+backend  6. read the email, find/create the account, return a session
+```
+
+Why the bounce page: Google and Facebook only accept http(s) redirect URIs for
+a client with a secret, and the app can only receive its own `musicroom://`
+scheme. The page copies `code`, `state`, `error` and `error_description` to a
+destination fixed by config (`APP_OAUTH_APP_CALLBACK`), never by the request,
+so it cannot be used as an open redirect.
+
+Files: `features/auth/data/oauth_browser_flow.dart` (login URL, `state`,
+cancel/error handling), `core/models/auth/oauth_provider.dart` (endpoints and
+scopes), `SessionStore.signInWithProvider`, `OAuthButtons`. A closed window or
+"Deny" is `OAuthCancelledError`, which the login page does not report.
+
+### Turning a provider on
+
+1. Register an app with the provider: Google Cloud Console (OAuth client of
+   type *Web application*), Meta for Developers (Facebook Login), 42 intra
+   (Settings → API → Register a new app).
+2. Register this redirect URI there, exactly: the backend's public HTTP
+   address + `/oauth/callback` (local: `http://localhost:8081/oauth/callback`).
+3. Backend: `APP_OAUTH_<PROVIDER>_CLIENT_ID` and `_CLIENT_SECRET` in `.env`.
+   The log line `OAuth providers: [...]` lists what got registered.
+4. App: `OAUTH_<PROVIDER>_CLIENT_ID` in `frontend/app/.env`, and
+   `OAUTH_REDIRECT_URI` equal to step 2. A provider without a client ID shows
+   its button disabled, "(not configured)".
+
+Caveats:
+
+- **Platforms.** iOS, Android and macOS. Windows/Linux would need
+  flutter_web_auth_2's webview setup (`desktop_webview_window`), and web needs
+  an `auth.html` page plus the missing web half below; the buttons say "(not
+  available here)" there.
+- **Phones and emulators.** The redirect URI is opened by the phone's browser,
+  where `localhost` is the phone. Use an address the phone can reach, and for
+  Google (http allowed only for `localhost`) an https one, e.g. a tunnel to
+  port 8081. iOS simulator and macOS can use `localhost`.
+- **No PKCE yet.** On Android another app could register `musicroom://` and
+  read a code on its way back. The `state` check stops forged logins, not
+  that. PKCE (a `code_verifier` sent at step 4 and passed on at step 5) would:
+  one proto field, one form field in `exchangeCode`, and the challenge in
+  `authorizeUrl`.
+
+Tests without real client IDs: `test/auth/oauth_browser_flow_test.dart`
+(URLs, `state`, cancel, errors), the OAuth group in `test/widget_test.dart`
+(buttons on the login page), `oauth/callback_test.go`, and two live tests
+(`test/live`): the bounce page, and, against a backend started with
+placeholder credentials and `LIVE_OAUTH_CONFIGURED_PROVIDER=intra42`, a code
+exchange that reaches 42's real token endpoint and is refused.
+
 ## What is not done
 
 - **No web half.** `AuthService` has no REST mapping on the gateway, so there
   is no `auth_web_source.dart` to swap in by conditional import and a web build
   cannot sign in at all. Fixing it on the client is pointless until the server
-  registers the service on the gateway (`todo.md` §2.2).
-- **OAuth is server-only.** `OAuthLogin` works and the buttons exist, but the
-  browser flow is not wired, and `OAuthLoginResponse` carries no
-  `email_verified` — a client signing in that way cannot tell whether to ask
-  for a code.
-- **Password reset** has no RPC, so the link says so.
+  registers the service on the gateway (`todo.md` §8).
+- **No OAuth client IDs yet.** The flow is wired end to end (above) but no
+  provider app is registered, so every button is disabled.
 - **Streams carry no token.** The interceptor deliberately leaves them
   untouched: the server denies every stream today.
 - Only the session is connected. Playlists, events and the permissions page
