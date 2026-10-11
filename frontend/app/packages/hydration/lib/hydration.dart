@@ -27,6 +27,9 @@ export 'src/contracts/_contracts.dart'
 export 'src/adapters/chihuahua_patch_adapter.dart'
     show ChihuahuaPatchAdapter;
 
+export 'src/core/foreground/hydration_observer_nav.dart'
+    show HydrationNavigatorObserver, HasEntityId;
+
 export 'src/wrapper/hydration.dart'
     show
         Hydration,

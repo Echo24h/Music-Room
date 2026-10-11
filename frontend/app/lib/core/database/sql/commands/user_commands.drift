@@ -1,0 +1,145 @@
+import '../schemas/user.drift';
+import '../schemas/user_views.drift';
+import '../../../../gen/music_room/v1/services/user/user_state.dart';
+
+-- -----------------------------------------------------------------------------
+-- User Root Queries
+-- -----------------------------------------------------------------------------
+
+getUserById WITH UserState.fromDb: SELECT 
+  u.aggregate_id AS aggregateId,
+  u.is_deleted AS isDeleted,
+  u.first_name AS firstName,
+  u.last_name AS lastName,
+  u.bio AS bio,
+  u.birth_date AS birthDate,
+  u.city AS city,
+  u.country_code AS countryCode,
+  u.phone_number AS phoneNumber,
+  u.first_name_visibility AS firstNameVisibility,
+  u.last_name_visibility AS lastNameVisibility,
+  u.bio_visibility AS bioVisibility,
+  u.birth_date_visibility AS birthDateVisibility,
+  u.location_visibility AS locationVisibility,
+  u.phone_visibility AS phoneVisibility,
+  u.preferences_visibility AS preferencesVisibility,
+  u.is_loading AS isLoading
+FROM users u
+WHERE u.aggregate_id = :aggregateId;
+
+getUserViewById WITH UserState.fromDb: SELECT 
+  u.aggregate_id AS aggregateId,
+  u.is_deleted AS isDeleted,
+  u.first_name AS firstName,
+  u.last_name AS lastName,
+  u.bio AS bio,
+  u.birth_date AS birthDate,
+  u.city AS city,
+  u.country_code AS countryCode,
+  u.phone_number AS phoneNumber,
+  u.first_name_visibility AS firstNameVisibility,
+  u.last_name_visibility AS lastNameVisibility,
+  u.bio_visibility AS bioVisibility,
+  u.birth_date_visibility AS birthDateVisibility,
+  u.location_visibility AS locationVisibility,
+  u.phone_visibility AS phoneVisibility,
+  u.preferences_visibility AS preferencesVisibility,
+  u.is_loading AS isLoading
+FROM user_views u
+WHERE u.aggregate_id = :aggregateId;
+
+insertUser: INSERT INTO users (
+  aggregate_id, is_deleted,
+  first_name, last_name, bio, birth_date, city, country_code, phone_number,
+  first_name_visibility, last_name_visibility, bio_visibility, birth_date_visibility,
+  location_visibility, phone_visibility, preferences_visibility,
+  is_loading
+) VALUES (
+  :aggregateId, :isDeleted,
+  :firstName, :lastName, :bio, :birthDate, :city, :countryCode, :phoneNumber,
+  :firstNameVisibility, :lastNameVisibility, :bioVisibility, :birthDateVisibility,
+  :locationVisibility, :phoneVisibility, :preferencesVisibility,
+  :isLoading
+);
+
+deleteUser: DELETE FROM users
+WHERE aggregate_id = :aggregateId;
+
+updateUserProfile: UPDATE users 
+SET first_name = :firstName,
+    last_name = :lastName,
+    bio = :bio,
+    birth_date = :birthDate,
+    city = :city,
+    country_code = :countryCode,
+    phone_number = :phoneNumber,
+    first_name_visibility = :firstNameVisibility,
+    last_name_visibility = :lastNameVisibility,
+    bio_visibility = :bioVisibility,
+    birth_date_visibility = :birthDateVisibility,
+    location_visibility = :locationVisibility,
+    phone_visibility = :phoneVisibility,
+    preferences_visibility = :preferencesVisibility
+WHERE aggregate_id = :aggregateId;
+
+setMusicPreferences: UPDATE users
+SET preferences_visibility = preferences_visibility
+WHERE aggregate_id = :aggregateId;
+
+updateUserCanonicalCapabilities: UPDATE users
+SET capabilities = :capabilities
+WHERE aggregate_id = :aggregateId;
+
+-- -----------------------------------------------------------------------------
+-- User View Commands
+-- -----------------------------------------------------------------------------
+
+clearUserViews: DELETE FROM user_views;
+
+copyCanonicalUsersToViews: INSERT OR REPLACE INTO user_views (
+  aggregate_id, is_deleted,
+  first_name, last_name, bio, birth_date, city, country_code, phone_number,
+  first_name_visibility, last_name_visibility, bio_visibility, birth_date_visibility,
+  location_visibility, phone_visibility, preferences_visibility,
+  is_loading, capabilities
+)
+SELECT 
+  aggregate_id, is_deleted,
+  first_name, last_name, bio, birth_date, city, country_code, phone_number,
+  first_name_visibility, last_name_visibility, bio_visibility, birth_date_visibility,
+  location_visibility, phone_visibility, preferences_visibility,
+  is_loading, capabilities
+FROM users;
+
+upsertUserView: INSERT INTO user_views (
+  aggregate_id, is_deleted,
+  first_name, last_name, bio, birth_date, city, country_code, phone_number,
+  first_name_visibility, last_name_visibility, bio_visibility, birth_date_visibility,
+  location_visibility, phone_visibility, preferences_visibility,
+  is_loading
+) VALUES (
+  :aggregateId, :isDeleted,
+  :firstName, :lastName, :bio, :birthDate, :city, :countryCode, :phoneNumber,
+  :firstNameVisibility, :lastNameVisibility, :bioVisibility, :birthDateVisibility,
+  :locationVisibility, :phoneVisibility, :preferencesVisibility,
+  :isLoading
+) ON CONFLICT(aggregate_id) DO UPDATE SET
+  is_deleted = excluded.is_deleted,
+  first_name = excluded.first_name,
+  last_name = excluded.last_name,
+  bio = excluded.bio,
+  birth_date = excluded.birth_date,
+  city = excluded.city,
+  country_code = excluded.country_code,
+  phone_number = excluded.phone_number,
+  first_name_visibility = excluded.first_name_visibility,
+  last_name_visibility = excluded.last_name_visibility,
+  bio_visibility = excluded.bio_visibility,
+  birth_date_visibility = excluded.birth_date_visibility,
+  location_visibility = excluded.location_visibility,
+  phone_visibility = excluded.phone_visibility,
+  preferences_visibility = excluded.preferences_visibility,
+  is_loading = excluded.is_loading;
+
+deleteUserView: DELETE FROM user_views
+WHERE aggregate_id = :aggregateId;

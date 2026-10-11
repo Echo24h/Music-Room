@@ -37,14 +37,28 @@ class HydrationNavigatorObserver extends NavigatorObserver
 
   /// Inspects [route] for screen-level hydration annotations and triggers eager JIT requests.
   void _hydrateRouteIfRequired(Route<dynamic> route) {
-    // Step 1: Ensure route is a MaterialPageRoute with an accessible builder context
-    if (route is! MaterialPageRoute) return;
+    Widget? widget;
+    final settings = route.settings;
+    if (settings is MaterialPage) {
+      widget = settings.child;
+    } else if (route is MaterialPageRoute) {
+      final context = route.navigator?.context;
+      if (context != null) {
+        try {
+          widget = route.builder(context);
+        } catch (_) {}
+      }
+    } else {
+      try {
+        final dynamic child = (settings as dynamic).child;
+        if (child is Widget) {
+          widget = child;
+        }
+      } catch (_) {}
+    }
 
-    final context = route.navigator?.context;
-    if (context == null) return;
+    if (widget == null) return;
 
-    // Step 2: Build the target destination widget to inspect its runtime type
-    final widget = route.builder(context);
     final immediateFields = Hydration.fieldsForRoute(widget.runtimeType);
 
     // Step 3: Check if this screen type requires immediate foreground hydration

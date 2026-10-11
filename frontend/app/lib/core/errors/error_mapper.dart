@@ -1,5 +1,6 @@
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/errors/not_implemented_errors.dart';
+import 'package:chihuahua/chihuahua.dart';
 import 'server_web_errors.dart';
 import 'package:grpc/grpc.dart';
 
@@ -12,9 +13,10 @@ class ErrorMapper {
       return error;
     }
 
-    // TODO: When Chihuahua is used the grpc errors should not be thrown but ChihuahuaErrors would be thrown instead
-    // This is to be done after chihuahua implementation.
-    //Should be handled by Chihuahua
+    if (error is ChihuahuaException) {
+      return fromChihuahua(error, stackTrace);
+    }
+
     if (error is GrpcError) {
       return fromGrpc(error, stackTrace);
     }
@@ -174,4 +176,79 @@ class ErrorMapper {
         return ServerException(statusCode, message);
     }
   }
+
+  static AppError fromChihuahua(ChihuahuaException error, [StackTrace? stackTrace]) {
+    if (error is ChihuahuaServerException) {
+      if (error.isSessionExpired || error.statusCode == 401 || error.code == 'UNAUTHENTICATED') {
+        return UnauthorizedError(
+          error.message.isNotEmpty ? error.message : 'Session expired. Please log in again.',
+          originalError: error,
+          stackTrace: stackTrace,
+        );
+      }
+      if (error.statusCode == 403 || error.code == 'PERMISSION_DENIED') {
+        return UnauthorizedError(
+          error.message.isNotEmpty ? error.message : 'Permission denied.',
+          originalError: error,
+          stackTrace: stackTrace,
+        );
+      }
+      if (error.statusCode == 404 || error.code == 'NOT_FOUND') {
+        return NotFoundError(
+          error.message.isNotEmpty ? error.message : 'Requested resource not found.',
+          originalError: error,
+          stackTrace: stackTrace,
+        );
+      }
+      if (error.statusCode == 409 || error.code == 'ALREADY_EXISTS') {
+        return ConflictError(
+          error.message.isNotEmpty ? error.message : 'Already exists.',
+          originalError: error,
+          stackTrace: stackTrace,
+        );
+      }
+      if (error.statusCode == 400 || error.code == 'INVALID_ARGUMENT') {
+        return InvalidInputError(
+          error.message.isNotEmpty ? error.message : 'Invalid argument provided.',
+          originalError: error,
+          stackTrace: stackTrace,
+        );
+      }
+      if (error.statusCode == 412 || error.code == 'FAILED_PRECONDITION') {
+        return PreconditionFailedError(
+          error.message.isNotEmpty ? error.message : 'Operation not allowed in the current state.',
+          originalError: error,
+          stackTrace: stackTrace,
+        );
+      }
+      if (error.statusCode >= 500) {
+        return ServerError(
+          error.message.isNotEmpty ? error.message : 'Internal server error.',
+          error.statusCode,
+          originalError: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+    if (error is ChihuahuaAuthException) {
+      return UnauthorizedError(
+        error.message.isNotEmpty ? error.message : 'Session expired. Please log in again.',
+        originalError: error,
+        stackTrace: stackTrace,
+      );
+    }
+    if (error is ChihuahuaNetworkException) {
+      return NetworkError(
+        error.message.isNotEmpty ? error.message : 'No internet connection.',
+        originalError: error,
+        stackTrace: stackTrace,
+      );
+    }
+    return UnknownError(
+      error.message.isNotEmpty ? error.message : 'An unexpected error occurred.',
+      originalError: error,
+      stackTrace: stackTrace,
+    );
+  }
 }
+

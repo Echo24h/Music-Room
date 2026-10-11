@@ -3,6 +3,7 @@ package toolbox
 import (
 	"context"
 	"fmt"
+	"log"
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
@@ -65,6 +66,7 @@ func (p *CommandPipeline) ExecuteCommand(
 	if isDuplicate, err := p.isDuplicateCommand(ctx, meta.CommandID); err != nil {
 		return nil, err
 	} else if isDuplicate {
+		log.Printf("[Dobermann Pipeline] Command %s (Aggregate: %s/%s) is duplicate, skipping execution", meta.CommandID, meta.AggregateType, meta.AggregateID)
 		return p.buildSuccessAck(meta, 0), nil
 	}
 

@@ -2,16 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:chihuahua/chihuahua.dart';
 
+import 'package:fixnum/fixnum.dart';
+import 'package:app/core/database/database.dart' hide Event;
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/services/auth/stores/session_store.dart';
-import 'package:app/aggregates/event/domain/live_event_editor.dart';
+import 'package:app/aggregates/event/domain/event.dart';
+import 'package:app/gen/music_room/v1/services/event/drift_event_persistence.dart';
+import 'package:app/gen/music_room/v1/services/event/event.dart';
+import 'package:app/gen/music_room/v1/services/event/event_repository.dart';
 import 'package:app/aggregates/event/presentation/widgets/live_event_error_messages.dart';
 import 'package:app/aggregates/event/presentation/stores/live_event_store.dart';
 import 'package:app/aggregates/event/presentation/widgets/event_player.dart';
 import 'package:app/aggregates/event/presentation/widgets/suggest_song_sheet.dart';
 import 'package:app/aggregates/event/presentation/widgets/up_next_list.dart';
+import 'package:hydration/hydration.dart';
 import 'package:app/aggregates/event/presentation/widgets/vote_view.dart';
 import 'package:app/services/catalog/catalog_service.dart';
 
@@ -24,8 +30,19 @@ import 'package:app/services/catalog/catalog_service.dart';
 /// between that and the player, whose buttons drive the event's playback; the
 /// music keeps playing from their app whichever view is shown, since the
 /// store, not the view, holds the speaker.
-class LiveEventPage extends StatefulWidget {
+@HydratedRoute()
+@RequireDatabaseFields({
+  EventViewField.status,
+  EventViewField.currentTrackId,
+  EventViewField.positionMs,
+  EventViewField.voteLicense,
+  QueueEntryViewField.voteCount,
+})
+class LiveEventPage extends StatefulWidget implements HasEntityId {
   final String publicId;
+
+  @override
+  String get entityId => publicId;
 
   /// A parameter for tests: the playhead and the progress bar run on it.
   final DateTime Function() now;
@@ -52,7 +69,8 @@ class LiveEventPage extends StatefulWidget {
 enum _View { vote, player }
 
 class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventPage> {
-  late final LiveEventStore _store;
+  LiveEventStore? _store;
+  EventRepository<EventBase>? _repo;
 
   /// The person in control lands on the player: that is what they came for.
   _View _view = _View.player;
@@ -60,47 +78,73 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
   @override
   void initState() {
     super.initState();
-    // The router only lets a signed-in user reach this page.
+    _initStore();
+  }
+
+  Future<void> _initStore() async {
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
     final chihuahua = context.read<ChihuahuaClient>();
-    final editor = LiveEventEditor(
-      client: chihuahua,
-      eventPublicId: widget.publicId,
-      userPublicId: user.publicId,
+    final clockManager = context.read<LocalClockManager?>() ??
+        LocalClockManager(clientId: user.publicId, initialClock: Int64.ZERO);
+    final db = DriftEventPersistenceAdapter(
+      context.read<AppDatabase?>() ?? AppDatabase(),
     );
-    _store = LiveEventStore(
-      editor,
+
+    final repo = context.read<EventRepository<EventBase>?>() ??
+        EventRepository<EventBase>(
+          db: db,
+          client: chihuahua,
+          clockManager: clockManager,
+          aggregateFactory: ({required snapshot, required clockManager}) =>
+              Event.fromPersistence(
+            snapshot: snapshot,
+            clockManager: clockManager,
+          ),
+        );
+    _repo = repo;
+
+    final editor = await repo.mount(widget.publicId);
+    if (!mounted) return;
+
+    final store = LiveEventStore(
+      editor: editor,
+      userPublicId: user.publicId,
       audio: widget.audio,
       now: widget.now,
-    )..start();
+    );
+    setState(() {
+      _store = store;
+    });
+    await store.start();
   }
 
   @override
   void dispose() {
-    _store.stop();
+    _store?.stop();
+    _repo?.unmount(widget.publicId);
     super.dispose();
   }
 
   Future<void> _press(Future<void> Function() action, PlaybackAction kind) =>
       run(action, message: (error) => playbackErrorMessage(error, kind));
 
-  Future<void> _vote(QueueEntry entry) => run(() => _store.vote(entry), message: voteErrorMessage);
+  Future<void> _vote(QueueEntry entry) => run(() => _store!.vote(entry), message: voteErrorMessage);
 
   Future<void> _openSuggest([String query = '']) => showSuggestSongSheet(
         context,
         search: context.read<CatalogService?>() ?? CatalogService(context.read<ChihuahuaClient>()),
-        suggest: _store.suggest,
-        queue: _store.queue,
-        playback: _store.playback,
+        suggest: _store!.suggest,
+        queue: _store!.queue,
+        playback: _store!.playback,
         initialQuery: query,
       );
 
   Widget _voteView() => VoteView(
-        playback: _store.playback,
-        queue: _store.queue,
+        playback: _store!.playback,
+        queue: _store!.queue,
         busy: busy,
         onVote: _vote,
-        onRefresh: _store.refresh,
+        onRefresh: _store!.refresh,
         onSuggest: _openSuggest,
         now: widget.now,
       );
@@ -108,21 +152,29 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
   /// Whether the vote page is what the screen shows: always for a member,
   /// on the Vote tab for the person in control.
   bool get _showsVoteView =>
-      _store.playback.value.hasData && (!_store.canControl.value || _view == _View.vote);
+      _store != null &&
+      _store!.playback.value.hasData &&
+      (!_store!.canControl.value || _view == _View.vote);
 
   @override
   Widget build(BuildContext context) {
+    final store = _store;
+    if (store == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: ValueListenableBuilder(
-          valueListenable: _store.event,
+          valueListenable: store.event,
           builder: (context, state, _) => Text(state.data?.name ?? 'Live event'),
         ),
       ),
       // The suggest button belongs to the vote page; the player has no use
       // for it.
       floatingActionButton: ListenableBuilder(
-        listenable: Listenable.merge([_store.canControl, _store.playback]),
+        listenable: Listenable.merge([store.canControl, store.playback]),
         builder: (context, _) => _showsVoteView
             ? FloatingActionButton(
                 tooltip: 'Suggest a song',
@@ -132,17 +184,17 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
             : const SizedBox.shrink(),
       ),
       body: ListenableBuilder(
-        listenable: Listenable.merge([_store.canControl, _store.playback]),
+        listenable: Listenable.merge([store.canControl, store.playback]),
         builder: (context, _) {
-          final playback = _store.playback.value;
+          final playback = store.playback.value;
           // Until the first answer, it is not known whether this user sees the
           // player at all.
           if (!playback.hasData) {
             return playback.hasError
-                ? _LoadFailed(onRetry: _store.refresh)
+                ? _LoadFailed(onRetry: store.refresh)
                 : const Center(child: CircularProgressIndicator());
           }
-          if (!_store.canControl.value) {
+          if (!store.canControl.value) {
             return _voteView();
           }
           return Column(
@@ -180,10 +232,11 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
   }
 
   Widget _playerView(EventPlayback playback) {
+    final store = _store!;
     final hasTrack = playback.track != null;
     // One command at a time; the restart and seek need a song to act on.
     return RefreshIndicator(
-      onRefresh: _store.refresh,
+      onRefresh: store.refresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
         children: [
@@ -194,21 +247,21 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
             now: widget.now,
             onSeek: busy || !hasTrack
                 ? null
-                : (to) => _press(() => _store.seek(to), PlaybackAction.seek),
+                : (to) => _press(() => store.seek(to), PlaybackAction.seek),
           ),
           const SizedBox(height: 8),
           PlaybackControls(
             isPlaying: playback.isPlaying,
             onPrevious:
-                busy || !hasTrack ? null : () => _press(_store.previous, PlaybackAction.seek),
-            onPlayPause: busy ? null : () => _press(_store.togglePlay, PlaybackAction.playPause),
-            onNext: busy ? null : () => _press(_store.next, PlaybackAction.next),
+                busy || !hasTrack ? null : () => _press(store.previous, PlaybackAction.seek),
+            onPlayPause: busy ? null : () => _press(store.togglePlay, PlaybackAction.playPause),
+            onNext: busy ? null : () => _press(store.next, PlaybackAction.next),
           ),
           const SizedBox(height: 24),
           Text('Up next', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           ValueListenableBuilder(
-            valueListenable: _store.queue,
+            valueListenable: store.queue,
             builder: (context, state, _) => _UpNext(state: state),
           ),
         ],

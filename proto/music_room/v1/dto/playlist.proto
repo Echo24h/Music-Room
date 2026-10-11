@@ -44,6 +44,7 @@ message TrackDTO {
   int64 is_over = 10 [(command.is_monotonic_counter) = true];
   int64 restore_sequence = 11 [(command.is_monotonic_counter) = true];
   string fractional_key = 12 [(command.is_fractional_key) = true];
+  int64 vote_count = 13;
 }
 
 // A playlist (Music Playlist Editor) as the caller is allowed to see it.

@@ -5,6 +5,7 @@ import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/mapping/user.mapping.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/services/auth/stores/session_store.dart';
+import 'package:app/gen/chihuahua/v1/chihuahua.event.dart' as app_events;
 import 'package:app/gen/music_room/v1/services/user_service.pb.dart' as $user_pb;
 
 /// The signed-in user's own profile, for what every tab shows of it (the
@@ -62,7 +63,7 @@ class CurrentUserStore {
         viewerPublicId: userId,
       );
       final (response, _) = await _client.commandContext.call<$user_pb.GetUserRequest, $user_pb.GetUserResponse>(
-        event: 'UserService.GetUser',
+        event: app_events.EventRegistry.userService_getUser,
         request: req,
       );
       if (!_stopped && _loadedFor == userId) {

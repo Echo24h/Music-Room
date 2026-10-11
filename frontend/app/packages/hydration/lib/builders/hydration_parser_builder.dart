@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:build/build.dart';
-import 'package:glob/glob.dart';
 
 Builder hydrationParserBuilder(BuilderOptions options) => HydrationParserBuilder();
 
@@ -17,63 +18,83 @@ class HydrationParserBuilder implements Builder {
     final annotatedElements = <String, _WidgetHydrationInfo>{};
     final classChildrenMap = <String, Set<String>>{};
     final routeScreens = <String>{};
+    final routeImportMap = <String, String>{};
 
-    final dartFiles = Glob('lib/**.dart');
-    await for (final input in buildStep.findAssets(dartFiles)) {
-      if (input.path.endsWith('.g.dart')) continue;
-
-      final unit = await buildStep.resolver.compilationUnitFor(input);
-
-      for (final declaration in unit.declarations) {
-        if (declaration is! ClassDeclaration) continue;
-        String className = '';
-        try {
-          className =
-              (declaration as dynamic).name?.lexeme ??
-              (declaration as dynamic).namePart?.lexeme ??
-              '';
-        } catch (_) {}
-        if (className.isEmpty) continue;
-
-        // Check if class is marked as a Route / Entry screen
-        final isRoute = declaration.metadata.any((m) => m.name.name == 'HydratedRoute');
-        if (isRoute) {
-          routeScreens.add(className);
+    final dartFiles = <File>[];
+    final libDir = Directory('lib');
+    if (libDir.existsSync()) {
+      for (final entity in libDir.listSync(recursive: true)) {
+        if (entity is File &&
+            entity.path.endsWith('.dart') &&
+            !entity.path.endsWith('.g.dart') &&
+            !entity.path.endsWith('screen.hydration.dart')) {
+          dartFiles.add(entity);
         }
-
-        // Check @RequireDatabaseFields
-        for (final meta in declaration.metadata) {
-          if (meta.name.name == 'RequireDatabaseFields') {
-            final args = meta.arguments?.arguments ?? [];
-            if (args.isEmpty) continue;
-
-            final fieldsArg = args.first;
-            final fields = <String>[];
-
-            if (fieldsArg is SetOrMapLiteral) {
-              for (final el in fieldsArg.elements) {
-                fields.add(el.toSource());
-              }
-            }
-
-            var mode = 'PatchFetchMode.atScreenMount';
-            for (final dynamic arg in args) {
-              try {
-                if (arg.name?.label?.name == 'mode') {
-                  mode = arg.expression.toSource();
-                }
-              } catch (_) {}
-            }
-
-            annotatedElements[className] = _WidgetHydrationInfo(fields: fields, mode: mode);
-          }
-        }
-
-        // Collect child widget references inside this class
-        final visitor = _WidgetInstantiationVisitor();
-        declaration.accept(visitor);
-        classChildrenMap[className] = visitor.instantiatedWidgets;
       }
+    }
+
+    for (final file in dartFiles) {
+      try {
+        final content = file.readAsStringSync();
+        if (!content.contains('HydratedRoute') && !content.contains('RequireDatabaseFields')) {
+          continue;
+        }
+
+        final parseResult = parseString(content: content);
+        final unit = parseResult.unit;
+        final relPath = file.path.replaceAll('\\', '/');
+        final packageUri = relPath.startsWith('lib/')
+            ? 'package:app/${relPath.substring(4)}'
+            : 'package:app/$relPath';
+
+        for (final declaration in unit.declarations) {
+          if (declaration is! ClassDeclaration) continue;
+          final className = declaration.namePart.typeName.lexeme;
+          if (className.isEmpty) continue;
+
+          // Check @HydratedRoute
+          final isRoute = declaration.metadata.any((m) => m.name.name == 'HydratedRoute');
+          if (isRoute) {
+            routeScreens.add(className);
+            routeImportMap[className] = packageUri;
+          }
+
+          // Check @RequireDatabaseFields
+          for (final meta in declaration.metadata) {
+            if (meta.name.name == 'RequireDatabaseFields') {
+              final args = meta.arguments?.arguments ?? [];
+              if (args.isEmpty) continue;
+
+              final fieldsArg = args.first;
+              final fields = <String>[];
+
+              if (fieldsArg is SetOrMapLiteral) {
+                for (final el in fieldsArg.elements) {
+                  fields.add(el.toSource());
+                }
+              }
+
+              var mode = 'PatchFetchMode.atScreenMount';
+              for (final arg in args) {
+                try {
+                  if ((arg as dynamic).name?.label?.name == 'mode') {
+                    mode = (arg as dynamic).expression.toSource();
+                  }
+                } catch (_) {}
+              }
+
+              annotatedElements[className] = _WidgetHydrationInfo(fields: fields, mode: mode);
+            }
+          }
+
+          // Collect child widget references inside this class
+          final visitor = _WidgetInstantiationVisitor();
+          try {
+            declaration.accept(visitor);
+            classChildrenMap[className] = visitor.instantiatedWidgets;
+          } catch (_) {}
+        }
+      } catch (_) {}
     }
 
     // Resolve tree for each route: aggregate all descendant fields where mode == atScreenMount
@@ -107,6 +128,20 @@ class HydrationParserBuilder implements Builder {
       ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND')
       ..writeln()
       ..writeln("import 'package:hydration/hydration.dart';")
+      ..writeln("import 'package:app/core/database/database.dart';");
+
+    final neededImports = routeFieldManifest.keys
+        .map((k) => routeImportMap[k])
+        .whereType<String>()
+        .toSet()
+        .toList()
+      ..sort();
+
+    for (final uri in neededImports) {
+      buffer.writeln("import '$uri';");
+    }
+
+    buffer
       ..writeln()
       ..writeln('/// Generated screen hydration registry for immediate route mounting.')
       ..writeln('class AppScreenHydrationRegistry implements ScreenHydrationRegistry {')

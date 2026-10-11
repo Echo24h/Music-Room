@@ -2,5 +2,11 @@ targets:
   $default:
     sources:
       - "lib/**"
+      - "!lib/gen/openapi_client/**"
       - "assets/migrations/**"
       - "$package$"
+    builders:
+      drift_dev:
+        generate_for:
+          - "lib/**"
+          - "!lib/gen/openapi_client/**"

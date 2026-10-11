@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'package:chihuahua/chihuahua.dart';
 
+import 'package:app/core/database/database.dart' hide Playlist, Event, User;
 import 'package:app/services/auth/stores/session_store.dart';
 import 'package:app/shell/stores/home_store.dart';
 import 'package:app/shell/widgets/event_carousel.dart';
@@ -10,9 +11,11 @@ import 'package:app/shell/widgets/friends_bar.dart';
 import 'package:app/shell/widgets/home_section.dart';
 import 'package:app/shell/widgets/recent_playlists.dart';
 import 'package:app/shell/main_app_bar.dart';
+import 'package:hydration/hydration.dart';
 
 /// The first tab, where the app lands at launch and after signing in: the
 /// user's events, friends and recent playlists. Pull down to refresh.
+@HydratedRoute()
 class HomePage extends StatefulWidget {
   /// Where "now" is for the events carousel. A parameter for tests.
   final DateTime Function() now;
@@ -31,9 +34,18 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     // The router only lets a signed-in user reach the tabs.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
+    AppDatabase? db;
+    try {
+      db = context.read<AppDatabase?>();
+    } catch (_) {
+      try {
+        db = context.read<AppDatabase>();
+      } catch (_) {}
+    }
     _store = HomeStore(
       context.read<ChihuahuaClient>(),
       user.publicId,
+      db: db,
       now: widget.now,
     )..start();
   }

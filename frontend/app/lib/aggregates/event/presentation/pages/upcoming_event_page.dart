@@ -12,6 +12,8 @@ import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/services/auth/stores/session_store.dart';
 import 'package:chihuahua/chihuahua.dart';
+import 'package:hydration/hydration.dart';
+import 'package:app/core/database/database.dart' hide Event;
 import 'package:app/aggregates/event/presentation/stores/upcoming_event_store.dart';
 import 'package:app/aggregates/event/presentation/widgets/event_info.dart';
 import 'package:app/aggregates/event/presentation/widgets/up_next_list.dart';
@@ -20,8 +22,17 @@ import 'package:app/core/router/app_router.dart';
 /// The info page of an event that has not started (`/events/:id`, which
 /// [eventPathFor] opens for an upcoming event): when it starts, who hosts it
 /// and who is invited, and the songs lined up so far. Read-only.
-class UpcomingEventPage extends StatefulWidget {
+@HydratedRoute()
+@RequireDatabaseFields({
+  EventViewField.status,
+  EventViewField.currentTrackId,
+  EventViewField.positionMs,
+})
+class UpcomingEventPage extends StatefulWidget implements HasEntityId {
   final String publicId;
+
+  @override
+  String get entityId => publicId;
 
   /// A parameter for tests: the countdown runs on it.
   final DateTime Function() now;

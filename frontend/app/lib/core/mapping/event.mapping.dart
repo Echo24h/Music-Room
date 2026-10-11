@@ -6,6 +6,8 @@ import 'package:app/gen/music_room/v1/dto/event.pb.dart' as $event_dto;
 import 'package:app/gen/music_room/v1/dto/song.pb.dart' as $song_dto;
 import 'package:app/gen/music_room/v1/dto/playlist.pb.dart' as $pl_dto;
 import 'package:app/gen/music_room/v1/services/event_service.pb.dart' as $event_pb;
+import 'package:app/gen/music_room/v1/dto/song.model.dart' as $song_model;
+import 'package:app/gen/music_room/v1/dto/event.model.dart' as $event_model;
 
 extension MusicEventDTOMapper on $event_dto.MusicEventDTO {
   EventSummary toSummary() {
@@ -80,6 +82,41 @@ extension EventQueueEntryDTOMapper on $event_dto.EventQueueEntryDTO {
       voteCount: voteCount.toInt(),
       track: song.toTrack(),
       viewerHasVoted: this.viewerHasVoted || viewerHasVoted,
+    );
+  }
+}
+
+extension SongModelMapper on $song_model.SongDTO {
+  EventTrack toTrack() {
+    return EventTrack(
+      deezerId: deezerSongId > 0 ? deezerSongId.toInt() : 0,
+      title: title,
+      artist: artistName,
+      album: albumTitle,
+      coverUrl: coverUrl.isNotEmpty ? coverUrl : null,
+      previewUrl: previewUrl.isNotEmpty ? previewUrl : null,
+      duration: Duration(seconds: durationSeconds.toInt()),
+    );
+  }
+}
+
+extension EventModelQueueEntryMapper on $event_model.QueueEntry {
+  QueueEntry toDomainQueueEntry({bool? viewerHasVoted}) {
+    final entryId = queueEntryPublicId.isNotEmpty
+        ? queueEntryPublicId
+        : (publicId.isNotEmpty ? publicId : id.toString());
+    return QueueEntry(
+      publicId: entryId,
+      voteCount: voteCount.toInt(),
+      track: song != null
+          ? song!.toTrack()
+          : EventTrack(
+              deezerId: int.tryParse(entryId) ?? 0,
+              title: 'Song $entryId',
+              artist: 'Unknown Artist',
+              duration: const Duration(seconds: 180),
+            ),
+      viewerHasVoted: viewerHasVoted ?? this.viewerHasVoted,
     );
   }
 }

@@ -590,7 +590,12 @@ var allowedWithoutPolicy = map[string]bool{
 	"/grpc.reflection.v1.ServerReflection/ServerReflectionInfo":      true,
 	"/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo": true,
 
-	// GoodDogs SyncService: authentication and session synchronization handled directly by Dobermann
+	// gRPC Health Check service (used by clients/load balancers for liveness checks)
+	"/grpc.health.v1.Health/Check": true,
+	"/grpc.health.v1.Health/Watch": true,
+	"/grpc.health.v1.Health/List":  true,
+
+	// GoodDogs SyncService: authentication, session synchronization, and patch/catchup handled directly by Dobermann
 	"/gooddogs.v1.SyncService/Register":             true,
 	"/gooddogs.v1.SyncService/Login":                true,
 	"/gooddogs.v1.SyncService/OAuthLogin":           true,
@@ -599,4 +604,7 @@ var allowedWithoutPolicy = map[string]bool{
 	"/gooddogs.v1.SyncService/Logout":               true,
 	"/gooddogs.v1.SyncService/ValidateSession":      true,
 	"/gooddogs.v1.SyncService/ObserveGlobalEvents":  true,
+	"/gooddogs.v1.SyncService/Catchup":              true,
+	"/gooddogs.v1.SyncService/AcknowledgeCatchup":   true,
+	"/gooddogs.v1.SyncService/FetchPatch":           true,
 }

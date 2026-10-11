@@ -1,8 +1,5 @@
-import 'dart:async';
 import 'dart:typed_data';
-import 'package:flutter/foundation.dart';
 import 'package:fixnum/fixnum.dart';
-import 'package:chihuahua/chihuahua.dart';
 
 import 'package:app/core/mapping/user.mapping.dart';
 import 'package:app/core/models/user/friend_request.dart';
@@ -11,47 +8,71 @@ import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/relationship.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/models/user/user_summary.dart';
+import 'package:app/gen/chihuahua/v1/chihuahua.event.dart' as app_events;
 import 'package:app/gen/music_room/v1/services/user_service.pb.dart' as $user_pb;
+import 'package:app/gen/music_room/v1/services/user/user.dart';
+import 'package:app/gen/music_room/v1/services/user/user_repository.dart';
 
-/// Chihuahua reactive editor for User profile and social relationships.
-///
-/// Encapsulates user profile state mutations, LWW semantics, and social interactions
-/// via Chihuahua's unified command context and reactive event streams.
-class UserEditor {
-  final ChihuahuaClient client;
-  final String userPublicId;
-  final String clientId;
+export 'package:app/gen/music_room/v1/services/user/user.dart';
+export 'package:app/gen/music_room/v1/services/user/user_repository.dart';
 
-  UserProfile? _profile;
-  final StreamController<UserProfile> _stateController =
-      StreamController<UserProfile>.broadcast();
-
-  UserEditor({
-    required this.client,
-    required this.userPublicId,
-    this.clientId = 'flutter-client',
+/// Concrete domain Aggregate Root for [User], extending Chihuahua generated [UserBase].
+class User extends UserBase {
+  User({
+    required super.aggregateId,
+    required super.clockManager,
+    super.capabilities,
+    super.firstName,
+    super.lastName,
+    super.bio,
+    super.birthDate,
+    super.city,
+    super.countryCode,
+    super.phoneNumber,
+    super.firstNameVisibility,
+    super.lastNameVisibility,
+    super.bioVisibility,
+    super.birthDateVisibility,
+    super.locationVisibility,
+    super.phoneVisibility,
+    super.preferencesVisibility,
+    super.preferences,
   });
 
-  UserProfile? get currentProfile => _profile;
-  Stream<UserProfile> get stateStream => _stateController.stream;
+  User.fromPersistence({
+    required super.snapshot,
+    required super.clockManager,
+  }) : super.fromPersistence();
+}
 
-  // ---------------------------------------------------------------------------
-  // Profile Queries & Mutations
-  // ---------------------------------------------------------------------------
+/// Domain extensions on the generated [UserEditor] providing profile and social operations.
+extension UserEditorActions on UserEditor {
+  String get userPublicId => aggregate.aggregateId;
 
-  Future<UserProfile> loadProfile() async {
-    final req = $user_pb.GetUserRequest(
-      publicId: userPublicId,
-      viewerPublicId: userPublicId,
+  UserProfile? get currentProfile {
+    final state = aggregate.toSnapshot();
+    return UserProfile(
+      publicId: state.aggregateId,
+      displayName: state.firstName ?? state.aggregateId,
+      firstName: state.firstName,
+      lastName: state.lastName,
+      bio: state.bio,
+      birthDate: state.birthDate != null && state.birthDate!.isNotEmpty
+          ? DateTime.tryParse(state.birthDate!)
+          : null,
+      city: state.city,
+      countryCode: state.countryCode,
+      phoneNumber: state.phoneNumber,
+      visibility: {
+        ProfileField.firstName: ProfileVisibility.fromWire(state.firstNameVisibility) ?? ProfileField.firstName.defaultVisibility,
+        ProfileField.lastName: ProfileVisibility.fromWire(state.lastNameVisibility) ?? ProfileField.lastName.defaultVisibility,
+        ProfileField.bio: ProfileVisibility.fromWire(state.bioVisibility) ?? ProfileField.bio.defaultVisibility,
+        ProfileField.birthDate: ProfileVisibility.fromWire(state.birthDateVisibility) ?? ProfileField.birthDate.defaultVisibility,
+        ProfileField.location: ProfileVisibility.fromWire(state.locationVisibility) ?? ProfileField.location.defaultVisibility,
+        ProfileField.phone: ProfileVisibility.fromWire(state.phoneVisibility) ?? ProfileField.phone.defaultVisibility,
+        ProfileField.preferences: ProfileVisibility.fromWire(state.preferencesVisibility) ?? ProfileField.preferences.defaultVisibility,
+      },
     );
-    final (response, _) = await client.commandContext.call<$user_pb.GetUserRequest, $user_pb.GetUserResponse>(
-      event: 'UserService.GetUser',
-      request: req,
-    );
-
-    _profile = response.user.toDomain();
-    _notify();
-    return _profile!;
   }
 
   Future<UserProfile> getProfile([String? targetId]) async {
@@ -60,51 +81,34 @@ class UserEditor {
       publicId: id,
       viewerPublicId: userPublicId,
     );
-    final (response, _) = await client.commandContext.call<$user_pb.GetUserRequest, $user_pb.GetUserResponse>(
-      event: 'UserService.GetUser',
+    final (response, _) =
+        await client.commandContext.call<$user_pb.GetUserRequest, $user_pb.GetUserResponse>(
+      event: app_events.EventRegistry.userService_getUser,
       request: req,
     );
-    final profile = response.user.toDomain();
-    if (id == userPublicId) {
-      _profile = profile;
-      _notify();
-    }
-    return profile;
+    return response.user.toDomain();
   }
 
   Future<UserProfile> updateProfile(ProfileUpdate update) async {
-    final req = update.toRequest(userPublicId);
-
-    // Optimistically update local profile
-    if (_profile != null) {
-      _profile = UserProfile(
-        publicId: _profile!.publicId,
-        displayName: _profile!.displayName,
-        visibility: {
-          ..._profile!.visibility,
-          ...update.visibility,
-        },
-        avatarUrl: _profile!.avatarUrl,
-        firstName: update.firstName ?? _profile!.firstName,
-        lastName: update.lastName ?? _profile!.lastName,
-        bio: update.bio ?? _profile!.bio,
-        birthDate: update.birthDate ?? _profile!.birthDate,
-        city: update.city ?? _profile!.city,
-        countryCode: update.countryCode ?? _profile!.countryCode,
-        phoneNumber: update.phoneNumber ?? _profile!.phoneNumber,
-      );
-      _notify();
-    }
-
-    final (response, _) =
-        await client.commandContext.call<$user_pb.UpdateUserProfileRequest, $user_pb.UpdateUserProfileResponse>(
-      event: 'UserService.UpdateUserProfile',
-      request: req,
+    String formatDate(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    await updateUserProfile(
+      firstName: update.firstName ?? aggregate.firstName ?? '',
+      lastName: update.lastName ?? aggregate.lastName ?? '',
+      bio: update.bio ?? aggregate.bio ?? '',
+      birthDate: update.birthDate != null ? formatDate(update.birthDate!) : (aggregate.birthDate ?? ''),
+      city: update.city ?? aggregate.city ?? '',
+      countryCode: update.countryCode ?? aggregate.countryCode ?? '',
+      phoneNumber: update.phoneNumber ?? aggregate.phoneNumber ?? '',
+      firstNameVisibility: update.visibility[ProfileField.firstName]?.wire ?? aggregate.firstNameVisibility,
+      lastNameVisibility: update.visibility[ProfileField.lastName]?.wire ?? aggregate.lastNameVisibility,
+      bioVisibility: update.visibility[ProfileField.bio]?.wire ?? aggregate.bioVisibility,
+      birthDateVisibility: update.visibility[ProfileField.birthDate]?.wire ?? aggregate.birthDateVisibility,
+      locationVisibility: update.visibility[ProfileField.location]?.wire ?? aggregate.locationVisibility,
+      phoneVisibility: update.visibility[ProfileField.phone]?.wire ?? aggregate.phoneVisibility,
+      preferencesVisibility: update.visibility[ProfileField.preferences]?.wire ?? aggregate.preferencesVisibility,
     );
-
-    _profile = response.user.toDomain();
-    _notify();
-    return _profile!;
+    return getProfile();
   }
 
   Future<UserProfile> uploadAvatar(Uint8List imageBytes, String contentType) async {
@@ -115,29 +119,21 @@ class UserEditor {
     );
     final (response, _) =
         await client.commandContext.call<$user_pb.UploadAvatarRequest, $user_pb.UploadAvatarResponse>(
-      event: 'UserService.UploadAvatar',
+      event: app_events.EventRegistry.userService_uploadAvatar,
       request: req,
     );
-    _profile = response.user.toDomain();
-    _notify();
-    return _profile!;
+    return response.user.toDomain();
   }
 
   Future<UserProfile> deleteAvatar() async {
     final req = $user_pb.DeleteAvatarRequest(userPublicId: userPublicId);
     final (response, _) =
         await client.commandContext.call<$user_pb.DeleteAvatarRequest, $user_pb.DeleteAvatarResponse>(
-      event: 'UserService.DeleteAvatar',
+      event: app_events.EventRegistry.userService_deleteAvatar,
       request: req,
     );
-    _profile = response.user.toDomain();
-    _notify();
-    return _profile!;
+    return response.user.toDomain();
   }
-
-  // ---------------------------------------------------------------------------
-  // Social Relationships & Friends
-  // ---------------------------------------------------------------------------
 
   Future<Relationship> relationship(String targetPublicId) async {
     final req = $user_pb.GetUserRelationshipRequest(
@@ -146,7 +142,7 @@ class UserEditor {
     );
     final (response, _) =
         await client.commandContext.call<$user_pb.GetUserRelationshipRequest, $user_pb.GetUserRelationshipResponse>(
-      event: 'UserService.GetUserRelationship',
+      event: app_events.EventRegistry.userService_getUserRelationship,
       request: req,
     );
     return response.toRelationship();
@@ -158,7 +154,7 @@ class UserEditor {
       addresseePublicId: targetPublicId,
     );
     await client.commandContext.call<$user_pb.SendFriendRequestRequest, $user_pb.SendFriendRequestResponse>(
-      event: 'UserService.SendFriendRequest',
+      event: app_events.EventRegistry.userService_sendFriendRequest,
       request: req,
     );
   }
@@ -169,7 +165,7 @@ class UserEditor {
       requestId: Int64(requestId),
     );
     await client.commandContext.call<$user_pb.AcceptFriendRequestRequest, $user_pb.AcceptFriendRequestResponse>(
-      event: 'UserService.AcceptFriendRequest',
+      event: app_events.EventRegistry.userService_acceptFriendRequest,
       request: req,
     );
   }
@@ -180,7 +176,7 @@ class UserEditor {
       requestId: Int64(requestId),
     );
     await client.commandContext.call<$user_pb.DeclineFriendRequestRequest, $user_pb.DeclineFriendRequestResponse>(
-      event: 'UserService.DeclineFriendRequest',
+      event: app_events.EventRegistry.userService_declineFriendRequest,
       request: req,
     );
   }
@@ -191,7 +187,7 @@ class UserEditor {
       friendPublicId: targetPublicId,
     );
     await client.commandContext.call<$user_pb.RemoveFriendRequest, $user_pb.RemoveFriendResponse>(
-      event: 'UserService.RemoveFriend',
+      event: app_events.EventRegistry.userService_removeFriend,
       request: req,
     );
   }
@@ -202,7 +198,7 @@ class UserEditor {
       blockedPublicId: targetPublicId,
     );
     await client.commandContext.call<$user_pb.BlockUserRequest, $user_pb.BlockUserResponse>(
-      event: 'UserService.BlockUser',
+      event: app_events.EventRegistry.userService_blockUser,
       request: req,
     );
   }
@@ -213,7 +209,7 @@ class UserEditor {
       blockedPublicId: targetPublicId,
     );
     await client.commandContext.call<$user_pb.UnblockUserRequest, $user_pb.UnblockUserResponse>(
-      event: 'UserService.UnblockUser',
+      event: app_events.EventRegistry.userService_unblockUser,
       request: req,
     );
   }
@@ -222,7 +218,7 @@ class UserEditor {
     final req = $user_pb.GetFriendsRequest(userPublicId: userPublicId);
     final (response, _) =
         await client.commandContext.call<$user_pb.GetFriendsRequest, $user_pb.GetFriendsResponse>(
-      event: 'UserService.GetFriends',
+      event: app_events.EventRegistry.userService_getFriends,
       request: req,
     );
     return [for (final f in response.friends) f.toFriendSummary()];
@@ -236,7 +232,7 @@ class UserEditor {
     );
     final (response, _) =
         await client.commandContext.call<$user_pb.SearchUsersRequest, $user_pb.SearchUsersResponse>(
-      event: 'UserService.SearchUsers',
+      event: app_events.EventRegistry.userService_searchUsers,
       request: req,
     );
     return [for (final u in response.users) u.toUserSummary()];
@@ -249,29 +245,19 @@ class UserEditor {
     );
     final (response, _) =
         await client.commandContext.call<$user_pb.ListFriendRequestsRequest, $user_pb.ListFriendRequestsResponse>(
-      event: 'UserService.ListFriendRequests',
+      event: app_events.EventRegistry.userService_listFriendRequests,
       request: req,
     );
-    return [for (final r in response.requests) r.toFriendRequest(incoming: incoming)];
+    return [for (final r in response.requests) r.toFriendRequest()];
   }
 
   Future<List<UserSummary>> getBlockedUsers() async {
     final req = $user_pb.ListBlockedUsersRequest(blockerPublicId: userPublicId);
     final (response, _) =
         await client.commandContext.call<$user_pb.ListBlockedUsersRequest, $user_pb.ListBlockedUsersResponse>(
-      event: 'UserService.ListBlockedUsers',
+      event: app_events.EventRegistry.userService_listBlockedUsers,
       request: req,
     );
     return [for (final u in response.blockedUsers) u.toUserSummary()];
-  }
-
-  void _notify() {
-    if (_profile != null && !_stateController.isClosed) {
-      _stateController.add(_profile!);
-    }
-  }
-
-  void dispose() {
-    _stateController.close();
   }
 }

@@ -6,6 +6,7 @@ import "google/api/annotations.proto";
 import "models/models.proto";
 import "command/command.proto";
 import "music_room/v1/dto/event.proto";
+import "music_room/v1/dto/playlist.proto";
 
 option go_package = "music_room/v1;pbv1";
 
@@ -281,11 +282,15 @@ message ListEventMembersResponse {
 
 // Request for SetEventVoteLicense.
 message SetEventVoteLicenseRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_LWW_REGISTER;
+  option (command.required_all_permissions) = "can_change_settings";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   int64 user_id = 2; // Filled by the server; clients leave it unset. Must be host or admin.
-  string vote_license = 3; // everyone | invited_only | location_time
+  string vote_license = 3 [(command.is_mutation) = true]; // everyone | invited_only | location_time
 
   // Required together when vote_license is "location_time"; ignored otherwise.
   double venue_latitude = 4;
@@ -296,6 +301,8 @@ message SetEventVoteLicenseRequest {
   string vote_window_timezone = 9; // IANA zone, e.g. "Europe/Paris".
   string event_public_id = 10;
   string user_public_id = 11; // the caller; must match the session.
+  uint64 lamport_clock = 12 [(command.is_lamport_clock) = true];
+  string client_id = 13;
 }
 
 // Response for SetEventVoteLicense: the updated event.
@@ -320,15 +327,17 @@ message GetMusicEventsResponse {
 
 // Request for CreateEvent.
 message CreateEventRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.is_create_aggregate) = true;
+  option (command.aggregate_name) = "Event";
 
   // Filled by the server; clients leave it unset. The user ID of the event
   // host (the one who will be able to manage the event).
   int64 host_id = 1;
-  string name = 2; // required.
-  string description = 3;
-  string visibility = 4; // public | private; defaults to "public" when empty.
-  string vote_license = 5; // everyone | invited_only | location_time; defaults to "everyone" when empty.
+  string name = 2 [(command.is_mutation) = true]; // required.
+  string description = 3 [(command.is_mutation) = true];
+  string visibility = 4 [(command.is_mutation) = true]; // public | private; defaults to "public" when empty.
+  string vote_license = 5 [(command.is_mutation) = true]; // everyone | invited_only | location_time; defaults to "everyone" when empty.
   // Filled by the server; clients leave it unset. 0 = start empty; otherwise
   // seeds the queue with the playlist's songs.
   int64 source_playlist_id = 6;
@@ -352,6 +361,7 @@ message CreateEventRequest {
   int64 starts_at = 15;
   int64 ends_at = 16;
   string event_public_id = 17; // client-supplied UUID for offline creation idempotency (optional).
+  string event_id = 18;
 }
 
 // Response for CreateEvent: the new event and its seeded queue.
@@ -366,7 +376,13 @@ message CreateEventResponse {
 
 // Request for SuggestSong.
 message SuggestSongRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_TOMBSTONE_ORSET;
+  option (command.is_collection_add) = true;
+  option (command.target_entity_id_field) = "queue_entry_public_id";
+  option (command.required_all_permissions) = "can_suggest_song";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   int64 deezer_song_id = 2; // The ID of the song from the music provider service, not the internal song ID.
@@ -381,6 +397,9 @@ message SuggestSongRequest {
   double suggester_latitude = 6;
   double suggester_longitude = 7;
   string queue_entry_public_id = 8; // client-supplied UUID for offline creation idempotency (optional).
+  uint64 lamport_clock = 9 [(command.is_lamport_clock) = true];
+  string client_id = 10;
+  EventQueueEntryDTO queue_entry_payload = 11 [(command.is_mutation) = true];
 }
 
 // Response for SuggestSong: the event and its updated queue.
@@ -395,7 +414,12 @@ message SuggestSongResponse {
 
 // Request for CastVote.
 message CastVoteRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_MAX_WINS;
+  option (command.target_entity_id_field) = "queue_entry_public_id";
+  option (command.required_all_permissions) = "can_vote";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   int64 queue_entry_id = 2; // Filled by the server; clients leave it unset.
@@ -407,6 +431,7 @@ message CastVoteRequest {
   string user_public_id = 8; // the caller; must match the session.
   uint64 lamport_clock = 9 [(command.is_lamport_clock) = true];
   string client_id = 10;
+  int64 vote_count = 11 [(command.is_progress_value) = true];
 }
 
 // Response for CastVote: whether the vote counted, and the reordered queue.
@@ -436,7 +461,13 @@ message ListEventQueueResponse {
 
 // Request for RemoveQueueEntry.
 message RemoveQueueEntryRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_TOMBSTONE_ORSET;
+  option (command.is_collection_add) = false;
+  option (command.target_entity_id_field) = "queue_entry_public_id";
+  option (command.required_all_permissions) = "can_remove";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   int64 queue_entry_id = 2; // Filled by the server; clients leave it unset.
@@ -444,6 +475,8 @@ message RemoveQueueEntryRequest {
   string event_public_id = 4;
   string queue_entry_public_id = 5; // must still be queued, not playing or played.
   string user_public_id = 6; // the caller; must match the session.
+  uint64 lamport_clock = 7 [(command.is_lamport_clock) = true];
+  string client_id = 8;
 }
 
 // Response for RemoveQueueEntry: the event and its updated queue.
@@ -476,7 +509,11 @@ message GetEventPlaybackResponse {
 
 // Request for PlayNextInEventQueue.
 message PlayNextInEventQueueRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_LWW_REGISTER;
+  option (command.required_all_permissions) = "can_control_playback";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   int64 user_id = 2; // Filled by the server; clients leave it unset. Becomes the new controller_user_id.
@@ -488,6 +525,9 @@ message PlayNextInEventQueueRequest {
   // Required unless the caller is the host: a device with an active
   // delegation, standing or scoped to this event.
   string device_public_id = 6;
+  uint64 lamport_clock = 7 [(command.is_lamport_clock) = true];
+  string client_id = 8;
+  string current_track_id = 9 [(command.is_mutation) = true];
 }
 
 // Response for PlayNextInEventQueue: the new playback and the remaining queue.
@@ -499,12 +539,16 @@ message PlayNextInEventQueueResponse {
 
 // Request for SetEventPlayback.
 message SetEventPlaybackRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_LWW_REGISTER;
+  option (command.required_all_permissions) = "can_control_playback";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   int64 user_id = 2; // Filled by the server; clients leave it unset.
-  bool is_paused = 3; // true pauses, false resumes.
-  int32 position_ms = 4; // playback position to seek to, in milliseconds.
+  bool is_paused = 3 [(command.is_mutation) = true]; // true pauses, false resumes.
+  int32 position_ms = 4 [(command.is_mutation) = true]; // playback position to seek to, in milliseconds.
   // Filled by the server; clients leave it unset. Required if user_id is not
   // the host: a delegated device (V.2.2).
   int64 device_id = 5;
@@ -553,10 +597,19 @@ message GetEventRecapResponse {
 
 // Request for StartEvent.
 message StartEventRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_PARENT_LIFECYCLE;
+  option (command.target_lifecycle_field) = "status";
+  option (command.lifecycle_field_type) = "EventLifeCycleState";
+  option (command.lifecycle_assigned_value) = "EVENT_STATUS_LIVE";
+  option (command.required_all_permissions) = "can_change_status";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
+  uint64 lamport_clock = 3 [(command.is_lamport_clock) = true];
+  string client_id = 4;
 }
 
 // Response for StartEvent: the event, now live.
@@ -567,10 +620,19 @@ message StartEventResponse {
 
 // Request for PauseEvent.
 message PauseEventRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_PARENT_LIFECYCLE;
+  option (command.target_lifecycle_field) = "status";
+  option (command.lifecycle_field_type) = "EventLifeCycleState";
+  option (command.lifecycle_assigned_value) = "EVENT_STATUS_PAUSED";
+  option (command.required_all_permissions) = "can_change_status";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
+  uint64 lamport_clock = 3 [(command.is_lamport_clock) = true];
+  string client_id = 4;
 }
 
 // Response for PauseEvent: the event, now paused.
@@ -581,10 +643,19 @@ message PauseEventResponse {
 
 // Request for ResumeEvent.
 message ResumeEventRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_PARENT_LIFECYCLE;
+  option (command.target_lifecycle_field) = "status";
+  option (command.lifecycle_field_type) = "EventLifeCycleState";
+  option (command.lifecycle_assigned_value) = "EVENT_STATUS_LIVE";
+  option (command.required_all_permissions) = "can_change_status";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
+  uint64 lamport_clock = 3 [(command.is_lamport_clock) = true];
+  string client_id = 4;
 }
 
 // Response for ResumeEvent: the event, live again.
@@ -595,10 +666,19 @@ message ResumeEventResponse {
 
 // Request for EndEvent.
 message EndEventRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_PARENT_LIFECYCLE;
+  option (command.target_lifecycle_field) = "status";
+  option (command.lifecycle_field_type) = "EventLifeCycleState";
+  option (command.lifecycle_assigned_value) = "EVENT_STATUS_ENDED";
+  option (command.required_all_permissions) = "can_change_status";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
+  uint64 lamport_clock = 3 [(command.is_lamport_clock) = true];
+  string client_id = 4;
 }
 
 // Response for EndEvent: the event, now ended.
@@ -609,10 +689,19 @@ message EndEventResponse {
 
 // Request for DeleteEvent.
 message DeleteEventRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "Event";
+  option (command.parent_entity_id_field) = "event_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_PARENT_LIFECYCLE;
+  option (command.target_lifecycle_field) = "status";
+  option (command.lifecycle_field_type) = "EventLifeCycleState";
+  option (command.lifecycle_assigned_value) = "EVENT_STATUS_ENDED";
+  option (command.required_all_permissions) = "can_delete";
 
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   string event_public_id = 2;
+  uint64 lamport_clock = 3 [(command.is_lamport_clock) = true];
+  string client_id = 4;
 }
 
 // Response for DeleteEvent.

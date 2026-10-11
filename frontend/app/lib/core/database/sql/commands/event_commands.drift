@@ -1,0 +1,167 @@
+import '../schemas/event.drift';
+import '../schemas/event_views.drift';
+import '../schemas/queue_entry.drift';
+import '../schemas/clocks.drift';
+import '../../../../gen/music_room/v1/dto/event.model.dart';
+import '../../../../gen/music_room/v1/services/event/event_state.dart';
+
+-- -----------------------------------------------------------------------------
+-- Event Root Commands
+-- -----------------------------------------------------------------------------
+
+insertEvent: INSERT INTO events (
+  aggregate_id, is_deleted, status, 
+  vote_license, vote_count, current_track_id,
+  is_paused, position_ms, is_loading
+) VALUES (
+  :aggregateId, :isDeleted, :status, 
+  :voteLicense, :voteCount, :currentTrackId,
+  :isPaused, :positionMs, :isLoading
+);
+
+updateEventVoteLicense: UPDATE events 
+SET vote_license = :newVoteLicense 
+WHERE aggregate_id = :eventId;
+
+updateEventPlayback: UPDATE events 
+SET is_paused = :isPaused, position_ms = :positionMs 
+WHERE aggregate_id = :eventId;
+
+updateEventCurrentTrack: UPDATE events 
+SET current_track_id = :currentTrackId 
+WHERE aggregate_id = :eventId;
+
+updateEventStatus: UPDATE events 
+SET status = :status 
+WHERE aggregate_id = :eventId;
+
+getEventById WITH EventState.fromDb: SELECT 
+  e.aggregate_id AS aggregateId,
+  e.is_deleted AS isDeleted,
+  e.status AS status,
+  c.barrier AS lamportClock,
+  e.vote_license AS voteLicense,
+  e.vote_count AS voteCount,
+  e.current_track_id AS currentTrackId,
+  e.is_paused AS isPaused,
+  e.position_ms AS positionMs,
+  e.is_loading AS isLoading
+FROM events e
+INNER JOIN clocks c ON c.id = (e.aggregate_id || ':root')
+WHERE e.aggregate_id = :eventId;
+
+-- -----------------------------------------------------------------------------
+-- Queue Entry Commands
+-- -----------------------------------------------------------------------------
+
+insertQueueEntry: INSERT INTO queue_entries (
+  queue_entry_public_id, event_id, public_id, vote_count, score_reached_at,
+  suggested_by_id, viewer_has_voted, is_deleted, fractional_key
+) VALUES (
+  :queueEntryPublicId, :eventId, :publicId, :voteCount, :scoreReachedAt,
+  :suggestedById, :viewerHasVoted, :isDeleted, :fractionalKey
+);
+
+updateQueueEntryVoteCount: UPDATE queue_entries 
+SET vote_count = :voteCount 
+WHERE queue_entry_public_id = :queueEntryPublicId AND event_id = :eventId;
+
+removeQueueEntry: DELETE FROM queue_entries 
+WHERE queue_entry_public_id = :queueEntryPublicId AND event_id = :eventId;
+
+getQueueEntriesForEvent: SELECT 
+  q.*,
+  c.barrier AS barrier
+FROM queue_entries q
+INNER JOIN clocks c ON c.id = (q.event_id || ':' || q.queue_entry_public_id)
+WHERE q.event_id = :eventId;
+
+-- -----------------------------------------------------------------------------
+-- Event View Commands & Queries
+-- -----------------------------------------------------------------------------
+
+getEventViewById WITH EventState.fromDb: SELECT 
+  ev.aggregate_id AS aggregateId,
+  ev.is_deleted AS isDeleted,
+  ev.status AS status,
+  c.barrier AS lamportClock,
+  ev.vote_license AS voteLicense,
+  ev.vote_count AS voteCount,
+  ev.current_track_id AS currentTrackId,
+  ev.is_paused AS isPaused,
+  ev.position_ms AS positionMs,
+  ev.is_loading AS isLoading
+FROM event_views ev
+INNER JOIN clocks c ON c.id = (ev.aggregate_id || ':root')
+WHERE ev.aggregate_id = :eventId;
+
+getQueueEntryViewsForEvent: SELECT 
+  qv.*,
+  c.barrier AS barrier
+FROM queue_entry_views qv
+INNER JOIN clocks c ON c.id = (qv.event_id || ':' || qv.queue_entry_public_id)
+WHERE qv.event_id = :eventId;
+
+clearEventViews: DELETE FROM event_views;
+
+clearQueueEntryViews: DELETE FROM queue_entry_views;
+
+copyCanonicalEventsToViews: INSERT INTO event_views (
+  aggregate_id, is_deleted, status, 
+  vote_license, vote_count, current_track_id,
+  is_paused, position_ms, is_loading, capabilities
+)
+SELECT 
+  aggregate_id, is_deleted, status, 
+  vote_license, vote_count, current_track_id,
+  is_paused, position_ms, is_loading, capabilities
+FROM events;
+
+copyCanonicalQueueEntriesToViews: INSERT INTO queue_entry_views (
+  queue_entry_public_id, event_id, public_id, vote_count, score_reached_at,
+  suggested_by_id, viewer_has_voted, is_deleted, fractional_key
+)
+SELECT 
+  queue_entry_public_id, event_id, public_id, vote_count, score_reached_at,
+  suggested_by_id, viewer_has_voted, is_deleted, fractional_key
+FROM queue_entries;
+
+upsertEventView: INSERT INTO event_views (
+  aggregate_id, is_deleted, status, 
+  vote_license, vote_count, current_track_id,
+  is_paused, position_ms, is_loading
+) VALUES (
+  :aggregateId, :isDeleted, :status, 
+  :voteLicense, :voteCount, :currentTrackId,
+  :isPaused, :positionMs, :isLoading
+) ON CONFLICT(aggregate_id) DO UPDATE SET
+  is_deleted = excluded.is_deleted,
+  status = excluded.status,
+  vote_license = excluded.vote_license,
+  vote_count = excluded.vote_count,
+  current_track_id = excluded.current_track_id,
+  is_paused = excluded.is_paused,
+  position_ms = excluded.position_ms,
+  is_loading = excluded.is_loading;
+
+deleteQueueEntryViewsForEvent: DELETE FROM queue_entry_views
+WHERE event_id = :eventId;
+
+insertQueueEntryView: INSERT INTO queue_entry_views (
+  queue_entry_public_id, event_id, public_id, vote_count, score_reached_at,
+  suggested_by_id, viewer_has_voted, is_deleted, fractional_key
+) VALUES (
+  :queueEntryPublicId, :eventId, :publicId, :voteCount, :scoreReachedAt,
+  :suggestedById, :viewerHasVoted, :isDeleted, :fractionalKey
+);
+
+updateEventCanonicalCapabilities: UPDATE events
+SET capabilities = :capabilities
+WHERE aggregate_id = :aggregateId;
+
+deleteEvent: DELETE FROM events
+WHERE aggregate_id = :aggregateId;
+
+deleteEventView: DELETE FROM event_views
+WHERE aggregate_id = :aggregateId;
+

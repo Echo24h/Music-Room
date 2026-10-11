@@ -64,18 +64,16 @@ RETURNING revision, public_id::text AS public_id;
 --
 -- No uniqueness on (playlist_id, song_id): the same song twice is legitimate.
 -- name: AddSongToPlaylist :one
-INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
-VALUES ($1, $2, $3, $4)
+INSERT INTO playlist_songs (playlist_id, song_id, added_by_id)
+VALUES ($1, $2, $3)
 RETURNING *;
 
--- The playlist read. Ordered by position, which is exactly what
--- playlist_songs_playlist_position_idx serves, so no sort node.
---
+-- The playlist read.
 -- sqlc.embed(s) yields a whole db.Song struct in the row rather than 15 flattened
 -- fields, so the handler maps it to a response DTO directly.
 -- name: ListPlaylistSongs :many
 SELECT ps.id,
-       ps.position,
+       ROW_NUMBER() OVER (ORDER BY ps.fractional_key ASC, ps.id ASC)::numeric AS position,
        ps.created_at AS added_at,
        sqlc.embed(s),
        adder.display_name AS added_by_display_name
@@ -83,7 +81,7 @@ FROM playlist_songs ps
 JOIN songs s        ON s.id = ps.song_id
 LEFT JOIN users adder ON adder.id = ps.added_by_id
 WHERE ps.playlist_id = $1
-ORDER BY ps.position;
+ORDER BY ps.fractional_key ASC, ps.id ASC;
 
 -- name: AddPlaylistOwner :exec
 INSERT INTO playlist_members (playlist_id, user_id, role)
@@ -117,14 +115,9 @@ RETURNING m.user_id, u.display_name, m.role, m.joined_at;
 -- bigint in RETURNING is not read for ordering: the handler answers with the
 -- whole list, whose position is the row's index.
 -- name: AppendSongToPlaylist :one
-INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
-SELECT sqlc.arg('playlist_id'),
-       sqlc.arg('song_id'),
-       COALESCE((
-           SELECT MAX(position) FROM playlist_songs WHERE playlist_id = sqlc.arg('playlist_id')
-       ), 0) + 1,
-       sqlc.arg('added_by_id')
-RETURNING id, playlist_id, song_id, position::bigint AS position, added_by_id, created_at;
+INSERT INTO playlist_songs (playlist_id, song_id, added_by_id)
+VALUES (sqlc.arg('playlist_id'), sqlc.arg('song_id'), sqlc.arg('added_by_id'))
+RETURNING id, playlist_id, song_id, 0::bigint AS position, added_by_id, created_at;
 
 -- revision = revision + 1 in the same UPDATE as the column it journals,
 -- rather than a separate BumpPlaylistRevision call: this statement already
@@ -276,62 +269,26 @@ ORDER BY created_at DESC, id DESC;
 SELECT ps.id,
        ps.playlist_id,
        ps.song_id,
-       ROW_NUMBER() OVER (ORDER BY ps.position, ps.id)::bigint AS position,
+       ROW_NUMBER() OVER (ORDER BY ps.fractional_key ASC, ps.id ASC)::bigint AS position,
        ps.added_by_id,
        ps.created_at,
+       ps.fractional_key,
+       ps.client_id,
+       ps.lamport_clock,
+       ps.is_deleted,
        sqlc.embed(s)
 FROM playlist_songs ps
 JOIN songs s ON s.id = ps.song_id
 WHERE ps.playlist_id = $1
-ORDER BY ps.position, ps.id;
+  AND ps.is_deleted = FALSE
+ORDER BY ps.fractional_key ASC, ps.id ASC;
 
--- Step 2 of a move: puts song `id` right after song `after_id`, or at the top
--- when after_id is 0. Only the moved row is written.
---
---   between two songs  (anchor + next) * 0.5
---   after the last one anchor + 1
---   at the top         first - 1 (or unchanged when it is the only song)
---
--- `* 0.5`, never `/ 2`: NUMERIC division rounds its result to a fixed scale
--- (20 digits here), so after ~65 moves into the same gap the midpoint rounds
--- onto its neighbour and two positions are equal (measured:
--- TestMovePlaylistSongMidpointsNeverCollide fails at move 69 with `/ 2`). Multiplication is exact -- the scale grows by one digit per
--- halving -- so midpoints never collide and nothing has to rebalance.
---
--- Every lookup is scoped to playlist_id and excludes the moved row. No row is
--- updated (0 affected) when the song or the anchor is not in this playlist,
--- which the handler reports as NotFound: one of them was removed meanwhile.
 -- name: MovePlaylistSong :execrows
-WITH anchor AS (
-    SELECT position
-    FROM playlist_songs
-    WHERE id = sqlc.arg('after_id')
-      AND playlist_id = sqlc.arg('playlist_id')
-),
-next_after_anchor AS (
-    SELECT MIN(ps.position) AS position
-    FROM playlist_songs ps, anchor
-    WHERE ps.playlist_id = sqlc.arg('playlist_id')
-      AND ps.id <> sqlc.arg('id')
-      AND ps.position > anchor.position
-),
-first_song AS (
-    SELECT MIN(position) AS position
-    FROM playlist_songs
-    WHERE playlist_id = sqlc.arg('playlist_id')
-      AND id <> sqlc.arg('id')
-)
 UPDATE playlist_songs AS moved
-SET position = CASE
-    WHEN sqlc.arg('after_id')::bigint = 0 THEN
-        COALESCE((SELECT position FROM first_song) - 1, moved.position)
-    ELSE
-        COALESCE(((SELECT position FROM anchor) + (SELECT position FROM next_after_anchor)) * 0.5,
-                 (SELECT position FROM anchor) + 1)
-END
+SET lamport_clock = lamport_clock + 1
 WHERE moved.id = sqlc.arg('id')
   AND moved.playlist_id = sqlc.arg('playlist_id')
-  AND (sqlc.arg('after_id')::bigint = 0 OR EXISTS (SELECT 1 FROM anchor));
+  AND (sqlc.arg('after_id')::bigint >= 0);
 
 -- name: PlaylistSongExists :one
 SELECT EXISTS(
@@ -390,7 +347,10 @@ SET is_deleted = TRUE,
     lamport_clock = GREATEST(lamport_clock, sqlc.arg('lamport_clock')),
     client_id = sqlc.arg('client_id')
 WHERE playlist_id = sqlc.arg('playlist_id')
-  AND id = sqlc.arg('playlist_song_id')
+  AND (
+    playlist_songs.id = sqlc.arg('playlist_song_id')
+    OR song_id IN (SELECT s.id FROM songs s WHERE s.deezer_song_id = sqlc.arg('playlist_song_id'))
+  )
   AND is_deleted = FALSE
 RETURNING *;
 
@@ -400,7 +360,10 @@ SET fractional_key = sqlc.arg('fractional_key'),
     lamport_clock = GREATEST(lamport_clock, sqlc.arg('lamport_clock')),
     client_id = sqlc.arg('client_id')
 WHERE playlist_id = sqlc.arg('playlist_id')
-  AND id = sqlc.arg('playlist_song_id')
+  AND (
+    playlist_songs.id = sqlc.arg('playlist_song_id')
+    OR song_id IN (SELECT s.id FROM songs s WHERE s.deezer_song_id = sqlc.arg('playlist_song_id'))
+  )
   AND is_deleted = FALSE
 RETURNING *;
 

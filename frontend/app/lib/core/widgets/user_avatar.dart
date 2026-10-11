@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:app/globals/app_constants.dart';
 
 /// A round avatar: the picture at [url] when there is one and it loads, the
 /// initials of [name] otherwise (no picture, or the server is unreachable).
@@ -12,14 +13,14 @@ class UserAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final url = this.url;
+    final resolvedUrl = AppConstants.resolveImageUrl(url);
     return CircleAvatar(
       radius: radius,
       backgroundColor: colorScheme.primaryContainer,
       foregroundColor: colorScheme.onPrimaryContainer,
       // Drawn over the initials; if it fails to load, the initials show.
-      foregroundImage: url == null ? null : NetworkImage(url),
-      onForegroundImageError: url == null ? null : (_, __) {},
+      foregroundImage: resolvedUrl == null ? null : NetworkImage(resolvedUrl),
+      onForegroundImageError: resolvedUrl == null ? null : (_, __) {},
       child: Text(
         _initials(name),
         style: TextStyle(fontSize: radius * 0.7, fontWeight: FontWeight.bold),

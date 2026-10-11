@@ -34,9 +34,21 @@ class AppConstants {
 
   /// Where the backend serves stored images: `images.storage_key` is a path
   /// under it (backend/cmd/main.go, the `/media/` handler).
-  static String mediaUrl(String storageKey) =>
-      '${backendSecureCredentials ? 'https' : 'http'}://$backendHost:$backendHttpPort'
-      '/media/$storageKey';
+  static String mediaUrl(String storageKey) {
+    final clean = storageKey.startsWith('/') ? storageKey.substring(1) : storageKey;
+    final prefix = clean.startsWith('media/') ? '' : 'media/';
+    return '${backendSecureCredentials ? 'https' : 'http'}://$backendHost:$backendHttpPort/$prefix$clean';
+  }
+
+  /// Resolves any image URL or storage key into a fully-qualified URL for display.
+  static String? resolveImageUrl(String? urlOrKey) {
+    if (urlOrKey == null || urlOrKey.trim().isEmpty) return null;
+    final trimmed = urlOrKey.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    return mediaUrl(trimmed);
+  }
 
   /// Debug-only session token, used when no session is stored.
   ///

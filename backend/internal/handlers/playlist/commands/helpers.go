@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"strconv"
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
@@ -52,13 +53,25 @@ func BuildPlaylistDTO(ctx context.Context, q *db.Queries, p db.Playlist) *pb.Pla
 func BuildPlaylistSongsDTO(songs []db.GetPlaylistSongsByPlaylistIDRow) []*pb.PlaylistSongDTO {
 	dtos := make([]*pb.PlaylistSongDTO, len(songs))
 	for i, song := range songs {
+		trackID := strconv.FormatInt(song.ID, 10)
+		if song.Song.DeezerSongID > 0 {
+			trackID = strconv.FormatInt(song.Song.DeezerSongID, 10)
+		}
 		dtos[i] = &pb.PlaylistSongDTO{
-			Id:         song.ID,
-			PlaylistId: song.PlaylistID,
-			AddedById:  song.AddedByID.Int64,
-			SongId:     song.SongID,
-			Position:   int32(song.Position),
-			CreatedAt:  song.CreatedAt.Time.Unix(),
+			Id:            song.ID,
+			PlaylistId:    song.PlaylistID,
+			AddedById:     song.AddedByID.Int64,
+			SongId:        song.SongID,
+			Position:      int32(song.Position),
+			CreatedAt:     song.CreatedAt.Time.Unix(),
+			FractionalKey: song.FractionalKey,
+			ClientId:      song.ClientID,
+			LamportClock:  uint64(song.LamportClock),
+			IsDeleted:     song.IsDeleted,
+			TrackId:       trackID,
+			Title:         song.Song.Title,
+			Artist:        song.Song.ArtistName,
+			DurationMs:    int64(song.Song.DurationSeconds) * 1000,
 			Song: &pb.SongDTO{
 				Id:              song.Song.ID,
 				DeezerSongId:    song.Song.DeezerSongID,

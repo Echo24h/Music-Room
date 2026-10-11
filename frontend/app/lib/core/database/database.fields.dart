@@ -66,6 +66,83 @@ enum ClockField implements DatabaseField {
   final PayloadWeight weight;
 }
 
+enum EventField implements DatabaseField {
+  aggregateId('aggregate_id', PayloadWeight.scalar),
+  isDeleted('is_deleted', PayloadWeight.scalar),
+  status('status', PayloadWeight.scalar),
+  voteLicense('vote_license', PayloadWeight.scalar),
+  voteCount('vote_count', PayloadWeight.scalar),
+  currentTrackId('current_track_id', PayloadWeight.scalar),
+  isPaused('is_paused', PayloadWeight.scalar),
+  positionMs('position_ms', PayloadWeight.scalar),
+  isLoading('is_loading', PayloadWeight.scalar),
+  capabilities('capabilities', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const EventField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'events';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
+enum EventViewField implements DatabaseField {
+  aggregateId('aggregate_id', PayloadWeight.scalar),
+  isDeleted('is_deleted', PayloadWeight.scalar),
+  status('status', PayloadWeight.scalar),
+  voteLicense('vote_license', PayloadWeight.scalar),
+  voteCount('vote_count', PayloadWeight.scalar),
+  currentTrackId('current_track_id', PayloadWeight.scalar),
+  isPaused('is_paused', PayloadWeight.scalar),
+  positionMs('position_ms', PayloadWeight.scalar),
+  isLoading('is_loading', PayloadWeight.scalar),
+  capabilities('capabilities', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const EventViewField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'event_views';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
+enum QueueEntryViewField implements DatabaseField {
+  queueEntryPublicId('queue_entry_public_id', PayloadWeight.scalar),
+  eventId('event_id', PayloadWeight.scalar),
+  publicId('public_id', PayloadWeight.scalar),
+  voteCount('vote_count', PayloadWeight.scalar),
+  scoreReachedAt('score_reached_at', PayloadWeight.scalar),
+  suggestedById('suggested_by_id', PayloadWeight.scalar),
+  viewerHasVoted('viewer_has_voted', PayloadWeight.scalar),
+  isDeleted('is_deleted', PayloadWeight.scalar),
+  fractionalKey('fractional_key', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const QueueEntryViewField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'queue_entry_views';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
 enum PlaylistField implements DatabaseField {
   aggregateId('aggregate_id', PayloadWeight.scalar),
   isDeleted('is_deleted', PayloadWeight.scalar),
@@ -126,6 +203,7 @@ enum TrackViewField implements DatabaseField {
   isOver('is_over', PayloadWeight.scalar),
   restoreSequence('restore_sequence', PayloadWeight.scalar),
   fractionalKey('fractional_key', PayloadWeight.scalar),
+  voteCount('vote_count', PayloadWeight.scalar),
   hydrationStatus('hydration_status', PayloadWeight.scalar),
 ;
 
@@ -133,6 +211,31 @@ enum TrackViewField implements DatabaseField {
 
   @override
   String get tableName => 'track_views';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
+enum QueueEntrieField implements DatabaseField {
+  queueEntryPublicId('queue_entry_public_id', PayloadWeight.scalar),
+  eventId('event_id', PayloadWeight.scalar),
+  publicId('public_id', PayloadWeight.scalar),
+  voteCount('vote_count', PayloadWeight.scalar),
+  scoreReachedAt('score_reached_at', PayloadWeight.scalar),
+  suggestedById('suggested_by_id', PayloadWeight.scalar),
+  viewerHasVoted('viewer_has_voted', PayloadWeight.scalar),
+  isDeleted('is_deleted', PayloadWeight.scalar),
+  fractionalKey('fractional_key', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const QueueEntrieField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'queue_entries';
 
   @override
   final String columnName;
@@ -171,6 +274,7 @@ enum TrackField implements DatabaseField {
   isOver('is_over', PayloadWeight.scalar),
   restoreSequence('restore_sequence', PayloadWeight.scalar),
   fractionalKey('fractional_key', PayloadWeight.scalar),
+  voteCount('vote_count', PayloadWeight.scalar),
   hydrationStatus('hydration_status', PayloadWeight.scalar),
 ;
 
@@ -186,6 +290,74 @@ enum TrackField implements DatabaseField {
   final PayloadWeight weight;
 }
 
+enum UserField implements DatabaseField {
+  aggregateId('aggregate_id', PayloadWeight.scalar),
+  isDeleted('is_deleted', PayloadWeight.scalar),
+  firstName('first_name', PayloadWeight.scalar),
+  lastName('last_name', PayloadWeight.scalar),
+  bio('bio', PayloadWeight.scalar),
+  birthDate('birth_date', PayloadWeight.scalar),
+  city('city', PayloadWeight.scalar),
+  countryCode('country_code', PayloadWeight.scalar),
+  phoneNumber('phone_number', PayloadWeight.scalar),
+  firstNameVisibility('first_name_visibility', PayloadWeight.scalar),
+  lastNameVisibility('last_name_visibility', PayloadWeight.scalar),
+  bioVisibility('bio_visibility', PayloadWeight.scalar),
+  birthDateVisibility('birth_date_visibility', PayloadWeight.scalar),
+  locationVisibility('location_visibility', PayloadWeight.scalar),
+  phoneVisibility('phone_visibility', PayloadWeight.scalar),
+  preferencesVisibility('preferences_visibility', PayloadWeight.scalar),
+  isLoading('is_loading', PayloadWeight.scalar),
+  capabilities('capabilities', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const UserField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'users';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
+enum UserViewField implements DatabaseField {
+  aggregateId('aggregate_id', PayloadWeight.scalar),
+  isDeleted('is_deleted', PayloadWeight.scalar),
+  firstName('first_name', PayloadWeight.scalar),
+  lastName('last_name', PayloadWeight.scalar),
+  bio('bio', PayloadWeight.scalar),
+  birthDate('birth_date', PayloadWeight.scalar),
+  city('city', PayloadWeight.scalar),
+  countryCode('country_code', PayloadWeight.scalar),
+  phoneNumber('phone_number', PayloadWeight.scalar),
+  firstNameVisibility('first_name_visibility', PayloadWeight.scalar),
+  lastNameVisibility('last_name_visibility', PayloadWeight.scalar),
+  bioVisibility('bio_visibility', PayloadWeight.scalar),
+  birthDateVisibility('birth_date_visibility', PayloadWeight.scalar),
+  locationVisibility('location_visibility', PayloadWeight.scalar),
+  phoneVisibility('phone_visibility', PayloadWeight.scalar),
+  preferencesVisibility('preferences_visibility', PayloadWeight.scalar),
+  isLoading('is_loading', PayloadWeight.scalar),
+  capabilities('capabilities', PayloadWeight.scalar),
+  hydrationStatus('hydration_status', PayloadWeight.scalar),
+;
+
+  const UserViewField(this.columnName, this.weight);
+
+  @override
+  String get tableName => 'user_views';
+
+  @override
+  final String columnName;
+
+  @override
+  final PayloadWeight weight;
+}
+
 typedef DriftTableSelector = TableInfo<Table, dynamic> Function(AppDatabase db);
 
 abstract final class GeneratedTableSelectors {
@@ -193,11 +365,17 @@ abstract final class GeneratedTableSelectors {
     'songs': (db) => db.songs,
     'user_profiles': (db) => db.userProfiles,
     'clocks': (db) => db.clocks,
+    'events': (db) => db.events,
+    'event_views': (db) => db.eventViews,
+    'queue_entry_views': (db) => db.queueEntryViews,
     'playlists': (db) => db.playlists,
     'playlist_views': (db) => db.playlistViews,
     'track_views': (db) => db.trackViews,
+    'queue_entries': (db) => db.queueEntries,
     'session_metadata': (db) => db.sessionMetadata,
     'tracks': (db) => db.tracks,
+    'users': (db) => db.users,
+    'user_views': (db) => db.userViews,
   };
 
   static DriftTableSelector resolve(String tableName) {
@@ -215,11 +393,17 @@ abstract final class GeneratedTableRegistry {
     'songs': SongField.values,
     'user_profiles': UserProfileField.values,
     'clocks': ClockField.values,
+    'events': EventField.values,
+    'event_views': EventViewField.values,
+    'queue_entry_views': QueueEntryViewField.values,
     'playlists': PlaylistField.values,
     'playlist_views': PlaylistViewField.values,
     'track_views': TrackViewField.values,
+    'queue_entries': QueueEntrieField.values,
     'session_metadata': SessionMetadataField.values,
     'tracks': TrackField.values,
+    'users': UserField.values,
+    'user_views': UserViewField.values,
   };
 
   /// Resolves a typed DatabaseField from table name and column name.
@@ -250,6 +434,41 @@ abstract final class GeneratedTableRegistry {
         return {
           'barrier': '',
         };
+      case 'events':
+        return {
+          'is_deleted': false,
+          'status': '',
+          'vote_license': '',
+          'vote_count': 0,
+          'current_track_id': '',
+          'is_paused': false,
+          'position_ms': 0,
+          'is_loading': false,
+          'capabilities': '',
+        };
+      case 'event_views':
+        return {
+          'is_deleted': false,
+          'status': '',
+          'vote_license': '',
+          'vote_count': 0,
+          'current_track_id': '',
+          'is_paused': false,
+          'position_ms': 0,
+          'is_loading': false,
+          'capabilities': '',
+        };
+      case 'queue_entry_views':
+        return {
+          'event_id': '',
+          'public_id': '',
+          'vote_count': 0,
+          'score_reached_at': DateTime.now().millisecondsSinceEpoch,
+          'suggested_by_id': 0,
+          'viewer_has_voted': false,
+          'is_deleted': false,
+          'fractional_key': '',
+        };
       case 'playlists':
         return {
           'is_deleted': false,
@@ -272,6 +491,7 @@ abstract final class GeneratedTableRegistry {
         };
       case 'track_views':
         return {
+          'track_id': '',
           'playlist_id': '',
           'title': 'TrackView $id',
           'artist': 'Unknown Artist',
@@ -282,6 +502,18 @@ abstract final class GeneratedTableRegistry {
           'is_over': 0,
           'restore_sequence': 0,
           'fractional_key': '',
+          'vote_count': 0,
+        };
+      case 'queue_entries':
+        return {
+          'event_id': '',
+          'public_id': '',
+          'vote_count': 0,
+          'score_reached_at': DateTime.now().millisecondsSinceEpoch,
+          'suggested_by_id': 0,
+          'viewer_has_voted': false,
+          'is_deleted': false,
+          'fractional_key': '',
         };
       case 'session_metadata':
         return {
@@ -289,6 +521,7 @@ abstract final class GeneratedTableRegistry {
         };
       case 'tracks':
         return {
+          'track_id': '',
           'playlist_id': '',
           'title': 'Track $id',
           'artist': 'Unknown Artist',
@@ -299,6 +532,33 @@ abstract final class GeneratedTableRegistry {
           'is_over': 0,
           'restore_sequence': 0,
           'fractional_key': '',
+          'vote_count': 0,
+        };
+      case 'users':
+        return {
+          'is_deleted': false,
+          'first_name_visibility': '',
+          'last_name_visibility': '',
+          'bio_visibility': '',
+          'birth_date_visibility': '',
+          'location_visibility': '',
+          'phone_visibility': '',
+          'preferences_visibility': '',
+          'is_loading': false,
+          'capabilities': '',
+        };
+      case 'user_views':
+        return {
+          'is_deleted': false,
+          'first_name_visibility': '',
+          'last_name_visibility': '',
+          'bio_visibility': '',
+          'birth_date_visibility': '',
+          'location_visibility': '',
+          'phone_visibility': '',
+          'preferences_visibility': '',
+          'is_loading': false,
+          'capabilities': '',
         };
       default:
         return const <String, dynamic>{};

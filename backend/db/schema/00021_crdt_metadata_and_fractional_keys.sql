@@ -12,6 +12,26 @@ CREATE INDEX IF NOT EXISTS playlist_songs_fractional_idx
     ON playlist_songs (playlist_id, fractional_key ASC) 
     WHERE is_deleted = FALSE;
 
+-- Backfill fractional keys for legacy rows
+WITH numbered AS (
+    SELECT id,
+           ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY position ASC, id ASC) - 1 as row_idx
+    FROM playlist_songs
+    WHERE fractional_key = '' OR fractional_key IS NULL
+)
+UPDATE playlist_songs ps
+SET fractional_key = CASE 
+    WHEN n.row_idx < 62 THEN 'a' || SUBSTR('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', ((n.row_idx % 62) + 1)::integer, 1) || ':seed'
+    ELSE 'b' || SUBSTR('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', (((n.row_idx / 62) % 62) + 1)::integer, 1) || SUBSTR('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', ((n.row_idx % 62) + 1)::integer, 1) || ':seed'
+END,
+client_id = CASE WHEN ps.client_id = '' THEN 'seed' ELSE ps.client_id END,
+lamport_clock = CASE WHEN ps.lamport_clock = 0 THEN 1 ELSE ps.lamport_clock END
+FROM numbered n
+WHERE ps.id = n.id;
+
+DROP INDEX IF EXISTS playlist_songs_playlist_position_idx;
+ALTER TABLE playlist_songs DROP COLUMN IF EXISTS position;
+
 -- 2. Playlists: LWW metadata register fencing
 ALTER TABLE playlists
     ADD COLUMN IF NOT EXISTS client_id VARCHAR(128) NOT NULL DEFAULT '',

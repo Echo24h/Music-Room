@@ -1,0 +1,17 @@
+import 'event.drift';
+import '../../type_converters.dart';
+
+-- Child table representing the live queue of an event
+CREATE TABLE queue_entries (
+  queue_entry_public_id TEXT NOT NULL PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events(aggregate_id) ON DELETE CASCADE,
+  public_id TEXT NOT NULL,
+  vote_count TEXT NOT NULL MAPPED BY `const Int64StringConverter()`,
+  score_reached_at TEXT NOT NULL MAPPED BY `const Int64StringConverter()`,
+  suggested_by_id TEXT NOT NULL MAPPED BY `const Int64StringConverter()`,
+  viewer_has_voted BOOLEAN NOT NULL DEFAULT FALSE,
+  is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+  fractional_key TEXT NOT NULL DEFAULT ''
+) AS QueueEntryData;
+
+CREATE INDEX idx_queue_entries_event ON queue_entries(event_id);

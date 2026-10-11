@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'package:hydration/hydration.dart';
 
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/models/playlist/library_playlist.dart';
@@ -108,9 +109,13 @@ String? authRedirect(SessionState session, String location) {
 ///
 /// Build it once (main.dart), after [SessionStore.start]: rebuilding a
 /// GoRouter resets the navigation stack.
-GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
+GoRouter createAppRouter(SessionStore sessionStore, {Hydration? hydration}) => GoRouter(
   initialLocation: homeRoute,
   refreshListenable: sessionStore.state,
+  observers: [
+    if (hydration != null)
+      HydrationNavigatorObserver(hydration.media.jitEngine),
+  ],
   redirect: (context, state) => authRedirect(sessionStore.state.value, state.matchedLocation),
   routes: [
     // A bare '/' (web, a stale deep link) would otherwise hit go_router's error page.

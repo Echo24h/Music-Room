@@ -6,7 +6,7 @@ import 'package:app/core/models/user/friend_request.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/user_summary.dart';
 import 'package:app/core/sources/source_state.dart';
-import 'package:app/aggregates/user/domain/user_editor.dart';
+import 'package:app/aggregates/user/domain/user.dart';
 
 /// The friends page store: searching people, and the viewer's requests, friends and blocks.
 /// Driven by [UserEditor] through Chihuahua command context.

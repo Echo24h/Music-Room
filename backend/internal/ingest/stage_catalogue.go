@@ -251,12 +251,12 @@ func runCatalogueStage(ctx context.Context, tx pgx.Tx, systemUserID int64) error
 			if !ok {
 				continue
 			}
-			position := float64((idx + 1) * 1000)
+			fractionalKey := generateSeedFractionalKey(idx, "catalogue")
 			_, _ = tx.Exec(ctx, `
-				INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
-				VALUES ($1, $2, $3, $4)
+				INSERT INTO playlist_songs (playlist_id, song_id, added_by_id, fractional_key, client_id, lamport_clock, is_deleted)
+				VALUES ($1, $2, $3, $4, $5, 1, false)
 				ON CONFLICT DO NOTHING
-			`, plID, song.ID, position, systemUserID)
+			`, plID, song.ID, systemUserID, fractionalKey, "catalogue")
 		}
 
 		_, _ = tx.Exec(ctx, `
@@ -288,5 +288,32 @@ func runCatalogueStage(ctx context.Context, tx pgx.Tx, systemUserID int64) error
 		})
 	}
 
+	// Backfill any existing playlist songs that have empty or null fractional keys.
+	_, _ = tx.Exec(ctx, `
+		WITH ranked AS (
+			SELECT id,
+			       'a' || SUBSTRING('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz' FROM (((ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY id) - 1) % 62) + 1)::int FOR 1) || ':catalogue' as gen_key
+			FROM playlist_songs
+			WHERE fractional_key = '' OR fractional_key IS NULL
+		)
+		UPDATE playlist_songs ps
+		SET fractional_key = ranked.gen_key,
+		    client_id = 'catalogue',
+		    lamport_clock = GREATEST(ps.lamport_clock, 1)
+		FROM ranked
+		WHERE ps.id = ranked.id
+	`)
+
 	return nil
+}
+
+const base62Digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+func generateSeedFractionalKey(idx int, clientID string) string {
+	if idx < 62 {
+		return fmt.Sprintf("a%c:%s", base62Digits[idx], clientID)
+	}
+	d1 := base62Digits[(idx/62)%62]
+	d2 := base62Digits[idx%62]
+	return fmt.Sprintf("b%c%c:%s", d1, d2, clientID)
 }

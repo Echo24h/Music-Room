@@ -366,13 +366,16 @@ class _PermissionsPageState extends State<PermissionsPage>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildSectionHeader(
-                'License Management',
-                'Restrict voting rights based on active event licenses',
-                Icons.card_membership_rounded,
-                colorScheme,
-                textTheme,
+              Expanded(
+                child: _buildSectionHeader(
+                  'License Management',
+                  'Restrict voting rights based on active event licenses',
+                  Icons.card_membership_rounded,
+                  colorScheme,
+                  textTheme,
+                ),
               ),
+              const SizedBox(width: 12),
               Chip(
                 avatar: Icon(
                   _hasVotingLicense
@@ -768,13 +771,16 @@ class _PermissionsPageState extends State<PermissionsPage>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildSectionHeader(
-                'License & Editing Rights',
-                'Manage editing permissions for playlist tracks',
-                Icons.edit_attributes_rounded,
-                colorScheme,
-                textTheme,
+              Expanded(
+                child: _buildSectionHeader(
+                  'License & Editing Rights',
+                  'Manage editing permissions for playlist tracks',
+                  Icons.edit_attributes_rounded,
+                  colorScheme,
+                  textTheme,
+                ),
               ),
+              const SizedBox(width: 12),
               Chip(
                 avatar: Icon(
                   _hasPlaylistEditorLicense
@@ -1055,10 +1061,11 @@ class _PermissionsPageState extends State<PermissionsPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, color: colorScheme.primary, size: 22),
             const SizedBox(width: 8),
-            Expanded(
+            Flexible(
               child: Text(
                 title,
                 style: textTheme.titleMedium?.copyWith(

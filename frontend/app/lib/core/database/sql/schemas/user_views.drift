@@ -1,0 +1,23 @@
+import '../../type_converters.dart';
+
+-- Local optimistic projection table for User views
+CREATE TABLE user_views (
+  aggregate_id TEXT NOT NULL PRIMARY KEY,
+  is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+  first_name TEXT,
+  last_name TEXT,
+  bio TEXT,
+  birth_date TEXT,
+  city TEXT,
+  country_code TEXT,
+  phone_number TEXT,
+  first_name_visibility TEXT NOT NULL DEFAULT 'public',
+  last_name_visibility TEXT NOT NULL DEFAULT 'public',
+  bio_visibility TEXT NOT NULL DEFAULT 'public',
+  birth_date_visibility TEXT NOT NULL DEFAULT 'public',
+  location_visibility TEXT NOT NULL DEFAULT 'public',
+  phone_visibility TEXT NOT NULL DEFAULT 'public',
+  preferences_visibility TEXT NOT NULL DEFAULT 'public',
+  is_loading BOOLEAN NOT NULL DEFAULT FALSE,
+  capabilities TEXT NOT NULL DEFAULT '{}' MAPPED BY `const LocalCapabilitiesConverter()`
+);

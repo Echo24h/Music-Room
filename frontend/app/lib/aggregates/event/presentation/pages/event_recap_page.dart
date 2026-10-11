@@ -12,11 +12,23 @@ import 'package:chihuahua/chihuahua.dart';
 import 'package:app/aggregates/event/presentation/stores/event_recap_store.dart';
 import 'package:app/aggregates/event/presentation/widgets/event_info.dart';
 
+import 'package:hydration/hydration.dart';
+import 'package:app/core/database/database.dart' hide Event;
+
 /// The recap of a past event (`/events/:id/recap`, which [eventPathFor] opens
 /// once an event is over): its numbers, its highlights, and every song it
 /// played, in order. Read-only.
-class EventRecapPage extends StatefulWidget {
+@HydratedRoute()
+@RequireDatabaseFields({
+  EventViewField.status,
+  EventViewField.currentTrackId,
+  EventViewField.positionMs,
+})
+class EventRecapPage extends StatefulWidget implements HasEntityId {
   final String publicId;
+
+  @override
+  String get entityId => publicId;
 
   /// A parameter for tests: decides whether the event shows as ended.
   final DateTime Function() now;

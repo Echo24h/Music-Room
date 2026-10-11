@@ -5,7 +5,7 @@ import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/user/relationship.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/sources/source_state.dart';
-import 'package:app/aggregates/user/domain/user_editor.dart';
+import 'package:app/aggregates/user/domain/user.dart';
 
 /// Someone's profile page: their profile as the viewer may see it, and where
 /// the viewer stands with them.

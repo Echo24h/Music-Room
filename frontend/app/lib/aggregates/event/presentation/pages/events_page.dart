@@ -15,6 +15,8 @@ import 'package:app/shell/widgets/home_section.dart';
 import 'package:app/core/router/app_router.dart';
 import 'package:app/shell/main_app_bar.dart';
 
+import 'package:hydration/hydration.dart';
+
 /// The Events tab: pills to pick which events to show (Current, Upcoming,
 /// Previous), a button to create one, and the list.
 ///
@@ -24,6 +26,7 @@ import 'package:app/shell/main_app_bar.dart';
 ///
 /// Today the list holds only the events the user hosts: GetMusicEvents does
 /// not list the ones they were invited to yet (docs/todo.md §3).
+@HydratedRoute()
 class EventsPage extends StatefulWidget {
   final EventFilter filter;
 

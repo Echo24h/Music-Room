@@ -1,12 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:chihuahua/chihuahua.dart';
 
-import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/errors/error_mapper.dart';
 import 'package:app/core/mapping/event.mapping.dart';
 import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/sources/source_state.dart';
+import 'package:app/gen/chihuahua/v1/chihuahua.event.dart' as app_events;
 import 'package:app/gen/music_room/v1/services/event_service.pb.dart' as $event_pb;
 
 /// The info page of an event that has not started.
@@ -46,14 +47,12 @@ class UpcomingEventStore {
         viewerPublicId: _userPublicId,
       );
       final (response, _) = await client.commandContext.call<$event_pb.GetMusicEventRequest, $event_pb.GetMusicEventResponse>(
-        event: 'EventService.GetMusicEvent',
+        event: app_events.EventRegistry.eventService_getMusicEvent,
         request: req,
       );
       _set(event, ItemState.success(response.event.toSummary()));
-    } on AppError catch (error) {
-      _set(event, ItemState.error(error, event.value.data));
-    } catch (e) {
-      _set(event, ItemState.error(UnknownError(e.toString()), event.value.data));
+    } catch (e, st) {
+      _set(event, ItemState.error(ErrorMapper.from(e, st), event.value.data));
     }
   }
 
@@ -65,7 +64,7 @@ class UpcomingEventStore {
         viewerPublicId: _userPublicId,
       );
       final (response, _) = await client.commandContext.call<$event_pb.ListEventMembersRequest, $event_pb.ListEventMembersResponse>(
-        event: 'EventService.ListEventMembers',
+        event: app_events.EventRegistry.eventService_listEventMembers,
         request: req,
       );
       final loaded = [
@@ -77,10 +76,8 @@ class UpcomingEventStore {
           )
       ];
       _set(members, ListState.success(loaded, hasReachedEnd: true));
-    } on AppError catch (error) {
-      _set(members, ListState.error(error, members.value.data));
-    } catch (e) {
-      _set(members, ListState.error(UnknownError(e.toString()), members.value.data));
+    } catch (e, st) {
+      _set(members, ListState.error(ErrorMapper.from(e, st), members.value.data));
     }
   }
 
@@ -92,15 +89,13 @@ class UpcomingEventStore {
         viewerPublicId: _userPublicId,
       );
       final (response, _) = await client.commandContext.call<$event_pb.ListEventQueueRequest, $event_pb.ListEventQueueResponse>(
-        event: 'EventService.ListEventQueue',
+        event: app_events.EventRegistry.eventService_listEventQueue,
         request: req,
       );
       final loaded = [for (final q in response.queue) q.toQueueEntry()];
       _set(queue, ListState.success(loaded, hasReachedEnd: true));
-    } on AppError catch (error) {
-      _set(queue, ListState.error(error, queue.value.data));
-    } catch (e) {
-      _set(queue, ListState.error(UnknownError(e.toString()), queue.value.data));
+    } catch (e, st) {
+      _set(queue, ListState.error(ErrorMapper.from(e, st), queue.value.data));
     }
   }
 

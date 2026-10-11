@@ -1,4 +1,4 @@
-import 'package:hydration/hydration.dart';
+import '../type_converters.dart';
 
 CREATE TABLE songs (
     id TEXT NOT NULL PRIMARY KEY,

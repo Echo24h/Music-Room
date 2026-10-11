@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:app/globals/app_constants.dart';
 
 /// A playlist's cover, or a music note when there is none or it fails to
 /// load. Fills its parent: size and round it there.
@@ -17,10 +18,10 @@ class PlaylistCover extends StatelessWidget {
         child: Icon(Icons.music_note, size: iconSize, color: scheme.onSecondaryContainer),
       ),
     );
-    final url = this.url;
-    if (url == null) {
+    final resolvedUrl = AppConstants.resolveImageUrl(url);
+    if (resolvedUrl == null) {
       return placeholder;
     }
-    return Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder);
+    return Image.network(resolvedUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder);
   }
 }

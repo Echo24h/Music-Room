@@ -140,6 +140,9 @@ func (h *AddSongHandler) insertSongEntry(
 	}
 
 	fractionalKey := req.GetFractionalKey()
+	if fractionalKey == "" && req.GetTrackPayload() != nil {
+		fractionalKey = req.GetTrackPayload().GetFractionalKey()
+	}
 	if fractionalKey == "" {
 		fractionalKey = "a0"
 	}

@@ -3,7 +3,7 @@ import '../../type_converters.dart';
 
 -- Child table representing the collection of tracks belonging to a playlist
 CREATE TABLE tracks (
-  track_id TEXT NOT NULL PRIMARY KEY,
+  track_id TEXT NOT NULL,
   playlist_id TEXT NOT NULL REFERENCES playlists(aggregate_id) ON DELETE CASCADE,
   title TEXT NOT NULL,
   artist TEXT NOT NULL,
@@ -15,7 +15,9 @@ CREATE TABLE tracks (
     
   is_over TEXT NOT NULL MAPPED BY `const Int64StringConverter()`,
   restore_sequence TEXT NOT NULL MAPPED BY `const Int64StringConverter()`,
-  fractional_key TEXT NOT NULL
+  fractional_key TEXT NOT NULL,
+  vote_count TEXT NOT NULL DEFAULT '0' MAPPED BY `const Int64StringConverter()`,
+  PRIMARY KEY (playlist_id, track_id, fractional_key)
 ) AS TrackData;
 
 -- Helpful index for fast lookups of tracks within a specific playlist

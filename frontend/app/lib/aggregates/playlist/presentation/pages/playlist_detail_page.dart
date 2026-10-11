@@ -9,11 +9,15 @@ import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/services/auth/stores/session_store.dart';
 import 'package:app/aggregates/event/presentation/widgets/event_info.dart';
 import 'package:chihuahua/chihuahua.dart';
-import 'package:app/core/database/database.dart';
+import 'package:app/core/database/database.dart' hide Playlist;
 import 'package:app/gen/music_room/v1/services/playlist/drift_playlist_persistence.dart';
-import 'package:app/aggregates/playlist/domain/playlist_editor.dart';
+import 'package:fixnum/fixnum.dart';
+import 'package:app/aggregates/playlist/domain/playlist.dart';
+import 'package:app/gen/music_room/v1/services/playlist/playlist.dart';
+import 'package:app/gen/music_room/v1/services/playlist/playlist_repository.dart';
 import 'package:app/aggregates/playlist/presentation/widgets/playlist_error_messages.dart';
 import 'package:app/aggregates/playlist/presentation/stores/playlist_editor_store.dart';
+import 'package:hydration/hydration.dart';
 import 'package:app/services/catalog/catalog_service.dart';
 import 'package:app/services/catalog/widgets/song_search_sheet.dart';
 
@@ -25,8 +29,19 @@ import 'package:app/services/catalog/widgets/song_search_sheet.dart';
 /// few seconds and after each edit ([PlaylistEditorStore]). A song already in
 /// the playlist can be added again (a playlist may hold it twice), but only
 /// after the user says so: the server refuses it first, and the page asks.
-class PlaylistDetailPage extends StatefulWidget {
+@HydratedRoute()
+@RequireDatabaseFields({
+  PlaylistViewField.title,
+  PlaylistViewField.visibility,
+  PlaylistViewField.editLicense,
+  TrackViewField.title,
+  TrackViewField.artist,
+})
+class PlaylistDetailPage extends StatefulWidget implements HasEntityId {
   final String publicId;
+
+  @override
+  String get entityId => publicId;
 
   /// A parameter for tests: how often the playlist is read again
   /// ([PlaylistEditorStore.pollEvery]).
@@ -43,29 +58,65 @@ class PlaylistDetailPage extends StatefulWidget {
 }
 
 class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
-  late final PlaylistEditorStore _store;
+  PlaylistEditorStore? _store;
+  PlaylistRepository<PlaylistBase>? _repo;
 
   @override
   void initState() {
     super.initState();
-    // The router only lets a signed-in user reach this page.
+    _initStore();
+  }
+
+  Future<void> _initStore() async {
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
     final chihuahua = context.read<ChihuahuaClient>();
-    final editor = PlaylistEditor.create(
-      client: chihuahua,
-      db: DriftPlaylistPersistenceAdapter(
-        context.read<AppDatabase?>() ?? AppDatabase(),
-      ),
-      publicId: widget.publicId,
-      userPublicId: user.publicId,
-      clockManager: context.read<LocalClockManager?>(),
+    final clockManager = context.read<LocalClockManager?>() ??
+        LocalClockManager(clientId: user.publicId, initialClock: Int64.ZERO);
+    AppDatabase? rawDb;
+    try {
+      rawDb = context.read<AppDatabase?>();
+    } catch (_) {
+      try {
+        rawDb = context.read<AppDatabase>();
+      } catch (_) {}
+    }
+
+    final db = DriftPlaylistPersistenceAdapter(
+      rawDb ?? AppDatabase(),
     );
-    _store = PlaylistEditorStore(editor)..start();
+
+    final repo = context.read<PlaylistRepository<PlaylistBase>?>() ??
+        PlaylistRepository<PlaylistBase>(
+          db: db,
+          client: chihuahua,
+          clockManager: clockManager,
+          aggregateFactory: ({required snapshot, required clockManager}) =>
+              Playlist.fromPersistence(
+            snapshot: snapshot,
+            clockManager: clockManager,
+          ),
+        );
+    _repo = repo;
+
+    final editor = await repo.mount(widget.publicId);
+    if (!mounted) return;
+
+    final store = PlaylistEditorStore(
+      editor: editor,
+      clockManager: clockManager,
+      userPublicId: user.publicId,
+      db: rawDb,
+    );
+    setState(() {
+      _store = store;
+    });
+    await store.start();
   }
 
   @override
   void dispose() {
-    _store.stop();
+    _store?.stop();
+    _repo?.unmount(widget.publicId);
     super.dispose();
   }
 
@@ -93,28 +144,36 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   }
 
   void _remove(PlaylistEntry entry) {
+    final store = _store;
+    if (store == null) return;
     _showMessage('Removed ${entry.track.title}');
-    _edit(() => _store.remove(entry), PlaylistEdit.remove);
+    _edit(() => store.remove(entry), PlaylistEdit.remove);
   }
 
   // --- Adding: the search sheet, and the question about duplicates.
 
-  Future<void> _openAdd() => showSongSearchSheet(
-        context,
-        search: context.read<CatalogService?>() ?? CatalogService(context.read<ChihuahuaClient>()),
-        add: _add,
-        title: 'Add songs',
-        prompt: 'Search Deezer for a song to add to this playlist.',
-        errorMessage: (error) => playlistEditErrorMessage(error, PlaylistEdit.add),
-        footnote: 'Songs are added at the end.',
-        marksChange: _store.songs,
-        markOf: _markOf,
-      );
+  Future<void> _openAdd() {
+    final store = _store;
+    if (store == null) return Future.value();
+    return showSongSearchSheet(
+      context,
+      search: context.read<CatalogService?>() ?? CatalogService(context.read<ChihuahuaClient>()),
+      add: _add,
+      title: 'Add songs',
+      prompt: 'Search Deezer for a song to add to this playlist.',
+      errorMessage: (error) => playlistEditErrorMessage(error, PlaylistEdit.add),
+      footnote: 'Songs are added at the end.',
+      marksChange: store.songs,
+      markOf: _markOf,
+    );
+  }
 
   /// "In playlist" on a result already there. A hint, not a refusal: the +
   /// stays, and pressing it asks whether to add it again.
   SongMark? _markOf(EventTrack track) {
-    final count = (_store.songs.value.data ?? const [])
+    final store = _store;
+    if (store == null) return null;
+    final count = (store.songs.value.data ?? const [])
         .where((e) => e.track.deezerId == track.deezerId)
         .length;
     return switch (count) {
@@ -130,14 +189,16 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   /// since the last read, or at the same moment. Any other failure is thrown
   /// for the sheet to show.
   Future<void> _add(EventTrack track) async {
+    final store = _store;
+    if (store == null) return;
     try {
-      await _store.add(track);
+      await store.add(track);
     } on ConflictError {
       if (!mounted) {
         return;
       }
       if (await _confirmDuplicate(track)) {
-        await _store.add(track, allowDuplicate: true);
+        await store.add(track, allowDuplicate: true);
       }
     }
   }
@@ -166,16 +227,24 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final store = _store;
+    if (store == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Playlist')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: ValueListenableBuilder(
-          valueListenable: _store.details,
+          valueListenable: store.details,
           builder: (context, state, _) => Text(state.data?.name ?? 'Playlist'),
         ),
       ),
       floatingActionButton: ListenableBuilder(
-        listenable: Listenable.merge([_store.canEdit, _store.details]),
-        builder: (context, _) => _store.canEdit.value && _store.details.value.hasData
+        listenable: Listenable.merge([store.canEdit, store.details]),
+        builder: (context, _) => store.canEdit.value && store.details.value.hasData
             ? FloatingActionButton(
                 tooltip: 'Add songs',
                 onPressed: _openAdd,
@@ -184,25 +253,25 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
             : const SizedBox.shrink(),
       ),
       body: ListenableBuilder(
-        listenable: Listenable.merge([_store.details, _store.songs, _store.canEdit]),
+        listenable: Listenable.merge([store.details, store.songs, store.canEdit]),
         builder: (context, _) {
-          final details = _store.details.value;
+          final details = store.details.value;
           final playlist = details.data;
           if (playlist == null) {
             return details.hasError
-                ? _LoadFailed(onRetry: _store.refresh)
+                ? _LoadFailed(onRetry: store.refresh)
                 : const Center(child: CircularProgressIndicator());
           }
-          return _songList(playlist, _store.songs.value.data ?? const [], _store.canEdit.value);
+          return _songList(store, playlist, store.songs.value.data ?? const [], store.canEdit.value);
         },
       ),
     );
   }
 
-  Widget _songList(PlaylistDetails playlist, List<PlaylistEntry> songs, bool canEdit) {
+  Widget _songList(PlaylistEditorStore store, PlaylistDetails playlist, List<PlaylistEntry> songs, bool canEdit) {
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return RefreshIndicator(
-      onRefresh: _store.refresh,
+      onRefresh: store.refresh,
       child: ReorderableListView.builder(
         // The drag handle starts a drag at once; the default long press
         // would also make every row draggable for viewers.
@@ -221,7 +290,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
               )
             : null,
         itemCount: songs.length,
-        onReorderItem: (from, to) => _edit(() => _store.move(from, to), PlaylistEdit.move),
+        onReorderItem: (from, to) => _edit(() => store.move(from, to), PlaylistEdit.move),
         itemBuilder: (context, i) {
           final entry = songs[i];
           final tile = _SongTile(entry: entry, index: i, canEdit: canEdit);

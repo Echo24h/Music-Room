@@ -455,24 +455,10 @@ func (wr *writer) writePlaylists() {
 				id.playlists[p.Idx], id.users[inv.Invitee], id.users[inv.InvitedBy], inv.Role, inv.Status,
 				at(inv.ExpiresAt), at(inv.Responded), inv.CreatedAt)
 		}
-		for _, r := range p.Rows {
-			fractionalKey := fmt.Sprintf("a%06d", r.Idx)
-			in.add("playlist_songs", "id, playlist_id, song_id, position:numeric, added_by_id, created_at, fractional_key, client_id, lamport_clock, is_deleted",
-				id.rows[r.Idx], id.playlists[p.Idx], id.songs[r.Song], decimal(r.Position), id.users[r.AddedBy], r.AddedAt, fractionalKey, "seed", 1, false)
-		}
-		for _, op := range p.Ops {
-			payload := map[string]any{"playlist_song_id": id.rows[op.Row.Idx]}
-			switch op.Type {
-			case "add_song":
-				payload["song_id"] = id.songs[op.Row.Song]
-			case "move_song":
-				payload["after_playlist_song_id"] = int64(0)
-				if op.After != nil {
-					payload["after_playlist_song_id"] = id.rows[op.After.Idx]
-				}
-			}
-			in.add("playlist_ops", "playlist_id, revision, actor_id, op_type:playlist_op_type, payload:jsonb, created_at",
-				id.playlists[p.Idx], op.Revision, id.users[op.Actor], op.Type, jsonText(payload), op.At)
+		for rowIdx, r := range p.Rows {
+			fractionalKey := generateSeedFractionalKey(rowIdx, "seed")
+			in.add("playlist_songs", "id, playlist_id, song_id, added_by_id, created_at, fractional_key, client_id, lamport_clock, is_deleted",
+				id.rows[r.Idx], id.playlists[p.Idx], id.songs[r.Song], id.users[r.AddedBy], r.AddedAt, fractionalKey, "seed", 1, false)
 		}
 	}
 }
@@ -628,4 +614,15 @@ func sum(m map[string]int) int {
 		n += v
 	}
 	return n
+}
+
+const base62Digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+func generateSeedFractionalKey(idx int, clientID string) string {
+	if idx < 62 {
+		return fmt.Sprintf("a%c:%s", base62Digits[idx], clientID)
+	}
+	d1 := base62Digits[(idx/62)%62]
+	d2 := base62Digits[idx%62]
+	return fmt.Sprintf("b%c%c:%s", d1, d2, clientID)
 }

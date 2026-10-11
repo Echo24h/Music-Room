@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/errors/error_mapper.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 
@@ -162,13 +163,15 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
       if (mounted) {
         Navigator.of(context).pop(created);
       }
-    } on AppError catch (error) {
+    } catch (rawError) {
       if (mounted) {
+        final error = ErrorMapper.from(rawError);
         setState(() {
           _busy = false;
           _error = switch (error) {
             NetworkError() => 'Cannot reach the server. Check your connection.',
             InvalidInputError(:final message) => message,
+            UnauthorizedError(:final message) => message,
             _ => 'The event could not be created.',
           };
         });

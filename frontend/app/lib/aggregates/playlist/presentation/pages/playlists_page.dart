@@ -9,11 +9,14 @@ import 'package:app/core/widgets/search_field.dart';
 import 'package:app/services/auth/stores/session_store.dart';
 import 'package:app/shell/widgets/home_section.dart';
 import 'package:chihuahua/chihuahua.dart';
+import 'package:app/core/database/database.dart' hide Playlist, Event, User;
 import 'package:app/aggregates/playlist/presentation/stores/library_store.dart';
 import 'package:app/aggregates/playlist/presentation/widgets/create_playlist_sheet.dart';
 import 'package:app/aggregates/playlist/presentation/widgets/library_playlist_tile.dart';
 import 'package:app/core/router/app_router.dart';
 import 'package:app/shell/main_app_bar.dart';
+
+import 'package:hydration/hydration.dart';
 
 /// The Playlists tab: pills to pick which playlists to show (All, Mine,
 /// Shared with me, Friends', Public), and the list under them.
@@ -23,6 +26,7 @@ import 'package:app/shell/main_app_bar.dart';
 /// the page on a given pill, and arriving through the tab bar, which always
 /// goes to `/playlists`, shows All. Changing the address rebuilds this widget
 /// with a new [filter] but keeps its state, so the library is loaded once.
+@HydratedRoute()
 class PlaylistsPage extends StatefulWidget {
   final LibraryFilter filter;
 
@@ -41,7 +45,20 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
     super.initState();
     // The router only lets a signed-in user reach the tabs.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    _store = LibraryStore(context.read<ChihuahuaClient>(), user.publicId, user.displayName)..start();
+    AppDatabase? db;
+    try {
+      db = context.read<AppDatabase?>();
+    } catch (_) {
+      try {
+        db = context.read<AppDatabase>();
+      } catch (_) {}
+    }
+    _store = LibraryStore(
+      context.read<ChihuahuaClient>(),
+      user.publicId,
+      user.displayName,
+      db: db,
+    )..start();
     _onFilter();
   }
 

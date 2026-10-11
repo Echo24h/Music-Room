@@ -5,8 +5,8 @@ import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/sources/source_state.dart';
+import 'package:app/aggregates/user/domain/user.dart';
 import 'package:app/aggregates/user/presentation/widgets/avatar_image.dart';
-import 'package:app/aggregates/user/domain/user_editor.dart';
 
 /// The signed-in user's own profile store.
 ///
@@ -15,7 +15,7 @@ class ProfileStore {
   final UserEditor editor;
 
   final ValueNotifier<ItemState<UserProfile>> state = ValueNotifier(ItemState.initial());
-  StreamSubscription<UserProfile>? _sub;
+  StreamSubscription? _sub;
   bool _stopped = false;
   final void Function(UserProfile profile)? onChanged;
 
@@ -24,8 +24,11 @@ class ProfileStore {
   UserProfile? get profile => state.value.data ?? editor.currentProfile;
 
   Future<void> start() async {
-    _sub = editor.stateStream.listen((p) {
-      _set(ItemState.success(p));
+    _sub = editor.stateStream.listen((_) {
+      final p = editor.currentProfile;
+      if (p != null) {
+        _set(ItemState.success(p));
+      }
     });
     if (editor.currentProfile != null) {
       _set(ItemState.success(editor.currentProfile!));

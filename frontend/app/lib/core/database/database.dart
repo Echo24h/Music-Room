@@ -8,7 +8,13 @@ import 'package:hydration/hydration.dart';
 import 'queries/hydration_queries.dart';
 import 'package:app/gen/music_room/v1/dto/playlist.model.dart';
 import 'package:app/gen/music_room/v1/services/playlist/playlist_state.dart';
+import 'package:app/gen/music_room/v1/dto/event.model.dart';
+import 'package:app/gen/music_room/v1/services/event/event_state.dart';
+import 'package:app/gen/music_room/v1/services/user/user_state.dart';
 import 'type_converters.dart';
+// import 'package:path_provider/path_provider.dart';
+// import 'package:flutter/material.dart' hide Table;
+// import 'package:path/path.dart' as p;
 
 part 'database.g.dart';
 part 'database.fields.dart';
@@ -26,6 +32,13 @@ part 'database.migrations.dart';
     './sql/schemas/playlist.drift',
     './sql/schemas/playlist_views.drift',
     './sql/schemas/track.drift',
+    './sql/commands/event_commands.drift',
+    './sql/schemas/event.drift',
+    './sql/schemas/event_views.drift',
+    './sql/schemas/queue_entry.drift',
+    './sql/commands/user_commands.drift',
+    './sql/schemas/user.drift',
+    './sql/schemas/user_views.drift',
     './sql/schemas/session_metadata.drift',
     './sql/schemas/outbox.drift',
     './sql/schemas/clocks.drift',
@@ -57,9 +70,8 @@ class AppDatabase extends _$AppDatabase
 
   @override
   Future<List<ChihuahuaQueuedItem>> getAll() async {
-    final rows = await (select(outboxQueue)
-          ..orderBy([(tbl) => OrderingTerm.asc(tbl.queueSequence)]))
-        .get();
+    final rows =
+        await (select(outboxQueue)..orderBy([(tbl) => OrderingTerm.asc(tbl.queueSequence)])).get();
 
     return rows.map((row) {
       return QueuedRequest.fromMap({
@@ -142,8 +154,7 @@ class AppDatabase extends _$AppDatabase
 
   @override
   Future<Int64> getLastSequenceId() async {
-    final query = select(sessionMetadata)
-      ..where((tbl) => tbl.key.equals(_keyLastSequenceId));
+    final query = select(sessionMetadata)..where((tbl) => tbl.key.equals(_keyLastSequenceId));
     final row = await query.getSingleOrNull();
 
     if (row == null || row.value.isEmpty) return Int64.ZERO;
@@ -162,8 +173,7 @@ class AppDatabase extends _$AppDatabase
 
   @override
   Future<Int64> getLastServerOffset() async {
-    final query = select(sessionMetadata)
-      ..where((tbl) => tbl.key.equals(_keyLastServerOffset));
+    final query = select(sessionMetadata)..where((tbl) => tbl.key.equals(_keyLastServerOffset));
     final row = await query.getSingleOrNull();
 
     if (row == null || row.value.isEmpty) return Int64.ZERO;
@@ -182,8 +192,7 @@ class AppDatabase extends _$AppDatabase
 
   /// Returns the current local Lamport clock watermark pair (clock + clientId).
   Future<ClockBarrier<Int64>> getLamportClock() async {
-    final query = select(sessionMetadata)
-      ..where((tbl) => tbl.key.equals('lamport_clock'));
+    final query = select(sessionMetadata)..where((tbl) => tbl.key.equals('lamport_clock'));
     final row = await query.getSingleOrNull();
 
     final clientId = await getClientId();
@@ -212,8 +221,7 @@ class AppDatabase extends _$AppDatabase
 
   /// Returns the active clientId from session metadata, falling back to '0'.
   Future<String> getClientId() async {
-    final query = select(sessionMetadata)
-      ..where((tbl) => tbl.key.equals('clientId'));
+    final query = select(sessionMetadata)..where((tbl) => tbl.key.equals('clientId'));
     final row = await query.getSingleOrNull();
     return (row != null && row.value.isNotEmpty) ? row.value : '0';
   }
@@ -231,15 +239,21 @@ class AppDatabase extends _$AppDatabase
   @override
   Future<R> runInTransaction<R>(Future<R> Function() action) => transaction(action);
 
-
   /// Target schema version derived dynamically from available migration assets.
   @override
   int get schemaVersion => MigrationRegistry.targetSchemaVersion;
 
   /// Default SQLite connection configured via [drift_flutter].
   static QueryExecutor _openConnection() {
+    // printDatabasePath();
     return driftDatabase(name: 'patches_db');
   }
+
+  // static Future<void> printDatabasePath() async {
+  //   final dir = await getApplicationDocumentsDirectory();
+  //   final dbPath = p.join(dir.path, 'patches_db.sqlite');
+  //   debugPrint('SQLite path: $dbPath');
+  // }
 
   // ---------------------------------------------------------------------------
   // Migration Strategy

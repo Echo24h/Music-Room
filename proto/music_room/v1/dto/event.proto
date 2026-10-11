@@ -8,6 +8,16 @@ import "music_room/v1/dto/song.proto";
 
 option go_package = "music_room/v1;pbv1";
 
+enum EventLifeCycleStateDTO {
+  option (models.generate_enum) = true;
+  option (models.enum_name) = "EventLifeCycleState";
+  EVENT_STATUS_UNSPECIFIED = 0;
+  EVENT_STATUS_SCHEDULED = 1;
+  EVENT_STATUS_LIVE = 2;
+  EVENT_STATUS_PAUSED = 3;
+  EVENT_STATUS_ENDED = 4;
+}
+
 // Data types for the event service (Music Track Vote / live playlist).
 
 // A music event (Music Track Vote): a live, voted queue of songs.
@@ -50,6 +60,7 @@ message EventMemberDTO {
 // One song in the live vote queue of an event.
 message EventQueueEntryDTO {
   option (models.generate) = true;
+  option (models.class_name) = "QueueEntry";
 
   int64 id = 1; // internal id; clients use public_id.
   // The id a client names this entry by when voting for it.
@@ -65,6 +76,8 @@ message EventQueueEntryDTO {
   bool is_deleted = 9;
   uint64 lamport_clock = 10 [(command.is_lamport_clock) = true];
   string client_id = 11;
+  string queue_entry_public_id = 12;
+  string fractional_key = 13 [(command.is_fractional_key) = true];
 }
 
 // The "radio station" for an event: what is currently playing, and where.

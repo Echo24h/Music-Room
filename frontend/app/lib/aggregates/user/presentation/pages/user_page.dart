@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import 'package:chihuahua/chihuahua.dart';
+import 'package:fixnum/fixnum.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/user/relationship.dart';
@@ -11,9 +12,12 @@ import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/services/auth/stores/session_store.dart';
-import 'package:app/aggregates/user/domain/user_editor.dart';
+import 'package:app/aggregates/user/domain/user.dart';
 import 'package:app/aggregates/user/presentation/stores/user_page_store.dart';
+import 'package:app/core/database/database.dart' hide User, UserProfile;
 import 'package:app/core/router/app_router.dart';
+import 'package:app/gen/music_room/v1/services/user/drift_user_persistence.dart';
+import 'package:hydration/hydration.dart';
 
 /// Someone's profile (`/users/:id`): their picture, name and the details they
 /// share with the viewer, and the friend and block actions that fit where the
@@ -34,8 +38,17 @@ import 'package:app/core/router/app_router.dart';
 /// "Unavailable" is a refused profile with no block of the viewer's: the
 /// account is gone, or its owner blocked the viewer. The page does not say
 /// which, on purpose (docs/permissions.md §5).
-class UserPage extends StatefulWidget {
+@HydratedRoute()
+@RequireDatabaseFields({
+  UserViewField.firstName,
+  UserViewField.lastName,
+  UserViewField.bio,
+})
+class UserPage extends StatefulWidget implements HasEntityId {
   final String publicId;
+
+  @override
+  String get entityId => publicId;
 
   const UserPage({super.key, required this.publicId});
 
@@ -47,7 +60,9 @@ class UserPage extends StatefulWidget {
 enum _Action { add, accept, decline, remove, block, unblock }
 
 class _UserPageState extends State<UserPage> with BusyState<UserPage> {
-  late final UserPageStore _store;
+  UserPageStore? _store;
+  UserRepository<UserBase>? _repo;
+  String? _userPublicId;
   _Action? _running;
 
   @override
@@ -55,14 +70,41 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
     super.initState();
     // The router only lets a signed-in user reach this page.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    final client = context.read<ChihuahuaClient>();
-    final editor = UserEditor(client: client, userPublicId: user.publicId);
-    _store = UserPageStore(editor, widget.publicId)..start();
+    _initStore(user.publicId);
+  }
+
+  Future<void> _initStore(String userPublicId) async {
+    _userPublicId = userPublicId;
+    final chihuahua = context.read<ChihuahuaClient>();
+    final clockManager = context.read<LocalClockManager?>() ??
+        LocalClockManager(clientId: userPublicId, initialClock: Int64.ZERO);
+    final db = DriftUserPersistenceAdapter(
+      context.read<AppDatabase?>() ?? AppDatabase(),
+    );
+    final repo = context.read<UserRepository<UserBase>?>() ??
+        UserRepository<UserBase>(
+          db: db,
+          client: chihuahua,
+          clockManager: clockManager,
+          aggregateFactory: ({required snapshot, required clockManager}) =>
+              User.fromPersistence(snapshot: snapshot, clockManager: clockManager),
+        );
+    _repo = repo;
+    final editor = await repo.mount(userPublicId);
+    if (!mounted) return;
+    final store = UserPageStore(editor, widget.publicId);
+    setState(() {
+      _store = store;
+    });
+    await store.start();
   }
 
   @override
   void dispose() {
-    _store.stop();
+    _store?.stop();
+    if (_userPublicId != null) {
+      _repo?.unmount(_userPublicId!);
+    }
     super.dispose();
   }
 
@@ -74,8 +116,8 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
     }
     // A refusal usually means the page was out of date (they answered, or
     // blocked, in the meantime): show where things stand now.
-    if (!done && mounted) {
-      await _store.refresh();
+    if (!done && mounted && _store != null) {
+      await _store!.refresh();
     }
   }
 
@@ -86,8 +128,8 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
           'music you gave each other is taken back.',
       action: 'Remove',
     );
-    if (sure) {
-      await _do(_Action.remove, _store.removeFriend);
+    if (sure && _store != null) {
+      await _do(_Action.remove, _store!.removeFriend);
     }
   }
 
@@ -100,8 +142,8 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
           'the other\'s profile, and they cannot send you requests or invitations.',
       action: 'Block',
     );
-    if (sure) {
-      await _do(_Action.block, _store.block);
+    if (sure && _store != null) {
+      await _do(_Action.block, _store!.block);
     }
   }
 
@@ -138,21 +180,27 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_store == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Profile')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
     return ListenableBuilder(
-      listenable: Listenable.merge([_store.profile, _store.relationship]),
+      listenable: Listenable.merge([_store!.profile, _store!.relationship]),
       builder: (context, _) {
-        final profileState = _store.profile.value;
-        final relationshipState = _store.relationship.value;
+        final profileState = _store!.profile.value;
+        final relationshipState = _store!.relationship.value;
         final profile = profileState.data;
         final relationship = relationshipState.data;
         final name = profile?.displayName ?? relationship?.displayName;
         return Scaffold(
           appBar: AppBar(title: Text(name ?? 'Profile')),
           body: switch (relationship) {
-            null when relationshipState.hasError => _LoadFailed(onRetry: _store.refresh),
+            null when relationshipState.hasError => _LoadFailed(onRetry: _store!.refresh),
             null => const Center(child: CircularProgressIndicator()),
             final relationship => RefreshIndicator(
-                onRefresh: _store.refresh,
+                onRefresh: _store!.refresh,
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
                   children: _content(
@@ -216,7 +264,7 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
               icon: Icons.lock_open,
               label: 'Unblock',
               busy: _running == _Action.unblock,
-              onPressed: busy ? null : () => _do(_Action.unblock, _store.unblock),
+              onPressed: busy ? null : () => _do(_Action.unblock, _store!.unblock),
               tonal: true,
             )
           else ...[
@@ -250,7 +298,7 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
               icon: Icons.person_add_alt_1,
               label: 'Add as friend',
               busy: _running == _Action.add,
-              onPressed: busy ? null : () => _do(_Action.add, _store.addFriend),
+              onPressed: busy ? null : () => _do(_Action.add, _store!.addFriend),
             ),
           ],
         FriendStatus.requestSent => [
@@ -262,13 +310,13 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
               icon: Icons.check,
               label: 'Accept',
               busy: _running == _Action.accept,
-              onPressed: busy ? null : () => _do(_Action.accept, _store.acceptRequest),
+              onPressed: busy ? null : () => _do(_Action.accept, _store!.acceptRequest),
             ),
             _ActionButton(
               icon: Icons.close,
               label: 'Decline',
               busy: _running == _Action.decline,
-              onPressed: busy ? null : () => _do(_Action.decline, _store.declineRequest),
+              onPressed: busy ? null : () => _do(_Action.decline, _store!.declineRequest),
               tonal: true,
             ),
           ],

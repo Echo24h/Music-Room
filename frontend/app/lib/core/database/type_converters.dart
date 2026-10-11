@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:fixnum/fixnum.dart';
 import 'package:chihuahua/chihuahua.dart';
+export 'package:hydration/hydration.dart';
 
 class Int64StringConverter extends TypeConverter<Int64, String> {
   const Int64StringConverter();

@@ -209,28 +209,33 @@ message GetUserResponse {
 
 // Partial update of the caller's profile and visibility settings.
 message UpdateUserProfileRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "user_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_LWW_REGISTER;
 
   int64 user_id = 1; // Filled by the server; clients leave it unset.
   // Explicit presence, so "not sent" and "sent empty" differ (see the RPC).
   // Were plain strings, where both read as '' and nothing could be cleared:
   // same field numbers and wire format, so an old client's '' -- never
   // serialized in proto3 -- still means "unchanged".
-  optional string first_name = 2;
-  optional string last_name = 3;
-  optional string bio = 4;
-  optional string birth_date = 5; // YYYY-MM-DD
-  optional string city = 6;
-  optional string country_code = 7; // ISO 3166-1 alpha-2, upper case
-  optional string phone_number = 8;
-  string first_name_visibility = 9; // public | friends | private; '' = unchanged
-  string last_name_visibility = 10;
-  string bio_visibility = 11;
-  string birth_date_visibility = 12;
-  string location_visibility = 13; // covers both city and country_code
-  string phone_visibility = 14;
-  string preferences_visibility = 15;
+  optional string first_name = 2 [(command.is_mutation) = true];
+  optional string last_name = 3 [(command.is_mutation) = true];
+  optional string bio = 4 [(command.is_mutation) = true];
+  optional string birth_date = 5 [(command.is_mutation) = true]; // YYYY-MM-DD
+  optional string city = 6 [(command.is_mutation) = true];
+  optional string country_code = 7 [(command.is_mutation) = true]; // ISO 3166-1 alpha-2, upper case
+  optional string phone_number = 8 [(command.is_mutation) = true];
+  string first_name_visibility = 9 [(command.is_mutation) = true]; // public | friends | private; '' = unchanged
+  string last_name_visibility = 10 [(command.is_mutation) = true];
+  string bio_visibility = 11 [(command.is_mutation) = true];
+  string birth_date_visibility = 12 [(command.is_mutation) = true];
+  string location_visibility = 13 [(command.is_mutation) = true]; // covers both city and country_code
+  string phone_visibility = 14 [(command.is_mutation) = true];
+  string preferences_visibility = 15 [(command.is_mutation) = true];
   string user_public_id = 16; // the caller; must match the session.
+  uint64 lamport_clock = 17 [(command.is_lamport_clock) = true];
+  string client_id = 18;
 }
 
 // The updated profile, as the owner sees it (nothing hidden).
@@ -271,12 +276,17 @@ message DeleteAvatarResponse {
 
 // The caller's complete new set of music preferences.
 message SetMusicPreferencesRequest {
-  option (models.generate) = true;
+  option (command.generate_command) = true;
+  option (command.aggregate_name) = "User";
+  option (command.parent_entity_id_field) = "user_public_id";
+  option (command.conflict_strategy) = CONFLICT_STRATEGY_LWW_REGISTER;
 
   int64 user_id = 1; // Filled by the server; clients leave it unset.
   // The full set; empty clears it. Each weight must be 1 to 5.
-  repeated MusicPreferenceDTO preferences = 2;
+  repeated MusicPreferenceDTO preferences = 2 [(command.is_mutation) = true];
   string user_public_id = 3; // the caller; must match the session.
+  uint64 lamport_clock = 4 [(command.is_lamport_clock) = true];
+  string client_id = 5;
 }
 
 // The stored preferences, by weight descending then genre name.

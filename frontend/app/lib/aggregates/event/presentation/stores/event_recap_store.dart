@@ -1,11 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:chihuahua/chihuahua.dart';
 
-import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/errors/error_mapper.dart';
 import 'package:app/core/mapping/event.mapping.dart';
 import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/sources/source_state.dart';
+import 'package:app/gen/chihuahua/v1/chihuahua.event.dart' as app_events;
 import 'package:app/gen/music_room/v1/services/event_service.pb.dart' as $event_pb;
 
 /// The recap of a past event.
@@ -43,14 +44,12 @@ class EventRecapStore {
         viewerPublicId: _userPublicId,
       );
       final (response, _) = await client.commandContext.call<$event_pb.GetMusicEventRequest, $event_pb.GetMusicEventResponse>(
-        event: 'EventService.GetMusicEvent',
+        event: app_events.EventRegistry.eventService_getMusicEvent,
         request: req,
       );
       _set(event, ItemState.success(response.event.toSummary()));
-    } on AppError catch (error) {
-      _set(event, ItemState.error(error, event.value.data));
-    } catch (e) {
-      _set(event, ItemState.error(UnknownError(e.toString()), event.value.data));
+    } catch (e, st) {
+      _set(event, ItemState.error(ErrorMapper.from(e, st), event.value.data));
     }
   }
 
@@ -62,14 +61,12 @@ class EventRecapStore {
         viewerPublicId: _userPublicId,
       );
       final (response, _) = await client.commandContext.call<$event_pb.GetEventRecapRequest, $event_pb.GetEventRecapResponse>(
-        event: 'EventService.GetEventRecap',
+        event: app_events.EventRegistry.eventService_getEventRecap,
         request: req,
       );
       _set(recap, ItemState.success(response.toRecap()));
-    } on AppError catch (error) {
-      _set(recap, ItemState.error(error, recap.value.data));
-    } catch (e) {
-      _set(recap, ItemState.error(UnknownError(e.toString()), recap.value.data));
+    } catch (e, st) {
+      _set(recap, ItemState.error(ErrorMapper.from(e, st), recap.value.data));
     }
   }
 

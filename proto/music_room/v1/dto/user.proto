@@ -41,6 +41,7 @@ message UserDTO {
 // One music genre a user likes, with how much.
 message MusicPreferenceDTO {
   option (models.generate) = true;
+  option (models.class_name) = "MusicPreference";
 
   int64 deezer_genre_id = 1;
   string genre_name = 2;

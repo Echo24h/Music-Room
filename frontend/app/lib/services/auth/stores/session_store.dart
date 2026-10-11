@@ -9,7 +9,8 @@ import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/storage/token_storage_service.dart';
 import 'package:app/services/auth/widgets/oauth_browser_flow.dart';
-import 'package:app/aggregates/user/domain/user_editor.dart';
+import 'package:app/aggregates/user/domain/user.dart';
+import 'package:app/gen/chihuahua/v1/chihuahua.event.dart' as app_events;
 import 'package:app/gen/music_room/v1/services/auth_service.pb.dart' as $auth_pb;
 
 /// Who is using the app. The router redirects on it (globals/app_router.dart).
@@ -224,7 +225,7 @@ class SessionStore {
   Future<void> verifyEmail(String code) async {
     try {
       await _client.commandContext.call<$auth_pb.VerifyEmailRequest, $auth_pb.VerifyEmailResponse>(
-        event: 'AuthService.VerifyEmail',
+        event: app_events.EventRegistry.authService_verifyEmail,
         request: $auth_pb.VerifyEmailRequest(code: code.trim()),
       );
     } on PreconditionFailedError {
@@ -237,7 +238,7 @@ class SessionStore {
   Future<void> resendVerificationCode() async {
     try {
       await _client.commandContext.call<$auth_pb.RequestEmailVerificationRequest, $auth_pb.RequestEmailVerificationResponse>(
-        event: 'AuthService.RequestEmailVerification',
+        event: app_events.EventRegistry.authService_requestEmailVerification,
         request: $auth_pb.RequestEmailVerificationRequest(),
       );
     } on PreconditionFailedError {

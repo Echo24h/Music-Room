@@ -1,4 +1,4 @@
-import 'package:hydration/hydration.dart';
+import '../type_converters.dart';
 
 CREATE TABLE hydration_queue (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

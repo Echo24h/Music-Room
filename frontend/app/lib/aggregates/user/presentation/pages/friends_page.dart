@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:chihuahua/chihuahua.dart';
+import 'package:fixnum/fixnum.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/user/friend_request.dart';
@@ -14,9 +15,11 @@ import 'package:app/core/widgets/search_field.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/services/auth/stores/session_store.dart';
 import 'package:app/shell/widgets/home_section.dart';
-import 'package:app/aggregates/user/domain/user_editor.dart';
+import 'package:app/aggregates/user/domain/user.dart';
 import 'package:app/aggregates/user/presentation/stores/friends_store.dart';
+import 'package:app/core/database/database.dart' hide User;
 import 'package:app/core/router/app_router.dart';
+import 'package:app/gen/music_room/v1/services/user/drift_user_persistence.dart';
 
 /// The friends page (`/friends`), reached from the Home friends row: a search
 /// for anyone by name, and below it, while nothing is typed, the signed-in
@@ -40,7 +43,9 @@ class FriendsPage extends StatefulWidget {
 }
 
 class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
-  late final FriendsStore _store;
+  FriendsStore? _store;
+  UserRepository<UserBase>? _repo;
+  String? _userPublicId;
   final _search = TextEditingController();
 
   /// The inline action in flight ("accept 7", "unblock" + public id), so only its
@@ -52,27 +57,54 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
     super.initState();
     // The router only lets a signed-in user reach this page.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    final client = context.read<ChihuahuaClient>();
-    final editor = UserEditor(client: client, userPublicId: user.publicId);
-    _store = FriendsStore(editor)..start();
+    _initStore(user.publicId);
+  }
+
+  Future<void> _initStore(String userPublicId) async {
+    _userPublicId = userPublicId;
+    final chihuahua = context.read<ChihuahuaClient>();
+    final clockManager = context.read<LocalClockManager?>() ??
+        LocalClockManager(clientId: userPublicId, initialClock: Int64.ZERO);
+    final db = DriftUserPersistenceAdapter(
+      context.read<AppDatabase?>() ?? AppDatabase(),
+    );
+    final repo = context.read<UserRepository<UserBase>?>() ??
+        UserRepository<UserBase>(
+          db: db,
+          client: chihuahua,
+          clockManager: clockManager,
+          aggregateFactory: ({required snapshot, required clockManager}) =>
+              User.fromPersistence(snapshot: snapshot, clockManager: clockManager),
+        );
+    _repo = repo;
+    final editor = await repo.mount(userPublicId);
+    if (!mounted) return;
+    final store = FriendsStore(editor);
+    setState(() {
+      _store = store;
+    });
+    await store.start();
   }
 
   @override
   void dispose() {
-    _store.stop();
+    _store?.stop();
+    if (_userPublicId != null) {
+      _repo?.unmount(_userPublicId!);
+    }
     _search.dispose();
     super.dispose();
   }
 
   void _onSearch(String text) {
-    _store.search(text);
+    _store?.search(text);
     setState(() {}); // the results replace the sections, or the reverse
   }
 
   Future<void> _open(String publicId) async {
     await context.push(userPath(publicId));
-    if (mounted) {
-      await Future.wait([_store.refresh(), _store.reloadResults()]);
+    if (mounted && _store != null) {
+      await Future.wait([_store!.refresh(), _store!.reloadResults()]);
     }
   }
 
@@ -86,6 +118,12 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_store == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Friends')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Friends')),
       body: Column(
@@ -96,7 +134,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
             onChanged: _onSearch,
             hintText: 'Search people by name',
           ),
-          Expanded(child: _store.query.isEmpty ? _sections() : _results()),
+          Expanded(child: _store!.query.isEmpty ? _sections() : _results()),
         ],
       ),
     );
@@ -104,13 +142,13 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
 
   Widget _results() {
     return ValueListenableBuilder(
-      valueListenable: _store.results,
+      valueListenable: _store!.results,
       builder: (context, state, _) => _SearchResults(
         state: state,
-        query: _store.query,
-        answered: _store.resultsQuery == _store.query,
+        query: _store!.query,
+        answered: _store!.resultsQuery == _store!.query,
         onOpen: _open,
-        onRetry: _store.reloadResults,
+        onRetry: _store!.reloadResults,
       ),
     );
   }
@@ -118,14 +156,14 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
   Widget _sections() {
     return ListenableBuilder(
       listenable: Listenable.merge(
-        [_store.incoming, _store.outgoing, _store.friends, _store.blocked],
+        [_store!.incoming, _store!.outgoing, _store!.friends, _store!.blocked],
       ),
       builder: (context, _) {
-        final incoming = _store.incoming.value;
-        final outgoing = _store.outgoing.value;
-        final blocked = _store.blocked.value;
+        final incoming = _store!.incoming.value;
+        final outgoing = _store!.outgoing.value;
+        final blocked = _store!.blocked.value;
         return RefreshIndicator(
-          onRefresh: _store.refresh,
+          onRefresh: _store!.refresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(bottom: 24),
@@ -133,7 +171,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
               ..._optionalSection(
                 title: 'Requests',
                 state: incoming,
-                onRetry: _store.reloadIncoming,
+                onRetry: _store!.reloadIncoming,
                 row: (request) => _PersonTile(
                   name: request.user.displayName,
                   avatarUrl: request.user.avatarUrl,
@@ -143,15 +181,15 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
                     busy: busy,
                     running: _running,
                     request: request,
-                    onAccept: () => _do('accept ${request.id}', () => _store.accept(request)),
-                    onDecline: () => _do('decline ${request.id}', () => _store.decline(request)),
+                    onAccept: () => _do('accept ${request.id}', () => _store!.accept(request)),
+                    onDecline: () => _do('decline ${request.id}', () => _store!.decline(request)),
                   ),
                 ),
               ),
               ..._optionalSection(
                 title: 'Sent',
                 state: outgoing,
-                onRetry: _store.reloadOutgoing,
+                onRetry: _store!.reloadOutgoing,
                 row: (request) => _PersonTile(
                   name: request.user.displayName,
                   avatarUrl: request.user.avatarUrl,
@@ -169,13 +207,13 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
                   busy: busy,
                   running: _running,
                   onOpen: _open,
-                  onUnblock: (user) => _do('unblock ${user.publicId}', () => _store.unblock(user)),
+                  onUnblock: (user) => _do('unblock ${user.publicId}', () => _store!.unblock(user)),
                 )
               else if (blocked.hasError)
                 _SectionError(
                   title: 'Blocked',
                   error: blocked.error!,
-                  onRetry: _store.reloadBlocked,
+                  onRetry: _store!.reloadBlocked,
                 ),
             ],
           ),
@@ -206,7 +244,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
   }
 
   Widget _friendsSection() {
-    final state = _store.friends.value;
+    final state = _store!.friends.value;
     final List<FriendSummary>? friends = state.data;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -220,7 +258,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
               onTap: () => _open(friend.publicId),
             )
         else if (state.hasError)
-          SectionPlaceholder.error(state.error!, height: 80, onRetry: _store.reloadFriends)
+          SectionPlaceholder.error(state.error!, height: 80, onRetry: _store!.reloadFriends)
         else if (friends == null)
           const SectionPlaceholder.loading(height: 80)
         else

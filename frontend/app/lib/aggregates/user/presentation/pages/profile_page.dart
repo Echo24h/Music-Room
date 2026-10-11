@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import 'package:chihuahua/chihuahua.dart';
+import 'package:fixnum/fixnum.dart';
 
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/user_profile.dart';
@@ -16,14 +17,23 @@ import 'package:app/core/widgets/form_page.dart';
 import 'package:app/core/widgets/loading_button.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/services/auth/stores/session_store.dart';
-import 'package:app/aggregates/user/domain/user_editor.dart';
+import 'package:app/aggregates/user/domain/user.dart';
 import 'package:app/aggregates/user/presentation/widgets/profile_error_messages.dart';
 import 'package:app/aggregates/user/presentation/stores/current_user_store.dart';
 import 'package:app/aggregates/user/presentation/stores/profile_store.dart';
+import 'package:app/core/database/database.dart' hide User, UserProfile;
+import 'package:hydration/hydration.dart';
+import 'package:app/gen/music_room/v1/services/user/drift_user_persistence.dart';
 
 /// The signed-in user's own profile: picture, details, and who may see each
 /// detail (subject V.1). Display name and email are shown but not editable:
 /// UserService has no RPC that changes them.
+@HydratedRoute()
+@RequireDatabaseFields({
+  UserViewField.firstName,
+  UserViewField.lastName,
+  UserViewField.bio,
+})
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
 
@@ -32,7 +42,9 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
-  late final ProfileStore _store;
+  ProfileStore? _store;
+  UserRepository<UserBase>? _repo;
+  String? _userPublicId;
   late final String _email;
 
   final _formKey = GlobalKey<FormState>();
@@ -60,20 +72,46 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
     // The router only lets a signed-in user reach this page.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
     _email = user.email;
-    final client = context.read<ChihuahuaClient>();
-    final editor = UserEditor(client: client, userPublicId: user.publicId);
-    _store = ProfileStore(
+    _initStore(user.publicId);
+  }
+
+  Future<void> _initStore(String userPublicId) async {
+    _userPublicId = userPublicId;
+    final chihuahua = context.read<ChihuahuaClient>();
+    final clockManager = context.read<LocalClockManager?>() ??
+        LocalClockManager(clientId: userPublicId, initialClock: Int64.ZERO);
+    final db = DriftUserPersistenceAdapter(
+      context.read<AppDatabase?>() ?? AppDatabase(),
+    );
+    final repo = context.read<UserRepository<UserBase>?>() ??
+        UserRepository<UserBase>(
+          db: db,
+          client: chihuahua,
+          clockManager: clockManager,
+          aggregateFactory: ({required snapshot, required clockManager}) =>
+              User.fromPersistence(snapshot: snapshot, clockManager: clockManager),
+        );
+    _repo = repo;
+    final editor = await repo.mount(userPublicId);
+    if (!mounted) return;
+    final store = ProfileStore(
       editor,
       onChanged: context.read<CurrentUserStore>().update,
     );
-    _store.state.addListener(_fillOnFirstLoad);
-    _store.start();
+    store.state.addListener(_fillOnFirstLoad);
+    setState(() {
+      _store = store;
+    });
+    await store.start();
   }
 
   @override
   void dispose() {
-    _store.state.removeListener(_fillOnFirstLoad);
-    _store.stop();
+    _store?.state.removeListener(_fillOnFirstLoad);
+    _store?.stop();
+    if (_userPublicId != null) {
+      _repo?.unmount(_userPublicId!);
+    }
     for (final c in [_firstName, _lastName, _city, _country, _phone, _bio]) {
       c.dispose();
     }
@@ -82,7 +120,7 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
   }
 
   void _fillOnFirstLoad() {
-    final profile = _store.profile;
+    final profile = _store?.profile;
     if (!_filled && profile != null) {
       _fill(profile);
     }
@@ -121,13 +159,13 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
       clearBlanks: true,
     );
     final saved = await run(
-      () => _store.save(update),
+      () => _store!.save(update),
       message: (error) => profileErrorMessage(error, ProfileAction.save),
     );
     if (!saved || !mounted) {
       return;
     }
-    _fill(_store.profile!);
+    _fill(_store!.profile!);
     showInfo('Profile saved.');
   }
 
@@ -161,7 +199,7 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
           : 'Your photos are not available. Check the app\'s permissions.');
       return;
     }
-    await _runAvatar(() => _store.changeAvatar(bytes), ProfileAction.changeAvatar);
+    await _runAvatar(() => _store!.changeAvatar(bytes), ProfileAction.changeAvatar);
   }
 
   Future<void> _openAvatarMenu(UserProfile profile) async {
@@ -204,7 +242,7 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
       case _AvatarChoice.camera:
         await _pickAvatar(ImageSource.camera);
       case _AvatarChoice.remove:
-        await _runAvatar(_store.removeAvatar, ProfileAction.removeAvatar);
+        await _runAvatar(_store!.removeAvatar, ProfileAction.removeAvatar);
       case null:
         break;
     }
@@ -212,8 +250,14 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_store == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Profile'), centerTitle: true),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
     return ValueListenableBuilder<ItemState<UserProfile>>(
-      valueListenable: _store.state,
+      valueListenable: _store!.state,
       builder: (context, state, _) {
         final profile = state.data;
         return FormPage(
@@ -226,7 +270,7 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
             else if (state.error != null)
               _LoadFailed(
                 message: profileErrorMessage(state.error!, ProfileAction.load),
-                onRetry: _store.reload,
+                onRetry: _store!.reload,
               )
             else
               const Center(child: CircularProgressIndicator()),
