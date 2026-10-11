@@ -216,14 +216,32 @@ RETURNING *;
 --     the transaction timestamp and could stamp it BACKWARDS under contention,
 --     breaking the queue ordering.
 --
+--   * The vote row is only written through `entry`, which locks the entry while
+--     it is still 'queued'. A data-modifying CTE always runs to completion,
+--     whatever the outer UPDATE matches: written unconditionally (as it once
+--     was), a vote on a song that had just started playing kept its row while
+--     the UPDATE, finding the entry no longer queued, left vote_count alone --
+--     vote rows and vote_count drifted apart, and the RPC answered
+--     accepted=false for a vote it had stored. The load test's consistency
+--     check found it (docs/load-testing.md). FOR UPDATE, not a plain EXISTS:
+--     under READ COMMITTED a PlayNext committing between the check and the
+--     UPDATE would reopen the same gap; with the lock it waits, or it went
+--     first and FOR UPDATE re-reads the row and finds it no longer queued.
+--
 -- ZERO ROWS IS A NORMAL RESULT, not an error: it means either the user had already
--- voted (the conflict fired) or the entry is no longer 'queued'. Both are no-ops,
--- so the handler treats pgx.ErrNoRows as "nothing to do" and re-reads the queue.
+-- voted (the conflict fired) or the entry is no longer 'queued'. Both are no-ops --
+-- nothing is written -- so the handler treats pgx.ErrNoRows as "nothing to do" and
+-- re-reads the queue.
 -- name: CastQueueVote :one
-WITH inserted AS (
+WITH entry AS (
+    SELECT id FROM event_queue_entries
+    WHERE id = sqlc.arg('queue_entry_id') AND status = 'queued'
+    FOR UPDATE
+),
+inserted AS (
     INSERT INTO event_queue_votes (queue_entry_id, user_id, voter_latitude, voter_longitude)
-    VALUES (sqlc.arg('queue_entry_id'), sqlc.arg('user_id'),
-            sqlc.narg('voter_latitude'), sqlc.narg('voter_longitude'))
+    SELECT entry.id, sqlc.arg('user_id'), sqlc.narg('voter_latitude'), sqlc.narg('voter_longitude')
+    FROM entry
     ON CONFLICT (queue_entry_id, user_id) DO NOTHING
     RETURNING created_at
 )

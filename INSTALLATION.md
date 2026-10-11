@@ -11,6 +11,42 @@ make seed       # données de démo
 make frontend   # émulateur + app
 ```
 
+## 0. Évaluation : une machine avec Docker et rien d'autre
+
+Les machines d'évaluation n'ont ni Go, ni Flutter, ni SDK Android, ni Python. Tout ce qui suit tourne dans des conteneurs, à partir d'un simple `git clone`. Il faut une machine **Linux x86_64 avec Docker** (Compose v2 et buildx), et `/dev/kvm` accessible pour l'émulateur Android.
+
+```bash
+make eval-check   # vérifie Docker, Compose, buildx, /dev/kvm, la RAM et le disque
+make eval         # backend + données de démo + émulateur avec l'app
+```
+
+`make eval` enchaîne :
+
+1. `make all` : construit et démarre toute la stack (Postgres, Redis, OpenFGA, backend, service d'images).
+2. `make seed` : remplit la base avec le monde de démo et 200 comptes « bots » pour la démo de charge. Cette étape est sautée si la base est déjà remplie.
+3. `make apk` : construit l'app Android dans Docker, vers `dist/music-room.apk`. Le code généré (stubs Dart, client OpenAPI) est produit dans l'image.
+4. `make phone` : démarre un émulateur Android dans un conteneur, installe l'APK et ouvre l'app.
+
+L'écran du téléphone s'affiche ensuite dans le navigateur, sur **http://localhost:6080**. On se connecte avec `alex@musicroom.test` / `musicroom42`.
+
+| Commande | Effet |
+|----------|-------|
+| `make phone-2` | Un second téléphone sur http://localhost:6081, pour montrer deux comptes qui collaborent |
+| `make phone-stop` | Arrête les émulateurs |
+| `make loadtest-demo` | 100 bots votent dans « Friday Warm-up — Live » pendant qu'Alex regarde l'événement sur le téléphone. Le tableau de bord k6 est sur http://localhost:5665 |
+| `make docker-api-test` | La suite de tests de l'API (Python), dans un conteneur |
+| `make loadtest` | Mesure de la charge supportée (V.7), voir [docs/load-testing.md](docs/load-testing.md) |
+| `make seed-reset SEED_ARGS="-loadtest 200"` | Remet les données de démo à zéro. Les événements « en cours » sont datés par rapport au moment du seed, donc à relancer le jour même |
+
+Le premier `make eval` télécharge environ 15 Go d'images et compile l'APK (une dizaine de minutes). Ensuite, tout est en cache.
+
+À savoir :
+
+- **L'APK vise l'adresse fixe du backend** sur le réseau Docker (`172.30.0.10`). Dans l'émulateur, `10.0.2.2` désigne le conteneur de l'émulateur et non la machine. Si ce sous-réseau entre en conflit avec un réseau de la machine, il faut changer `MR_SUBNET` et `MR_BACKEND_IP` (voir `docker-compose.yaml`), lancer `make clean`, puis `make eval`.
+- **Changer le sous-réseau** (une seule fois, après la mise à jour qui l'a introduit) demande `make clean` avant `make`, parce que Compose ne modifie pas un réseau existant.
+- **Sans réseau fiable le jour J** : la veille, sur une machine où tout fonctionne, lancer `make all apk` puis `make eval-images-save`. On emporte ensuite `dist/` (l'APK et `images.tar`), et sur la machine d'évaluation on lance `make eval-images-load` avant `make eval`. L'APK ne dépend pas de la machine.
+- **Sur Mac** (Apple Silicon ou Intel), `make apk` fonctionne, en émulation donc plus lentement. En revanche, l'émulateur ne peut pas démarrer, parce que Docker Desktop n'a pas de KVM. Il faut répéter `make eval` sur une machine Linux avant l'évaluation.
+
 ## 1. Prérequis
 
 ### Outils système

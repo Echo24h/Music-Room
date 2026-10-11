@@ -485,11 +485,15 @@ package.
 
 ## 9. V.7 Ramp-up
 
-- [ ] A load-test script (k6, Gatling, ab…) exercising all three services — including concurrent
-  votes and concurrent playlist moves, not just reads.
+- [x] A load-test script (k6, Gatling, ab…) exercising all three services — including concurrent
+  votes and concurrent playlist moves, not just reads. `make loadtest` (k6, `loadtest/`), with a
+  declared CPU/RAM budget and a database consistency check after every run.
 - [ ] A write-up: server characteristics (CPU, RAM, where it ran), the measured number of
   simultaneous users, and where it broke (Postgres connections, OpenFGA latency, the resolver
   round-trip). The subject wants the number justified, not only measured.
+  Started: [`load-testing.md`](load-testing.md) has the method and first numbers from a dev
+  Mac (OpenFGA is the bottleneck). Still to do: the same runs on an x86_64 Linux machine like
+  the evaluation's, and the knee of the rebalanced budgets (they held the top step tested).
 
 ## 10. V.5 The mobile app
 

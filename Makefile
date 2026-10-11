@@ -79,7 +79,8 @@ all:
 		echo ""; \
 		echo "WARNING: host code generation skipped, missing:$$missing"; \
 		echo "  The Docker stack still builds, but VS Code will show errors and the"; \
-		echo "  Flutter app will not compile. Install them with 'make tools' (see 'make doctor')."; \
+		echo "  Flutter app will not compile. Install them with 'make tools' (see 'make doctor'),"; \
+		echo "  or generate everything through Docker with 'make docker-generate'."; \
 		echo ""; \
 	fi
 	docker compose up --build -d
@@ -89,6 +90,23 @@ help:
 	@echo "Usage: make [target]"
 	@echo ""
 	@echo "Available targets:"
+	@echo "Evaluation (Docker only, nothing else installed):"
+	@echo "  eval-check            Check the machine: docker, compose, buildx, /dev/kvm, RAM, disk"
+	@echo "  eval                  Stack + demo data + Android emulator with the app (http://localhost:6080)"
+	@echo "  apk                   Build the Android APK in Docker -> dist/music-room.apk"
+	@echo "  phone / phone-2       Boot an emulator (:6080 / :6081), install and open the app"
+	@echo "  phone-stop            Stop the emulators"
+	@echo "  docker-api-test       Python API suite in a container (PYTEST_ARGS=... to narrow)"
+	@echo "  docker-generate       All generated code (Go, sqlc, Dart, OpenAPI client) via Docker"
+	@echo "  eval-images-save/load Carry every image in dist/images.tar for an offline machine"
+	@echo ""
+	@echo "Load testing (V.7, docs/load-testing.md):"
+	@echo "  loadtest              Measured run: SCENARIO=mixed|track_vote|playlist_editor|delegation|login"
+	@echo "                        LT_PROFILE=small|medium, STEPS=25,50,..., HOLD=2m -> loadtest/results/"
+	@echo "  loadtest-demo         Bots voting on the demo event while the phone shows it (:5665 dashboard)"
+	@echo "  loadtest-down         Stop the load-test stack and drop its volumes"
+	@echo ""
+	@echo "Development:"
 	@echo "  doctor                Check that every tool the install needs is reachable"
 	@echo "  tools                 Install the code generation tools (buf, sqlc, protoc plugins)"
 	@echo "  all                   Build and start Docker containers (default)"
@@ -317,14 +335,18 @@ doctor:
 		else echo "  WARN     /dev/kvm not writable: the emulator will be very slow (sudo usermod -aG kvm \$$USER)"; fi; \
 	[ $$ok = 1 ] && echo "All good." || { echo "Some tools are missing, see INSTALLATION.md."; exit 1; }
 
-## Regenerate the Go protobuf stubs, the served OpenAPI spec and db/sqlc in a
-## container
-##
-## The backend half of `make generate` only (buf.gen.backend.yaml, the same
-## template the backend image runs): the Dart stubs and the OpenAPI client
-## need protoc-gen-dart, dart and openapi-generator on the host. The spec is
-## not optional here: internal/apidocs go:embeds it, so go build fails without.
-docker-generate:
+## Regenerate everything `make generate` does, in containers: the Go protobuf
+## stubs, the served OpenAPI spec and db/sqlc (golang image, buf.gen.backend.yaml,
+## the template the backend image runs), then the Dart stubs, the OpenAPI client
+## and lib/gen/api.dart (frontend/Dockerfile's `gen` target). The spec is not
+## optional: internal/apidocs go:embeds it, so go build fails without.
+docker-generate: docker-generate-backend docker-generate-frontend
+
+docker-generate-frontend:
+	rm -rf $(FRONTEND_DIR)/lib/gen
+	$(FRONTEND_BUILD) --target gen --output type=local,dest=$(FRONTEND_DIR)/lib/gen .
+
+docker-generate-backend:
 	docker run --rm -v "$(CURDIR):/work" -v $(GO_MOD_VOLUME):/go/pkg/mod \
 		-v $(GO_BUILD_CACHE):/root/.cache/go-build -w /work $(GO_IMAGE) sh -c '\
 		go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION) && \
@@ -433,6 +455,272 @@ api-test: api-test-up api-test-deps
 	$(API_TESTS_VENV)/bin/pytest $(API_TESTS_DIR) -v
 
 # ==============================================================================
+# Evaluation -- Docker only (INSTALLATION.md, "Évaluation")
+# ==============================================================================
+# The evaluation machines have Docker and nothing else: no Go, Flutter, Android
+# SDK or Python. Everything below runs in containers, from a fresh clone.
+
+## The backend's fixed address on the compose network (docker-compose.yaml),
+## baked into the APK: the emulators reach it there.
+MR_BACKEND_IP ?= 172.30.0.10
+
+## BuildKit (--output) and linux/amd64: the Android SDK has no linux-arm64
+## aapt2, so on an Apple Silicon Mac the build runs emulated.
+FRONTEND_BUILD = docker build --platform linux/amd64 -f frontend/Dockerfile
+
+APK     := dist/music-room.apk
+APP_ID  := com.example.app
+BACKEND_URL ?= http://localhost:8081
+
+## Which emulator `phone` drives; phone-2 overrides all three.
+EMULATOR_SERVICE  ?= emulator
+EMULATOR_PROFILE  ?= phone
+EMULATOR_WEB_PORT ?= 6080
+## How long to wait for the emulator to boot before giving up.
+EMULATOR_BOOT_TIMEOUT ?= 600
+
+## Docker-only doctor: what `make eval` needs from the machine.
+eval-check:
+	@ok=1; \
+	pass() { printf '  ok       %s\n' "$$1"; }; \
+	fail() { printf '  FAIL     %s\n' "$$1"; ok=0; }; \
+	warn() { printf '  WARN     %s\n' "$$1"; }; \
+	command -v docker >/dev/null && pass docker || fail "docker: https://docs.docker.com/engine/install/"; \
+	docker info >/dev/null 2>&1 && pass "docker daemon reachable" || fail "docker daemon not reachable (started? user in the docker group?)"; \
+	docker compose version >/dev/null 2>&1 && pass "docker compose v2" || fail "docker compose v2 (the plugin, not docker-compose v1)"; \
+	docker buildx version >/dev/null 2>&1 && pass "docker buildx" || fail "docker buildx (BuildKit, for make apk)"; \
+	command -v curl >/dev/null && pass curl || fail "curl (apt install curl)"; \
+	if [ -e /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then pass "/dev/kvm (emulator acceleration)"; \
+		else fail "/dev/kvm missing or not read/writable: the emulator cannot start (virtualisation off in the BIOS? sudo usermod -aG kvm \$$USER)"; fi; \
+	cpus=$$(docker info --format '{{.NCPU}}' 2>/dev/null); mem=$$(docker info --format '{{.MemTotal}}' 2>/dev/null); \
+	[ -n "$$mem" ] && [ "$$mem" -ge 8000000000 ] && pass "$$cpus CPUs, $$((mem / 1073741824)) GB RAM" || warn "$$cpus CPUs, $$(( $${mem:-0} / 1073741824 )) GB RAM: 8 GB+ advised (stack + Gradle + emulator)"; \
+	root=$$(docker info --format '{{.DockerRootDir}}' 2>/dev/null); \
+	free=$$(df -Pk "$$root" 2>/dev/null | awk 'NR==2 {print int($$4 / 1048576)}'); \
+	[ -n "$$free" ] && [ "$$free" -ge 25 ] && pass "$$free GB free for Docker ($$root)" || warn "$${free:-?} GB free for Docker ($$root): images + build caches take ~25 GB"; \
+	if command -v ss >/dev/null; then for port in 5432 5433 6379 8080 8081 8082 8083 50051 6080 6081; do \
+		ss -ltnH "sport = :$$port" 2>/dev/null | grep -q . && warn "port $$port already in use (fine if it is this stack)"; \
+	done; fi; \
+	[ $$ok = 1 ] && echo "Ready for make eval." || { echo "Fix the FAIL lines first."; exit 1; }
+
+## Build the Android APK in Docker -> dist/music-room.apk (release, x86_64).
+## Cached: a rebuild with nothing changed takes seconds.
+apk:
+	$(FRONTEND_BUILD) --target apk-out --build-arg BACKEND_HOST=$(MR_BACKEND_IP) \
+		--output type=local,dest=dist .
+
+## Wait until the REST gateway answers (the same probe as tests/conftest.py).
+wait-backend:
+	@printf 'Waiting for the backend on $(BACKEND_URL)'; \
+	for i in $$(seq 1 120); do \
+		curl -s -o /dev/null --max-time 2 $(BACKEND_URL)/v1/events/0 && { echo " up."; exit 0; }; \
+		printf .; sleep 2; \
+	done; echo " not up after 4 min: docker compose logs backend"; exit 1
+
+## Seed the demo world unless it is already there (`seed` refuses a second run),
+## with 200 load-test accounts for `make loadtest-demo`'s bots.
+seed-once:
+	@if docker compose exec -T postgres psql -U postgres -d music_room -tAc \
+		"SELECT 1 FROM users WHERE email = 'alex@musicroom.test'" 2>/dev/null | grep -q 1; then \
+		echo "Demo world already seeded (make seed-reset re-seeds: the live events are relative to seed time)."; \
+	else $(MAKE) seed SEED_ARGS="-loadtest 200"; fi
+
+## Boot the emulator (http://localhost:6080), install the APK and open the app.
+## Needs /dev/kvm: Linux only.
+phone: apk
+	docker compose --profile $(EMULATOR_PROFILE) up -d $(EMULATOR_SERVICE)
+	@printf 'Booting the emulator (1-3 min the first time)'; \
+	start=$$(date +%s); \
+	until docker compose exec -T $(EMULATOR_SERVICE) adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do \
+		if [ $$(( $$(date +%s) - start )) -gt $(EMULATOR_BOOT_TIMEOUT) ]; then \
+			echo " gave up after $(EMULATOR_BOOT_TIMEOUT) s; docker compose logs $(EMULATOR_SERVICE)"; exit 1; fi; \
+		if ! docker compose ps --status running --services | grep -qx $(EMULATOR_SERVICE); then \
+			echo " the container stopped; docker compose logs $(EMULATOR_SERVICE)"; exit 1; fi; \
+		printf .; sleep 5; \
+	done; echo " booted."
+	docker compose exec -T $(EMULATOR_SERVICE) adb install -r /apk/music-room.apk
+	docker compose exec -T $(EMULATOR_SERVICE) adb shell monkey -p $(APP_ID) \
+		-c android.intent.category.LAUNCHER 1 >/dev/null
+	@echo ""
+	@echo "Phone ready: open http://localhost:$(EMULATOR_WEB_PORT) in a browser."
+	@echo "Sign in as alex@musicroom.test / musicroom42 (docs/init_script_doc.md lists every account)."
+
+## A second phone on :6081, to show two accounts collaborating.
+phone-2:
+	$(MAKE) phone EMULATOR_SERVICE=emulator-2 EMULATOR_PROFILE=phone2 EMULATOR_WEB_PORT=6081
+
+## Stop the emulators, leaving the stack running.
+phone-stop:
+	docker compose --profile phone --profile phone2 stop emulator emulator-2
+
+## Evaluation day, one command: stack, demo data, phone.
+eval: all wait-backend seed-once phone
+
+## The Python API suite, in a container (tests/Dockerfile) on the compose
+## network: no Python or grpcurl on the host. Starts the stack if needed.
+## PYTEST_ARGS narrows it, e.g. PYTEST_ARGS="tests/playlist_editor -x".
+PYTEST_ARGS ?= tests
+TESTS_IMAGE := music-room-tests
+docker-api-test: api-test-up
+	docker build -q -t $(TESTS_IMAGE) tests >/dev/null
+	$(MAKE) wait-backend
+	docker run --rm --network music-room_default -v "$(CURDIR):/work" -w /work \
+		-e API_BASE_URL=http://backend:8081 \
+		-e TEST_DATABASE_URL=postgresql://postgres:secret@postgres:5432/music_room \
+		-e OPENFGA_API_URL=http://openfga:8080 \
+		-e GRPC_ADDR=backend:50051 \
+		-e PYTHONDONTWRITEBYTECODE=1 \
+		$(TESTS_IMAGE) pytest -p no:cacheprovider $(PYTEST_ARGS)
+
+## Every image eval day needs, in one tarball, for a slow or offline network:
+## `make eval-images-save` beforehand (after `make all apk`), carry
+## dist/images.tar, `make eval-images-load` on the machine.
+EVAL_IMAGES = postgres:16-alpine redis:7-alpine openfga/openfga:latest openfga/cli:latest \
+	golang:1.25-alpine budtmo/docker-android:emulator_14.0_v3.7.0-p1 \
+	music-room-backend music-room-image-service
+eval-images-save:
+	docker compose build
+	for i in $(EVAL_IMAGES); do docker image inspect $$i >/dev/null 2>&1 || docker pull $$i; done
+	docker save -o dist/images.tar $(EVAL_IMAGES)
+	@ls -lh dist/images.tar
+
+eval-images-load:
+	docker load -i dist/images.tar
+
+# ==============================================================================
+# Load testing (V.7) -- docs/load-testing.md
+# ==============================================================================
+# A separate compose project (music-room-lt, loadtest/compose.yaml): its own
+# volumes and network, a declared CPU/memory budget, re-seeded before every run.
+# The dev stack (`make all`) is never touched.
+#
+#   make loadtest                          mixed scenario, small budget
+#   make loadtest SCENARIO=playlist_editor LT_PROFILE=medium
+#   make loadtest SCENARIO=login STEPS=1,2,4,8,16
+#   make loadtest STEPS=50,100 HOLD=1m     a shorter ramp
+#   make loadtest-down                     stop it and drop its volumes
+
+SCENARIO   ?= mixed
+LT_PROFILE ?= small
+STEPS      ?= 25,50,100,200,400,800
+RAMP       ?= 30s
+HOLD       ?= 2m
+## Load-test users to seed: at least the top step (one account per VU).
+N          ?= 1000
+## Re-seed before each run (1) so every run starts from the same state.
+LT_RESEED  ?= 1
+## pgx pool settings appended to the backend's DATABASE_URL, e.g.
+## LT_DB_PARAMS=&pool_max_conns=20 (loadtest/compose.yaml).
+LT_DB_PARAMS ?=
+
+## The budget, i.e. the "server" the result belongs to. Totals: small 2 vCPU /
+## ~2 GB, medium 4 vCPU / ~4 GB (redis and image-service add 0.5 vCPU / 256 MB,
+## idle under this load).
+## Each cap can be overridden on its own, e.g. to move CPU inside one budget:
+## make loadtest LT_BACKEND_CPUS=0.5 LT_FGA_CPUS=0.75
+ifeq ($(LT_PROFILE),medium)
+LT_BACKEND_CPUS ?= 2
+LT_BACKEND_MEM  ?= 1g
+LT_PG_CPUS      ?= 1
+LT_PG_MEM       ?= 1g
+LT_FGA_CPUS     ?= 0.5
+LT_FGA_MEM      ?= 512m
+LT_FGA_PG_CPUS  ?= 0.5
+LT_FGA_PG_MEM   ?= 512m
+else
+LT_BACKEND_CPUS ?= 1
+LT_BACKEND_MEM  ?= 512m
+LT_PG_CPUS      ?= 0.5
+LT_PG_MEM       ?= 512m
+LT_FGA_CPUS     ?= 0.25
+LT_FGA_MEM      ?= 256m
+LT_FGA_PG_CPUS  ?= 0.25
+LT_FGA_PG_MEM   ?= 256m
+endif
+LT_BUDGET = LT_BACKEND_CPUS=$(LT_BACKEND_CPUS) LT_BACKEND_MEM=$(LT_BACKEND_MEM) \
+	LT_PG_CPUS=$(LT_PG_CPUS) LT_PG_MEM=$(LT_PG_MEM) LT_FGA_CPUS=$(LT_FGA_CPUS) LT_FGA_MEM=$(LT_FGA_MEM) \
+	LT_FGA_PG_CPUS=$(LT_FGA_PG_CPUS) LT_FGA_PG_MEM=$(LT_FGA_PG_MEM)
+
+## Server containers on the lower half of the cores, k6 on the upper half.
+LT_NCPU          := $(or $(shell docker info --format '{{.NCPU}}' 2>/dev/null),4)
+LT_SERVER_CPUSET ?= 0-$(shell echo $$(( $(LT_NCPU) / 2 - 1 )))
+LT_K6_CPUSET     ?= $(shell echo $$(( $(LT_NCPU) / 2 )))-$(shell echo $$(( $(LT_NCPU) - 1 )))
+
+LT_PROJECT := music-room-lt
+LT_ENV = MR_SUBNET=172.31.0.0/24 MR_IP_RANGE=172.31.0.128/25 MR_BACKEND_IP=172.31.0.10 \
+	LT_UID=$(shell id -u) LT_GID=$(shell id -g) \
+	LT_SERVER_CPUSET=$(LT_SERVER_CPUSET) LT_K6_CPUSET=$(LT_K6_CPUSET) \
+	LT_DB_PARAMS='$(LT_DB_PARAMS)' $(LT_BUDGET)
+LT_COMPOSE = $(LT_ENV) docker compose -p $(LT_PROJECT) -f docker-compose.yaml -f loadtest/compose.yaml \
+	--profile loadtest
+
+## LT_LABEL tags a variant in the results folder name (e.g. LT_LABEL=fga075).
+LT_RUN = $(shell date +%Y%m%d-%H%M%S)-$(SCENARIO)-$(LT_PROFILE)$(if $(LT_LABEL),-$(LT_LABEL))
+
+## Start the budgeted stack (k6 and verify run on demand, not here).
+loadtest-up:
+	$(LT_COMPOSE) up -d --build --wait backend
+
+## Wipe the load-test database and seed the demo world plus N load-test users;
+## writes loadtest/fixtures.json, which the k6 scenarios read.
+loadtest-seed: loadtest-up
+	docker run --rm --network $(LT_PROJECT)_default \
+		-v "$(CURDIR):/work" -v $(GO_MOD_VOLUME):/go/pkg/mod -v $(GO_BUILD_CACHE):/root/.cache/go-build \
+		-v $(LT_PROJECT)_image_data:/data/images \
+		-e APP_DATABASE_URL=postgres://postgres:secret@postgres:5432/music_room?sslmode=disable \
+		-e APP_OPENFGA_API_URL=http://openfga:8080 -e APP_IMAGE_STORAGE_DIR=/data/images \
+		-w /work/$(BACKEND_DIR) $(GO_IMAGE) go run ./cmd/seed -reset -offline -loadtest $(N)
+
+## One measured run: re-seed, snapshot, k6 (live dashboard on :5665), docker
+## stats, then the consistency check. Everything lands in loadtest/results/<run>/.
+## k6 exits 99 when a threshold broke -- the expected outcome of a ramp that
+## finds the knee -- so that code does not stop the target.
+loadtest: loadtest-up
+	@[ "$(LT_RESEED)" = 0 ] && [ -f loadtest/fixtures.json ] || $(MAKE) loadtest-seed
+	@run=$(LT_RUN); dir=loadtest/results/$$run; mkdir -p $$dir; \
+	{ echo "run: $$run"; echo "date: $$(date -u)"; echo "git: $$(git rev-parse --short HEAD) $$(git status --porcelain | grep -q . && echo '(dirty)')"; \
+	  echo "scenario: $(SCENARIO)  steps: $(STEPS)  ramp: $(RAMP)  hold: $(HOLD)  users seeded: $(N)"; \
+	  echo "budget ($(LT_PROFILE)): $(LT_BUDGET)"; echo "db params: $(LT_DB_PARAMS)"; \
+	  echo "cpusets: server $(LT_SERVER_CPUSET), k6 $(LT_K6_CPUSET)"; \
+	  echo "docker: $$(docker info --format '{{.NCPU}} CPUs, {{.MemTotal}} bytes, {{.OperatingSystem}}, kernel {{.KernelVersion}}')"; \
+	  echo "host cpu: $$(if command -v lscpu >/dev/null; then lscpu | sed -n 's/^Model name: *//p'; else sysctl -n machdep.cpu.brand_string 2>/dev/null; fi)"; \
+	} > $$dir/env.txt; \
+	$(LT_COMPOSE) run --rm --no-deps verify snapshot $$dir/before.json; \
+	sh loadtest/stats.sh $(LT_PROJECT) $$dir/docker-stats.csv & stats=$$!; \
+	$(LT_COMPOSE) run --rm --no-deps --service-ports \
+		-e STEPS=$(STEPS) -e RAMP=$(RAMP) -e HOLD=$(HOLD) -e RESULTS_DIR=results/$$run \
+		-e K6_WEB_DASHBOARD_EXPORT=results/$$run/report.html \
+		k6 run scenarios/$(SCENARIO).js; code=$$?; \
+	kill $$stats 2>/dev/null; \
+	[ $$code = 0 ] || [ $$code = 99 ] || { echo "k6 failed ($$code)"; exit $$code; }; \
+	$(LT_COMPOSE) run --rm --no-deps verify check $$dir/before.json $$dir/summary.json \
+		> $$dir/verify.txt 2>&1; verified=$$?; cat $$dir/verify.txt; \
+	echo ""; echo "Results: $$dir (report.html, steps.md, verify.txt, docker-stats.csv, env.txt)"; \
+	exit $$verified
+
+## Stop the load-test stack and drop its volumes.
+loadtest-down:
+	$(LT_COMPOSE) down -v --remove-orphans
+
+## Evaluation demo, on the MAIN stack (the one the phone talks to): DEMO_VUS
+## bots vote in "Friday Warm-up — Live" while Alex watches it on the phone,
+## with the k6 dashboard on http://localhost:5665. Needs the bots' accounts in
+## the main database: `make eval` seeds them; otherwise
+## make seed-reset SEED_ARGS="-loadtest 200".
+DEMO_VUS      ?= 100
+DEMO_DURATION ?= 10m
+loadtest-demo:
+	@docker compose exec -T postgres psql -U postgres -d music_room -tAc \
+		"SELECT 1 FROM users WHERE email = 'lt-000001@musicroom.test'" 2>/dev/null | grep -q 1 || { \
+		echo "No load-test accounts in the main database: make seed-reset SEED_ARGS=\"-loadtest 200\""; exit 1; }
+	@mkdir -p loadtest/results/demo
+	docker run --rm --network music-room_default -p 5665:5665 -u $(shell id -u):$(shell id -g) \
+		-v "$(CURDIR)/loadtest:/loadtest" -w /loadtest \
+		-e BASE_URL=http://backend:8081 -e RESULTS_DIR=results/demo \
+		-e K6_WEB_DASHBOARD=true -e K6_WEB_DASHBOARD_HOST=0.0.0.0 \
+		-e DEMO_VUS=$(DEMO_VUS) -e DEMO_DURATION=$(DEMO_DURATION) \
+		grafana/k6:2.3.0 run scenarios/demo.js || [ $$? = 99 ]
+
+# ==============================================================================
 # Docker Management & Cleanup
 # ==============================================================================
 
@@ -468,6 +756,7 @@ buf-format:
 ## Generate code from proto using buf (Go backend, Dart stubs, OpenAPI spec)
 buf-generate:
 	buf generate
+	$(API_BARREL)
 
 ## Check for breaking changes against git main branch
 buf-breaking:
@@ -505,6 +794,10 @@ OPENAPI_GENERATOR ?= $(if $(shell command -v openapi-generator),openapi-generato
 	docker run --rm -u $(shell id -u):$(shell id -g) -v "$(CURDIR):/work" -w /work \
 	openapitools/openapi-generator-cli:v7.25.0)
 
+## lib/gen/api.dart, the app's single import of everything generated: derived
+## from the generated tree, so it is rewritten after each half of it.
+API_BARREL = sh $(FRONTEND_DIR)/tool/write_api_barrel.sh $(FRONTEND_DIR)/lib/gen
+
 ## Generate Dart client using openapi-generator
 generate-openapi:
 	$(OPENAPI_GENERATOR) generate \
@@ -514,6 +807,7 @@ generate-openapi:
 		--additional-properties=pubName=$(PUB_NAME) \
 		--additional-properties=nullableFields=false,legacyDiscriminatorBehavior=false \
 		--global-property=apiTests=false,modelTests=false,apiDocs=false,modelDocs=false
+	$(API_BARREL)
 
 ## The app imports the generated client, so frontend targets need it; `make`
 ## wipes lib/gen (buf-clean) and only regenerates the proto stubs.

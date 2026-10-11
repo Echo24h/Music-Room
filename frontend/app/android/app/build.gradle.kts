@@ -63,7 +63,13 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // Without key.properties or Codemagic's variables, the release config
+            // above has no key and the build fails. Fall back to the debug key, as
+            // the stock Flutter template does: the Docker build (frontend/Dockerfile)
+            // and the evaluation emulator need a release APK -- AOT, much faster
+            // than debug in an emulator -- not a store-signed one.
+            val hasReleaseKey = keystorePropertiesFile.exists() || System.getenv("CI") != null
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
     }
 }

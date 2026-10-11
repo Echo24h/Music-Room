@@ -134,11 +134,13 @@ CREATE INDEX event_queue_entries_song_id_idx ON event_queue_entries (song_id);
 -- vote_count monotonic, which is the precondition for the tiebreaker above.
 -- A user tapping twice is a no-op, not a toggle.
 --
--- Four mechanisms, one statement:
+-- Five mechanisms, one statement (db/query/events.sql, CastQueueVote):
 --
---   WITH inserted AS (
+--   WITH entry AS (
+--       SELECT id FROM event_queue_entries WHERE id = $1 AND status = 'queued' FOR UPDATE
+--   ), inserted AS (
 --       INSERT INTO event_queue_votes (queue_entry_id, user_id, voter_latitude, voter_longitude)
---       VALUES ($1, $2, $3, $4)
+--       SELECT entry.id, $2, $3, $4 FROM entry
 --       ON CONFLICT (queue_entry_id, user_id) DO NOTHING
 --       RETURNING created_at
 --   )
@@ -169,6 +171,11 @@ CREATE INDEX event_queue_entries_song_id_idx ON event_queue_entries (song_id);
 --
 --    Invariant, now exact: score_reached_at = MAX(created_at) over the entry's
 --    votes, or the entry's own created_at when it has none. One query to check.
+-- 5. The vote row is written only through `entry`, which locks the entry while
+--    it is still queued. A data-modifying CTE runs whatever the outer UPDATE
+--    matches, so an unconditional INSERT stored votes for songs already playing
+--    while vote_count stayed put -- vote rows and vote_count drifted apart.
+--    Invariant: vote_count = COUNT(votes) per entry (loadtest/verify checks it).
 --
 -- Coordinates are persisted as the audit trail for a location_time decision that
 -- can be contested.

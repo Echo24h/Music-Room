@@ -1,10 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     
+    <!-- usesCleartextTraffic: the local and evaluation stacks serve the REST
+         gateway and /media over plain http (docker-compose.yaml has no TLS), and
+         Android refuses cleartext by default from API 28 on. Drop it once the
+         backend is reached over https (BACKEND_SECURE_CREDENTIALS=true). -->
     <application
         android:label="app"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         
         <activity
             android:name=".MainActivity"

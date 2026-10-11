@@ -5,6 +5,8 @@
 //	make seed         # refuses if the seed is already there
 //	make seed-reset   # wipes the database, OpenFGA and the images, then seeds
 //	make seed-doc     # rewrites docs/init_script_doc.md, no database needed
+//	make loadtest-seed N=1000   # -reset, then the demo world plus N load-test
+//	                            # users (loadtest.go) and loadtest/fixtures.json
 //
 // It reads the backend's own environment (APP_DATABASE_URL, APP_OPENFGA_*,
 // APP_IMAGE_STORAGE_DIR), so it writes where the backend reads. The backend
@@ -35,6 +37,12 @@ func main() {
 	reset := flag.Bool("reset", false, "empty every table, every OpenFGA tuple and the image folders first")
 	offline := flag.Bool("offline", false, "do not ask Deezer for fresh preview URLs")
 	docPath := flag.String("doc", "", "write the documentation of the world to this file and exit (no database)")
+	load := defaultLoadConfig
+	flag.IntVar(&load.Users, "loadtest", 0, "also write a load-test population of this many users (loadtest.go)")
+	flag.IntVar(&load.EventSize, "loadtest-event-size", load.EventSize, "members per load-test event")
+	flag.IntVar(&load.PlaylistSize, "loadtest-playlist-size", load.PlaylistSize, "members per load-test playlist")
+	flag.IntVar(&load.DelegationSize, "loadtest-circle-size", load.DelegationSize, "people per delegation circle")
+	loadOut := flag.String("loadtest-out", "../loadtest/fixtures.json", "where -loadtest writes what k6 reads")
 	flag.Parse()
 
 	if *docPath != "" {
@@ -44,12 +52,15 @@ func main() {
 		log.Printf("seed: wrote %s", *docPath)
 		return
 	}
-	if err := run(*reset, *offline); err != nil {
+	if load.Users > 0 && load.Users < 2*load.DelegationSize {
+		log.Fatalf("seed: -loadtest needs at least %d users", 2*load.DelegationSize)
+	}
+	if err := run(*reset, *offline, load, *loadOut); err != nil {
 		log.Fatalf("seed: %v", err)
 	}
 }
 
-func run(reset, offline bool) error {
+func run(reset, offline bool, load LoadConfig, loadOut string) error {
 	ctx := context.Background()
 	start := time.Now()
 	dbURL := config.Getenv("APP_DATABASE_URL", "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable")
@@ -126,6 +137,27 @@ func run(reset, offline bool) error {
 
 	log.Printf("seed: done in %s: %d rows in %d tables, %d permission changes, %d pictures",
 		time.Since(start).Round(time.Second), sum(counts), len(counts), changes, 2*len(w.Images))
+
+	if load.Users > 0 {
+		lw, fx := BuildLoad(w.Now, load, w)
+		log.Printf("seed: load test: %d users, %d events, %d playlists, %d delegation circles",
+			len(fx.Users), len(fx.Events), len(fx.Playlists), len(fx.Circles))
+		counts, changes, err := writeWorld(ctx, pool, ob, lw, nil)
+		if err != nil {
+			return fmt.Errorf("load test world: %w", err)
+		}
+		left, err := drain(ctx, pool, ob)
+		if err != nil {
+			return err
+		}
+		if left > 0 {
+			log.Printf("seed: WARNING %d load-test permission changes still in openfga_tuple_outbox", left)
+		}
+		if err := writeFixtures(loadOut, fx); err != nil {
+			return err
+		}
+		log.Printf("seed: load test: %d rows, %d permission changes; fixtures in %s", sum(counts), changes, loadOut)
+	}
 	log.Printf("seed: sign in as alex@%s / %s (docs/init_script_doc.md lists everyone)", EmailDomain, Password)
 	return nil
 }

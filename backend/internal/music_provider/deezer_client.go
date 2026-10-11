@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
 )
@@ -69,7 +70,12 @@ func NewDeezerClient() *DeezerClient {
 	baseURL := "https://api.deezer.com"
 	return &DeezerClient{
 		baseURL: baseURL,
-		client:  &http.Client{},
+		// A bound, not a tuning: SuggestSong and AddSongToPlaylist call Deezer
+		// for a song not yet in `songs`, AddSong inside its transaction, so
+		// without one a hung Deezer holds a pool connection (and the request)
+		// for as long as the TCP stack allows. The callers' contexts carry no
+		// deadline of their own. Found while sizing the V.7 load test.
+		client: &http.Client{Timeout: 5 * time.Second},
 	}
 }
 
