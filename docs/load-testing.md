@@ -52,12 +52,17 @@ never on the dev stack. Every server-side container gets a CPU and memory cap, a
 
 | Container | `small` | `medium` |
 |---|---|---|
-| backend (Go: gRPC + REST gateway) | 1 vCPU, 512 MB | 2 vCPU, 1 GB |
+| backend (Go: gRPC + REST gateway) | 0.5 vCPU, 512 MB | 2 vCPU, 1 GB |
 | postgres (app data) | 0.5 vCPU, 512 MB | 1 vCPU, 1 GB |
-| openfga (permission checks) | 0.25 vCPU, 256 MB | 0.5 vCPU, 512 MB |
+| openfga (permission checks) | 0.75 vCPU, 256 MB | 0.5 vCPU, 512 MB |
 | openfga-postgres | 0.25 vCPU, 256 MB | 0.5 vCPU, 512 MB |
 | redis + image-service (idle under this load) | 0.5 vCPU, 256 MB | 0.5 vCPU, 256 MB |
 | **Total** | **≈ 2.5 vCPU, 1.75 GB**: a small VPS | **≈ 4.5 vCPU, 3.25 GB**: an entry-level server |
+
+`small` was first declared with backend 1 vCPU and OpenFGA 0.25. The first runs showed
+that split starved OpenFGA while the backend idled ([below](#what-the-measurements-say)),
+so the same 2 vCPU are now split the other way. `medium` keeps its first split. To rerun
+the original: `make loadtest LT_BACKEND_CPUS=1 LT_FGA_CPUS=0.25`.
 
 The server containers are pinned to one half of the machine's cores and k6 to the other
 half (`cpuset`), so on a single machine the load generator does not steal the server's
@@ -146,7 +151,14 @@ reorders on screen with the dashboard next to it.
 
 Host: Apple M1 Pro, Docker Desktop (Linux VM, 8 CPUs, 9.7 GB). Server containers on cores
 0–3, k6 on 4–7. Scenario `mixed` (60 % Track Vote, 30 % Playlist Editor, 10 % Control
-Delegation), 1,000 seeded users. Every run passed the correctness checks.
+Delegation). Every run passed the correctness checks.
+
+> **These runs seeded 20 accounts, not 1,000.** A Makefile bug (an earlier `N ?= 20`
+> for `activity-logs` won over the load test's `N ?= 1000`; `env.txt` says "users
+> seeded: 20") gave them 1 event and 2 playlists, with up to 40 VUs per account. The
+> CPU findings stand: every request still ran its Check. But contention was higher
+> than declared, and the user count is VUs, not distinct people. Fixed 2026-10-12;
+> runs from then on seed `N` accounts.
 
 | Run | Budget | Steps | Max users with the SLO held | First step that broke |
 |---|---|---|---|---|
@@ -203,7 +215,8 @@ the first round:
    backend's CPU is not saturated but latency climbs, the pool is the queue. To test
    it: `LT_DB_PARAMS='&pool_max_conns=20'`.
 2. **OpenFGA** (confirmed, see below). Every request runs a `Check` over HTTP, with a
-   2 s timeout. Under its 0.25 vCPU cap in `small`, it is the first CPU to saturate.
+   2 s timeout. Under the first `small` split (0.25 vCPU), it was the first CPU to
+   saturate.
 3. **Postgres writes.** Playlist edits serialize on the playlist's row (by design), so
    ten editors on one playlist queue behind each other. That shows as write p95 rising
    while reads stay flat.
@@ -225,17 +238,70 @@ so the honest figure for "a 2 vCPU server" is the rebalanced one. The lesson for
 deployment: give the permission service a CPU share proportional to traffic, not the
 leftover.
 
-**A cold burst is worse than a ramp.** `medium` has twice `small`'s OpenFGA CPU and
+**A cold burst is worse than a ramp.** `medium` has twice the first `small`'s OpenFGA CPU and
 held 800 users when ramped up, yet failed every step when hit with 200 users at once
 on a freshly started OpenFGA. Once Checks pass the 2 s timeout, the backend gives up on
 them but OpenFGA still does the work, so the backlog never drains. People opening the
-app together when an event starts is exactly this case. The fixes, in order of cost:
+app together when an event starts is exactly this case.
 
-1. more CPU for OpenFGA (above);
-2. its check cache (`OPENFGA_CHECK_QUERY_CACHE_ENABLED`). This is a trade-off: a cached
-   "allowed" survives a revocation for the cache's TTL, so it needs a deliberate TTL;
-3. a shorter Check timeout than the client's patience, plus load shedding, so that
-   overload produces fast refusals rather than a growing backlog.
+### Why each Check cost more than it should
+
+More CPU moves the knee. These changes lower what one Check costs. They were made after
+the 2026-10-11 runs and are not measured yet. Each is commented where it lives.
+
+1. **The budget is rebalanced.** `small` now gives OpenFGA 0.75 vCPU and the backend 0.5
+   (Makefile). This is the split measured at ≥ 600.
+2. **The images are pinned** (`openfga:v1.18.3`, `cli:v0.7.20`). A result now names a
+   server version, and the backend matches one of that server's error messages.
+3. **The model id is pinned at boot.** Without one, OpenFGA looks up the latest model on
+   every Check (`authz.Client.Ping`). `make fga-model` now restarts the backend so it pins
+   the new model.
+4. **The Go SDK's defaults are overridden.** It retried every failed call 3 times, which
+   contradicts our own fail-closed design and multiplies the load on an overloaded server.
+   It also kept only 2 idle connections, so under load most Checks opened a new TCP
+   connection (`authz.NewClient`).
+5. **OpenFGA's check cache is on, with its cache controller** (`docker-compose.yaml`).
+   - The app polls the same (user, object) every 5 s, so most checks repeat a recent
+     answer.
+   - The trade-off is eventual consistency. The controller clears cached entries once a
+     tuple write lands, so a revocation takes effect after about 1–2 s, on top of the
+     outbox lag that already exists (measured: a revoked public playlist still read as
+     visible for 1.2 to 1.8 s). `FGA_CHECK_CACHE=false` turns it off. The API test suite
+     runs with the cache off (`API_TEST_FGA_CACHE`), because two of its tests read
+     straight after revoking.
+   - For the cache to hit at all, the backend now sends `current_time` only to the checks
+     whose condition reads it, truncated to the minute (`authz.NeedsRequestTime`). Before,
+     a per-second timestamp on every check made every cache key unique.
+
+The Go runtime was ruled out. OpenFGA v1.18.3 is built with Go 1.26, which sizes
+`GOMAXPROCS` to the container's CPU cap by itself.
+
+### Next steps
+
+Each one costs more than the last:
+
+- **(6) Load shedding in the interceptor.** Cap concurrent Checks and fail fast with
+  `Unavailable` when the cap is reached. Use a Check timeout shorter than 2 s. This is the
+  fix for the cold burst: a peak gives quick refusals that clients retry, not a backlog.
+  It adds no capacity.
+- **(7) Drop the redundant checks.**
+  - `CastVote` checks `event#can_vote` and then `queue_entry#can_vote`, which recomputes
+    the first. Checking the entry, and scoping the vote query by both ids, would do.
+  - `GetPlaylist`'s two questions (view, then edit) could go in one `BatchCheck`.
+  - This halves the checks on the hottest write, but moves one rule from the graph to SQL.
+- **(8) A decision cache in the backend.** A short TTL, plus `singleflight` so that 50
+  voters asking the same question share one Check. A hit never leaves the process. It is
+  a second layer of staleness and needs a security review.
+- **(9) gRPC instead of HTTP to OpenFGA.** No JSON, and no gateway hop inside OpenFGA. It
+  means rewriting `authz.Client` without the SDK, for a smaller gain than 3–5.
+- **(10) Several OpenFGA replicas behind a load balancer.** OpenFGA is stateless, so it
+  scales out. But replicas only help with more cores, not inside a fixed budget, and
+  `openfga-postgres` is next in line.
+
+(6) and (7) are in reach. (9) and (10) go beyond what V.7 asks, which is a number
+coherent with a declared server, not the highest one. The load mix also leaves out
+`ListPlaylists`/`GetMusicEvents`, which call OpenFGA's `ListObjects` (its most expensive
+call). Real-world capacity is lower than these numbers until a scenario includes them.
 
 Not yet measured: the knee of the rebalanced `small` and of `medium` (both held the top
 step; `N` and `STEPS` need raising past 1,000), and the same runs on the evaluation's
@@ -251,5 +317,7 @@ x86_64 machine.
 - **REST, not gRPC.** As a bound this is conservative (see Method). k6 can speak gRPC
   through the server's reflection if the exact app path is ever needed.
 - **Login is measured apart.** Its limit is memory (64 MiB per concurrent login), so
-  under the `small` budget it is a handful of concurrent logins. That is a deliberate
+  under the `small` budget it is a handful of concurrent logins. It is also the one
+  scenario the rebalanced `small` hurts: Argon2 runs on the backend, which now has 0.5
+  vCPU (`LT_BACKEND_CPUS=1` for the first split). That is a deliberate
   security trade-off, not a defect to tune away.

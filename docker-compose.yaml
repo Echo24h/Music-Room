@@ -57,8 +57,11 @@ services:
 
   # `openfga run` does not create its own schema; migration is a separate subcommand. Runs to
   # completion on every `up` and is a no-op once applied.
+  # Pinned (and in step with FGA_IMAGE in the Makefile): the backend matches one of this
+  # server's error messages (conflictMarker, internal/authz/client.go), and the cache flags
+  # below are version-specific.
   openfga-migrate:
-    image: openfga/openfga:latest
+    image: openfga/openfga:v1.18.3
     container_name: music-room-openfga-migrate
     restart: on-failure
     command: migrate
@@ -70,7 +73,7 @@ services:
         condition: service_healthy
 
   openfga:
-    image: openfga/openfga:latest
+    image: openfga/openfga:v1.18.3
     container_name: music-room-openfga
     restart: unless-stopped
     command: run
@@ -78,6 +81,26 @@ services:
       OPENFGA_DATASTORE_ENGINE: postgres
       OPENFGA_DATASTORE_URI: postgres://postgres:secret@openfga-postgres:5432/openfga?sslmode=disable
       OPENFGA_LOG_FORMAT: json
+      # Check cache. Every request runs at least one Check and the app polls the same
+      # (user, object) every 5 s, so most checks repeat an answer OpenFGA computed seconds
+      # ago -- without this it was the first container to saturate (docs/load-testing.md).
+      #
+      # The trade: Check becomes eventually consistent. A cached answer would survive a
+      # revocation for the full TTL, so the cache controller is on too: Checks look at the
+      # changelog (at most once per CONTROLLER_TTL) and drop entries older than the latest
+      # tuple write. Staleness is then ~1-2 s after a tuple lands, on top of the outbox lag
+      # that already exists (APP_OPENFGA_SYNC_INTERVAL_SECONDS: 1 s here, 15 s default).
+      #
+      # The cache key includes the request context, which is why the backend sends
+      # current_time only to permissions that read it, truncated to the minute
+      # (authz.NeedsRequestTime, authz.RequestTime): a per-second timestamp on every check
+      # would make every key unique. FGA_CHECK_CACHE=false turns all of it off.
+      OPENFGA_CHECK_QUERY_CACHE_ENABLED: ${FGA_CHECK_CACHE:-true}
+      OPENFGA_CHECK_ITERATOR_CACHE_ENABLED: ${FGA_CHECK_CACHE:-true}
+      OPENFGA_CACHE_CONTROLLER_ENABLED: ${FGA_CHECK_CACHE:-true}
+      OPENFGA_CACHE_CONTROLLER_TTL: ${FGA_CACHE_CONTROLLER_TTL:-1s}
+      OPENFGA_CHECK_QUERY_CACHE_TTL: ${FGA_CHECK_CACHE_TTL:-10s}
+      OPENFGA_CHECK_ITERATOR_CACHE_TTL: ${FGA_CHECK_CACHE_TTL:-10s}
     ports:
       # Host 8081 belongs to the backend's REST gateway (and tests/conftest.py
       # defaults to it), so OpenFGA's gRPC port goes elsewhere. Nothing in this
@@ -103,10 +126,10 @@ services:
   #     ListStores is empty. Write/Check against the ID work correctly; the store is invisible
   #     to the store registry only.
   #   - Authorization models are immutable and versioned, so every run appends a new version.
-  #     Check uses the latest. Expected, not a leak.
+  #     The backend pins the latest at boot (authz.Client.Ping). Expected, not a leak.
   # (ULIDs are Crockford base32, which has no I/L/O/U — hence "AVTHZ".)
   openfga-init:
-    image: openfga/cli:latest
+    image: openfga/cli:v0.7.20
     container_name: music-room-openfga-init
     restart: on-failure
     command: >

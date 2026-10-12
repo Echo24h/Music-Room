@@ -142,12 +142,44 @@ func (c *Client) ListObjects(ctx context.Context, subject string, permission Per
 	return ids, nil
 }
 
+// NeedsRequestTime reports whether a Check of this permission can reach a
+// conditional tuple, and so needs current_time in its request context.
+//
+// The set is every (type, permission) whose computation in authz/model.fga
+// reaches `within_vote_window` or `license_active` AND has a call site. Keyed
+// by type as well, because the same name means different things on different
+// types: event#can_vote reaches the vote window, playlist#can_view reaches
+// nothing.
+//
+// Why not send it everywhere, as the interceptor used to: OpenFGA's check
+// cache keys on the request context, so a timestamp on a check that never
+// reads it only makes every key unique and the cache useless. And a
+// permission missing from this set fails closed, not open -- the conditional
+// tuple cannot be evaluated without its parameter, which reads as a denial.
+// The device grants (`license_active`) belong here the day a Check of
+// can_play_pause & co. gets a call site (event/access.go).
+func NeedsRequestTime(objectType ObjectType, permission Permission) bool {
+	return conditionalPermissions[objectType][permission]
+}
+
+var conditionalPermissions = map[ObjectType]map[Permission]bool{
+	TypeEvent:      {PermEventVote: true, PermEventSuggestSong: true},
+	TypeQueueEntry: {PermQueueEntryVote: true}, // can_vote from parent
+}
+
 // RequestTime formats now the way the conditions expect it.
 //
 // Both conditions take a `current_time: timestamp`, and OpenFGA parses a
 // timestamp parameter from an RFC 3339 string. UTC rather than local: the
 // venue's zone is a separate parameter on the tuple, and getHours(zone) does
 // the conversion inside CEL.
+//
+// Truncated to the minute, so that every check of the same question within a
+// minute has the same context and can share a cache entry. Exact for
+// within_vote_window, which only reads hours and minutes. For license_active
+// (`current_time < expires_at`) it lets a grant outlive its expiry by up to 59
+// seconds -- accepted: revocation deletes the tuple and is immediate, only
+// natural expiry is this coarse.
 func RequestTime(now time.Time) string {
-	return now.UTC().Format(time.RFC3339)
+	return now.UTC().Truncate(time.Minute).Format(time.RFC3339)
 }

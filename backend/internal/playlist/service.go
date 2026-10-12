@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"time"
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
@@ -563,7 +562,8 @@ func (s *Service) canEditSongs(ctx context.Context, viewerPublicID, playlistPubl
 		Subject:    authz.UserRef(viewerPublicID),
 		Permission: authz.PermPlaylistEditSongs,
 		Object:     authz.Object(authz.TypePlaylist, publicID),
-		Context:    map[string]any{"current_time": authz.RequestTime(time.Now())},
+		// No context: no condition is reachable from can_edit_songs, and a
+		// timestamp would only defeat OpenFGA's check cache (authz.NeedsRequestTime).
 	})
 	if err != nil {
 		log.Printf("playlist: viewer_can_edit_songs: %v", err)

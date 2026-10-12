@@ -1,6 +1,9 @@
 package authz
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // Same guarantee as TestRelationConstantsExistInModel, for the read side: a
 // Permission that is not a relation in the model does not fail, it answers
@@ -57,5 +60,37 @@ func TestNormalizePublicID(t *testing.T) {
 		if got, err := NormalizePublicID(bad); err == nil {
 			t.Errorf("NormalizePublicID(%q) = %q, want an error", bad, got)
 		}
+	}
+}
+
+// Which checks carry current_time is a cache-hit question one way and a
+// correctness question the other: a conditional permission missing here denies
+// every vote. The names repeat across types, so the type has to be part of it.
+func TestNeedsRequestTime(t *testing.T) {
+	for _, c := range []struct {
+		objectType ObjectType
+		permission Permission
+		want       bool
+	}{
+		{TypeEvent, PermEventVote, true},
+		{TypeEvent, PermEventSuggestSong, true},
+		{TypeQueueEntry, PermQueueEntryVote, true},
+		{TypeEvent, PermEventView, false},
+		{TypePlaylist, PermPlaylistView, false},
+		{TypePlaylist, PermPlaylistEditSongs, false},
+		{TypeUser, PermUserViewProfile, false},
+		{TypeDevice, PermDeviceView, false},
+	} {
+		if got := NeedsRequestTime(c.objectType, c.permission); got != c.want {
+			t.Errorf("NeedsRequestTime(%s, %s) = %v, want %v", c.objectType, c.permission, got, c.want)
+		}
+	}
+}
+
+func TestRequestTimeIsUTCToTheMinute(t *testing.T) {
+	paris := time.FixedZone("CEST", 2*60*60)
+	got := RequestTime(time.Date(2026, 9, 15, 20, 7, 59, 999, paris))
+	if want := "2026-09-15T18:07:00Z"; got != want {
+		t.Errorf("RequestTime = %s, want %s", got, want)
 	}
 }

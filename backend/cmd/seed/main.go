@@ -183,7 +183,18 @@ func migrate(dbURL string) error {
 // wait 30 s before the worker may claim them (next_attempt_at); the seeder does
 // not wait, it makes them due and runs the worker until the table is empty or
 // stops shrinking.
+//
+// ANALYZE first, before any row is made due. The table was empty a moment ago
+// and now holds thousands of rows (11k for `-loadtest 1000`); a claim planned
+// on the empty-table statistics -- the backend's own worker polls every second
+// -- ran for minutes at 0.5 vCPU while holding its rows' locks, so every
+// DeleteTupleChange behind it timed out and the seed cleared one row per 3 s.
+// Autovacuum fixes the statistics eventually; the query already running keeps
+// its plan.
 func drain(ctx context.Context, pool *pgxpool.Pool, ob *outbox.Outbox) (int, error) {
+	if _, err := pool.Exec(ctx, "ANALYZE openfga_tuple_outbox"); err != nil {
+		return 0, err
+	}
 	worker := outbox.NewWorker(ob, pool, outbox.WorkerConfig{BatchSize: 200})
 	last := -1
 	for pass := 0; pass < 20; pass++ {

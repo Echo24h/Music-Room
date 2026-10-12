@@ -4,20 +4,25 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"net/http"
 	"strings"
 
 	openfga "github.com/openfga/go-sdk"
 	"github.com/openfga/go-sdk/client"
 )
 
-// Config points the client at a store. ModelID is optional: left empty, every
-// call resolves against the latest authorization model.
+// Config points the client at a store. ModelID is optional: left empty, Ping
+// pins whatever model is latest at boot.
 //
-// Leaving it empty is right for development, where `make fga-model` appends a new
-// immutable model version on every push and pinning would mean a config change
-// after each one. It is wrong for production, where the model a service was
-// tested against should not change under it. NewClient logs the resolved id at
-// boot so the value to pin is always visible.
+// Pinned one way or the other, never resolved per call: a request without a
+// model id makes OpenFGA look up the latest model on every Check, a cost paid
+// on the hottest path of the backend for a value that changes only on
+// `make fga-model`. Leaving ModelID empty is right for development, where that
+// command appends a new immutable model version on every push (and restarts
+// the backend so it pins the new one); setting it is right for production,
+// where the model a service was tested against should not change under it.
+// The resolved id is logged at boot so the value to pin is always visible.
 type Config struct {
 	APIURL  string
 	StoreID string
@@ -32,14 +37,38 @@ type Config struct {
 // missing tuple is invisible; a failed check must answer now, and the only safe
 // answer is a denial -- so neither retries on the other's behalf and the retry
 // machinery (internal/authz/outbox) wraps Apply alone.
+//
+// The SDK has its own idea of both, and NewClient overrides it: by default it
+// retries three times on 429/5xx/network errors, and it uses
+// http.DefaultClient, which keeps two idle connections per host. Under load
+// those two compound -- an overloaded OpenFGA gets each Check up to four
+// times, each on a fresh TCP connection -- the likeliest reading of the backlog
+// that never drained in the first load tests (docs/load-testing.md).
 type Client struct {
 	fga *client.OpenFgaClient
 }
 
+// maxIdleConns bounds the keep-alive pool to OpenFGA. Every request goes to
+// that one host, so the per-host cap is the one that matters: sized above the
+// concurrent Checks a single backend sees at its knee, so a burst reuses
+// connections instead of opening and tearing down one per Check.
+const maxIdleConns = 256
+
 func NewClient(cfg Config) (*Client, error) {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = maxIdleConns
+	transport.MaxIdleConnsPerHost = maxIdleConns
+
 	sdkConfig := &client.ClientConfiguration{
 		ApiUrl:  cfg.APIURL,
 		StoreId: cfg.StoreID,
+		// No client-level timeout, as with http.DefaultClient before it: the
+		// request path bounds its calls by context (the interceptor's check
+		// timeout).
+		HTTPClient: &http.Client{Transport: transport},
+		// No SDK retries, for either half -- see Client. MinWaitInMs is unused
+		// with zero retries but must be positive to pass the SDK's validation.
+		RetryParams: &openfga.RetryParams{MaxRetry: 0, MinWaitInMs: 100},
 	}
 	if cfg.ModelID != "" {
 		sdkConfig.AuthorizationModelId = cfg.ModelID
@@ -52,7 +81,8 @@ func NewClient(cfg Config) (*Client, error) {
 	return &Client{fga: fga}, nil
 }
 
-// Ping verifies the store is reachable AND has an authorization model.
+// Ping verifies the store is reachable AND has an authorization model, and pins
+// that model when Config.ModelID was left empty (see Config).
 //
 // Both halves matter. The store is created by `fga store import --store-id`,
 // which writes a model at a fixed id without creating a stores row -- so an
@@ -67,7 +97,25 @@ func (c *Client) Ping(ctx context.Context) (modelID string, err error) {
 	if response.AuthorizationModel == nil {
 		return "", errors.New("openfga store has no authorization model: run `make fga-model`")
 	}
-	return response.AuthorizationModel.Id, nil
+	latest := response.AuthorizationModel.Id
+
+	pinned, err := c.fga.GetAuthorizationModelId()
+	if err != nil {
+		return "", fmt.Errorf("openfga client model id: %w", err)
+	}
+	if pinned == "" {
+		if err := c.fga.SetAuthorizationModelId(latest); err != nil {
+			return "", fmt.Errorf("openfga pin model %s: %w", latest, err)
+		}
+		return latest, nil
+	}
+	if pinned != latest {
+		// Legitimate (a pinned production model, a newer one pushed for the next
+		// release) but worth a line: it is the first thing to rule out when a
+		// Check answers differently than authz/model.fga suggests.
+		log.Printf("openfga: using pinned model %s; the store's latest is %s", pinned, latest)
+	}
+	return pinned, nil
 }
 
 // Apply makes one logical change take effect. It is idempotent: applying the

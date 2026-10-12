@@ -447,7 +447,7 @@ var policies = map[string]Policy{
 	},
 	// can_suggest_song and can_vote carry the vote licence, including the
 	// within_vote_window condition -- which is why the interceptor supplies
-	// current_time on every check. The venue radius is NOT in the graph (CEL has
+	// current_time on these checks (authz.NeedsRequestTime). The venue radius is NOT in the graph (CEL has
 	// no geospatial functions) and stays in the handler: a pass here means "in
 	// the window", never "at the venue".
 	"/music_room.v1.EventService/SuggestSong": {

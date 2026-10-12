@@ -46,6 +46,12 @@ DOCKER_GO_NET = docker run --rm \
 	-w /work/$(BACKEND_DIR) $(GO_IMAGE)
 
 FGA_STORE_ID ?= 01MRAVTHZ00000000000000000
+## Pinned, in step with docker-compose.yaml: the backend matches one of the
+## server's error messages (conflictMarker in internal/authz/client.go) and the
+## check-cache flags it enables are version-specific, so `latest` would let
+## either change under a measured result.
+FGA_IMAGE     := openfga/openfga:v1.18.3
+FGA_CLI_IMAGE := openfga/cli:v0.7.20
 
 # ==============================================================================
 # Targets
@@ -372,13 +378,17 @@ openfga:
 ## NECESSARY, NOT SUFFICIENT: it does not catch the server's 512-byte cap on a
 ## condition expression. `make fga-model` is the real check.
 fga-validate:
-	docker run --rm -v "$(CURDIR)/authz:/authz" openfga/cli:latest model validate --file /authz/model.fga
+	docker run --rm -v "$(CURDIR)/authz:/authz" $(FGA_CLI_IMAGE) model validate --file /authz/model.fga
 
-## Push authz/model.fga into the running store
+## Push authz/model.fga into the running store, then restart the backend if it
+## runs: it pins the latest model id at boot (authz.Client.Ping), so a new model
+## is only picked up by a fresh start (restart a `make backend` process by hand).
 fga-model: openfga
 	docker run --rm --network music-room_default -v "$(CURDIR)/authz:/authz" \
-		openfga/cli:latest --api-url http://openfga:8080 \
+		$(FGA_CLI_IMAGE) --api-url http://openfga:8080 \
 		model write --store-id $(FGA_STORE_ID) --file /authz/model.fga
+	@docker compose ps --status running --services 2>/dev/null | grep -qx backend && \
+		docker compose restart backend || true
 
 ## Tail the most recent activity_logs rows (V.6, docs/authz-enforcement.md
 ## §Activity logging). N overrides the row count: make activity-logs N=50
@@ -388,10 +398,13 @@ fga-model: openfga
 ## app_version_snapshot, not selected here, stay NULL: they are derived
 ## from device_id, which the interceptor never resolves; metadata carries
 ## the raw x-platform/x-device-model/x-app-version headers instead.
-N ?= 20
+##
+## Not `N ?= 20`: N is also the load test's account count (N ?= 1000 below),
+## and a global default here won the first-come `?=` and seeded every load test
+## with 20 accounts. 20 only when N is not given on the command line.
 activity-logs:
 	docker compose exec postgres psql -U postgres -d music_room -c \
-		"SELECT created_at, action, user_id, resource_type, resource_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(N);"
+		"SELECT created_at, action, user_id, resource_type, resource_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(if $(filter command line,$(origin N)),$(N),20);"
 
 # ==============================================================================
 # Demo data (backend/cmd/seed) -- docs/init_script_doc.md lists what it creates
@@ -438,8 +451,15 @@ seed-doc:
 # ==============================================================================
 
 ## Start postgres/redis/backend for the Python API test suite
+## OpenFGA's check cache is OFF for the suite (API_TEST_FGA_CACHE=true to keep
+## it). With it on, a revocation takes ~1-2 s to reach a Check that was cached
+## (docker-compose.yaml), and some tests read straight after revoking -- e.g.
+## test_settings.py::test_owner_can_change_visibility_after_creation. The suite
+## asserts the rules; the cache's staleness is a measured, documented trade-off.
+## Side effect: openfga stays uncached until the next `make all`.
+API_TEST_FGA_CACHE ?= false
 api-test-up:
-	docker compose up --build -d postgres redis backend
+	FGA_CHECK_CACHE=$(API_TEST_FGA_CACHE) docker compose up --build -d postgres redis backend
 
 ## Stop the containers started for the Python API test suite
 api-test-down:
@@ -574,7 +594,7 @@ docker-api-test: api-test-up
 ## Every image eval day needs, in one tarball, for a slow or offline network:
 ## `make eval-images-save` beforehand (after `make all apk`), carry
 ## dist/images.tar, `make eval-images-load` on the machine.
-EVAL_IMAGES = postgres:16-alpine redis:7-alpine openfga/openfga:latest openfga/cli:latest \
+EVAL_IMAGES = postgres:16-alpine redis:7-alpine $(FGA_IMAGE) $(FGA_CLI_IMAGE) \
 	golang:1.25-alpine budtmo/docker-android:emulator_14.0_v3.7.0-p1 \
 	music-room-backend music-room-image-service
 eval-images-save:
@@ -613,10 +633,14 @@ LT_RESEED  ?= 1
 LT_DB_PARAMS ?=
 
 ## The budget, i.e. the "server" the result belongs to. Totals: small 2 vCPU /
-## ~2 GB, medium 4 vCPU / ~4 GB (redis and image-service add 0.5 vCPU / 256 MB,
+## ~1.5 GB, medium 4 vCPU / ~3 GB (redis and image-service add 0.5 vCPU / 256 MB,
 ## idle under this load).
-## Each cap can be overridden on its own, e.g. to move CPU inside one budget:
-## make loadtest LT_BACKEND_CPUS=0.5 LT_FGA_CPUS=0.75
+## small gives OpenFGA more CPU than the backend: every request runs a Check, and
+## the first runs (2026-10-11) had OpenFGA pinned at 0.25 vCPU while the backend
+## idled under 30 %. The same 2 vCPU split this way held 3x the users
+## (docs/load-testing.md). It costs SCENARIO=login, which is Argon2 on the backend.
+## Each cap can be overridden on its own, e.g. the original split:
+## make loadtest LT_BACKEND_CPUS=1 LT_FGA_CPUS=0.25
 ifeq ($(LT_PROFILE),medium)
 LT_BACKEND_CPUS ?= 2
 LT_BACKEND_MEM  ?= 1g
@@ -627,11 +651,11 @@ LT_FGA_MEM      ?= 512m
 LT_FGA_PG_CPUS  ?= 0.5
 LT_FGA_PG_MEM   ?= 512m
 else
-LT_BACKEND_CPUS ?= 1
+LT_BACKEND_CPUS ?= 0.5
 LT_BACKEND_MEM  ?= 512m
 LT_PG_CPUS      ?= 0.5
 LT_PG_MEM       ?= 512m
-LT_FGA_CPUS     ?= 0.25
+LT_FGA_CPUS     ?= 0.75
 LT_FGA_MEM      ?= 256m
 LT_FGA_PG_CPUS  ?= 0.25
 LT_FGA_PG_MEM   ?= 256m

@@ -233,12 +233,17 @@ func (i *Interceptor) enforce(ctx context.Context, message protoreflect.Message,
 
 	if requirement.Permission != "" {
 		object := authz.Object(requirement.Type, publicID)
-		allowed, err := i.check(ctx, authz.CheckRequest{
+		check := authz.CheckRequest{
 			Subject:    authz.UserRef(identity.UserPublicID),
 			Permission: requirement.Permission,
 			Object:     object,
-			Context:    map[string]any{"current_time": authz.RequestTime(i.now())},
-		})
+		}
+		// Only where a condition reads it: a context is part of OpenFGA's
+		// check-cache key (authz.NeedsRequestTime).
+		if authz.NeedsRequestTime(requirement.Type, requirement.Permission) {
+			check.Context = map[string]any{"current_time": authz.RequestTime(i.now())}
+		}
+		allowed, err := i.check(ctx, check)
 		if err != nil {
 			// Fail closed, and log it: this is the only branch where a denial
 			// does not mean the caller lacks the permission, and the outage it

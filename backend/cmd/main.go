@@ -158,7 +158,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("OpenFGA: %v", err)
 	}
-	log.Printf("OpenFGA ready, authorization model %s", modelID)
+	log.Printf("OpenFGA ready, pinned authorization model %s", modelID)
 
 	tupleOutbox := outbox.New(fgaClient)
 	outbox.LogBacklog(ctx, pool)

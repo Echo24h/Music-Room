@@ -310,10 +310,12 @@ func TestInviteChecksBothObjects(t *testing.T) {
 	}
 }
 
-// within_vote_window needs current_time from the request side, so every check
-// carries it.
-func TestChecksCarryCurrentTime(t *testing.T) {
+// within_vote_window needs current_time from the request side, so the checks
+// that can reach it carry it -- both of CastVote's -- truncated to the minute
+// so repeated checks share OpenFGA's cache key.
+func TestConditionalChecksCarryCurrentTime(t *testing.T) {
 	i, checker := harness(t)
+	i.now = func() time.Time { return time.Date(2026, 9, 15, 18, 0, 42, 0, time.UTC) }
 
 	if _, err := run(t, i, "/music_room.v1.EventService/CastVote", &pb.CastVoteRequest{
 		EventPublicId:      otherPublicID,
@@ -321,11 +323,30 @@ func TestChecksCarryCurrentTime(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("err=%v", err)
 	}
+	if len(checker.requests) != 2 {
+		t.Fatalf("%d checks ran, want 2", len(checker.requests))
+	}
+	for _, req := range checker.requests {
+		if got := req.Context["current_time"]; got != "2026-09-15T18:00:00Z" {
+			t.Errorf("%s: current_time = %v, want the request's clock to the minute", req.Object, got)
+		}
+	}
+}
+
+// The opposite case: a check no condition can reach sends no context at all,
+// because OpenFGA's check cache keys on it.
+func TestUnconditionalChecksCarryNoContext(t *testing.T) {
+	i, checker := harness(t)
+
+	if _, err := run(t, i, "/music_room.v1.PlaylistService/GetPlaylist",
+		&pb.GetPlaylistRequest{PlaylistPublicId: otherPublicID}); err != nil {
+		t.Fatalf("err=%v", err)
+	}
 	if len(checker.requests) == 0 {
 		t.Fatal("no check ran")
 	}
-	if got := checker.requests[0].Context["current_time"]; got != "2026-09-15T18:00:00Z" {
-		t.Errorf("current_time = %v, want the request's clock", got)
+	if ctx := checker.requests[0].Context; ctx != nil {
+		t.Errorf("context = %v, want none", ctx)
 	}
 }
 
