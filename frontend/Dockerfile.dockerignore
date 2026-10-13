@@ -7,10 +7,12 @@
 !buf.lock
 !buf.gen.frontend.yaml
 !frontend/app
+!frontend/phone
 
 # Host build output and caches: hundreds of MB, and stale paths from the host
 # (local.properties points at the host's SDK).
 frontend/app/build
+frontend/app/linux/flutter/ephemeral
 frontend/app/.dart_tool
 frontend/app/.flutter-plugins-dependencies
 frontend/app/android/.gradle
@@ -23,10 +25,9 @@ frontend/app/android/app/release
 # Generated: the image makes its own, from the protos above.
 frontend/app/lib/gen
 
-# The image builds the Android APK only.
+# The image builds the Android APK and the Linux app (the phone) only.
 frontend/app/ios
 frontend/app/macos
-frontend/app/linux
 frontend/app/windows
 frontend/app/web
 

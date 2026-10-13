@@ -77,7 +77,7 @@ class LiveEventStore {
     AudioOutput Function()? audio,
     DateTime Function() now = DateTime.now,
     this.pollEvery = const Duration(seconds: 5),
-  })  : _newAudio = audio ?? (() => JustAudioOutput(now: now)),
+  })  : _newAudio = audio ?? (() => platformAudioOutput(now: now)),
         _now = now;
 
   Future<void> start() async {

@@ -58,6 +58,7 @@ FGA_CLI_IMAGE := openfga/cli:v0.7.20
 # ==============================================================================
 
 .PHONY: all help clean fclean re backend frontend frontend-second frontend-linux emulator-setup tools doctor \
+		eval-check eval apk phone phone-2 phone-build phone-stop wait-backend seed-once \
         backend-build backend-test backend-test-coverage backend-lint tidy \
 	buf-dep buf-lint buf-format buf-generate buf-breaking buf-clean buf-rebuild \
 	sqlc-generate sqlc-clean sqlc-rebuild \
@@ -97,11 +98,13 @@ help:
 	@echo ""
 	@echo "Available targets:"
 	@echo "Evaluation (Docker only, nothing else installed):"
-	@echo "  eval-check            Check the machine: docker, compose, buildx, /dev/kvm, RAM, disk"
-	@echo "  eval                  Stack + demo data + Android emulator with the app (http://localhost:6080)"
-	@echo "  apk                   Build the Android APK in Docker -> dist/music-room.apk"
-	@echo "  phone / phone-2       Boot an emulator (:6080 / :6081), install and open the app"
-	@echo "  phone-stop            Stop the emulators"
+	@echo "  eval-check            Check the machine: docker, compose, buildx, RAM, disk"
+	@echo "  eval                  Stack + demo data + the phone (http://localhost:6080)"
+	@echo "  phone / phone-2       The app on a phone-sized screen in the browser (:6080 / :6081)"
+	@echo "  phone-build           Rebuild the phone image after a code change"
+	@echo "  phone-stop            Stop the phones"
+	@echo "  apk                   Android APK for a real phone -> dist/music-room.apk"
+	@echo "                        (APK_BACKEND_HOST=<this machine's LAN IP>, guessed by default)"
 	@echo "  docker-api-test       Python API suite in a container (PYTEST_ARGS=... to narrow)"
 	@echo "  docker-generate       All generated code (Go, sqlc, Dart, OpenAPI client) via Docker"
 	@echo "  eval-images-save/load Carry every image in dist/images.tar for an offline machine"
@@ -338,7 +341,7 @@ doctor:
 	check sdkmanager "Android Studio > SDK Manager > Android SDK Command-line Tools"; \
 	check avdmanager "Android Studio > SDK Manager > Android SDK Command-line Tools"; \
 	if [ -w /dev/kvm ]; then echo "  ok       /dev/kvm (emulator acceleration)"; \
-		else echo "  WARN     /dev/kvm not writable: the emulator will be very slow (sudo usermod -aG kvm \$$USER)"; fi; \
+		else echo "  WARN     /dev/kvm not writable: the emulator will be very slow (sudo usermod -aG kvm \$$USER), or use make frontend-linux"; fi; \
 	[ $$ok = 1 ] && echo "All good." || { echo "Some tools are missing, see INSTALLATION.md."; exit 1; }
 
 ## Regenerate everything `make generate` does, in containers: the Go protobuf
@@ -480,24 +483,23 @@ api-test: api-test-up api-test-deps
 # The evaluation machines have Docker and nothing else: no Go, Flutter, Android
 # SDK or Python. Everything below runs in containers, from a fresh clone.
 
-## The backend's fixed address on the compose network (docker-compose.yaml),
-## baked into the APK: the emulators reach it there.
-MR_BACKEND_IP ?= 172.30.0.10
-
 ## BuildKit (--output) and linux/amd64: the Android SDK has no linux-arm64
 ## aapt2, so on an Apple Silicon Mac the build runs emulated.
 FRONTEND_BUILD = docker build --platform linux/amd64 -f frontend/Dockerfile
 
 APK     := dist/music-room.apk
-APP_ID  := com.example.app
 BACKEND_URL ?= http://localhost:8081
 
-## Which emulator `phone` drives; phone-2 overrides all three.
-EMULATOR_SERVICE  ?= emulator
-EMULATOR_PROFILE  ?= phone
-EMULATOR_WEB_PORT ?= 6080
-## How long to wait for the emulator to boot before giving up.
-EMULATOR_BOOT_TIMEOUT ?= 600
+## The address a real phone reaches the backend at, baked into the APK: this
+## machine on the local network (the phone on the same Wi-Fi). Guessed, so
+## override it when the machine has several: make apk APK_BACKEND_HOST=192.168.1.20
+APK_BACKEND_HOST ?= $(shell hostname -I 2>/dev/null | awk '{print $$1}' || true)$(if $(filter Darwin,$(shell uname)),$(shell ipconfig getifaddr en0 2>/dev/null))
+
+## Which phone `phone` starts; phone-2 overrides all three.
+PHONE_SERVICE  ?= phone
+PHONE_PROFILE  ?= phone
+PHONE_WEB_PORT ?= 6080
+PHONE_IMAGE    := music-room-phone
 
 ## Docker-only doctor: what `make eval` needs from the machine.
 eval-check:
@@ -510,10 +512,8 @@ eval-check:
 	docker compose version >/dev/null 2>&1 && pass "docker compose v2" || fail "docker compose v2 (the plugin, not docker-compose v1)"; \
 	docker buildx version >/dev/null 2>&1 && pass "docker buildx" || fail "docker buildx (BuildKit, for make apk)"; \
 	command -v curl >/dev/null && pass curl || fail "curl (apt install curl)"; \
-	if [ -e /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then pass "/dev/kvm (emulator acceleration)"; \
-		else fail "/dev/kvm missing or not read/writable: the emulator cannot start (virtualisation off in the BIOS? sudo usermod -aG kvm \$$USER)"; fi; \
 	cpus=$$(docker info --format '{{.NCPU}}' 2>/dev/null); mem=$$(docker info --format '{{.MemTotal}}' 2>/dev/null); \
-	[ -n "$$mem" ] && [ "$$mem" -ge 8000000000 ] && pass "$$cpus CPUs, $$((mem / 1073741824)) GB RAM" || warn "$$cpus CPUs, $$(( $${mem:-0} / 1073741824 )) GB RAM: 8 GB+ advised (stack + Gradle + emulator)"; \
+	[ -n "$$mem" ] && [ "$$mem" -ge 8000000000 ] && pass "$$cpus CPUs, $$((mem / 1073741824)) GB RAM" || warn "$$cpus CPUs, $$(( $${mem:-0} / 1073741824 )) GB RAM: 8 GB+ advised (stack + Flutter build + phones)"; \
 	root=$$(docker info --format '{{.DockerRootDir}}' 2>/dev/null); \
 	free=$$(df -Pk "$$root" 2>/dev/null | awk 'NR==2 {print int($$4 / 1048576)}'); \
 	[ -n "$$free" ] && [ "$$free" -ge 25 ] && pass "$$free GB free for Docker ($$root)" || warn "$${free:-?} GB free for Docker ($$root): images + build caches take ~25 GB"; \
@@ -522,11 +522,15 @@ eval-check:
 	done; fi; \
 	[ $$ok = 1 ] && echo "Ready for make eval." || { echo "Fix the FAIL lines first."; exit 1; }
 
-## Build the Android APK in Docker -> dist/music-room.apk (release, x86_64).
+## The Android APK, built in Docker -> dist/music-room.apk (release, x86_64),
+## for a real phone: the demo itself runs on `make phone`, which needs no APK.
 ## Cached: a rebuild with nothing changed takes seconds.
 apk:
-	$(FRONTEND_BUILD) --target apk-out --build-arg BACKEND_HOST=$(MR_BACKEND_IP) \
+	@[ -n "$(APK_BACKEND_HOST)" ] || { echo "Could not guess this machine's LAN IP: make apk APK_BACKEND_HOST=<ip>"; exit 1; }
+	$(FRONTEND_BUILD) --target apk-out --build-arg BACKEND_HOST=$(APK_BACKEND_HOST) \
 		--output type=local,dest=dist .
+	@echo "$(APK) talks to the backend at $(APK_BACKEND_HOST):50051. Install it on a phone"
+	@echo "on the same network as this machine (ports 50051 and 8081 reachable)."
 
 ## Wait until the REST gateway answers (the same probe as tests/conftest.py).
 wait-backend:
@@ -544,33 +548,39 @@ seed-once:
 		echo "Demo world already seeded (make seed-reset re-seeds: the live events are relative to seed time)."; \
 	else $(MAKE) seed SEED_ARGS="-loadtest 200"; fi
 
-## Boot the emulator (http://localhost:6080), install the APK and open the app.
-## Needs /dev/kvm: Linux only.
-phone: apk
-	docker compose --profile $(EMULATOR_PROFILE) up -d $(EMULATOR_SERVICE)
-	@printf 'Booting the emulator (1-3 min the first time)'; \
-	start=$$(date +%s); \
-	until docker compose exec -T $(EMULATOR_SERVICE) adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do \
-		if [ $$(( $$(date +%s) - start )) -gt $(EMULATOR_BOOT_TIMEOUT) ]; then \
-			echo " gave up after $(EMULATOR_BOOT_TIMEOUT) s; docker compose logs $(EMULATOR_SERVICE)"; exit 1; fi; \
-		if ! docker compose ps --status running --services | grep -qx $(EMULATOR_SERVICE); then \
-			echo " the container stopped; docker compose logs $(EMULATOR_SERVICE)"; exit 1; fi; \
-		printf .; sleep 5; \
-	done; echo " booted."
-	docker compose exec -T $(EMULATOR_SERVICE) adb install -r /apk/music-room.apk
-	docker compose exec -T $(EMULATOR_SERVICE) adb shell monkey -p $(APP_ID) \
-		-c android.intent.category.LAUNCHER 1 >/dev/null
+## Start the phone (http://localhost:6080): the Music Room Linux app on a
+## phone-sized screen, in the browser (docker-compose.yaml, frontend/Dockerfile).
+## Builds the image only when it is missing, not on every run: after
+## `eval-images-load` on an offline machine the image is there but no build
+## cache or base image is, and a rebuild would fail. `make phone-build` after a
+## code change.
+phone:
+	@docker image inspect $(PHONE_IMAGE) >/dev/null 2>&1 || $(MAKE) phone-build
+	docker compose --profile $(PHONE_PROFILE) up -d --no-build $(PHONE_SERVICE)
+	@printf 'Waiting for the phone'; \
+	for i in $$(seq 1 60); do \
+		curl -s -o /dev/null --max-time 2 http://localhost:$(PHONE_WEB_PORT)/vnc.html && { echo " up."; break; }; \
+		if ! docker compose ps --status running --services | grep -qx $(PHONE_SERVICE); then \
+			echo " the container stopped; docker compose logs $(PHONE_SERVICE)"; exit 1; fi; \
+		[ $$i = 60 ] && { echo " not up after 2 min: docker compose logs $(PHONE_SERVICE)"; exit 1; }; \
+		printf .; sleep 2; \
+	done
 	@echo ""
-	@echo "Phone ready: open http://localhost:$(EMULATOR_WEB_PORT) in a browser."
+	@echo "Phone ready: open http://localhost:$(PHONE_WEB_PORT) in a browser."
 	@echo "Sign in as alex@musicroom.test / musicroom42 (docs/init_script_doc.md lists every account)."
+
+## (Re)build the phone image: the Flutter Linux build, ~10 min the first time.
+## Then `make phone` (or phone-2) recreates a running phone on the new image.
+phone-build:
+	docker compose --profile phone build phone
 
 ## A second phone on :6081, to show two accounts collaborating.
 phone-2:
-	$(MAKE) phone EMULATOR_SERVICE=emulator-2 EMULATOR_PROFILE=phone2 EMULATOR_WEB_PORT=6081
+	$(MAKE) phone PHONE_SERVICE=phone-2 PHONE_PROFILE=phone2 PHONE_WEB_PORT=6081
 
-## Stop the emulators, leaving the stack running.
+## Stop the phones, leaving the stack running.
 phone-stop:
-	docker compose --profile phone --profile phone2 stop emulator emulator-2
+	docker compose --profile phone --profile phone2 stop phone phone-2
 
 ## Evaluation day, one command: stack, demo data, phone.
 eval: all wait-backend seed-once phone
@@ -592,13 +602,13 @@ docker-api-test: api-test-up
 		$(TESTS_IMAGE) pytest -p no:cacheprovider $(PYTEST_ARGS)
 
 ## Every image eval day needs, in one tarball, for a slow or offline network:
-## `make eval-images-save` beforehand (after `make all apk`), carry
+## `make eval-images-save` beforehand (after `make all`), carry
 ## dist/images.tar, `make eval-images-load` on the machine.
 EVAL_IMAGES = postgres:16-alpine redis:7-alpine $(FGA_IMAGE) $(FGA_CLI_IMAGE) \
-	golang:1.25-alpine budtmo/docker-android:emulator_14.0_v3.7.0-p1 \
-	music-room-backend music-room-image-service
+	golang:1.25-alpine \
+	music-room-backend music-room-image-service $(PHONE_IMAGE)
 eval-images-save:
-	docker compose build
+	docker compose --profile phone build
 	for i in $(EVAL_IMAGES); do docker image inspect $$i >/dev/null 2>&1 || docker pull $$i; done
 	docker save -o dist/images.tar $(EVAL_IMAGES)
 	@ls -lh dist/images.tar
@@ -670,8 +680,7 @@ LT_SERVER_CPUSET ?= 0-$(shell echo $$(( $(LT_NCPU) / 2 - 1 )))
 LT_K6_CPUSET     ?= $(shell echo $$(( $(LT_NCPU) / 2 )))-$(shell echo $$(( $(LT_NCPU) - 1 )))
 
 LT_PROJECT := music-room-lt
-LT_ENV = MR_SUBNET=172.31.0.0/24 MR_IP_RANGE=172.31.0.128/25 MR_BACKEND_IP=172.31.0.10 \
-	LT_UID=$(shell id -u) LT_GID=$(shell id -g) \
+LT_ENV = LT_UID=$(shell id -u) LT_GID=$(shell id -g) \
 	LT_SERVER_CPUSET=$(LT_SERVER_CPUSET) LT_K6_CPUSET=$(LT_K6_CPUSET) \
 	LT_DB_PARAMS='$(LT_DB_PARAMS)' $(LT_BUDGET)
 LT_COMPOSE = $(LT_ENV) docker compose -p $(LT_PROJECT) -f docker-compose.yaml -f loadtest/compose.yaml \

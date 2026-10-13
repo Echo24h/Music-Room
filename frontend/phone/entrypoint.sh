@@ -1,0 +1,48 @@
+#!/bin/sh
+# The phone container (frontend/Dockerfile, target phone): a virtual screen,
+# the Music Room Linux app full screen on it, and the screen in a browser.
+#
+#   Xvfb :0             the screen, phone-sized (PHONE_SCREEN, WIDTHxHEIGHT)
+#   matchbox            the window manager: every window full screen, no title bar
+#   x11vnc  :5900       the screen over VNC, container-local only
+#   websockify :6080    noVNC, the VNC client in the browser, + the VNC socket
+#   dbus + gnome-keyring  libsecret's Secret Service: where
+#                       flutter_secure_storage keeps the session token
+set -eu
+
+export DISPLAY=:0
+SCREEN="${PHONE_SCREEN:-412x915}"
+
+Xvfb :0 -screen 0 "${SCREEN}x24" +extension GLX -nolisten tcp &
+i=0
+until [ -e /tmp/.X11-unix/X0 ]; do
+	i=$((i + 1))
+	[ $i -gt 100 ] && { echo "Xvfb did not start" >&2; exit 1; }
+	sleep 0.1
+done
+
+matchbox-window-manager -use_titlebar no -use_cursor yes &
+x11vnc -display :0 -localhost -forever -shared -nopw -quiet -rfbport 5900 &
+websockify --web /usr/share/novnc 6080 localhost:5900 >/dev/null 2>&1 &
+
+# The keyring --unlock creates is "login", but libsecret stores in the
+# collection aliased "default", and with no alias set it asks, in a dialog on
+# the phone's screen, for a password for a new one. The alias file names it.
+mkdir -p "$HOME/.local/share/keyrings"
+printf login > "$HOME/.local/share/keyrings/default"
+
+# One D-Bus session for the keyring and the app, so the keyring outlives an
+# app restart: the token it holds keeps the user signed in. The keyring is
+# created and unlocked from stdin, with a fixed password since there is no one
+# to type it: the container is the boundary, as on any test device. Not an
+# empty one: from an empty password --unlock creates no keyring at all.
+# The loop brings the app back when it exits (closed, or crashed): with no
+# launcher on the screen, nothing else could.
+exec dbus-run-session -- sh -c '
+	printf phone | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+	while true; do
+		/opt/music-room/app
+		echo "app exited ($?), restarting" >&2
+		sleep 1
+	done
+'

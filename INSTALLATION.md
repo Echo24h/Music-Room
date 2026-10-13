@@ -13,39 +13,42 @@ make frontend   # émulateur + app
 
 ## 0. Évaluation : une machine avec Docker et rien d'autre
 
-Les machines d'évaluation n'ont ni Go, ni Flutter, ni SDK Android, ni Python. Tout ce qui suit tourne dans des conteneurs, à partir d'un simple `git clone`. Il faut une machine **Linux x86_64 avec Docker** (Compose v2 et buildx), et `/dev/kvm` accessible pour l'émulateur Android.
+Les machines d'évaluation n'ont ni Go, ni Flutter, ni SDK Android, ni Python, ni `/dev/kvm`. Tout ce qui suit tourne dans des conteneurs, à partir d'un simple `git clone`. Il faut une machine **Linux x86_64 avec Docker** (Compose v2 et buildx).
 
 ```bash
-make eval-check   # vérifie Docker, Compose, buildx, /dev/kvm, la RAM et le disque
-make eval         # backend + données de démo + émulateur avec l'app
+make eval-check   # vérifie Docker, Compose, buildx, la RAM et le disque
+make eval         # backend + données de démo + le téléphone
 ```
 
 `make eval` enchaîne :
 
 1. `make all` : construit et démarre toute la stack (Postgres, Redis, OpenFGA, backend, service d'images).
 2. `make seed` : remplit la base avec le monde de démo et 200 comptes « bots » pour la démo de charge. Cette étape est sautée si la base est déjà remplie.
-3. `make apk` : construit l'app Android dans Docker, vers `dist/music-room.apk`. Le code généré (stubs Dart, client OpenAPI) est produit dans l'image.
-4. `make phone` : démarre un émulateur Android dans un conteneur, installe l'APK et ouvre l'app.
+3. `make phone` : construit l'app Flutter pour Linux dans Docker (le code généré, stubs Dart et client OpenAPI, est produit dans l'image), puis la lance dans un conteneur, sur un écran virtuel à la taille d'un téléphone.
 
 L'écran du téléphone s'affiche ensuite dans le navigateur, sur **http://localhost:6080**. On se connecte avec `alex@musicroom.test` / `musicroom42`.
 
+Pourquoi pas un émulateur Android : sans `/dev/kvm`, l'émulateur x86_64 refuse de démarrer. Le « téléphone » est donc la version Linux de la même app. Elle passe par le même code réseau que sur Android (gRPC), seule la fenêtre change. Pas de son : noVNC n'en transporte pas, et l'app ne joue rien sous Linux.
+
 | Commande | Effet |
 |----------|-------|
-| `make phone-2` | Un second téléphone sur http://localhost:6081, pour montrer deux comptes qui collaborent |
-| `make phone-stop` | Arrête les émulateurs |
+| `make phone-2` | Un second téléphone sur http://localhost:6081, pour montrer deux comptes qui collaborent (par exemple `sarah@musicroom.test`, même mot de passe) |
+| `make phone-stop` | Arrête les téléphones |
+| `make phone-build` | Reconstruit l'image du téléphone après un changement du code de l'app. `make phone` ne la construit que si elle n'existe pas encore. Relancer ensuite `make phone`, qui recrée le téléphone sur la nouvelle image |
 | `make loadtest-demo` | 100 bots votent dans « Friday Warm-up — Live » pendant qu'Alex regarde l'événement sur le téléphone. Le tableau de bord k6 est sur http://localhost:5665 |
 | `make docker-api-test` | La suite de tests de l'API (Python), dans un conteneur |
 | `make loadtest` | Mesure de la charge supportée (V.7), voir [docs/load-testing.md](docs/load-testing.md) |
 | `make seed-reset SEED_ARGS="-loadtest 200"` | Remet les données de démo à zéro. Les événements « en cours » sont datés par rapport au moment du seed, donc à relancer le jour même |
+| `make apk` | L'APK Android, pour un vrai téléphone, vers `dist/music-room.apk` (voir plus bas) |
 
-Le premier `make eval` télécharge environ 15 Go d'images et compile l'APK (une dizaine de minutes). Ensuite, tout est en cache.
+Le premier `make eval` télécharge environ 15 Go d'images et compile l'app (une dizaine de minutes). Ensuite, tout est en cache.
 
 À savoir :
 
-- **L'APK vise l'adresse fixe du backend** sur le réseau Docker (`172.30.0.10`). Dans l'émulateur, `10.0.2.2` désigne le conteneur de l'émulateur et non la machine. Si ce sous-réseau entre en conflit avec un réseau de la machine, il faut changer `MR_SUBNET` et `MR_BACKEND_IP` (voir `docker-compose.yaml`), lancer `make clean`, puis `make eval`.
-- **Changer le sous-réseau** (une seule fois, après la mise à jour qui l'a introduit) demande `make clean` avant `make`, parce que Compose ne modifie pas un réseau existant.
-- **Sans réseau fiable le jour J** : la veille, sur une machine où tout fonctionne, lancer `make all apk` puis `make eval-images-save`. On emporte ensuite `dist/` (l'APK et `images.tar`), et sur la machine d'évaluation on lance `make eval-images-load` avant `make eval`. L'APK ne dépend pas de la machine.
-- **Sur Mac** (Apple Silicon ou Intel), `make apk` fonctionne, en émulation donc plus lentement. En revanche, l'émulateur ne peut pas démarrer, parce que Docker Desktop n'a pas de KVM. Il faut répéter `make eval` sur une machine Linux avant l'évaluation.
+- **Sans réseau fiable le jour J** : la veille, sur une machine où tout fonctionne, lancer `make all phone-build` puis `make eval-images-save`. On emporte ensuite `dist/images.tar`, et sur la machine d'évaluation on lance `make eval-images-load` avant `make eval`. L'image doit être construite sur une machine x86_64, comme celles de l'évaluation.
+- **Sur Mac** (Apple Silicon ou Intel), tout fonctionne, y compris le téléphone. L'image est construite pour l'architecture de la machine, donc on peut répéter la démo sur son Mac.
+- **Un vrai téléphone Android** : `make apk` construit l'APK (en émulation x86_64 sur un Mac, donc lentement). L'app y vise l'adresse de la machine sur le réseau local, devinée par le Makefile et affichée à la fin. Si la machine a plusieurs adresses, on la donne : `make apk APK_BACKEND_HOST=192.168.1.20`. Le téléphone doit être sur le même réseau et pouvoir joindre les ports 50051 et 8081 de la machine.
+- **Après la mise à jour qui a retiré l'émulateur**, le réseau Docker n'a plus de sous-réseau fixe. Si `make all` se plaint du réseau existant, lancer `make clean` une fois (les données sont conservées).
 
 ## 1. Prérequis
 
@@ -64,7 +67,7 @@ Dans Android Studio, ouvrir **Settings > Languages & Frameworks > Android SDK > 
 - Android SDK Platform-Tools
 - Android Emulator
 
-Pour que l'émulateur soit fluide, l'utilisateur doit avoir accès à KVM : `sudo usermod -aG kvm $USER`, puis se reconnecter.
+Pour que l'émulateur soit fluide, l'utilisateur doit avoir accès à KVM : `sudo usermod -aG kvm $USER`, puis se reconnecter. Sans KVM (c'est le cas des machines de l'école), l'émulateur ne démarre pas : utiliser `make frontend-linux`, ou `make phone` (section 0).
 
 ### Outils de génération de code
 

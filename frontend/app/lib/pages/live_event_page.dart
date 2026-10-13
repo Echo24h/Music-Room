@@ -30,7 +30,8 @@ class LiveEventPage extends StatefulWidget {
   /// A parameter for tests: the playhead and the progress bar run on it.
   final DateTime Function() now;
 
-  /// A parameter for tests, which have no audio plugin. Defaults to just_audio.
+  /// A parameter for tests, which have no audio plugin. Defaults to
+  /// [platformAudioOutput]: just_audio, silent on Linux.
   final AudioOutput Function()? audio;
 
   /// A parameter for tests: how often the queue and the playback are read

@@ -4,14 +4,18 @@
 #
 # Build context: the repository root, not frontend/ -- the protos and the buf
 # config live up there. frontend/Dockerfile.dockerignore keeps the context to
-# what this file copies. Build for linux/amd64 (the Makefile passes it): the
-# Android SDK's aapt2 has no linux-arm64 build, so on an Apple Silicon Mac this
-# runs emulated -- slowly, but it runs.
+# what this file copies. Build the APK for linux/amd64 (the Makefile passes it):
+# the Android SDK's aapt2 has no linux-arm64 build, so on an Apple Silicon Mac
+# that runs emulated -- slowly, but it runs. The phone needs no Android SDK and
+# builds natively anywhere.
 #
 # Targets (`docker build --target <t> --output <dir>`):
 #   gen      lib/gen/ alone: the Dart stubs, the merged spec and the OpenAPI
 #            client, what `make generate` puts there on a host with the tools
-#   apk-out  music-room.apk alone, release mode, x86_64 (the emulator's ABI)
+#   apk-out  music-room.apk alone, release mode, x86_64, for a real phone
+#            (`make apk`, BACKEND_HOST = the machine's LAN address)
+#   phone    the Linux build of the app on a virtual screen, in a browser
+#            through noVNC (:6080): the evaluation's phone (`make phone`)
 #
 # lib/gen is gitignored, so like backend/Dockerfile this generates it rather
 # than expecting it from the host.
@@ -66,8 +70,8 @@ COPY --from=openapi /work/gen/ /
 FROM ${FLUTTER_IMAGE} AS apk
 
 # frontend/app/android/gradle.properties asks for an 8 GB heap, sized for a
-# developer machine; on an evaluation machine that also runs the stack and an
-# emulator it is the build that gets killed. The user-home gradle.properties
+# developer machine; on an evaluation machine that also runs the stack it is
+# the build that gets killed. The user-home gradle.properties
 # wins over the project's, so the repo file stays as it is.
 # File watching is for incremental IDE builds; under emulation (an Apple
 # Silicon Mac building amd64) its inotify poll throws on every build.
@@ -96,10 +100,9 @@ COPY frontend/app ./
 COPY --from=gen / lib/gen/
 
 # Baked in at compile time (lib/globals/app_constants.dart reads
-# String.fromEnvironment). The default is the backend's fixed address on the
-# compose network (docker-compose.yaml), which is how the emulator containers
-# reach it.
-ARG BACKEND_HOST=172.30.0.10
+# String.fromEnvironment). A real phone reaches the backend through the
+# machine's LAN address, which `make apk` passes; there is no useful default.
+ARG BACKEND_HOST=localhost
 ARG BACKEND_PORT=50051
 ARG BACKEND_HTTP_PORT=8081
 
@@ -115,3 +118,66 @@ RUN --mount=type=cache,target=/root/.gradle/caches \
 
 FROM scratch AS apk-out
 COPY --from=apk /src/frontend/app/build/app/outputs/flutter-apk/app-release.apk /music-room.apk
+
+# --- The Linux desktop app -------------------------------------------------------
+# What `make phone` shows. The evaluation machines have no /dev/kvm, and an
+# x86_64 Android emulator refuses to boot without it, so the demo "phone" is
+# the Linux build of the same app: it takes the same native path as Android
+# (gRPC, not the web REST code), only the window differs.
+# Not built FROM the apk stage, though the source steps are the same: there the
+# slow sdkmanager layer comes before the sources and stays cached, and the SDK
+# is of no use here anyway.
+# Native on every platform (the Flutter image is multi-arch, and Linux needs no
+# Android SDK): arm64 on an Apple Silicon Mac, x86_64 on the evaluation machines.
+FROM ${FLUTTER_IMAGE} AS linux-build
+# The Flutter Linux toolchain, plus what the plugins with a Linux half link
+# against: libsecret (flutter_secure_storage), webkit2gtk (desktop_webview_window,
+# pulled in by flutter_web_auth_2). jni builds against the JDK the image already
+# carries for Android.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev \
+        libsecret-1-dev libjsoncpp-dev libwebkit2gtk-4.1-dev && \
+    rm -rf /var/lib/apt/lists/*
+RUN flutter config --enable-linux-desktop >/dev/null
+
+WORKDIR /src/frontend/app
+COPY frontend/app/pubspec.yaml frontend/app/pubspec.lock ./
+RUN flutter pub get
+COPY frontend/app ./
+COPY --from=gen / lib/gen/
+
+# The phone container sits on the compose network, so it names the backend
+# by its service name.
+ARG BACKEND_HOST=backend
+ARG BACKEND_PORT=50051
+ARG BACKEND_HTTP_PORT=8081
+RUN flutter build linux --release \
+        --dart-define=BACKEND_HOST=${BACKEND_HOST} \
+        --dart-define=BACKEND_PORT=${BACKEND_PORT} \
+        --dart-define=BACKEND_HTTP_PORT=${BACKEND_HTTP_PORT} && \
+    # build/linux/<x64|arm64>/: one path for the next stage, whatever the arch.
+    mv build/linux/*/release/bundle /bundle
+
+# --- The phone: the Linux app on a virtual screen, in the browser -------------------
+# Xvfb is the screen (phone-sized), matchbox the window manager (one window,
+# full screen, no title bar: it was made for phones), x11vnc + noVNC put it in
+# a browser at :6080. GL is Mesa's software renderer: there is no GPU either.
+# No sound: noVNC carries none (the app plays nothing on Linux, see
+# event_audio_output.dart). Ubuntu 24.04, the Flutter image's own base, so the
+# bundle finds the libraries it was linked against.
+FROM ubuntu:24.04 AS phone
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        xvfb x11vnc novnc websockify matchbox-window-manager \
+        dbus dbus-x11 gnome-keyring \
+        libgtk-3-0t64 libsecret-1-0 libjsoncpp25 libwebkit2gtk-4.1-0 \
+        libgl1-mesa-dri libglx-mesa0 libegl1 \
+        fonts-roboto fonts-noto-color-emoji ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+# http://localhost:6080 opens the screen directly, as docker-android's did.
+RUN printf '%s\n' '<!doctype html><meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true&resize=scale&reconnect=true">' \
+        > /usr/share/novnc/index.html
+COPY --from=linux-build /bundle /opt/music-room
+COPY frontend/phone/entrypoint.sh /usr/local/bin/phone-entrypoint
+ENV LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 NO_AT_BRIDGE=1
+EXPOSE 6080
+ENTRYPOINT ["phone-entrypoint"]

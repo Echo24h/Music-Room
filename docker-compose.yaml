@@ -194,49 +194,32 @@ services:
       - "8081:8081"
     volumes:
       - image_data:/data/images
-    # A fixed address, for the Android emulator containers below: inside the
-    # emulator 10.0.2.2 is the emulator's own container, not this machine, and
-    # the emulator cannot resolve compose service names. The APK is built with
-    # this IP as BACKEND_HOST (make apk), so it must stay in step with
-    # MR_BACKEND_IP in the Makefile.
-    networks:
-      default:
-        ipv4_address: ${MR_BACKEND_IP:-172.30.0.10}
 
-  # --- Android emulators (make phone / make phone-2) -------------------------------------
-  # Only under a profile, so `docker compose up` (make all) never starts them. Each serves the
-  # emulator screen in a browser (noVNC): http://localhost:6080 and :6081. They need /dev/kvm,
-  # i.e. a Linux host with hardware virtualisation -- Docker Desktop on macOS has none. The
-  # image is x86_64 only, and so is the APK (--target-platform android-x64).
-  # Bridge networking, not host: both emulators then run side by side (the two-account
-  # collaboration demo), and they reach the backend at its fixed IP above.
-  emulator:
-    image: budtmo/docker-android:emulator_14.0_v3.7.0-p1
-    container_name: music-room-emulator
+  # --- Phones (make phone / make phone-2) -----------------------------------------------
+  # The Music Room Linux app on a phone-sized virtual screen, shown in a browser through noVNC:
+  # http://localhost:6080 and :6081 (frontend/Dockerfile, target phone). Not an Android
+  # emulator: the evaluation machines have no /dev/kvm, and an x86_64 emulator does not boot
+  # without it. The Linux build runs the same native gRPC code as the Android one.
+  # Only under a profile, so `docker compose up` (make all) neither builds nor starts them.
+  # Two services on one image: two accounts side by side, the collaboration demo. They reach
+  # the backend by its service name (BACKEND_HOST=backend, baked in at build time).
+  phone: &phone
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: phone
+    image: music-room-phone
+    container_name: music-room-phone
     profiles: ["phone"]
-    devices:
-      - /dev/kvm
-    environment:
-      EMULATOR_DEVICE: "Samsung Galaxy S10"
-      WEB_VNC: "true"
     ports:
       - "6080:6080"
-    volumes:
-      - ./dist:/apk:ro
 
-  emulator-2:
-    image: budtmo/docker-android:emulator_14.0_v3.7.0-p1
-    container_name: music-room-emulator-2
+  phone-2:
+    <<: *phone
+    container_name: music-room-phone-2
     profiles: ["phone2"]
-    devices:
-      - /dev/kvm
-    environment:
-      EMULATOR_DEVICE: "Samsung Galaxy S10"
-      WEB_VNC: "true"
     ports:
       - "6081:6080"
-    volumes:
-      - ./dist:/apk:ro
 
   image-service:
     build:
@@ -246,18 +229,6 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
-
-# A fixed subnet so the backend can have the fixed address the APK is built with (see the
-# backend's networks entry). Dynamic addresses come from the upper half only (ip_range), so no
-# container that starts first can take the backend's. Pick another MR_SUBNET (and MR_BACKEND_IP)
-# if 172.30.0.0/24 collides with a network on the machine; changing it needs `make clean` first,
-# since compose does not edit an existing network.
-networks:
-  default:
-    ipam:
-      config:
-        - subnet: ${MR_SUBNET:-172.30.0.0/24}
-          ip_range: ${MR_IP_RANGE:-172.30.0.128/25}
 
 volumes:
   postgres_data:

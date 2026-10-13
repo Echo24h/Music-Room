@@ -7,8 +7,7 @@
 # known database (`seed -reset -loadtest N` wipes it) and must never wipe the one
 # people work in. So: its own volumes, its own network, no host ports except the
 # k6 dashboard, and no fixed container names (they would collide with the dev
-# stack's). Its subnet differs too (MR_SUBNET/MR_BACKEND_IP, set by the Makefile):
-# two networks cannot share one.
+# stack's).
 #
 # The budget is the point of V.7: "the maximum number of users must be coherent
 # with the infrastructure". Every server-side container gets a CPU and memory cap
