@@ -5,7 +5,6 @@ import 'package:drift/native.dart';
 import 'package:chihuahua/chihuahua.dart';
 import 'package:app/core/database/database.dart' hide Playlist;
 import 'package:app/gen/music_room/v1/dto/playlist.model.dart' as $m;
-import 'package:app/gen/music_room/v1/services/playlist/drift_playlist_persistence.dart';
 import 'package:app/gen/music_room/v1/services/playlist/playlist_state.dart';
 
 /// The generated Drift adapters hold their database as `dynamic`, so a wrong

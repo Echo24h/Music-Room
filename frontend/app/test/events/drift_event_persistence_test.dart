@@ -5,7 +5,6 @@ import 'package:drift/native.dart';
 import 'package:chihuahua/chihuahua.dart';
 import 'package:app/core/database/database.dart' hide Event;
 import 'package:app/gen/music_room/v1/dto/event.model.dart' as $e;
-import 'package:app/gen/music_room/v1/services/event/drift_event_persistence.dart';
 import 'package:app/gen/music_room/v1/services/event/event_state.dart';
 
 void main() {

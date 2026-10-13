@@ -3,9 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-import 'package:chihuahua/chihuahua.dart';
-import 'package:fixnum/fixnum.dart';
-
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/user/relationship.dart';
 import 'package:app/core/models/user/user_profile.dart';
@@ -14,9 +11,8 @@ import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/services/auth/stores/session_store.dart';
 import 'package:app/aggregates/user/domain/user.dart';
 import 'package:app/aggregates/user/presentation/stores/user_page_store.dart';
-import 'package:app/core/database/database.dart' hide User, UserProfile;
+import 'package:app/core/database/database.dart' hide User;
 import 'package:app/core/router/app_router.dart';
-import 'package:app/gen/music_room/v1/services/user/drift_user_persistence.dart';
 import 'package:hydration/hydration.dart';
 
 /// Someone's profile (`/users/:id`): their picture, name and the details they
@@ -75,20 +71,7 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
 
   Future<void> _initStore(String userPublicId) async {
     _userPublicId = userPublicId;
-    final chihuahua = context.read<ChihuahuaClient>();
-    final clockManager = context.read<LocalClockManager?>() ??
-        LocalClockManager(clientId: userPublicId, initialClock: Int64.ZERO);
-    final db = DriftUserPersistenceAdapter(
-      context.read<AppDatabase?>() ?? AppDatabase(),
-    );
-    final repo = context.read<UserRepository<UserBase>?>() ??
-        UserRepository<UserBase>(
-          db: db,
-          client: chihuahua,
-          clockManager: clockManager,
-          aggregateFactory: ({required snapshot, required clockManager}) =>
-              User.fromPersistence(snapshot: snapshot, clockManager: clockManager),
-        );
+    final repo = context.read<UserRepository<UserBase>>();
     _repo = repo;
     final editor = await repo.mount(userPublicId);
     if (!mounted) return;

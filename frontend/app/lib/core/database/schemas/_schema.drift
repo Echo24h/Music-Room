@@ -1,3 +1,12 @@
-import 'songs.drift';
+import 'clocks.drift';
+import 'event_views.drift';
+import 'event.drift';
 import 'hydration_queue.drift';
-import 'user_profiles.drift';
+import 'outbox.drift';
+import 'playlist_views.drift';
+import 'playlist.drift';
+import 'queue_entry.drift';
+import 'session_metadata.drift';
+import 'track.drift';
+import 'user_views.drift';
+import 'user.drift';

@@ -21,6 +21,13 @@ abstract final class HydrationQueries {
     return GeneratedTableSelectors.resolve(tableName)(db);
   }
 
+  /// The single-column primary key of [tableInfo] (`aggregate_id` for aggregate
+  /// roots, `id` for the legacy hydrated tables). Falls back to `id`.
+  static String _pkColumn(TableInfo<Table, dynamic> tableInfo) {
+    final pk = tableInfo.$primaryKey;
+    return pk.length == 1 ? pk.first.name : 'id';
+  }
+
   /// Executes a parameterized custom update and notifies reactive table listeners.
   static Future<int> _executeUpdate(
     AppDatabase db,
@@ -86,7 +93,8 @@ abstract final class HydrationQueries {
     required String columnPath,
   }) async {
     final tableInfo = _resolveTableInfo(db, table);
-    final sql = 'SELECT $columnPath AS $pathAlias FROM $table WHERE id = ? LIMIT 1;';
+    final sql =
+        'SELECT $columnPath AS $pathAlias FROM $table WHERE ${_pkColumn(tableInfo)} = ? LIMIT 1;';
     final rows = await _executeSelect(
       db,
       sql,
@@ -117,9 +125,12 @@ abstract final class HydrationQueries {
       UPDATE %TABLE% 
       SET %COL% = ?, 
           hydration_status = ? 
-      WHERE id = ?;
+      WHERE %PK% = ?;
       ''';
-      final formattedSql = sql.replaceFirst('%TABLE%', table).replaceFirst('%COL%', columnPath);
+      final formattedSql = sql
+          .replaceFirst('%TABLE%', table)
+          .replaceFirst('%COL%', columnPath)
+          .replaceFirst('%PK%', _pkColumn(tableInfo));
 
       return await _executeUpdate(
         db,
@@ -132,8 +143,11 @@ abstract final class HydrationQueries {
         tableInfo: tableInfo,
       );
     } else {
-      const sql = 'UPDATE %TABLE% SET %COL% = ? WHERE id = ?;';
-      final formattedSql = sql.replaceFirst('%TABLE%', table).replaceFirst('%COL%', columnPath);
+      const sql = 'UPDATE %TABLE% SET %COL% = ? WHERE %PK% = ?;';
+      final formattedSql = sql
+          .replaceFirst('%TABLE%', table)
+          .replaceFirst('%COL%', columnPath)
+          .replaceFirst('%PK%', _pkColumn(tableInfo));
 
       return await _executeUpdate(
         db,

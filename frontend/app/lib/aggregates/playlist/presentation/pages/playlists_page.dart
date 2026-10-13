@@ -45,14 +45,10 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
     super.initState();
     // The router only lets a signed-in user reach the tabs.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    AppDatabase? db;
-    try {
-      db = context.read<AppDatabase?>();
-    } catch (_) {
-      try {
-        db = context.read<AppDatabase>();
-      } catch (_) {}
-    }
+
+    // TODO: Remove the db here it will not be needed by the library store
+    AppDatabase db = context.read<AppDatabase>();
+
     _store = LibraryStore(
       context.read<ChihuahuaClient>(),
       user.publicId,

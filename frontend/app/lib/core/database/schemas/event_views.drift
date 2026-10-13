@@ -1,7 +1,7 @@
 import 'event.drift';
 import 'queue_entry.drift';
-import '../../type_converters.dart';
-import '../../../../gen/music_room/v1/dto/event.model.dart';
+import '../type_converters.dart';
+import 'package:app/gen/music_room/v1/dto/event.model.dart';
 
 -- ============================================================================
 -- Optimistic Event Aggregate Root View Table

@@ -4,7 +4,6 @@ import 'package:drift/native.dart';
 import 'package:chihuahua/chihuahua.dart';
 
 import 'package:app/core/database/database.dart' hide User;
-import 'package:app/gen/music_room/v1/services/user/drift_user_persistence.dart';
 import 'package:app/gen/music_room/v1/services/user/user_state.dart';
 
 void main() {

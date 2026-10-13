@@ -1,6 +1,6 @@
 import '../schemas/user.drift';
 import '../schemas/user_views.drift';
-import '../../../../gen/music_room/v1/services/user/user_state.dart';
+import 'package:app/gen/music_room/v1/services/user/user_state.dart';
 
 -- -----------------------------------------------------------------------------
 -- User Root Queries

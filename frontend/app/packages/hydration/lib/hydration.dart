@@ -38,3 +38,5 @@ export 'src/wrapper/hydration.dart'
         HydrationMaintenance,
         HydrationLifecycle,
         HydrationFastPath;
+
+export 'src/widgets/hydrated_image.dart' show HydratedImage;

@@ -3,10 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
-
-import 'package:chihuahua/chihuahua.dart';
-import 'package:fixnum/fixnum.dart';
-
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/sources/source_state.dart';
@@ -21,9 +17,8 @@ import 'package:app/aggregates/user/domain/user.dart';
 import 'package:app/aggregates/user/presentation/widgets/profile_error_messages.dart';
 import 'package:app/aggregates/user/presentation/stores/current_user_store.dart';
 import 'package:app/aggregates/user/presentation/stores/profile_store.dart';
-import 'package:app/core/database/database.dart' hide User, UserProfile;
+import 'package:app/core/database/database.dart' hide User;
 import 'package:hydration/hydration.dart';
-import 'package:app/gen/music_room/v1/services/user/drift_user_persistence.dart';
 
 /// The signed-in user's own profile: picture, details, and who may see each
 /// detail (subject V.1). Display name and email are shown but not editable:
@@ -77,20 +72,7 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
 
   Future<void> _initStore(String userPublicId) async {
     _userPublicId = userPublicId;
-    final chihuahua = context.read<ChihuahuaClient>();
-    final clockManager = context.read<LocalClockManager?>() ??
-        LocalClockManager(clientId: userPublicId, initialClock: Int64.ZERO);
-    final db = DriftUserPersistenceAdapter(
-      context.read<AppDatabase?>() ?? AppDatabase(),
-    );
-    final repo = context.read<UserRepository<UserBase>?>() ??
-        UserRepository<UserBase>(
-          db: db,
-          client: chihuahua,
-          clockManager: clockManager,
-          aggregateFactory: ({required snapshot, required clockManager}) =>
-              User.fromPersistence(snapshot: snapshot, clockManager: clockManager),
-        );
+    final repo = context.read<UserRepository<UserBase>>();
     _repo = repo;
     final editor = await repo.mount(userPublicId);
     if (!mounted) return;

@@ -1,5 +1,5 @@
-import '../../type_converters.dart';
-import '../../../../gen/music_room/v1/dto/event.model.dart';
+import '../type_converters.dart';
+import 'package:app/gen/music_room/v1/dto/event.model.dart';
 
 -- Parent table representing the Event aggregate root state
 CREATE TABLE events (

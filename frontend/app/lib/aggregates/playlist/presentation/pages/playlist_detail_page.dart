@@ -10,13 +10,11 @@ import 'package:app/services/auth/stores/session_store.dart';
 import 'package:app/aggregates/event/presentation/widgets/event_info.dart';
 import 'package:chihuahua/chihuahua.dart';
 import 'package:app/core/database/database.dart' hide Playlist;
-import 'package:app/gen/music_room/v1/services/playlist/drift_playlist_persistence.dart';
-import 'package:fixnum/fixnum.dart';
-import 'package:app/aggregates/playlist/domain/playlist.dart';
 import 'package:app/gen/music_room/v1/services/playlist/playlist.dart';
 import 'package:app/gen/music_room/v1/services/playlist/playlist_repository.dart';
 import 'package:app/aggregates/playlist/presentation/widgets/playlist_error_messages.dart';
 import 'package:app/aggregates/playlist/presentation/stores/playlist_editor_store.dart';
+import 'package:app/core/widgets/hydrated_playlist_cover.dart';
 import 'package:hydration/hydration.dart';
 import 'package:app/services/catalog/catalog_service.dart';
 import 'package:app/services/catalog/widgets/song_search_sheet.dart';
@@ -43,14 +41,9 @@ class PlaylistDetailPage extends StatefulWidget implements HasEntityId {
   @override
   String get entityId => publicId;
 
-  /// A parameter for tests: how often the playlist is read again
-  /// ([PlaylistEditorStore.pollEvery]).
-  final Duration pollEvery;
-
   const PlaylistDetailPage({
     super.key,
     required this.publicId,
-    this.pollEvery = const Duration(seconds: 5),
   });
 
   @override
@@ -69,33 +62,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
 
   Future<void> _initStore() async {
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    final chihuahua = context.read<ChihuahuaClient>();
-    final clockManager = context.read<LocalClockManager?>() ??
-        LocalClockManager(clientId: user.publicId, initialClock: Int64.ZERO);
-    AppDatabase? rawDb;
-    try {
-      rawDb = context.read<AppDatabase?>();
-    } catch (_) {
-      try {
-        rawDb = context.read<AppDatabase>();
-      } catch (_) {}
-    }
+    final clockManager = context.read<LocalClockManager>();
 
-    final db = DriftPlaylistPersistenceAdapter(
-      rawDb ?? AppDatabase(),
-    );
-
-    final repo = context.read<PlaylistRepository<PlaylistBase>?>() ??
-        PlaylistRepository<PlaylistBase>(
-          db: db,
-          client: chihuahua,
-          clockManager: clockManager,
-          aggregateFactory: ({required snapshot, required clockManager}) =>
-              Playlist.fromPersistence(
-            snapshot: snapshot,
-            clockManager: clockManager,
-          ),
-        );
+    final repo = context.read<PlaylistRepository<PlaylistBase>>();
     _repo = repo;
 
     final editor = await repo.mount(widget.publicId);
@@ -105,7 +74,6 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       editor: editor,
       clockManager: clockManager,
       userPublicId: user.publicId,
-      db: rawDb,
     );
     setState(() {
       _store = store;
@@ -262,13 +230,15 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                 ? _LoadFailed(onRetry: store.refresh)
                 : const Center(child: CircularProgressIndicator());
           }
-          return _songList(store, playlist, store.songs.value.data ?? const [], store.canEdit.value);
+          return _songList(
+              store, playlist, store.songs.value.data ?? const [], store.canEdit.value);
         },
       ),
     );
   }
 
-  Widget _songList(PlaylistEditorStore store, PlaylistDetails playlist, List<PlaylistEntry> songs, bool canEdit) {
+  Widget _songList(PlaylistEditorStore store, PlaylistDetails playlist, List<PlaylistEntry> songs,
+      bool canEdit) {
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return RefreshIndicator(
       onRefresh: store.refresh,
@@ -336,7 +306,13 @@ class _Header extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: SizedBox.square(dimension: 120, child: PlaylistCover(url: playlist.coverUrl)),
+            child: SizedBox.square(
+              dimension: 120,
+              child: HydratedPlaylistCover(
+                playlistId: playlist.publicId,
+                url: playlist.coverUrl,
+              ),
+            ),
           ),
           const SizedBox(width: 16),
           Expanded(

@@ -91,13 +91,36 @@ class HydrationMedia {
   final IAssetStorageRepository storage;
   final HydrationEngine engine;
   final JitHydrationEngine jitEngine;
+  final IAssetDownloadCoordinator? assetCoordinator;
 
   HydrationMedia({
     required this.router,
     required this.storage,
     required this.engine,
     required this.jitEngine,
+    this.assetCoordinator,
   });
+
+  /// Downloads [remoteUrl] to local storage and commits the resulting relative
+  /// path into the record's `<column>_local_path` column. Concurrent calls for
+  /// the same asset are deduplicated by the coordinator.
+  Future<void> hydrateAsset({
+    required String table,
+    required String recordId,
+    required DatabaseField field,
+    required String remoteUrl,
+    String? subDirectory,
+  }) async {
+    final coordinator = assetCoordinator;
+    if (coordinator == null) return;
+    await coordinator.hydrateAsset(
+      table: table,
+      recordId: recordId,
+      field: field,
+      remoteUrl: remoteUrl,
+      subDirectory: subDirectory ?? HttpHeaderConstants.defaultSubDir,
+    );
+  }
 
   /// Generates a fully-resolved [Uri] for an image on the backend middleware gateway.
   Uri buildImageUrl({
@@ -383,6 +406,7 @@ class Hydration {
       storage: assetStorage,
       engine: hydrationEngine,
       jitEngine: jitEngine,
+      assetCoordinator: assetCoordinator,
     );
     final maintenance = HydrationMaintenance(
       worker: worker,

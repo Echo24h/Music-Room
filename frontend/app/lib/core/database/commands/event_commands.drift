@@ -2,8 +2,8 @@ import '../schemas/event.drift';
 import '../schemas/event_views.drift';
 import '../schemas/queue_entry.drift';
 import '../schemas/clocks.drift';
-import '../../../../gen/music_room/v1/dto/event.model.dart';
-import '../../../../gen/music_room/v1/services/event/event_state.dart';
+import 'package:app/gen/music_room/v1/dto/event.model.dart';
+import 'package:app/gen/music_room/v1/services/event/event_state.dart';
 
 -- -----------------------------------------------------------------------------
 -- Event Root Commands

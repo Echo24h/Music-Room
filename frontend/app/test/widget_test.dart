@@ -1,87 +1,131 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:chihuahua/chihuahua.dart';
-
+import 'package:fixnum/fixnum.dart';
+import 'package:hydration/hydration.dart';
 import 'package:drift/native.dart';
+
 import 'package:app/core/chihuahua/app_auth_provider.dart';
-import 'package:app/core/chihuahua/app_chihuahua_config.dart';
-import 'package:app/core/chihuahua/app_internet_provider.dart';
-import 'package:app/core/database/database.dart';
+import 'package:app/core/database/database.dart' hide Playlist, Event, User;
+import 'package:app/core/hydration/src/gen/screen.hydration.dart';
 import 'package:app/core/models/auth/auth_user.dart';
 import 'package:app/core/router/app_router.dart';
-import 'package:app/core/storage/token_storage_service.dart';
 import 'package:app/main.dart';
 import 'package:app/services/auth/stores/session_store.dart';
 import 'package:app/services/catalog/catalog_service.dart';
+import 'package:app/aggregates/playlist/domain/playlist.dart';
+import 'package:app/aggregates/event/domain/event.dart';
+import 'package:app/aggregates/user/domain/user.dart';
 import 'package:app/aggregates/user/presentation/stores/current_user_store.dart';
+import 'package:app/gen/music_room/v1/services/client_builder.dart';
+import 'package:app/gen/music_room/v1/services/playlist/playlist.dart';
+import 'package:app/gen/music_room/v1/services/playlist/playlist_repository.dart';
+import 'package:app/gen/music_room/v1/services/event/event.dart';
+import 'package:app/gen/music_room/v1/services/event/event_repository.dart';
+import 'package:app/gen/chihuahua/v1/chihuahua.event.dart' as app_events;
 
-import 'mocks/mock_flutter_secure_storage.dart';
+import 'package:chihuahua/chihuahua_test.dart';
+import '_fakes/fake_app_auth_provider.dart';
+import '_fakes/fake_session_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late FakeFlutterSecureStoragePlatform fakeStorage;
-  late TokenStorageService tokenStorage;
   late AppAuthProvider authProvider;
+  late AppDatabase appDatabase;
+  late LocalClockManager clockManager;
   late ChihuahuaClient client;
+  late PlaylistRepository<PlaylistBase> playlistRepository;
+  late EventRepository<EventBase> eventRepository;
+  late UserRepository<UserBase> userRepository;
   late SessionStore sessionStore;
   late CurrentUserStore currentUserStore;
   late CatalogService catalogService;
+  late Hydration hydration;
+
+  setUpAll(() {
+    Hydration.setRegistry(AppScreenHydrationRegistry());
+    EventRegistry.registerAll(app_events.EventRegistry.factories);
+  });
 
   setUp(() async {
-    fakeStorage = FakeFlutterSecureStoragePlatform();
-    FlutterSecureStoragePlatform.instance = fakeStorage;
-    tokenStorage = TokenStorageService();
-    authProvider = AppAuthProvider(storage: tokenStorage);
-    await authProvider.init();
-
-    final config = AppChihuahuaConfig(serverUri: Uri.parse('http://127.0.0.1:8080'));
-    final appDatabase = AppDatabase(NativeDatabase.memory());
+    appDatabase = AppDatabase(NativeDatabase.memory());
     await appDatabase.init();
-    final internetProvider = AppInternetProvider();
 
-    client = Client(
-      config: config,
-      internetProvider: internetProvider,
-      authProvider: authProvider,
-      storage: appDatabase,
+    authProvider = FakeAppAuthProvider();
+
+    clockManager = LocalClockManager(
+      clientId: 'test-client-id',
+      initialClock: Int64.ZERO,
     );
-    authProvider.attachClient(client);
+
+    final appClient = await ChihuahuaAppClientBuilder(database: appDatabase)
+        .withConfig(FakeConfig())
+        .withTransport(FakeTransport())
+        .withInternetProvider(FakeInternetProvider())
+        .withAuthProvider(authProvider)
+        .withClockManager(clockManager)
+        .withClientId(clockManager.clientId)
+        .withPlaylistAggregateFactory(({required snapshot, required clockManager}) =>
+            Playlist.fromPersistence(snapshot: snapshot, clockManager: clockManager))
+        .withEventAggregateFactory(({required snapshot, required clockManager}) =>
+            Event.fromPersistence(snapshot: snapshot, clockManager: clockManager))
+        .withUserAggregateFactory(({required snapshot, required clockManager}) =>
+            User.fromPersistence(snapshot: snapshot, clockManager: clockManager))
+        .build();
+
+    client = appClient.client;
+    playlistRepository = appClient.playlistRepository;
+    eventRepository = appClient.eventRepository;
+    userRepository = appClient.userRepository;
 
     catalogService = CatalogService(client);
-    sessionStore = SessionStore(
-      authProvider: authProvider,
-      client: client,
-      storage: tokenStorage,
+
+    final patchClient = ChihuahuaPatchAdapter(chihuahuaClient: client);
+    hydration = Hydration.configure(
+      db: appDatabase,
+      chihuahuaClient: client,
+      patchClient: patchClient,
+      middlewareUri: Uri.parse('http://127.0.0.1:8080'),
     );
+    await hydration.bootstrap.initializeGate();
+
+    sessionStore = FakeSessionStore();
     currentUserStore = CurrentUserStore(client, sessionStore);
   });
 
-  tearDown(() {
+  tearDown(() async {
     currentUserStore.stop();
+    sessionStore.stop();
+    await appDatabase.close();
   });
 
-  testWidgets('MyApp renders login page when signed out', (tester) async {
-    final router = createAppRouter(sessionStore);
-
-    await tester.pumpWidget(
-      MyApp(
-        sessionStore: sessionStore,
-        chihuahuaClient: client,
-        authProvider: authProvider,
-        currentUserStore: currentUserStore,
-        catalogService: catalogService,
-        router: router,
-      ),
+  MyApp buildTestApp() {
+    return MyApp(
+      sessionStore: sessionStore,
+      chihuahuaClient: client,
+      playlistRepository: playlistRepository,
+      eventRepository: eventRepository,
+      userRepository: userRepository,
+      appDatabase: appDatabase,
+      authProvider: authProvider,
+      clockManager: clockManager,
+      currentUserStore: currentUserStore,
+      catalogService: catalogService,
+      hydration: hydration,
+      router: createAppRouter(sessionStore, hydration: hydration),
     );
-    await tester.pumpAndSettle();
+  }
 
-    // Verify login form elements are present
+  testWidgets('MyApp renders login page when signed out', (tester) async {
+    await tester.pumpWidget(buildTestApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
     expect(find.text('Sign in'), findsWidgets);
   });
 
   testWidgets('MyApp navigates to home when signed in with verified email', (tester) async {
-    // Set signed in state
     sessionStore.state.value = SignedIn(
       AuthSession(
         token: 'test_token',
@@ -95,21 +139,15 @@ void main() {
       ),
     );
 
-    final router = createAppRouter(sessionStore);
+    await tester.pumpWidget(buildTestApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.pumpWidget(
-      MyApp(
-        sessionStore: sessionStore,
-        chihuahuaClient: client,
-        authProvider: authProvider,
-        currentUserStore: currentUserStore,
-        catalogService: catalogService,
-        router: router,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Verify main shell navigation or home is present
     expect(find.byType(MyApp), findsOneWidget);
+    expect(find.text('Sign in'), findsNothing);
+
+    // Unmount and flush Drift stream closure timer
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
   });
 }

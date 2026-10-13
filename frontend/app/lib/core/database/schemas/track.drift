@@ -1,5 +1,5 @@
 import 'playlist.drift';
-import '../../type_converters.dart';
+import '../type_converters.dart';
 
 -- Child table representing the collection of tracks belonging to a playlist
 CREATE TABLE tracks (

@@ -2,8 +2,8 @@ import '../schemas/playlist.drift';
 import '../schemas/playlist_views.drift';
 import '../schemas/track.drift';
 import '../schemas/clocks.drift';
-import '../../../../gen/music_room/v1/dto/playlist.model.dart';
-import '../../../../gen/music_room/v1/services/playlist/playlist_state.dart';
+import 'package:app/gen/music_room/v1/dto/playlist.model.dart';
+import 'package:app/gen/music_room/v1/services/playlist/playlist_state.dart';
 
 -- -----------------------------------------------------------------------------
 -- Clock Barrier Generic Helpers

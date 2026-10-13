@@ -2,52 +2,6 @@
 
 part of 'database.dart';
 
-enum SongField implements DatabaseField {
-  id('id', PayloadWeight.scalar),
-  title('title', PayloadWeight.scalar),
-  artist('artist', PayloadWeight.scalar),
-  lyrics('lyrics', PayloadWeight.scalar),
-  bpm('bpm', PayloadWeight.scalar),
-  audioKey('audio_key', PayloadWeight.scalar),
-  hydrationStatus('hydration_status', PayloadWeight.scalar),
-;
-
-  const SongField(this.columnName, this.weight);
-
-  @override
-  String get tableName => 'songs';
-
-  @override
-  final String columnName;
-
-  @override
-  final PayloadWeight weight;
-}
-
-enum UserProfileField implements DatabaseField {
-  id('id', PayloadWeight.scalar),
-  handle('handle', PayloadWeight.scalar),
-  createdAt('created_at', PayloadWeight.scalar),
-  followersCount('followers_count', PayloadWeight.scalar),
-  followingCount('following_count', PayloadWeight.scalar),
-  isPremium('is_premium', PayloadWeight.scalar),
-  preferencesJson('preferences_json', PayloadWeight.composite),
-  profilePhoto('profile_photo', PayloadWeight.heavyBlob),
-  hydrationStatus('hydration_status', PayloadWeight.scalar),
-;
-
-  const UserProfileField(this.columnName, this.weight);
-
-  @override
-  String get tableName => 'user_profiles';
-
-  @override
-  final String columnName;
-
-  @override
-  final PayloadWeight weight;
-}
-
 enum ClockField implements DatabaseField {
   id('id', PayloadWeight.scalar),
   barrier('barrier', PayloadWeight.scalar),
@@ -152,6 +106,8 @@ enum PlaylistField implements DatabaseField {
   editLicense('edit_license', PayloadWeight.scalar),
   isLoading('is_loading', PayloadWeight.scalar),
   capabilities('capabilities', PayloadWeight.scalar),
+  cover('cover', PayloadWeight.heavyBlob),
+  coverLocalPath('cover_local_path', PayloadWeight.scalar),
   hydrationStatus('hydration_status', PayloadWeight.scalar),
 ;
 
@@ -362,8 +318,6 @@ typedef DriftTableSelector = TableInfo<Table, dynamic> Function(AppDatabase db);
 
 abstract final class GeneratedTableSelectors {
   static final Map<String, DriftTableSelector> tableMap = {
-    'songs': (db) => db.songs,
-    'user_profiles': (db) => db.userProfiles,
     'clocks': (db) => db.clocks,
     'events': (db) => db.events,
     'event_views': (db) => db.eventViews,
@@ -390,8 +344,6 @@ abstract final class GeneratedTableSelectors {
 abstract final class GeneratedTableRegistry {
   /// All registered DatabaseField enum values grouped by SQL table name.
   static final Map<String, List<DatabaseField>> fieldsByTable = {
-    'songs': SongField.values,
-    'user_profiles': UserProfileField.values,
     'clocks': ClockField.values,
     'events': EventField.values,
     'event_views': EventViewField.values,
@@ -419,17 +371,6 @@ abstract final class GeneratedTableRegistry {
   /// Generates default non-null insert values for sparse records of [tableName].
   static Map<String, dynamic> generateSparseDefaults(String tableName, String id) {
     switch (tableName) {
-      case 'songs':
-        return {
-          'title': 'Track $id',
-          'artist': 'Unknown Artist',
-          'lyrics': '',
-        };
-      case 'user_profiles':
-        return {
-          'handle': 'user_$id',
-          'created_at': DateTime.now().millisecondsSinceEpoch,
-        };
       case 'clocks':
         return {
           'barrier': '',

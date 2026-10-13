@@ -1,6 +1,6 @@
 import 'playlist.drift';
-import '../../type_converters.dart';
-import '../../../../gen/music_room/v1/dto/playlist.model.dart';
+import '../type_converters.dart';
+import 'package:app/gen/music_room/v1/dto/playlist.model.dart';
 
 -- ============================================================================
 -- Optimistic Aggregate Root View Table

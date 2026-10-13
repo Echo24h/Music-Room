@@ -34,14 +34,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     // The router only lets a signed-in user reach the tabs.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    AppDatabase? db;
-    try {
-      db = context.read<AppDatabase?>();
-    } catch (_) {
-      try {
-        db = context.read<AppDatabase>();
-      } catch (_) {}
-    }
+    AppDatabase db = context.read<AppDatabase>();
     _store = HomeStore(
       context.read<ChihuahuaClient>(),
       user.publicId,

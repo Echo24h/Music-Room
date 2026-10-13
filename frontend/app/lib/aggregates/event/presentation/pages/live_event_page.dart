@@ -2,14 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:chihuahua/chihuahua.dart';
 
-import 'package:fixnum/fixnum.dart';
 import 'package:app/core/database/database.dart' hide Event;
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/services/auth/stores/session_store.dart';
-import 'package:app/aggregates/event/domain/event.dart';
-import 'package:app/gen/music_room/v1/services/event/drift_event_persistence.dart';
 import 'package:app/gen/music_room/v1/services/event/event.dart';
 import 'package:app/gen/music_room/v1/services/event/event_repository.dart';
 import 'package:app/aggregates/event/presentation/widgets/live_event_error_messages.dart';
@@ -83,24 +80,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
 
   Future<void> _initStore() async {
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    final chihuahua = context.read<ChihuahuaClient>();
-    final clockManager = context.read<LocalClockManager?>() ??
-        LocalClockManager(clientId: user.publicId, initialClock: Int64.ZERO);
-    final db = DriftEventPersistenceAdapter(
-      context.read<AppDatabase?>() ?? AppDatabase(),
-    );
-
-    final repo = context.read<EventRepository<EventBase>?>() ??
-        EventRepository<EventBase>(
-          db: db,
-          client: chihuahua,
-          clockManager: clockManager,
-          aggregateFactory: ({required snapshot, required clockManager}) =>
-              Event.fromPersistence(
-            snapshot: snapshot,
-            clockManager: clockManager,
-          ),
-        );
+    final repo = context.read<EventRepository<EventBase>>();
     _repo = repo;
 
     final editor = await repo.mount(widget.publicId);

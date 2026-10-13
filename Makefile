@@ -8,6 +8,12 @@ IOS_DIR             := $(FRONTEND_DIR)/ios
 MACOS_LOCAL_CONFIG  := $(MACOS_DIR)/Runner/Configs/Local.xcconfig
 IOS_LOCAL_CONFIG    := $(IOS_DIR)/Flutter/Local.xcconfig
 
+
+DRIFT_FOLDER        ?= $(FRONTEND_DIR)/lib/core/database
+GEN_DIR             ?= $(FRONTEND_DIR)/lib/gen
+DART_PACKAGE_NAME   ?= music_room
+DRIFT_DATABASE_FILE ?= database.dart
+
 BUILD_DIR           ?= $(BACKEND_DIR)/bin
 APP_NAME            ?= app-backend
 MAIN_FILE           ?= cmd/main.go
@@ -137,7 +143,7 @@ build: check-docker ## @core Generate all code and start backend Docker containe
 	fi
 	@$(STEP) "Starting backend Docker containers" docker compose up --build -d
 
-clean: check-docker reset-local-db ## @core Stop containers, remove build/test artifacts, caches and the app's local database
+clean: check-docker reset-local-db proto-clean sqlc-clean build-runner-clean ## @core Stop containers, remove build/test artifacts, caches and the app's local database
 	@$(STEP) "Stopping backend Docker containers" docker compose down -t 2
 	@$(STEP) "Removing build artifacts and caches" sh -c '\
 		rm -rf $(BUILD_DIR) $(BACKEND_DIR)/coverage.out $(BACKEND_DIR)/coverage.html $(BACKEND_DIR)/main $(BACKEND_DIR)/seed && \
@@ -372,10 +378,13 @@ chihuahua-generate:
 	trap 'rm -f "$$TMP_FILE" "$$FGA_TMP_FILE"' EXIT; \
 	packages/chihuahua/.venv/bin/python packages/chihuahua/plugin/obtain_sql_commands.py $(FRONTEND_DIR)/lib/core/database/sql -o "$$TMP_FILE"; \
 	packages/chihuahua/.venv/bin/python packages/chihuahua/plugin/obtain_fga_permissions.py authz/model.fga -o "$$FGA_TMP_FILE"; \
-	DRIFT_COMMANDS_PATH="$$TMP_FILE" \
-	FGA_RULES_PATH="$$FGA_TMP_FILE" \
-	DRIFT_FOLDER="$(FRONTEND_DIR)/lib/core/database/sql" \
-	FGA_MODEL_FILE="authz/model.fga" \
+	export DRIFT_COMMANDS_PATH="$$TMP_FILE"; \
+	export FGA_RULES_PATH="$$FGA_TMP_FILE"; \
+	export DRIFT_FOLDER="$(DRIFT_FOLDER)"; \
+	export DRIFT_DATABASE_FILE="$(DRIFT_DATABASE_FILE)"; \
+	export GEN_DIR="$(GEN_DIR)"; \
+	export DART_PACKAGE_NAME="$(DART_PACKAGE_NAME)"; \
+	export FGA_MODEL_FILE="authz/model.fga"; \
 	$(PROTOC) $(PROTO_INCLUDES) \
 		--plugin=protoc-gen-dart_model=packages/chihuahua/plugin/protoc-gen-dart_model.sh \
 		--dart_model_out=$(FRONTEND_DIR)/lib/gen \

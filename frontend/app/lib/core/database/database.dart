@@ -4,18 +4,36 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:fixnum/fixnum.dart';
 import 'package:chihuahua/chihuahua.dart';
-import 'package:hydration/hydration.dart';
+
+
 import 'queries/hydration_queries.dart';
+
+import 'package:app/gen/music_room/v1/services/aggregate_base.dart';
+import 'package:app/gen/music_room/v1/services/aggregate_mixins.dart';
+import 'package:app/gen/music_room/v1/services/chihuahua_app_database_contract.dart';
+
 import 'package:app/gen/music_room/v1/dto/playlist.model.dart';
+import 'package:app/gen/music_room/v1/services/playlist/playlist_persistence.dart';
 import 'package:app/gen/music_room/v1/services/playlist/playlist_state.dart';
+
 import 'package:app/gen/music_room/v1/dto/event.model.dart';
+import 'package:app/gen/music_room/v1/services/event/event_persistence.dart';
 import 'package:app/gen/music_room/v1/services/event/event_state.dart';
+
+import 'package:app/gen/music_room/v1/services/user/user_persistence.dart';
 import 'package:app/gen/music_room/v1/services/user/user_state.dart';
 import 'type_converters.dart';
 // import 'package:path_provider/path_provider.dart';
 // import 'package:flutter/material.dart' hide Table;
 // import 'package:path/path.dart' as p;
 
+import 'package:protobuf/protobuf.dart';
+
+
+part 'app_database_contract.dart';
+part 'playlist_persistence_adapter.dart';
+part 'event_persistence_adapter.dart';
+part 'user_persistence_adapter.dart';
 part 'database.g.dart';
 part 'database.fields.dart';
 part 'database.migrations.dart';
@@ -27,25 +45,12 @@ part 'database.migrations.dart';
 @DriftDatabase(
   include: {
     './schemas/_schema.drift',
-    './sql/queries/session_queries.drift',
-    './sql/commands/playlist_commands.drift',
-    './sql/schemas/playlist.drift',
-    './sql/schemas/playlist_views.drift',
-    './sql/schemas/track.drift',
-    './sql/commands/event_commands.drift',
-    './sql/schemas/event.drift',
-    './sql/schemas/event_views.drift',
-    './sql/schemas/queue_entry.drift',
-    './sql/commands/user_commands.drift',
-    './sql/schemas/user.drift',
-    './sql/schemas/user_views.drift',
-    './sql/schemas/session_metadata.drift',
-    './sql/schemas/outbox.drift',
-    './sql/schemas/clocks.drift',
+    './commands/_commands.drift',
+    './queries/session_queries.drift',
   },
 )
 class AppDatabase extends _$AppDatabase
-    implements IHydrationDatabase, ChihuahuaOfflineStorage<AppDatabase> {
+    implements IHydrationDatabase, AppDatabaseContract<AppDatabase>, ChihuahuaAppDatabaseContract<AppDatabase> {
   static const String _keyLastSequenceId = 'last_known_sequence_id';
   static const String _keyLastServerOffset = 'last_server_offset_ms';
 
@@ -191,6 +196,7 @@ class AppDatabase extends _$AppDatabase
   }
 
   /// Returns the current local Lamport clock watermark pair (clock + clientId).
+  @override
   Future<ClockBarrier<Int64>> getLamportClock() async {
     final query = select(sessionMetadata)..where((tbl) => tbl.key.equals('lamport_clock'));
     final row = await query.getSingleOrNull();
@@ -209,6 +215,7 @@ class AppDatabase extends _$AppDatabase
   }
 
   /// Atomically updates the Lamport clock watermark pair if [barrier] dominates the current barrier.
+  @override
   Future<void> saveLamportClock(ClockBarrier<Int64> barrier) async {
     const converter = ClockBarrierConverter();
     await into(sessionMetadata).insertOnConflictUpdate(
@@ -803,6 +810,49 @@ class AppDatabase extends _$AppDatabase
       db: this,
       tableName: tableName,
       candidateIds: candidateIds,
+    );
+  }
+
+  /// Return the different path to the cover images.
+  /// It can either be an image url or an image path to the image asset.
+  Future<List<SessionMetadataData>> getAllPlaylistCoverUrls() async {
+    return (select(sessionMetadata)..where((metadata) => metadata.key.like('cover:%'))).get();
+  }
+
+  /// Emits the relative on-disk path of a playlist's hydrated cover, or `null`
+  /// while it has not been downloaded yet. Re-emits when hydration commits it.
+  Stream<String?> watchPlaylistCoverPath(String playlistId) {
+    return customSelect(
+      'SELECT cover_local_path AS path FROM playlists WHERE aggregate_id = ? LIMIT 1;',
+      variables: [Variable<String>(playlistId)],
+      readsFrom: {playlists},
+    ).watchSingleOrNull().map((row) => row?.read<String?>('path'));
+  }
+
+  @override
+  EventPersistence createEventPersistence({ChihuahuaOutboxSerializer? serializer, OutboxDagTracker? dagTracker}) {
+    return DriftEventPersistenceAdapter(
+      this,
+      serializer: serializer,
+      dagTracker: dagTracker,
+    );
+  }
+
+  @override
+  PlaylistPersistence createPlaylistPersistence({ChihuahuaOutboxSerializer? serializer, OutboxDagTracker? dagTracker}) {
+    return DriftPlaylistPersistenceAdapter(
+      this,
+      serializer: serializer,
+      dagTracker: dagTracker,
+    );
+  }
+
+  @override
+  UserPersistence createUserPersistence({ChihuahuaOutboxSerializer? serializer, OutboxDagTracker? dagTracker}) {
+   return DriftUserPersistenceAdapter(
+      this,
+      serializer: serializer,
+      dagTracker: dagTracker,
     );
   }
 }

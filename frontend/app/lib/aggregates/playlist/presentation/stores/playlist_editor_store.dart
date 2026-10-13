@@ -3,8 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:fixnum/fixnum.dart';
 import 'package:chihuahua/chihuahua.dart';
 
-import 'package:drift/drift.dart';
-import 'package:app/core/database/database.dart' hide Playlist, Event, User;
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
@@ -30,12 +28,9 @@ class PlaylistEditorStore {
   final PlaylistEditor editor;
   final LocalClockManager clockManager;
   final String userPublicId;
-  final AppDatabase? db;
 
-  final ValueNotifier<ItemState<PlaylistDetails>> details =
-      ValueNotifier(ItemState.initial());
-  final ValueNotifier<ListState<PlaylistEntry>> songs =
-      ValueNotifier(ListState.initial());
+  final ValueNotifier<ItemState<PlaylistDetails>> details = ValueNotifier(ItemState.initial());
+  final ValueNotifier<ListState<PlaylistEntry>> songs = ValueNotifier(ListState.initial());
   final ValueNotifier<bool> canEdit = ValueNotifier(false);
 
   PlaylistDetails? _cachedDetails;
@@ -47,24 +42,11 @@ class PlaylistEditorStore {
     required this.editor,
     required this.clockManager,
     required this.userPublicId,
-    this.db,
   });
 
   String get publicId => editor.aggregate.aggregateId;
 
   Future<void> start() async {
-    if (db != null) {
-      try {
-        final cached = await (db!.select(db!.sessionMetadata)
-              ..where((tbl) => tbl.key.like('cover:%')))
-            .get();
-        for (final row in cached) {
-          final key = row.key.substring(6);
-          _coverCache[key] = row.value;
-        }
-      } catch (_) {}
-    }
-
     _stateSub = editor.stateStream.listen((state) {
       final contents = _stateToContents(state);
       _show(contents, force: true);
@@ -93,9 +75,6 @@ class PlaylistEditorStore {
   void _cacheCover(String key, String url) {
     if (key.isEmpty || url.isEmpty) return;
     _coverCache[key] = url;
-    if (db != null) {
-      unawaited(db!.setSessionMetadata('cover:$key', url));
-    }
   }
 
   Future<void> refresh() async {
@@ -130,9 +109,7 @@ class PlaylistEditorStore {
         return $m.Track(
           trackId: s.trackId.isNotEmpty ? s.trackId : s.id.toString(),
           title: s.title.isNotEmpty ? s.title : (s.hasSong() ? s.song.title : ''),
-          artist: s.artist.isNotEmpty
-              ? s.artist
-              : (s.hasSong() ? s.song.artistName : ''),
+          artist: s.artist.isNotEmpty ? s.artist : (s.hasSong() ? s.song.artistName : ''),
           durationMs: s.durationMs != Int64.ZERO
               ? s.durationMs
               : (s.hasSong() ? s.song.durationSeconds * 1000 : Int64.ZERO),
@@ -178,17 +155,13 @@ class PlaylistEditorStore {
       if (track.title.isNotEmpty) _cacheCover(track.title, track.coverUrl!);
     }
 
-    final activeTracks =
-        editor.aggregate.tracks.where((t) => !t.isDeleted).toList();
-    if (!allowDuplicate &&
-        activeTracks.any((t) => t.trackId == trackIdStr)) {
+    final activeTracks = editor.aggregate.tracks.where((t) => !t.isDeleted).toList();
+    if (!allowDuplicate && activeTracks.any((t) => t.trackId == trackIdStr)) {
       throw const ConflictError('Song already in playlist');
     }
 
-    final validTracks =
-        activeTracks.where((t) => t.fractionalKey.trim().isNotEmpty).toList();
-    final prevKey =
-        validTracks.isNotEmpty ? validTracks.last.fractionalKey : null;
+    final validTracks = activeTracks.where((t) => t.fractionalKey.trim().isNotEmpty).toList();
+    final prevKey = validTracks.isNotEmpty ? validTracks.last.fractionalKey : null;
     final fractionalKey = FractionalIndex.generate(
       prevKey: prevKey,
       nextKey: null,
@@ -225,34 +198,25 @@ class PlaylistEditorStore {
 
   Future<void> move(int from, int to) async {
     final shown = [...?songs.value.data];
-    if (from == to ||
-        from < 0 ||
-        from >= shown.length ||
-        to < 0 ||
-        to >= shown.length) {
+    if (from == to || from < 0 || from >= shown.length || to < 0 || to >= shown.length) {
       return;
     }
     final entry = shown.removeAt(from);
     shown.insert(to, entry);
     _set(songs, _whole(shown));
 
-    final activeTracks =
-        editor.aggregate.tracks.where((t) => !t.isDeleted).toList();
-    final fromIndex =
-        activeTracks.indexWhere((t) => t.trackId == entry.id.toString());
+    final activeTracks = editor.aggregate.tracks.where((t) => !t.isDeleted).toList();
+    final fromIndex = activeTracks.indexWhere((t) => t.trackId == entry.id.toString());
     if (fromIndex == -1) return;
 
     final trackItem = activeTracks.removeAt(fromIndex);
     activeTracks.insert(to, trackItem);
 
     final rawPrevKey = to > 0 ? activeTracks[to - 1].fractionalKey : null;
-    final rawNextKey =
-        to < activeTracks.length - 1 ? activeTracks[to + 1].fractionalKey : null;
+    final rawNextKey = to < activeTracks.length - 1 ? activeTracks[to + 1].fractionalKey : null;
 
-    final prevKey =
-        (rawPrevKey != null && rawPrevKey.trim().isNotEmpty) ? rawPrevKey : null;
-    final nextKey =
-        (rawNextKey != null && rawNextKey.trim().isNotEmpty) ? rawNextKey : null;
+    final prevKey = (rawPrevKey != null && rawPrevKey.trim().isNotEmpty) ? rawPrevKey : null;
+    final nextKey = (rawNextKey != null && rawNextKey.trim().isNotEmpty) ? rawNextKey : null;
 
     final newFractionalKey = FractionalIndex.generate(
       prevKey: prevKey,
@@ -282,9 +246,7 @@ class PlaylistEditorStore {
     final activeTracks = state.tracks.where((t) => !t.isDeleted).toList();
     final songs = activeTracks.map((t) {
       final id = int.tryParse(t.trackId) ?? t.trackId.hashCode;
-      final cover = _coverCache[t.trackId] ??
-          _coverCache[id.toString()] ??
-          _coverCache[t.title];
+      final cover = _coverCache[t.trackId] ?? _coverCache[id.toString()] ?? _coverCache[t.title];
       return PlaylistEntry(
         id: id,
         track: EventTrack(

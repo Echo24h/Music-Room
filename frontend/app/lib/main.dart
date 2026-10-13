@@ -54,7 +54,8 @@ Future<void> main() async {
   await authProvider.init();
 
   final clockManager = LocalClockManager(
-    clientId: authProvider.clientId ?? 'cli-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}',
+    clientId:
+        authProvider.clientId ?? 'cli-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}',
     initialClock: Int64.ZERO,
   );
 
@@ -146,31 +147,31 @@ Future<void> main() async {
 
 class MyApp extends StatelessWidget {
   final SessionStore sessionStore;
-  final ChihuahuaClient? chihuahuaClient;
-  final PlaylistRepository<PlaylistBase>? playlistRepository;
-  final EventRepository<EventBase>? eventRepository;
-  final UserRepository<UserBase>? userRepository;
-  final AppDatabase? appDatabase;
-  final AppAuthProvider? authProvider;
-  final LocalClockManager? clockManager;
+  final ChihuahuaClient chihuahuaClient;
+  final PlaylistRepository<PlaylistBase> playlistRepository;
+  final EventRepository<EventBase> eventRepository;
+  final UserRepository<UserBase> userRepository;
+  final AppDatabase appDatabase;
+  final AppAuthProvider authProvider;
+  final LocalClockManager clockManager;
   final CurrentUserStore currentUserStore;
   final CatalogService catalogService;
-  final Hydration? hydration;
+  final Hydration hydration;
   final GoRouter router;
 
   const MyApp({
     super.key,
     required this.sessionStore,
-    this.chihuahuaClient,
-    this.playlistRepository,
-    this.eventRepository,
-    this.userRepository,
-    this.appDatabase,
-    this.authProvider,
-    this.clockManager,
+    required this.chihuahuaClient,
+    required this.playlistRepository,
+    required this.eventRepository,
+    required this.userRepository,
+    required this.appDatabase,
+    required this.authProvider,
+    required this.clockManager,
     required this.currentUserStore,
     required this.catalogService,
-    this.hydration,
+    required this.hydration,
     required this.router,
   });
 
@@ -179,24 +180,14 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider<SessionStore>.value(value: sessionStore),
-        if (chihuahuaClient != null)
-          Provider<ChihuahuaClient>.value(value: chihuahuaClient!),
-        if (playlistRepository != null)
-          Provider<PlaylistRepository<PlaylistBase>>.value(value: playlistRepository!),
-        if (eventRepository != null)
-          Provider<EventRepository<EventBase>>.value(value: eventRepository!),
-        if (userRepository != null)
-          Provider<UserRepository<UserBase>>.value(value: userRepository!),
-        if (appDatabase != null) ...[
-          Provider<AppDatabase>.value(value: appDatabase!),
-          Provider<AppDatabase?>.value(value: appDatabase!),
-        ],
-        if (authProvider != null)
-          Provider<AppAuthProvider>.value(value: authProvider!),
-        if (clockManager != null)
-          Provider<LocalClockManager>.value(value: clockManager!),
-        if (hydration != null)
-          Provider<Hydration>.value(value: hydration!),
+        Provider<ChihuahuaClient>.value(value: chihuahuaClient),
+        Provider<PlaylistRepository<PlaylistBase>>.value(value: playlistRepository),
+        Provider<EventRepository<EventBase>>.value(value: eventRepository),
+        Provider<UserRepository<UserBase>>.value(value: userRepository),
+        Provider<AppDatabase>.value(value: appDatabase),
+        Provider<AppAuthProvider>.value(value: authProvider),
+        Provider<LocalClockManager>.value(value: clockManager),
+        Provider<Hydration>.value(value: hydration),
         Provider<CurrentUserStore>.value(value: currentUserStore),
         Provider<CatalogService>.value(value: catalogService),
         ChangeNotifierProvider<AppState>(create: (context) => AppState()),

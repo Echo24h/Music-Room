@@ -1,4 +1,4 @@
-import '../../type_converters.dart';
+import '../type_converters.dart';
 
 CREATE TABLE clocks (
   id TEXT NOT NULL PRIMARY KEY,

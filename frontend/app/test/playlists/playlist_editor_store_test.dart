@@ -12,7 +12,6 @@ import 'package:app/core/chihuahua/app_internet_provider.dart';
 import 'package:app/core/chihuahua/app_auth_provider.dart';
 import 'package:app/core/storage/token_storage_service.dart';
 import 'package:app/gen/music_room/v1/dto/playlist.model.dart' as $m;
-import 'package:app/gen/music_room/v1/services/playlist/drift_playlist_persistence.dart';
 import 'package:app/gen/music_room/v1/services/playlist/playlist_repository.dart';
 import '../mocks/mock_flutter_secure_storage.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
@@ -78,7 +77,6 @@ void main() {
       editor: editor,
       clockManager: clockManager,
       userPublicId: 'user-123',
-      db: appDatabase,
     );
     await store.start();
   });
@@ -152,7 +150,7 @@ void main() {
     await pumpEventQueue();
   });
 
-  test('covers are cached into session_metadata in database and restored on start', () async {
+  test('a song added with a cover shows that cover on its row', () async {
     const trackWithCover = EventTrack(
       deezerId: 5005,
       title: 'Cached Song',
@@ -164,25 +162,8 @@ void main() {
     await store.add(trackWithCover);
     await pumpEventQueue();
 
-    // Verify written to database session_metadata
-    final metaRow = await (appDatabase.select(appDatabase.sessionMetadata)
-          ..where((t) => t.key.equals('cover:5005')))
-        .getSingleOrNull();
-    expect(metaRow, isNotNull);
-    expect(metaRow!.value, equals('https://cdn.example.com/cover5005.jpg'));
-
-    // Verify a fresh store restores from database session_metadata on start
-    final freshStore = PlaylistEditorStore(
-      editor: editor,
-      clockManager: clockManager,
-      userPublicId: 'user-123',
-      db: appDatabase,
-    );
-    await freshStore.start();
-
-    final songs = freshStore.songs.value.data ?? [];
+    final songs = store.songs.value.data ?? [];
     final entry = songs.firstWhere((e) => e.track.deezerId == 5005);
     expect(entry.track.coverUrl, equals('https://cdn.example.com/cover5005.jpg'));
-    freshStore.stop();
   });
 }
