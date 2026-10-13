@@ -686,13 +686,25 @@ loadtest-up:
 
 ## Wipe the load-test database and seed the demo world plus N load-test users;
 ## writes loadtest/fixtures.json, which the k6 scenarios read.
+##
+## The backend is stopped while the seed runs. `-loadtest 1000` queues 11k
+## permission changes in one go and delivers them inline, one by one; 30 s in
+## they fall due and the backend's own outbox worker (1 s interval) claims them
+## too. On 2026-10-12 that claim ran on CPU for 48 minutes holding its rows'
+## locks, so every inline DeleteTupleChange behind it timed out (3 s) and the
+## seed crawled; cancelling it (pg_cancel_backend) emptied the table in under a
+## minute. Cause not pinned down yet: the plan is sane even on stale statistics
+## (docs/load-testing.md, "Next steps"). With nobody else claiming, the seed's
+## own drain is the only consumer, and the backend restarts on a fresh state.
 loadtest-seed: loadtest-up
+	$(LT_COMPOSE) stop backend
 	docker run --rm --network $(LT_PROJECT)_default \
 		-v "$(CURDIR):/work" -v $(GO_MOD_VOLUME):/go/pkg/mod -v $(GO_BUILD_CACHE):/root/.cache/go-build \
 		-v $(LT_PROJECT)_image_data:/data/images \
 		-e APP_DATABASE_URL=postgres://postgres:secret@postgres:5432/music_room?sslmode=disable \
 		-e APP_OPENFGA_API_URL=http://openfga:8080 -e APP_IMAGE_STORAGE_DIR=/data/images \
 		-w /work/$(BACKEND_DIR) $(GO_IMAGE) go run ./cmd/seed -reset -offline -loadtest $(N)
+	$(LT_COMPOSE) up -d --wait backend
 
 ## One measured run: re-seed, snapshot, k6 (live dashboard on :5665), docker
 ## stats, then the consistency check. Everything lands in loadtest/results/<run>/.

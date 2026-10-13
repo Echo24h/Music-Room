@@ -202,6 +202,55 @@ playing song), and the load test exposed it because hosts start songs while hund
 people vote. It is fixed in `db/query/events.sql`, with a regression test in
 `tests/track_vote/test_vote_on_unqueued_entry.py` that fails on the old query.
 
+### After the fixes (2026-10-12, same Mac)
+
+Same host and scenario, with the five changes under "Why each Check cost more than it
+should" applied, and 1,000 accounts seeded (20 events, 100 playlists) unless the row
+says otherwise. One run per row; each passed the correctness checks.
+
+| Run | Budget | Steps | Max users with the SLO held | First step that broke |
+|---|---|---|---|---|
+| `mixed-small-fixes` | small (backend 0.5, OpenFGA 0.75) | 100 → 1000 | **≥ 1000**, top step tested (393 req/s, read p95 8 ms) | none reached |
+| `mixed-small-fixes-nocache` | the same, check cache off | 100 → 1000 | **800** (311 req/s, read p95 102 ms) | 1000: 21 % errors, p95 3.4 s |
+| `mixed-small-fixes-knee` | small, 1,600 accounts | 400 → 1600 | **1000** (393 req/s, read p95 20 ms) | 1200: 0 % errors, read p95 343 ms |
+| `mixed-medium-fixes-knee` | medium, 1,600 accounts | 400 → 1600 | **1000** (392 req/s, read p95 41 ms) | 1200: read p95 800 ms; 1400: 16 % errors |
+| `mixed-medium-fixes-cold` | medium, started straight at 200 VUs | 200 → 1000 | **≥ 1000**, top step tested (393 req/s, read p95 15 ms) | none reached |
+| `mixed-medium-fixes-cold-n20` | the same, on the 2026-10-11 world (`N=20`) | 200 → 1000 | **≥ 1000**, top step tested (368 req/s, read p95 6 ms) | none reached |
+
+The rebalanced `small`, cache on (`mixed-small-fixes`):
+
+| VUs | req/s | errors | read p95 (ms) | write p95 (ms) | SLO |
+|----:|------:|-------:|--------------:|---------------:|:---:|
+| 100 | 39.5 | 0.00% | 9 | 16 | held |
+| 200 | 78.8 | 0.00% | 6 | 10 | held |
+| 400 | 156.6 | 0.00% | 4 | 8 | held |
+| 600 | 235.4 | 0.00% | 4 | 8 | held |
+| 800 | 314.1 | 0.00% | 5 | 10 | held |
+| 1000 | 393.0 | 0.00% | 8 | 13 | held |
+
+Mean CPU during each hold, as a share of one core (backend and postgres from the
+cache-on run). Under `small`, OpenFGA is capped at 75 % and the backend at 50 %:
+
+| VUs | backend | postgres | openfga, cache on | openfga, cache off | openfga-postgres, on / off |
+|----:|--------:|---------:|------------------:|-------------------:|---------------------------:|
+| 400 | 18 % | 12 % | 19 % | 27 % | 5 % / 12 % |
+| 600 | 26 % | 18 % | 26 % | 38 % | 7 % / 18 % |
+| 800 | 35 % | 25 % | 35 % | 52 % | 9 % / 24 % |
+| 1000 | **42 %** | 29 % | 43 % | **70 %** (peaks 76 %) | 11 % / 17 % |
+
+The same numbers per unit of traffic, CPU per 100 req/s at 600 VUs, against the
+2026-10-11 run with the same budget (`mixed-small-fga075`, 20 accounts):
+
+| | backend | postgres | openfga | openfga-postgres |
+|---|---:|---:|---:|---:|
+| 2026-10-11, before the fixes | 15 % | 9 % | 18 % | 8 % |
+| 2026-10-12, fixes, cache off | 11 % | 8 % | 16 % | 8 % |
+| 2026-10-12, fixes, cache on | 11 % | 8 % | **11 %** | **3 %** |
+
+The two 2026-10-12 rows differ only by the cache, so that comparison is exact. The first
+row seeded 20 accounts, so its gap to the others mixes the fixes with a different data
+set; read it as a direction, not a measurement.
+
 ## Where it breaks
 
 What to look at when a step breaks, with the suspects we expected before measuring.
@@ -224,8 +273,8 @@ the first round:
 
 ### What the measurements say
 
-**OpenFGA is the bottleneck, by a wide margin.** Every authenticated request runs at least
-one `Check`, so OpenFGA's CPU grows with the request rate. Under the
+**On 2026-10-11, OpenFGA was the bottleneck, by a wide margin.** Every authenticated
+request runs at least one `Check`, so OpenFGA's CPU grows with the request rate. Under the
 `small` budget it hit its 0.25 vCPU cap at 200 VUs and stayed pinned, while the backend
 never passed 30 % of its core. Past the cap, Checks queue up beyond the backend's 2 s
 timeout, and the interceptor denies what it cannot check. That is the 3 s p95 and the
@@ -244,10 +293,45 @@ on a freshly started OpenFGA. Once Checks pass the 2 s timeout, the backend give
 them but OpenFGA still does the work, so the backlog never drains. People opening the
 app together when an event starts is exactly this case.
 
+**After the fixes (2026-10-12), the check cache is what moved the numbers.**
+- **The cache.** With it on, `small` holds 1,000 users at a p95 of 13 ms. With only the
+  cache off, the same run breaks at 1,000, OpenFGA pinned at its cap again. That is the
+  same mechanism as before, one step further. OpenFGA's CPU per request drops by a third
+  and openfga-postgres's by 60 %. The app polls the same (user, object) pairs every 5 s,
+  so most Checks repeat an answer that is still in the cache.
+- **The other fixes, measured.** The pinned model id, the connection pool and no retries
+  lower OpenFGA's CPU by under 10 %, a figure that also mixes in the change of data
+  set (20 → 1,000 accounts). They are worth keeping for correctness and
+  predictability, not for speed.
+- **The cold burst no longer collapses.** That holds on both worlds, the 1,000-account
+  one and the 2026-10-11 one (`N=20`), from the first step to the last. Nothing about the
+  burst itself changed: OpenFGA now has enough headroom that no backlog forms. Past its
+  cap, the old collapse comes back. In the cache-off run at 1,000, throughput *fell*
+  from 311 to 219 req/s instead of levelling off. That is why load shedding (6) is still
+  the first next step.
+- **Both budgets now break between 1,000 and 1,200 users, for different reasons.**
+  - **`small`: the backend.** It is pinned at its 0.5 vCPU from 1,200 on, while OpenFGA
+    stays near 55 % of its 0.75. The rebalance squeezed the backend, and it is now the
+    first to run out.
+  - **`medium`: OpenFGA again.** Its OpenFGA has 0.5 vCPU, less than `small`'s, and sits
+    at that cap from 1,200 on, with the backend under a quarter of its 2 vCPU.
+  - **So `medium` does no better than `small`,** with almost twice the CPU. Its split is
+    now the badly shaped one. Moving CPU from its backend to OpenFGA would raise its knee
+    the way it raised `small`'s. It is left as declared for now.
+- **How a budget fails depends on which container saturates.**
+  - **A saturated backend only queues.** `small` past its knee: latency climbs (p95 343 ms,
+    then 1.3 s, then 2.2 s), errors stay at 0 % and throughput holds near 400–450 req/s.
+  - **A saturated OpenFGA turns into errors.** `medium` past its knee: checks miss the 2 s
+    timeout and become denials (16 %, then 78 %), and throughput falls.
+  - **That is the case for load shedding (6),** and for sizing OpenFGA with headroom.
+    When it runs short, users see failures, not slowness.
+
 ### Why each Check cost more than it should
 
 More CPU moves the knee. These changes lower what one Check costs. They were made after
-the 2026-10-11 runs and are not measured yet. Each is commented where it lives.
+the 2026-10-11 runs and measured on 2026-10-12 (Results, "After the fixes"): the cache (5)
+does nearly all of the work, and 2–4 are hygiene more than speed. Each is commented
+where it lives.
 
 1. **The budget is rebalanced.** `small` now gives OpenFGA 0.75 vCPU and the backend 0.5
    (Makefile). This is the split measured at ≥ 600.
@@ -281,9 +365,10 @@ The Go runtime was ruled out. OpenFGA v1.18.3 is built with Go 1.26, which sizes
 Each one costs more than the last:
 
 - **(6) Load shedding in the interceptor.** Cap concurrent Checks and fail fast with
-  `Unavailable` when the cap is reached. Use a Check timeout shorter than 2 s. This is the
-  fix for the cold burst: a peak gives quick refusals that clients retry, not a backlog.
-  It adds no capacity.
+  `Unavailable` when the cap is reached. Use a Check timeout shorter than 2 s. The cache
+  ended the cold burst below the knee, but past OpenFGA's cap the backlog still forms
+  and throughput falls (cache-off run, 1,000 VUs). With shedding, a peak gives quick
+  refusals that clients retry, not a backlog. It adds no capacity.
 - **(7) Drop the redundant checks.**
   - `CastVote` checks `event#can_vote` and then `queue_entry#can_vote`, which recomputes
     the first. Checking the entry, and scoping the vote query by both ids, would do.
@@ -303,9 +388,31 @@ coherent with a declared server, not the highest one. The load mix also leaves o
 `ListPlaylists`/`GetMusicEvents`, which call OpenFGA's `ListObjects` (its most expensive
 call). Real-world capacity is lower than these numbers until a scenario includes them.
 
-Not yet measured: the knee of the rebalanced `small` and of `medium` (both held the top
-step; `N` and `STEPS` need raising past 1,000), and the same runs on the evaluation's
-x86_64 machine.
+**An outbox claim that ran for 48 minutes (open).** Twice on 2026-10-12, the seed's
+`-loadtest 1000` stalled. It had queued 11,463 permission changes in one transaction
+and was delivering them inline, one by one. Thirty seconds in, they fell due, and the
+backend's outbox worker started a `ClaimTupleChanges`. That single `UPDATE` ran on CPU
+for 48 minutes (Postgres 16, 0.5 vCPU), holding its rows' locks. Every inline
+`DeleteTupleChange` behind it timed out, so the seed cleared one row per 3 s.
+`pg_cancel_backend` on the claim emptied the table in under a minute.
+- **Not the cause: stale statistics.** `EXPLAIN` on the same shape, with statistics from
+  a near-empty table, still picks the index anti-join.
+- **Not reproduced:** a plain race. In a scratch Postgres 16 at 0.5 vCPU, the claim
+  takes 0.7 ms on 11k rows, with another session deleting them one by one. Whatever made
+  the real one run for 48 minutes is in what that simulation leaves out: the seed's
+  other writes, the 1 s re-claims, the OpenFGA calls between them.
+- **The workaround:** `make loadtest-seed` now stops the backend while it seeds, after
+  which the seed takes 47 s.
+- **In production,** the same race needs one request that enqueues more changes than it
+  can deliver inline within the 30 s grace. The largest today is creating an event from a
+  playlist, one change per song (`event.Repository`): hundreds, so seconds, not 30 s.
+  Next: reproduce it against the real seed with the backend up (the old `loadtest-seed`),
+  logging the claim's duration. Then consider claiming in two statements
+  (select the ids, then update them), or a `statement_timeout` on the claim so that a
+  runaway frees its locks.
+
+Not yet measured: the same runs on the evaluation's x86_64 machine, the knee between
+1,000 and 1,200 at a finer step, and `medium` with its CPU moved to OpenFGA.
 
 ## Limits of the method
 
