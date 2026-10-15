@@ -29,3 +29,24 @@ def test_requires_host_or_delegation(
     # Même chose pour "passer au morceau suivant".
     status, _ = play_next(event_id, stranger)
     assert status == 403
+
+
+def test_pausing_keeps_the_current_song(make_user, make_song, create_event, suggest, set_playback):
+    """La réponse d'une pause porte toujours le morceau en cours. Sans lui,
+    l'app lisait "rien ne joue", et son bouton lecture lançait le morceau
+    SUIVANT au lieu de reprendre celui-ci : pause puis lecture sautait une
+    musique."""
+    host = make_user()
+    _, body = create_event(host)
+    event_id = int(body["event"]["id"])
+    suggest(event_id, host, make_song())  # démarre tout seul (autoStartIfIdle)
+    suggest(event_id, host, make_song())
+
+    status, body = set_playback(event_id, host, is_paused=True)
+    assert status == 200
+    paused_song = body["playback"].get("currentSong")
+    assert paused_song, "a paused answer must still carry the song"
+
+    status, body = set_playback(event_id, host, is_paused=False)
+    assert status == 200
+    assert body["playback"]["currentSong"]["deezerSongId"] == paused_song["deezerSongId"]

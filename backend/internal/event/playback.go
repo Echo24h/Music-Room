@@ -243,6 +243,17 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	if !row.CurrentEntryID.Valid {
+		s.cancelAutoAdvance(req.GetEventId())
+		return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, event.Status, nil)}, nil
+	}
+	// The song goes out paused too, not only playing: without it, a paused
+	// answer read as "nothing is playing", and the app's play button then
+	// started the NEXT song instead of resuming this one.
+	song, err := queries.GetQueueEntrySong(ctx, row.CurrentEntryID.Int64)
+	if err != nil {
+		return nil, databaseError(err)
+	}
 	// event.Status != Live in this condition too, not just row.IsPaused --
 	// otherwise SetEventPlayback(is_paused=false) while the SESSION is
 	// paused (legal: the guard above allows live OR paused) would schedule
@@ -252,15 +263,11 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	// PauseEvent without anyone calling ResumeEvent. Same "derive, don't
 	// duplicate" fix as playbackStateDTO's IsPaused, applied to the
 	// scheduling decision instead of the response.
-	if !row.CurrentEntryID.Valid || row.IsPaused || event.Status != db.EventStatusLive {
+	if row.IsPaused || event.Status != db.EventStatusLive {
 		s.cancelAutoAdvance(req.GetEventId())
-		return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, event.Status, nil)}, nil
+	} else {
+		s.scheduleAutoAdvance(req.GetEventId(), remainingPlayback(row.PositionMs, song.DurationSeconds))
 	}
-	song, err := queries.GetQueueEntrySong(ctx, row.CurrentEntryID.Int64)
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	s.scheduleAutoAdvance(req.GetEventId(), remainingPlayback(row.PositionMs, song.DurationSeconds))
 	song = s.withFreshPreview(ctx, song)
 	return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, event.Status, &song)}, nil
 }
