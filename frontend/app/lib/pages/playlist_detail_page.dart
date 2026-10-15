@@ -217,7 +217,12 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
         onReorderItem: (from, to) => _edit(() => _store.move(from, to), PlaylistEdit.move),
         itemBuilder: (context, i) {
           final entry = songs[i];
-          final tile = _SongTile(entry: entry, index: i, canEdit: canEdit);
+          final tile = _SongTile(
+            entry: entry,
+            index: i,
+            canEdit: canEdit,
+            onPlay: () => context.read<SongPlayer>().playAll([for (final e in songs) e.track], i),
+          );
           if (!canEdit) {
             return KeyedSubtree(key: ValueKey(entry.id), child: tile);
           }
@@ -297,17 +302,23 @@ class _SongTile extends StatelessWidget {
   final int index;
   final bool canEdit;
 
-  const _SongTile({required this.entry, required this.index, required this.canEdit});
+  /// Plays the playlist from this song (the Player tab shows it).
+  final VoidCallback onPlay;
+
+  const _SongTile({
+    required this.entry,
+    required this.index,
+    required this.canEdit,
+    required this.onPlay,
+  });
 
   @override
   Widget build(BuildContext context) {
     final track = entry.track;
-    final player = context.watch<SongPlayer>();
     return ListTile(
-      // Tapping a song plays it (the Player tab shows it); the one playing is
-      // highlighted.
-      selected: player.current == track,
-      onTap: track.previewUrl == null ? null : () => player.play(track),
+      // The song playing is highlighted.
+      selected: context.select<SongPlayer, EventTrack?>((p) => p.current) == track,
+      onTap: track.previewUrl == null ? null : onPlay,
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox.square(
