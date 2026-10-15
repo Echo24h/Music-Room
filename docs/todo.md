@@ -191,9 +191,12 @@ bonuses.
 playback: playing a playlist on your own outside an event would need its own state table, RPCs
 and permission path next to the event ones, and the time is not there. A licence is still
 granted on a **device**, as the subject requires, and still standing or scoped to one event —
-both now only ever take effect when an event plays through that device. The playlist page has
-no Play / Shuffle buttons (the mock that had them is gone); starting an event from a playlist
-is the way to hear one.
+both now only ever take effect when an event plays through that device.
+**Since 2026-10-16, a playlist also plays on its own, locally:** tapping a song plays the playlist
+from it on this device (`SongPlayer`, `features/music/player/`), shown in a mini player bar above
+the tabs and on the playlist page, which opens the full player (seek bar, previous / next). It is
+local listening, not a shared state: the server knows nothing about it, so none of the delegation
+model below applies to it. Opening a live event pauses it, so only one sound plays at a time.
 
 The model all of this assumes: **the server holds the playback state, one app plays the sound,
 every other app is a remote.** A remote never talks to the speaker; it sends a command to the
@@ -313,7 +316,8 @@ whoever is in control plays the sound. That is the host today, and it is right o
 `viewer_can_control` is host-only. The comment in `LiveEventStore._showPlayback` marks the line
 that must become "this device is the event's speaker" when delegates get control. Leaving the
 screen stops the music; a player that survives navigation is not planned.
-The Player tab is still a placeholder (`pages/player_page.dart`).
+The Player tab is gone: the mini player bar (`MiniPlayerBar`, `song_player_sheet.dart`) replaces
+it for playlists.
 
 - [ ] **Device registration on first launch.** Generate a stable id once, keep it in secure
   storage, call `RegisterDevice`, remember the returned `device_public_id`. The host's app
@@ -326,8 +330,13 @@ The Player tab is still a placeholder (`pages/player_page.dart`).
   (`features/event/data/event_audio_output.dart`): loads `preview_url`, seeks to the computed
   playhead, follows pause / resume / song changes. Not yet keyed on the speaker device (above).
 - [x] **The player UI**: cover, title / artist, seek bar, restart (D2) / play-pause / next,
-  read-only "Up next" with vote counts. The vote page is done too (above). Still to do: the
-  Player tab.
+  read-only "Up next" with vote counts. The vote page is done too (above). The Player tab is
+  replaced by the mini player bar (above).
+- [x] **Sound on the demo phone** (`make phone`, the Linux build in noVNC). `just_audio` plays
+  through `just_audio_media_kit` (libmpv) on Linux, into a PulseAudio null sink in the container;
+  its raw PCM goes to the browser over a WebSocket (`websockify` on :6090) and plays with the Web
+  Audio API about 100 ms behind the app (`frontend/phone/sound.js`, injected into `vnc.html`). On
+  by default; the Mute button is top right.
 - [ ] **Grant / revoke screen**, host-side, from the live event: pick a friend (`GetFriends`)
   and a scope (this event / always) — no capability toggles (D5); list the speaker's licences
   with a revoke action (`ListDeviceControlLicenses`, `RevokeDeviceControl`).
@@ -337,11 +346,15 @@ The Player tab is still a placeholder (`pages/player_page.dart`).
 ### 4.5 Still open
 
 - **D6**, above — waiting on the WebSocket work.
-- **Measured 2026-10-03:** a Deezer preview URL is signed for 15 minutes (`hdnea=exp=` is the
-  fetch time + 900 s), and `songs.preview_url` is cached and never refreshed. So any song cached
-  more than 15 minutes ago, seeded ones included (`make seed`), most likely no longer plays.
-  Not yet checked: that the CDN really answers 403 after `exp`. Fix: refetch the track by
-  `deezer_song_id` when it becomes current, or when its `exp` has passed.
+- [x] **Expired preview links.** Measured 2026-10-03: a Deezer preview URL is signed for 15
+  minutes (`hdnea=exp=` is the fetch time + 900 s), and the seed stores none at all (160 of 197
+  songs had no `preview_url`). Fixed 2026-10-16, refetching the track by `deezer_song_id` when it
+  is about to play and its link is missing or has less than a minute left:
+  - events: the backend, for the current song of every playback answer, and it stores the new
+    link (`withFreshPreview`, `internal/event/preview.go`, `SetSongPreviewURL`);
+  - playlists: the app, just before `SongPlayer` loads a song, through `GetSong`
+    (`SongSearchApi.getSong`), so a long playlist does not go silent after 15 minutes either.
+  Tested: `TestPreviewUsable`, `test/music/song_player_test.dart`.
 
 ## 5. Realtime
 
