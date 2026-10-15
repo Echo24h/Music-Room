@@ -13,6 +13,8 @@ import 'package:go_router/go_router.dart';
 import 'package:app/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
+import 'package:app/features/music/player/song_player.dart';
 import 'package:app/globals/app_state.dart';
 import 'package:app/globals/app_router.dart';
 
@@ -20,6 +22,9 @@ import 'package:app/globals/app_router.dart';
 Future<void> main() async {
   // 1. Required when calling async code before runApp
   WidgetsFlutterBinding.ensureInitialized();
+  // just_audio has no Linux half of its own: media_kit (libmpv) is it. The
+  // Linux build is the demo phone (frontend/Dockerfile, target phone).
+  JustAudioMediaKit.ensureInitialized(linux: true, windows: false);
 
   // 2. Await network initialization
   final appNetwork = await AppNetwork.connect();
@@ -116,6 +121,9 @@ class MyApp extends StatelessWidget {
         // Later we will have to pass the State Class that can fetch friends for example.
         // For now I will just use FutureBuilder to test the frontend backend connection.
         ChangeNotifierProvider<AppState>(create: (context) => AppState()),
+        // The song tapped in a playlist, shown in the Player tab: one for the
+        // app so it keeps playing across tabs.
+        ChangeNotifierProvider<SongPlayer>(create: (context) => SongPlayer()),
       ],
       builder: (context, child) => MaterialApp.router(
         debugShowCheckedModeBanner: false,

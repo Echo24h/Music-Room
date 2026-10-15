@@ -8,6 +8,7 @@ import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/presentation/widgets/event_info.dart';
+import 'package:app/features/music/player/song_player.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/playlist/presentation/playlist_error_messages.dart';
 import 'package:app/features/music/playlist/presentation/stores/playlist_editor_store.dart';
@@ -301,7 +302,12 @@ class _SongTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final track = entry.track;
+    final player = context.watch<SongPlayer>();
     return ListTile(
+      // Tapping a song plays it (the Player tab shows it); the one playing is
+      // highlighted.
+      selected: player.current == track,
+      onTap: track.previewUrl == null ? null : () => player.play(track),
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox.square(

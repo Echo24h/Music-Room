@@ -6,6 +6,8 @@
 #   matchbox            the window manager: every window full screen, no title bar
 #   x11vnc  :5900       the screen over VNC, container-local only
 #   websockify :6080    noVNC, the VNC client in the browser, + the VNC socket
+#   pulseaudio          the sound card: a null sink, "music", the app plays into
+#   audio-stream :6090  that sink as MP3, for sound.js (noVNC has no audio)
 #   dbus + gnome-keyring  libsecret's Secret Service: where
 #                       flutter_secure_storage keeps the session token
 set -eu
@@ -24,6 +26,14 @@ done
 matchbox-window-manager -use_titlebar no -use_cursor yes &
 x11vnc -display :0 -localhost -forever -shared -nopw -quiet -rfbport 5900 &
 websockify --web /usr/share/novnc 6080 localhost:5900 >/dev/null 2>&1 &
+
+# No real sound card: a null sink, whose monitor audio-stream.py records. The
+# socket is named so the app (libmpv) finds it without a session around it.
+export PULSE_SERVER=unix:/tmp/pulse.sock
+pulseaudio --daemonize=yes --exit-idle-time=-1 -n \
+	--load="module-native-protocol-unix socket=/tmp/pulse.sock auth-anonymous=1" \
+	--load="module-null-sink sink_name=music" 2>/dev/null
+python3 /usr/local/bin/audio-stream.py &
 
 # The keyring --unlock creates is "login", but libsecret stores in the
 # collection aliased "default", and with no alias set it asks, in a dialog on

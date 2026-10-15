@@ -31,7 +31,7 @@ class LiveEventPage extends StatefulWidget {
   final DateTime Function() now;
 
   /// A parameter for tests, which have no audio plugin. Defaults to
-  /// [platformAudioOutput]: just_audio, silent on Linux.
+  /// [platformAudioOutput]: just_audio.
   final AudioOutput Function()? audio;
 
   /// A parameter for tests: how often the queue and the playback are read

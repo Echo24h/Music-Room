@@ -132,11 +132,11 @@ COPY --from=apk /src/frontend/app/build/app/outputs/flutter-apk/app-release.apk 
 FROM ${FLUTTER_IMAGE} AS linux-build
 # The Flutter Linux toolchain, plus what the plugins with a Linux half link
 # against: libsecret (flutter_secure_storage), webkit2gtk (desktop_webview_window,
-# pulled in by flutter_web_auth_2). jni builds against the JDK the image already
-# carries for Android.
+# pulled in by flutter_web_auth_2), libmpv (media_kit, just_audio's Linux half).
+# jni builds against the JDK the image already carries for Android.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev \
-        libsecret-1-dev libjsoncpp-dev libwebkit2gtk-4.1-dev && \
+        libsecret-1-dev libjsoncpp-dev libwebkit2gtk-4.1-dev libmpv-dev && \
     rm -rf /var/lib/apt/lists/*
 RUN flutter config --enable-linux-desktop >/dev/null
 
@@ -162,22 +162,29 @@ RUN flutter build linux --release \
 # Xvfb is the screen (phone-sized), matchbox the window manager (one window,
 # full screen, no title bar: it was made for phones), x11vnc + noVNC put it in
 # a browser at :6080. GL is Mesa's software renderer: there is no GPU either.
-# No sound: noVNC carries none (the app plays nothing on Linux, see
-# event_audio_output.dart). Ubuntu 24.04, the Flutter image's own base, so the
-# bundle finds the libraries it was linked against.
+# Sound: the app plays through libmpv into a PulseAudio null sink, and
+# audio-stream.py sends that to the browser as MP3 on :6090, since noVNC
+# carries no audio; sound.js puts a Sound button over the screen that plays it.
+# Ubuntu 24.04, the Flutter image's own base, so the bundle finds the
+# libraries it was linked against.
 FROM ubuntu:24.04 AS phone
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         xvfb x11vnc novnc websockify matchbox-window-manager \
         dbus dbus-x11 gnome-keyring \
         libgtk-3-0t64 libsecret-1-0 libjsoncpp25 libwebkit2gtk-4.1-0 \
         libgl1-mesa-dri libglx-mesa0 libegl1 \
+        libmpv2 pulseaudio pulseaudio-utils lame python3 \
         fonts-roboto fonts-noto-color-emoji ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 # http://localhost:6080 opens the screen directly, as docker-android's did.
 RUN printf '%s\n' '<!doctype html><meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true&resize=scale&reconnect=true">' \
         > /usr/share/novnc/index.html
+# The Sound button, in vnc.html itself so a bookmarked vnc.html URL has it too.
+COPY frontend/phone/sound.js /usr/share/novnc/sound.js
+RUN sed -i 's|</body>|<script src="sound.js"></script></body>|' /usr/share/novnc/vnc.html
+COPY frontend/phone/audio-stream.py /usr/local/bin/audio-stream.py
 COPY --from=linux-build /bundle /opt/music-room
 COPY frontend/phone/entrypoint.sh /usr/local/bin/phone-entrypoint
 ENV LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 NO_AT_BRIDGE=1
-EXPOSE 6080
+EXPOSE 6080 6090
 ENTRYPOINT ["phone-entrypoint"]

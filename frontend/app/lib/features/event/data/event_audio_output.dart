@@ -21,26 +21,10 @@ abstract interface class AudioOutput {
   void dispose();
 }
 
-/// The speaker for this platform: just_audio, except on Linux.
-///
-/// just_audio has no Linux implementation, so there every call would throw
-/// MissingPluginException. The Linux build is the evaluation's phone
-/// (frontend/Dockerfile, target phone), shown through noVNC, which carries no
-/// sound anyway: a silent speaker loses nothing there.
-AudioOutput platformAudioOutput({DateTime Function() now = DateTime.now}) =>
-    defaultTargetPlatform == TargetPlatform.linux
-        ? SilentAudioOutput()
-        : JustAudioOutput(now: now);
-
-/// An [AudioOutput] that plays nothing: the controls still drive the server,
-/// the room just stays quiet on this device.
-class SilentAudioOutput implements AudioOutput {
-  @override
-  void follow(EventPlayback playback) {}
-
-  @override
-  void dispose() {}
-}
+/// The speaker for this platform: just_audio everywhere, through media_kit on
+/// Linux (main.dart), which is the evaluation's phone (frontend/Dockerfile,
+/// target phone).
+AudioOutput platformAudioOutput({DateTime Function() now = DateTime.now}) => JustAudioOutput(now: now);
 
 /// [AudioOutput] over just_audio, playing the Deezer preview URL.
 class JustAudioOutput implements AudioOutput {

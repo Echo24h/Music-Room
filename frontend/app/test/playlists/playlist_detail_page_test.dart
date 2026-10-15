@@ -10,6 +10,7 @@ import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/music/player/song_player.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
 import 'package:app/features/music/song/presentation/widgets/song_search_sheet.dart';
@@ -61,6 +62,7 @@ void main() {
         Provider<SessionStore>.value(value: session),
         Provider<PlaylistEditorApi>.value(value: api),
         Provider<SongSearchApi>.value(value: search),
+        ChangeNotifierProvider<SongPlayer>(create: (_) => SongPlayer()),
       ],
       child: const MaterialApp(
         home: PlaylistDetailPage(publicId: 'p1', pollEvery: Duration(minutes: 10)),
