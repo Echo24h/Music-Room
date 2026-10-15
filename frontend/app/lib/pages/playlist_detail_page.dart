@@ -9,6 +9,7 @@ import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/presentation/widgets/event_info.dart';
 import 'package:app/features/music/player/song_player.dart';
+import 'package:app/features/music/player/song_player_sheet.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/playlist/presentation/playlist_error_messages.dart';
 import 'package:app/features/music/playlist/presentation/stores/playlist_editor_store.dart';
@@ -166,6 +167,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
           builder: (context, state, _) => Text(state.data?.name ?? 'Playlist'),
         ),
       ),
+      // The song tapped below, playing (song_player_sheet.dart).
+      bottomNavigationBar: const MiniPlayerBar(),
       floatingActionButton: ListenableBuilder(
         listenable: Listenable.merge([_store.canEdit, _store.details]),
         builder: (context, _) => _store.canEdit.value && _store.details.value.hasData

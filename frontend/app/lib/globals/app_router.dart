@@ -13,7 +13,6 @@ import 'package:app/pages/events_page.dart';
 import 'package:app/pages/home_page.dart';
 import 'package:app/pages/live_event_page.dart';
 import 'package:app/pages/main_shell.dart';
-import 'package:app/pages/player_page.dart';
 import 'package:app/pages/playlists_page.dart';
 import 'package:app/pages/profile_page.dart';
 import 'package:app/pages/upcoming_event_page.dart';
@@ -36,7 +35,7 @@ import 'package:app/pages/permissions_page.dart';
 // the user opens the playlist, they will see the old state! If you 
 // initialize it at the page level, it gets properly garbage-collected when the user navigates away.
 //
-// The tab pages (Home, Playlists, Events, Player) are page-level too: each builds its own stores.
+// The tab pages (Home, Playlists, Events) are page-level too: each builds its own stores.
 // The one exception is the signed-in user's own profile (CurrentUserStore): every tab's top bar
 // shows its picture, so it is global, built in main.dart next to SessionStore.
 
@@ -52,7 +51,6 @@ const settingsRoute = '/settings';
 const homeRoute = '/home';
 const playlistsRoute = '/playlists';
 const eventsRoute = '/events';
-const playerRoute = '/player';
 
 // Pages the Home tab links to. An event's three screens are built
 // (UpcomingEventPage, LiveEventPage, EventRecapPage), and so are someone's
@@ -116,7 +114,7 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     // A bare '/' (web, a stale deep link) would otherwise hit go_router's error page.
     GoRoute(path: '/', redirect: (context, state) => homeRoute),
     // The bottom tabs. Each branch has its own navigation stack, and
-    // indexedStack keeps all four alive, so switching tabs keeps their state.
+    // indexedStack keeps all three alive, so switching tabs keeps their state.
     // A page pushed inside a branch (later: /playlists/:id) keeps the tabs.
     // The routes below the shell are full screen over the tabs (profile,
     // settings): back returns to the tab the user came from.
@@ -143,9 +141,6 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
               filter: EventFilter.fromQuery(state.uri.queryParameters['filter']),
             ),
           ),
-        ]),
-        StatefulShellBranch(routes: [
-          GoRoute(path: playerRoute, builder: (context, state) => const PlayerPage()),
         ]),
       ],
     ),

@@ -22,7 +22,6 @@ import 'package:app/pages/events_page.dart';
 import 'package:app/pages/forgot_password_page.dart';
 import 'package:app/pages/home_page.dart';
 import 'package:app/pages/login_page.dart';
-import 'package:app/pages/player_page.dart';
 import 'package:app/pages/playlists_page.dart';
 import 'package:app/pages/profile_page.dart';
 import 'package:app/pages/register_page.dart';
@@ -160,7 +159,6 @@ void main() {
       for (final (label, page) in [
         ('Playlists', PlaylistsPage),
         ('Events', EventsPage),
-        ('Player', PlayerPage),
         ('Home', HomePage),
       ]) {
         await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));

@@ -4,7 +4,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:app/core/models/event/event_playback.dart';
 
 /// Plays Deezer previews on this device, outside any event: a playlist from
-/// the song tapped in it. The Player tab shows it.
+/// the song tapped in it. The mini player bar and its sheet show it
+/// (song_player_sheet.dart).
 ///
 /// One for the whole app (main.dart), so the music keeps playing while the
 /// user moves between tabs. Local only: the server knows nothing about it,
@@ -21,6 +22,7 @@ class SongPlayer extends ChangeNotifier {
 
   bool get playing => _player.playing;
   Duration get position => _player.position;
+  Stream<Duration> get positionStream => _player.positionStream;
   bool get hasNext => _index + 1 < _queue.length;
 
   SongPlayer() {

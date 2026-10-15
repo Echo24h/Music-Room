@@ -13,6 +13,7 @@ import 'package:app/features/event/presentation/widgets/event_player.dart';
 import 'package:app/features/event/presentation/widgets/suggest_song_sheet.dart';
 import 'package:app/features/event/presentation/widgets/up_next_list.dart';
 import 'package:app/features/event/presentation/widgets/vote_view.dart';
+import 'package:app/features/music/player/song_player.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
 
 /// The screen of a running event (`/events/:id/live`, which [eventPathFor]
@@ -63,6 +64,9 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
     super.initState();
     // The router only lets a signed-in user reach this page.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
+    // One sound at a time: the event's speaker takes over from a playlist
+    // song playing on this device. Nullable: tests provide no SongPlayer.
+    context.read<SongPlayer?>()?.pause();
     _store = LiveEventStore(
       context.read<LiveEventApi>(),
       widget.publicId,
