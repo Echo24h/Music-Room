@@ -320,8 +320,8 @@ class _SongTile extends StatelessWidget {
     final track = entry.track;
     return ListTile(
       // The song playing is highlighted.
-      selected: context.select<SongPlayer, EventTrack?>((p) => p.current) == track,
-      onTap: track.previewUrl == null ? null : onPlay,
+      selected: sameSong(context.select<SongPlayer, EventTrack?>((p) => p.current), track),
+      onTap: canPlay(track) ? onPlay : null,
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox.square(

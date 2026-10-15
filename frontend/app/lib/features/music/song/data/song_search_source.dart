@@ -12,6 +12,10 @@ abstract interface class SongSearchApi {
   /// Deezer's order. Nothing is stored by searching: a song reaches the
   /// backend's cache when it is suggested or added somewhere.
   Future<List<EventTrack>> searchSongs(String query);
+
+  /// One song as Deezer describes it now, by its Deezer id: what gives a
+  /// fresh preview link, the stored ones being signed for 15 minutes.
+  Future<EventTrack> getSong(int deezerId);
 }
 
 /// Native gRPC implementation of [SongSearchApi]. Built with the network's
@@ -31,5 +35,11 @@ class MusicProviderGrpcSource extends GrpcSource<void, MusicProviderServiceClien
   Future<List<EventTrack>> searchSongs(String query) async {
     final response = await SearchSongsCommand(SearchSongsRequest(query: query))(client);
     return [for (final song in response.songs) song.toTrack()];
+  }
+
+  @override
+  Future<EventTrack> getSong(int deezerId) async {
+    final response = await GetSongCommand(GetSongRequest(id: '$deezerId'))(client);
+    return response.song.toTrack();
   }
 }

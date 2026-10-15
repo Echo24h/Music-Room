@@ -13,6 +13,11 @@ import 'package:app/core/models/event/event_playback.dart';
 class SongPlayer extends ChangeNotifier {
   final AudioPlayer _player = AudioPlayer();
 
+  /// The song again, from Deezer through the backend (SongSearchApi.getSong),
+  /// for a fresh preview link: a stored one is signed for 15 minutes, and the
+  /// demo data stores none. Null in tests.
+  final Future<EventTrack> Function(int deezerId)? _refetch;
+
   /// The songs of the playlist being played, the playable ones only.
   List<EventTrack> _queue = const [];
   int _index = 0;
@@ -25,7 +30,7 @@ class SongPlayer extends ChangeNotifier {
   Stream<Duration> get positionStream => _player.positionStream;
   bool get hasNext => _index + 1 < _queue.length;
 
-  SongPlayer() {
+  SongPlayer({Future<EventTrack> Function(int deezerId)? refetch}) : _refetch = refetch {
     _player.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed && _player.playing) {
         // The preview ran out: on to the next song, or back to the start of
@@ -41,10 +46,11 @@ class SongPlayer extends ChangeNotifier {
     });
   }
 
-  /// Plays [tracks] from [index]. Songs with no preview are skipped.
+  /// Plays [tracks] from [index]. Songs that cannot play are skipped: no
+  /// preview and no Deezer id to ask for one.
   Future<void> playAll(List<EventTrack> tracks, int index) async {
     final start = tracks[index];
-    _queue = tracks.where((t) => t.previewUrl != null).toList();
+    _queue = tracks.where(canPlay).toList();
     final at = _queue.indexOf(start);
     if (at < 0) return;
     await _load(at);
@@ -54,7 +60,28 @@ class SongPlayer extends ChangeNotifier {
     _index = index;
     notifyListeners();
     try {
-      await _player.setUrl(current!.previewUrl!);
+      // Asked for here, when the song is about to play, not when the
+      // playlist was opened: by the time a long playlist gets to a song, the
+      // link it was listed with may have expired.
+      var track = current!;
+      if (!previewUsable(track.previewUrl, DateTime.now()) && _refetch != null && track.deezerId != 0) {
+        final fresh = (await _refetch(track.deezerId)).previewUrl;
+        track = EventTrack(
+          deezerId: track.deezerId,
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          coverUrl: track.coverUrl,
+          previewUrl: fresh,
+          duration: track.duration,
+        );
+        // Another song was picked while this one was being asked for.
+        if (_index != index) return;
+        _queue = [..._queue]..[index] = track;
+      }
+      final url = track.previewUrl;
+      if (url == null) return;
+      await _player.setUrl(url);
       // play() completes when playback stops, not when it starts.
       _player.play();
     } catch (error) {
@@ -92,4 +119,24 @@ class SongPlayer extends ChangeNotifier {
     _player.dispose();
     super.dispose();
   }
+}
+
+/// Whether [track] can be played: it has a preview link, or a Deezer id to
+/// ask for one.
+bool canPlay(EventTrack track) => track.previewUrl != null || track.deezerId != 0;
+
+/// Whether [track] is the same song as [other], whatever their preview links
+/// (they change: [SongPlayer] refreshes them).
+bool sameSong(EventTrack? track, EventTrack other) => track != null &&
+    (track.deezerId != 0 ? track.deezerId == other.deezerId : track == other);
+
+/// A link with at least a minute left. Deezer signs a preview link for 15
+/// minutes ("...hdnea=exp=1760000000~acl=..."); a link with no expiry in it
+/// is taken as good. Same rule as the backend's (internal/event/preview.go).
+bool previewUsable(String? url, DateTime now) {
+  if (url == null || url.isEmpty) return false;
+  final match = RegExp(r'exp=(\d+)').firstMatch(url);
+  if (match == null) return true;
+  final expiry = int.parse(match.group(1)!);
+  return now.millisecondsSinceEpoch ~/ 1000 < expiry - 60;
 }

@@ -23,6 +23,10 @@ class FakeSongSearchApi implements SongSearchApi {
   final List<String> searches = [];
 
   @override
+  Future<EventTrack> getSong(int deezerId) async =>
+      catalogue.firstWhere((song) => song.deezerId == deezerId);
+
+  @override
   Future<List<EventTrack>> searchSongs(String query) async {
     searches.add(query);
     final asked = query.toLowerCase();

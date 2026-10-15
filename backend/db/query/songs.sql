@@ -49,3 +49,10 @@ WHERE id = $1;
 -- name: GetSongByDeezerID :one
 SELECT * FROM songs
 WHERE deezer_song_id = $1;
+
+-- A fresh Deezer preview link for a song about to play: the stored one is
+-- signed for 15 minutes (hdnea=exp=...), and the seed stores none at all.
+-- name: SetSongPreviewURL :exec
+UPDATE songs
+SET preview_url = $2
+WHERE id = $1;

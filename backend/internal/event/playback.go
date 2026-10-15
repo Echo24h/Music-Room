@@ -200,7 +200,8 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64,
 	// scheduled/paused (valeur lue avant la promotion plus haut), alors
 	// qu'à ce point de la fonction l'événement EST live, par construction
 	// (MarkEventLive vient de le garantir, ou il l'était déjà).
-	return playbackStateDTO(playback, db.EventStatusLive, &next.Song), queueDto, nil
+	song := s.withFreshPreview(ctx, next.Song)
+	return playbackStateDTO(playback, db.EventStatusLive, &song), queueDto, nil
 }
 
 // SetEventPlayback met en pause, reprend ou déplace la tête de lecture du
@@ -260,6 +261,7 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 		return nil, databaseError(err)
 	}
 	s.scheduleAutoAdvance(req.GetEventId(), remainingPlayback(row.PositionMs, song.DurationSeconds))
+	song = s.withFreshPreview(ctx, song)
 	return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, event.Status, &song)}, nil
 }
 
@@ -283,6 +285,7 @@ func (s *Service) loadPlaybackDTO(ctx context.Context, queries *db.Queries, even
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	song = s.withFreshPreview(ctx, song)
 	return playbackStateDTO(row, event.Status, &song), nil
 }
 

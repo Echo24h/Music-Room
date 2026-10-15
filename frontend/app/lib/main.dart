@@ -123,7 +123,9 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider<AppState>(create: (context) => AppState()),
         // The song tapped in a playlist, shown in the Player tab: one for the
         // app so it keeps playing across tabs.
-        ChangeNotifierProvider<SongPlayer>(create: (context) => SongPlayer()),
+        ChangeNotifierProvider<SongPlayer>(
+          create: (context) => SongPlayer(refetch: songSearchApi.getSong),
+        ),
       ],
       builder: (context, child) => MaterialApp.router(
         debugShowCheckedModeBanner: false,
