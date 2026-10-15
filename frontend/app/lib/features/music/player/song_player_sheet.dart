@@ -106,7 +106,7 @@ class _SongPlayerView extends StatelessWidget {
               isPlaying: player.playing,
               onPrevious: player.previous,
               onPlayPause: player.toggle,
-              onNext: player.hasNext ? player.next : null,
+              onNext: player.next,
             ),
           ],
         ),

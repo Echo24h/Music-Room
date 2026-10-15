@@ -4,7 +4,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:app/core/models/event/event_playback.dart';
 
 /// Plays Deezer previews on this device, outside any event: a playlist from
-/// the song tapped in it. The mini player bar and its sheet show it
+/// the song tapped in it, in a loop. The mini player bar and its sheet show it
 /// (song_player_sheet.dart).
 ///
 /// One for the whole app (main.dart), so the music keeps playing while the
@@ -28,19 +28,14 @@ class SongPlayer extends ChangeNotifier {
   bool get playing => _player.playing;
   Duration get position => _player.position;
   Stream<Duration> get positionStream => _player.positionStream;
-  bool get hasNext => _index + 1 < _queue.length;
 
   SongPlayer({Future<EventTrack> Function(int deezerId)? refetch}) : _refetch = refetch {
     _player.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed && _player.playing) {
-        // The preview ran out: on to the next song, or back to the start of
-        // the last one, paused.
-        if (hasNext) {
-          _load(_index + 1);
-        } else {
-          _player.pause();
-          _player.seek(Duration.zero);
-        }
+        // The preview ran out: on to the next song, the first one after the
+        // last. Never a "finished" state, which media_kit on Linux makes
+        // awkward (a completed song reports 0 and ignores seeks).
+        next();
       }
       notifyListeners();
     });
@@ -92,15 +87,14 @@ class SongPlayer extends ChangeNotifier {
 
   void toggle() => _player.playing ? _player.pause() : _player.play();
 
-  Future<void> next() async {
-    if (hasNext) await _load(_index + 1);
-  }
+  /// The next song, the first one after the last.
+  Future<void> next() => _load((_index + 1) % _queue.length);
 
-  /// Back to the start of the song, or to the previous one when already
-  /// near the start, as most players do.
+  /// Back to the start of the song, or to the previous one (the last one
+  /// before the first) when already near the start, as most players do.
   Future<void> previous() async {
-    if (_player.position < const Duration(seconds: 3) && _index > 0) {
-      await _load(_index - 1);
+    if (_player.position < const Duration(seconds: 3)) {
+      await _load((_index - 1 + _queue.length) % _queue.length);
     } else {
       await seek(Duration.zero);
     }
