@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/busy_state.dart';
@@ -37,11 +38,16 @@ class LiveEventPage extends StatefulWidget {
   /// [platformAudioOutput]: just_audio.
   final AudioOutput Function()? audio;
 
+  /// A parameter for tests: where the phone is. Defaults to
+  /// [platformPositionSource].
+  final PositionSource? positions;
+
   const LiveEventPage({
     super.key,
     required this.publicId,
     this.now = DateTime.now,
     this.audio,
+    this.positions,
   });
 
   @override
@@ -69,6 +75,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
       widget.publicId,
       user.publicId,
       audio: widget.audio,
+      positions: widget.positions,
       now: widget.now,
     )..start();
   }

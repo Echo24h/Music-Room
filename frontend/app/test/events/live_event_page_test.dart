@@ -175,7 +175,7 @@ void main() {
   });
 
   testWidgets('a refused vote says why', (tester) async {
-    api.voteFailure = const UnauthorizedError('outside the vote window');
+    api.voteFailure = const UnauthorizedError('Permission denied: permission denied');
     await pumpPage(tester);
 
     await tester.tap(ballotOf('Song q1'));
@@ -183,6 +183,18 @@ void main() {
     await tester.pump();
     expect(find.text("You can't vote in this event."), findsOneWidget);
     expect(find.text('4'), findsOneWidget);
+  });
+
+  testWidgets('a vote refused for the place or the time says which', (tester) async {
+    api.voteFailure =
+        const UnauthorizedError("Permission denied: outside this event's venue radius");
+    await pumpPage(tester);
+
+    await tester.tap(ballotOf('Song q1'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text("You are not at this event's venue: only people there can vote."),
+        findsOneWidget);
   });
 
   testWidgets('a vote for a song that started playing says so', (tester) async {
@@ -370,7 +382,7 @@ void main() {
     await tester.pump();
     expect(find.text('That song is already in the queue.'), findsNothing);
 
-    api.suggestFailure = const UnauthorizedError('outside the vote window');
+    api.suggestFailure = const UnauthorizedError('Permission denied: permission denied');
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     await tester.tap(plusOf('Aerodynamic'));

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/features/event/data/event_audio_output.dart';
@@ -49,6 +50,9 @@ class FakeLiveEventApi implements LiveEventApi {
   AppError? nextFailure;
   AppError? voteFailure;
   AppError? suggestFailure;
+
+  /// The position each vote and suggestion carried, in order.
+  final List<Position?> positionsSent = [];
 
   int playbackReads = 0;
   int queueReads = 0;
@@ -175,8 +179,10 @@ class FakeLiveEventApi implements LiveEventApi {
   Future<({bool accepted, List<QueueEntry> queue})> castVote(
     String eventPublicId,
     String userPublicId,
-    String entryPublicId,
-  ) async {
+    String entryPublicId, {
+    Position? at,
+  }) async {
+    positionsSent.add(at);
     _fail();
     if (voteFailure != null) {
       throw voteFailure!;
@@ -202,8 +208,10 @@ class FakeLiveEventApi implements LiveEventApi {
   Future<List<QueueEntry>> suggestSong(
     String eventPublicId,
     String userPublicId,
-    int deezerSongId,
-  ) async {
+    int deezerSongId, {
+    Position? at,
+  }) async {
+    positionsSent.add(at);
     _fail();
     suggested.add(deezerSongId);
     if (suggestFailure != null) {
@@ -249,4 +257,18 @@ class FakeAudioOutput implements AudioOutput {
 
   @override
   void dispose() => disposed = true;
+}
+
+/// A [PositionSource] answering [position] (null: not available).
+class FakePositionSource implements PositionSource {
+  Position? position;
+  int asked = 0;
+
+  FakePositionSource([this.position]);
+
+  @override
+  Future<Position?> current() async {
+    asked++;
+    return position;
+  }
 }

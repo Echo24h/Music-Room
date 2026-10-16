@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/sources/live_stream.dart';
@@ -26,6 +27,7 @@ class LiveEventStore {
   final String _userPublicId;
   final AudioOutput Function() _newAudio;
   final DateTime Function() _now;
+  final PositionSource _positions;
 
   final ValueNotifier<ItemState<EventSummary>> event = ValueNotifier(ItemState.initial());
   final ValueNotifier<ItemState<EventPlayback>> playback = ValueNotifier(ItemState.initial());
@@ -58,8 +60,10 @@ class LiveEventStore {
     AudioOutput Function()? audio,
     DateTime Function() now = DateTime.now,
     List<Duration> retryDelays = LiveStream.defaultRetryDelays,
+    PositionSource? positions,
   })  : _newAudio = audio ?? (() => platformAudioOutput(now: now)),
-        _now = now {
+        _now = now,
+        _positions = positions ?? platformPositionSource() {
     _live = LiveStream(
       () => _api.watch(_eventPublicId, _userPublicId),
       onState: (state) {
@@ -164,7 +168,8 @@ class LiveEventStore {
   Future<void> vote(QueueEntry entry) async {
     final ({bool accepted, List<QueueEntry> queue}) result;
     try {
-      result = await _api.castVote(_eventPublicId, _userPublicId, entry.publicId);
+      result = await _api.castVote(_eventPublicId, _userPublicId, entry.publicId,
+          at: await _whereIfAsked());
     } on NotFoundError {
       // The interceptor no longer finds the entry: read the queue so it
       // leaves the screen too.
@@ -184,7 +189,23 @@ class LiveEventStore {
   /// Nothing starts playing: only the host's play does. Throws the server's
   /// [AppError]: [ConflictError] when the song is already queued or playing.
   Future<void> suggest(EventTrack track) async {
-    _showQueue(await _api.suggestSong(_eventPublicId, _userPublicId, track.deezerId));
+    _showQueue(await _api.suggestSong(_eventPublicId, _userPublicId, track.deezerId,
+        at: await _whereIfAsked()));
+  }
+
+  /// Where the phone is, for an event that only counts votes and suggestions
+  /// from its venue (`location_time`); null for any other, which is not
+  /// asked. Throws [PositionUnavailableError] when it is asked and unknown:
+  /// sending no position would only get a refusal that says less.
+  Future<Position?> _whereIfAsked() async {
+    if (event.value.data?.voteLicense != 'location_time') {
+      return null;
+    }
+    final at = await _positions.current();
+    if (at == null) {
+      throw const PositionUnavailableError('position not available');
+    }
+    return at;
   }
 
   // --- Loading.

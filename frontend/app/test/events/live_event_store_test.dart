@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/features/event/presentation/stores/live_event_store.dart';
 
@@ -296,6 +298,61 @@ void main() {
     expect(store.event.value.error, isA<NotFoundError>());
     await pumpEventQueue();
     expect(api.watches, 2, reason: 'no third attempt');
+  });
+
+  group('an event that only counts people at its venue (location_time)', () {
+    late FakePositionSource positions;
+
+    setUp(() {
+      store.stop();
+      positions = FakePositionSource((latitude: 48.85, longitude: 2.35));
+      api
+        ..eventSummary = EventSummary(
+          publicId: 'e1',
+          name: 'At the venue',
+          status: 'live',
+          createdAt: DateTime(2026),
+          voteLicense: 'location_time',
+        )
+        ..queued = [entry('q1')];
+      store =
+          LiveEventStore(api, 'e1', 'u1', audio: () => audio, now: () => now, positions: positions);
+    });
+
+    test('a vote and a suggestion carry where the phone is', () async {
+      await store.start();
+      await store.vote(store.queue.value.data!.first);
+      await store.suggest(
+          const EventTrack(title: 'new', artist: 'a', duration: Duration.zero, deezerId: 7));
+
+      expect(api.positionsSent, [
+        (latitude: 48.85, longitude: 2.35),
+        (latitude: 48.85, longitude: 2.35),
+      ]);
+    });
+
+    test('with no position, nothing is sent and the reason is given', () async {
+      positions.position = null;
+      await store.start();
+
+      await expectLater(
+        store.vote(store.queue.value.data!.first),
+        throwsA(isA<PositionUnavailableError>()),
+      );
+      expect(api.votes, isEmpty);
+    });
+  });
+
+  test('any other event does not ask where the phone is', () async {
+    final positions = FakePositionSource((latitude: 1, longitude: 1));
+    store.stop();
+    store =
+        LiveEventStore(api, 'e1', 'u1', audio: () => audio, now: () => now, positions: positions);
+    await store.start();
+    await store.vote(store.queue.value.data!.first);
+
+    expect(positions.asked, 0);
+    expect(api.positionsSent, [null]);
   });
 
   test('nothing is written after stop', () async {

@@ -1,5 +1,6 @@
 import 'package:fixnum/fixnum.dart';
 
+import 'package:app/core/location/position_source.dart';
 import 'package:app/core/mapping/event.mapping.dart';
 import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_playback.dart';
@@ -86,23 +87,26 @@ abstract interface class LiveEventApi {
   /// Upvotes [entryPublicId], once: voting again is a no-op, and there is no
   /// un-vote. [accepted] is false when the vote was not counted (already
   /// cast, or the song left the queue); [queue] is the queue after it, in
-  /// play order, either way.
+  /// play order, either way. [at] is where the voter is, for an event
+  /// that only counts votes from its venue (`location_time`).
   Future<({bool accepted, List<QueueEntry> queue})> castVote(
     String eventPublicId,
     String userPublicId,
-    String entryPublicId,
-  );
+    String entryPublicId, {
+    Position? at,
+  });
 
   /// Adds the Deezer song [deezerSongId] to the queue, with no votes: it
   /// goes after every song that has some, so only votes move it up.
   /// Throws [ConflictError] when it is already queued or playing. Answers
   /// with the queue after it, in play order. Never starts the radio, even
-  /// when nothing plays: only the host's play does.
+  /// when nothing plays: only the host's play does. [at] as for [castVote].
   Future<List<QueueEntry>> suggestSong(
     String eventPublicId,
     String userPublicId,
-    int deezerSongId,
-  );
+    int deezerSongId, {
+    Position? at,
+  });
 }
 
 /// What the info page of an upcoming event and the recap of a past one need
@@ -254,14 +258,15 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
   Future<({bool accepted, List<QueueEntry> queue})> castVote(
     String eventPublicId,
     String userPublicId,
-    String entryPublicId,
-  ) async {
-    // No coordinates: the app does not read the location yet, so a
-    // location_time event refuses the vote (docs/todo.md §10).
+    String entryPublicId, {
+    Position? at,
+  }) async {
     final response = await CastVoteCommand(CastVoteRequest(
       eventPublicId: eventPublicId,
       userPublicId: userPublicId,
       queueEntryPublicId: entryPublicId,
+      voterLatitude: at?.latitude,
+      voterLongitude: at?.longitude,
     ))(client);
     return (
       accepted: response.accepted,
@@ -273,13 +278,15 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
   Future<List<QueueEntry>> suggestSong(
     String eventPublicId,
     String userPublicId,
-    int deezerSongId,
-  ) async {
-    // No coordinates, as for castVote: a location_time event refuses it.
+    int deezerSongId, {
+    Position? at,
+  }) async {
     final response = await SuggestSongCommand(SuggestSongRequest(
       eventPublicId: eventPublicId,
       userPublicId: userPublicId,
       deezerSongId: Int64(deezerSongId),
+      suggesterLatitude: at?.latitude,
+      suggesterLongitude: at?.longitude,
     ))(client);
     return [for (final entry in response.queue) entry.toQueueEntry()];
   }

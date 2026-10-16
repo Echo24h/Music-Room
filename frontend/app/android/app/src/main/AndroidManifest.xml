@@ -1,5 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Where the phone is, sent with a vote or a suggestion in an event that
+         only counts the people at its venue (vote licence location_time).
+         Asked the first time such an event needs it, never in the background. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     
     <!-- usesCleartextTraffic: the local and evaluation stacks serve the REST
          gateway and /media over plain http (docker-compose.yaml has no TLS), and
