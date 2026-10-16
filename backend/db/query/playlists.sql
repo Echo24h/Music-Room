@@ -113,6 +113,19 @@ ON CONFLICT (playlist_id, user_id) DO NOTHING;
 -- (can_transfer_ownership), not a role a manage_members admin can hand out
 -- or take away -- so "target is the owner" and "target isn't a member at
 -- all" both come back as zero rows here, same NotFound either way.
+-- The people of a playlist, for its settings page: the owner first, then
+-- admins, editors and viewers, each by when they joined.
+-- name: ListPlaylistMembers :many
+SELECT m.user_id, u.public_id, u.display_name, img.storage_key AS avatar_storage_key,
+       m.role, m.joined_at
+FROM playlist_members m
+JOIN users u ON u.id = m.user_id
+LEFT JOIN user_profiles p ON p.user_id = u.id
+LEFT JOIN images img      ON img.id = p.avatar_image_id
+WHERE m.playlist_id = sqlc.arg('playlist_id')
+ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'editor' THEN 2 ELSE 3 END,
+         m.joined_at;
+
 -- name: SetPlaylistMemberRole :one
 UPDATE playlist_members m
 SET role = sqlc.arg('role')

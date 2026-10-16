@@ -174,6 +174,14 @@ service PlaylistService {
       body: "*"
     };
   }
+  // Lists the people of a playlist: the owner, then admins, editors and
+  // viewers.
+  //
+  // Anyone who can view the playlist (playlist#can_view), the same audience
+  // as GetPlaylist; NotFound otherwise.
+  rpc ListPlaylistMembers(ListPlaylistMembersRequest) returns (ListPlaylistMembersResponse) {
+    option (google.api.http) = {get: "/v1/playlists/{playlist_public_id}/members"};
+  }
   // Invites a user to the playlist.
   //
   // The invitee becomes a member, so they can find a private playlist and,
@@ -436,6 +444,19 @@ message TransferPlaylistOwnershipResponse {
 }
 
 // Invites a user to a playlist.
+// The playlist whose people to list.
+message ListPlaylistMembersRequest {
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  int64 viewer_id = 2; // Filled by the server; clients leave it unset.
+  string playlist_public_id = 3;
+  string viewer_public_id = 4; // the caller; may be omitted (taken from the session), must match it otherwise.
+}
+
+// The playlist's members, owner first.
+message ListPlaylistMembersResponse {
+  repeated PlaylistMemberDTO members = 1;
+}
+
 message InviteToPlaylistRequest {
   int64 playlist_id = 1; // Filled by the server; clients leave it unset.
   int64 inviter_user_id = 2; // must be the owner, an admin or an editor.
