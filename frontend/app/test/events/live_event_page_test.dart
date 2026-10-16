@@ -113,6 +113,8 @@ void main() {
     expect(find.text('0:15'), findsOneWidget); // 10 s + the 5 since the server's answer
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(find.byType(Slider), findsNothing);
+    // The sound is not here: the host's app plays it.
+    expect(find.text("Playing on the host's device"), findsOneWidget);
 
     // The songs, each with its votes and a ballot button that says nothing.
     expect(find.text('Song q1'), findsOneWidget);
@@ -436,6 +438,8 @@ void main() {
     expect(find.byTooltip('Pause'), findsNothing);
     expect(ballotOf('Song q1'), findsOneWidget);
     expect(find.byTooltip('Suggest a song'), findsOneWidget);
+    // This app is the speaker: nothing to explain.
+    expect(find.text("Playing on the host's device"), findsNothing);
   });
 
   testWidgets('pause sends the live position', (tester) async {

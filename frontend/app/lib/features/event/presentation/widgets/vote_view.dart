@@ -43,6 +43,11 @@ class VoteView extends StatefulWidget {
   /// Opens the suggest sheet, searching the given text.
   final ValueChanged<String> onSuggest;
 
+  /// Whether this app is the event's speaker (the person in control). When
+  /// it is not, the banner says the sound plays on the host's device, so a
+  /// guest hearing nothing does not think the app is broken.
+  final bool playsHere;
+
   /// A parameter for tests: the progress bar runs on it.
   final DateTime Function() now;
 
@@ -54,6 +59,7 @@ class VoteView extends StatefulWidget {
     required this.onVote,
     required this.onRefresh,
     required this.onSuggest,
+    this.playsHere = false,
     this.now = DateTime.now,
   });
 
@@ -85,7 +91,8 @@ class _VoteViewState extends State<VoteView> {
       children: [
         ValueListenableBuilder(
           valueListenable: widget.playback,
-          builder: (context, state, _) => _NowPlayingBanner(playback: state.data, now: widget.now),
+          builder: (context, state, _) =>
+              _NowPlayingBanner(playback: state.data, playsHere: widget.playsHere, now: widget.now),
         ),
         Expanded(
           child: RefreshIndicator(
@@ -172,9 +179,10 @@ class _VoteViewState extends State<VoteView> {
 /// The song playing, small: cover, title and artist, and where it is.
 class _NowPlayingBanner extends StatelessWidget {
   final EventPlayback? playback;
+  final bool playsHere;
   final DateTime Function() now;
 
-  const _NowPlayingBanner({required this.playback, required this.now});
+  const _NowPlayingBanner({required this.playback, required this.playsHere, required this.now});
 
   @override
   Widget build(BuildContext context) {
@@ -231,6 +239,17 @@ class _NowPlayingBanner extends StatelessWidget {
             if (playback != null && track != null) ...[
               const SizedBox(height: 8),
               PlaybackBar(playback: playback, now: now),
+              if (!playsHere) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(Icons.volume_up_outlined, size: 16, color: muted?.color),
+                    const SizedBox(width: 6),
+                    Text("Playing on the host's device",
+                        style: theme.textTheme.bodySmall?.copyWith(color: muted?.color)),
+                  ],
+                ),
+              ],
             ],
           ],
         ),

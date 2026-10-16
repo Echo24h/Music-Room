@@ -104,6 +104,8 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
         onVote: _vote,
         onRefresh: _store.refresh,
         onSuggest: _openSuggest,
+        // The person in control is the speaker (LiveEventStore._showPlayback).
+        playsHere: _store.canControl.value,
         now: widget.now,
       );
 
