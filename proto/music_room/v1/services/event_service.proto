@@ -131,6 +131,18 @@ service EventService {
   rpc GetEventPlayback(GetEventPlaybackRequest) returns (GetEventPlaybackResponse) {
     option (google.api.http) = {get: "/v1/events/{event_public_id}/playback"};
   }
+  // Streams the live event: the event, what is playing and the vote queue at
+  // once, then again after every change -- a vote, a suggestion, play /
+  // pause / next / seek, the next song starting on its own, the host
+  // pausing, resuming or ending the event.
+  //
+  // Same permission as GetEventPlayback, checked when the stream opens and
+  // again before every send: a viewer who loses event#can_view (the event
+  // was deleted) gets NotFound and the stream ends. Each message is a whole
+  // state, the queue and viewer_can_control as this caller sees them.
+  rpc WatchEvent(WatchEventRequest) returns (stream WatchEventResponse) {
+    option (google.api.http) = {get: "/v1/events/{event_public_id}/watch"};
+  }
   // Plays the top-voted song.
   //
   // Ends the current song (if any) and starts playing the top-voted queued
@@ -419,6 +431,23 @@ message GetEventPlaybackRequest {
   int64 viewer_id = 2; // Filled by the server; clients leave it unset. Must be able to view the event.
   string event_public_id = 3;
   string viewer_public_id = 4; // the caller; must match the session.
+}
+
+// The event to follow.
+message WatchEventRequest {
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 viewer_id = 2; // Filled by the server; clients leave it unset.
+  string event_public_id = 3;
+  string viewer_public_id = 4; // the caller; may be omitted (taken from the session), must match it otherwise.
+}
+
+// One state of the live event: what GetMusicEvent, GetEventPlayback and
+// ListEventQueue answer, together.
+message WatchEventResponse {
+  MusicEventDTO event = 1;
+  EventPlaybackDTO playback = 2;
+  bool viewer_can_control = 3;
+  repeated EventQueueEntryDTO queue = 4; // ranked, as ListEventQueue.
 }
 
 // Response for GetEventPlayback.

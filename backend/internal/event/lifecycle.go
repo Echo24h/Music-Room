@@ -19,6 +19,7 @@ import (
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/realtime"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -35,6 +36,7 @@ func (s *Service) StartEvent(ctx context.Context, req *pb.StartEventRequest) (*p
 		}
 		return nil, databaseError(err)
 	}
+	s.hub.Publish(realtime.Event(req.GetEventId()))
 	return &pb.StartEventResponse{Event: eventDTO(updated)}, nil
 }
 
@@ -55,6 +57,7 @@ func (s *Service) PauseEvent(ctx context.Context, req *pb.PauseEventRequest) (*p
 		return nil, databaseError(err)
 	}
 	s.cancelAutoAdvance(req.GetEventId())
+	s.hub.Publish(realtime.Event(req.GetEventId()))
 	return &pb.PauseEventResponse{Event: eventDTO(updated)}, nil
 }
 
@@ -69,6 +72,7 @@ func (s *Service) ResumeEvent(ctx context.Context, req *pb.ResumeEventRequest) (
 		}
 		return nil, databaseError(err)
 	}
+	s.hub.Publish(realtime.Event(req.GetEventId()))
 	return &pb.ResumeEventResponse{Event: eventDTO(updated)}, nil
 }
 
@@ -86,6 +90,7 @@ func (s *Service) EndEvent(ctx context.Context, req *pb.EndEventRequest) (*pb.En
 		return nil, databaseError(err)
 	}
 	s.cancelAutoAdvance(req.GetEventId())
+	s.hub.Publish(realtime.Event(req.GetEventId()))
 	return &pb.EndEventResponse{Event: eventDTO(updated)}, nil
 }
 
@@ -112,5 +117,6 @@ func (s *Service) DeleteEvent(ctx context.Context, req *pb.DeleteEventRequest) (
 		return nil, databaseError(err)
 	}
 	s.cancelAutoAdvance(req.GetEventId())
+	s.hub.Publish(realtime.Event(req.GetEventId()))
 	return &pb.DeleteEventResponse{Event: eventDTO(deleted)}, nil
 }

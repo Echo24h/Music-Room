@@ -36,7 +36,9 @@ void main() {
           audiosCreated++;
           return audio;
         },
-        now: () => now);
+        now: () => now,
+        // Retried at once, so a test sees the stream come back without waiting.
+        retryDelays: const [Duration.zero]);
   });
 
   tearDown(() => store.stop());
@@ -247,6 +249,53 @@ void main() {
     await slowRead;
 
     expect(store.queue.value.data!.map((e) => e.publicId), contains('s5'));
+  });
+
+  test("a push shows the others' votes and the host's pause", () async {
+    api.current = playing(const Duration(seconds: 3));
+    await store.start();
+
+    api
+      ..queued = [entry('q2', votes: 5), entry('q1', votes: 3)]
+      ..current = playing(const Duration(seconds: 8), paused: true);
+    api.push();
+    await pumpEventQueue();
+
+    expect(store.queue.value.data!.map((e) => e.publicId), ['q2', 'q1']);
+    expect(store.playback.value.data!.isPaused, isTrue);
+  });
+
+  test('the next song arrives by push when the server moves on', () async {
+    api.current = playing(const Duration(seconds: 29));
+    await store.start();
+
+    api.current = playing(Duration.zero, title: 'b');
+    api.push();
+    await pumpEventQueue();
+
+    expect(store.playback.value.data!.track!.title, 'b');
+    expect(api.playbackReads, 0, reason: 'no timer reads it back');
+  });
+
+  test('the stream reopens after it drops, and shows what changed meanwhile', () async {
+    await store.start();
+    api.endWatches();
+    api.queued = [entry('q3')];
+
+    await pumpEventQueue();
+    expect(api.watches, 2);
+    expect(store.queue.value.data!.map((e) => e.publicId), ['q3']);
+  });
+
+  test('an event that is gone ends the stream for good', () async {
+    await store.start();
+    api.failure = const NotFoundError('event not found');
+    api.endWatches();
+
+    await pumpEventQueue();
+    expect(store.event.value.error, isA<NotFoundError>());
+    await pumpEventQueue();
+    expect(api.watches, 2, reason: 'no third attempt');
   });
 
   test('nothing is written after stop', () async {

@@ -270,7 +270,7 @@ func main() {
 	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore, fgaClient, liveUpdates))
 
 	// Create an EventService instance (Music Track Vote / live playlist)
-	eventSvc := event.NewService(pool, eventRepo, deezerClient, fgaClient)
+	eventSvc := event.NewService(pool, eventRepo, deezerClient, fgaClient, liveUpdates)
 	// Events past their planned end are ended by the server, once now --
 	// before re-arming, so an event that is over is not restarted -- then
 	// every minute.

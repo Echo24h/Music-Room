@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
+import 'package:app/core/sources/live_stream.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 
@@ -29,22 +30,13 @@ class PlaylistEditorStore {
   final String _publicId;
   final String _userPublicId;
 
-  /// How long to wait before opening the stream again after it drops, one
-  /// step further each time it fails in a row (the last step repeats).
-  final List<Duration> retryDelays;
-
   final ValueNotifier<ItemState<PlaylistDetails>> details = ValueNotifier(ItemState.initial());
   final ValueNotifier<ListState<PlaylistEntry>> songs = ValueNotifier(ListState.initial());
 
   /// Whether the signed-in user may add, move and remove songs.
   final ValueNotifier<bool> canEdit = ValueNotifier(false);
 
-  StreamSubscription<void>? _watch;
-  Timer? _retry;
-
-  /// What [start] waits for: the first state, the first failure, or [stop].
-  Completer<void>? _opened;
-  int _failures = 0;
+  late final LiveStream<PlaylistView> _live;
 
   /// Set by [stop]. A request can outlive the page, and writing to a disposed
   /// notifier throws.
@@ -54,82 +46,41 @@ class PlaylistEditorStore {
     this._api,
     this._publicId,
     this._userPublicId, {
-    this.retryDelays = const [
-      Duration(seconds: 1),
-      Duration(seconds: 2),
-      Duration(seconds: 5),
-      Duration(seconds: 10),
-    ],
-  });
+    List<Duration> retryDelays = LiveStream.defaultRetryDelays,
+  }) {
+    _live = LiveStream(
+      () => _api.watchPlaylist(_publicId, _userPublicId),
+      onState: (state) {
+        if (_show((details: state.details, songs: state.songs))) {
+          _set(canEdit, state.canEdit);
+        }
+      },
+      // A dropped connection keeps what is shown: only a page with nothing
+      // yet, or a playlist that is gone (deleted, made private), shows it.
+      onError: (error) {
+        if (details.value.data == null || error is NotFoundError) {
+          _set(details, ItemState.error(error, details.value.data));
+          _set(songs, ListState.error(error, songs.value.data));
+        }
+      },
+      retryDelays: retryDelays,
+    );
+  }
 
   /// Opens the stream. Completes once the first state is shown, or the first
   /// attempt failed.
   Future<void> start() {
     _set(details, ItemState.loading(details.value.data));
     _set(songs, ListState.loading(songs.value.data));
-    return _subscribe();
+    return _live.start();
   }
 
   void stop() {
     _stopped = true;
-    _settle();
-    _watch?.cancel();
-    _retry?.cancel();
+    _live.stop();
     details.dispose();
     songs.dispose();
     canEdit.dispose();
-  }
-
-  void _settle() {
-    final opened = _opened;
-    if (opened != null && !opened.isCompleted) {
-      opened.complete();
-    }
-  }
-
-  Future<void> _subscribe() {
-    _settle();
-    final opened = _opened = Completer<void>();
-    _watch = _api.watchPlaylist(_publicId, _userPublicId).listen(
-      (state) {
-        _failures = 0;
-        if (_show((details: state.details, songs: state.songs))) {
-          _set(canEdit, state.canEdit);
-        }
-        _settle();
-      },
-      onError: (Object error) {
-        // A dropped connection keeps what is shown: only a page with nothing
-        // yet, or a playlist that is gone (deleted, made private), shows it.
-        if (error is AppError && (details.value.data == null || error is NotFoundError)) {
-          _set(details, ItemState.error(error, details.value.data));
-          _set(songs, ListState.error(error, songs.value.data));
-        }
-        _settle();
-      },
-      // Ended by the server (restart) or after an error: open it again.
-      onDone: () {
-        _watch = null;
-        _settle();
-        _scheduleRetry();
-      },
-      cancelOnError: false,
-    );
-    return opened.future;
-  }
-
-  /// Not after NotFoundError: asking again would get the same answer.
-  void _scheduleRetry() {
-    if (_stopped || details.value.error is NotFoundError) {
-      return;
-    }
-    final delay = retryDelays[_failures.clamp(0, retryDelays.length - 1)];
-    _failures++;
-    _retry = Timer(delay, () {
-      if (!_stopped) {
-        _subscribe();
-      }
-    });
   }
 
   /// Reads the playlist again, and opens the stream again if it had stopped
@@ -142,9 +93,7 @@ class PlaylistEditorStore {
       if (_show((details: result.details, songs: result.songs))) {
         _set(canEdit, result.canEdit);
       }
-      if (!_stopped && _watch == null && !(_retry?.isActive ?? false)) {
-        unawaited(_subscribe());
-      }
+      _live.resume();
     } on AppError catch (error) {
       _set(details, ItemState.error(error, details.value.data));
       _set(songs, ListState.error(error, songs.value.data));

@@ -34,6 +34,14 @@ abstract interface class EventApi {
   });
 }
 
+/// One state of a live event as the viewer sees it: what watch sends.
+typedef LiveEventView = ({
+  EventSummary event,
+  EventPlayback playback,
+  bool canControl,
+  List<QueueEntry> queue,
+});
+
 /// What the live event screen needs from EventService: the event, what it is
 /// playing, its queue, and the playback buttons.
 ///
@@ -42,6 +50,12 @@ abstract interface class EventApi {
 /// signed-in user, checked against the session by the server.
 abstract interface class LiveEventApi {
   Future<EventSummary> event(String eventPublicId, String viewerPublicId);
+
+  /// The event, what plays, who controls it and the queue at once, then again
+  /// after every change anyone makes (a vote, a suggestion, the buttons, the
+  /// next song starting on its own), for as long as it is listened to. Ends
+  /// with NotFoundError when the event is gone.
+  Stream<LiveEventView> watch(String eventPublicId, String viewerPublicId);
 
   /// What is playing, and whether the viewer may press the buttons
   /// (host-only for now, see docs/todo.md §4.3).
@@ -159,6 +173,18 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
     )(client);
     return response.event.toSummary();
   }
+
+  @override
+  Stream<LiveEventView> watch(String eventPublicId, String viewerPublicId) =>
+      WatchEventCommand(
+        WatchEventRequest(eventPublicId: eventPublicId, viewerPublicId: viewerPublicId),
+      )(client)
+          .map((response) => (
+                event: response.event.toSummary(),
+                playback: response.playback.toPlayback(),
+                canControl: response.viewerCanControl,
+                queue: [for (final entry in response.queue) entry.toQueueEntry()],
+              ));
 
   @override
   Future<({EventPlayback playback, bool canControl})> playback(

@@ -39,6 +39,15 @@ class GetMusicEventCommand
       client.getMusicEvent(request);
 }
 
+class WatchEventCommand
+    extends RpcWatchCommand<WatchEventRequest, WatchEventResponse, EventServiceClient> {
+  const WatchEventCommand(super.request);
+
+  @override
+  Stream<WatchEventResponse> execute(EventServiceClient client, WatchEventRequest request) =>
+      client.watchEvent(request);
+}
+
 class GetEventPlaybackCommand
     extends RpcCallCommand<GetEventPlaybackRequest, GetEventPlaybackResponse, EventServiceClient> {
   const GetEventPlaybackCommand(super.request);

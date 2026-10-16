@@ -8,6 +8,7 @@ import (
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"example.com/music-app/internal/authz"
+	"example.com/music-app/internal/realtime"
 	songservice "example.com/music-app/internal/songs"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -152,6 +153,7 @@ func (s *Service) SuggestSong(ctx context.Context, req *pb.SuggestSongRequest) (
 	if err != nil {
 		return nil, err
 	}
+	s.hub.Publish(realtime.Event(req.GetEventId()))
 	return &pb.SuggestSongResponse{Event: eventDTO(event), Queue: queueDto, Playback: playback}, nil
 }
 
@@ -193,6 +195,7 @@ func (s *Service) CastVote(ctx context.Context, req *pb.CastVoteRequest) (*pb.Ca
 	if err != nil {
 		return nil, err
 	}
+	s.hub.Publish(realtime.Event(req.GetEventId()))
 	return &pb.CastVoteResponse{Accepted: accepted, Queue: queueDto}, nil
 }
 
@@ -235,6 +238,7 @@ func (s *Service) RemoveQueueEntry(ctx context.Context, req *pb.RemoveQueueEntry
 	if err != nil {
 		return nil, err
 	}
+	s.hub.Publish(realtime.Event(req.GetEventId()))
 	return &pb.RemoveQueueEntryResponse{Event: eventDTO(event), Queue: queueDto}, nil
 }
 
@@ -361,6 +365,7 @@ func (s *Service) SetEventVoteLicense(ctx context.Context, req *pb.SetEventVoteL
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	s.hub.Publish(realtime.Event(req.GetEventId()))
 	return &pb.SetEventVoteLicenseResponse{Event: eventDTO(updated)}, nil
 }
 

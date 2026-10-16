@@ -7,6 +7,7 @@ import (
 	"time"
 
 	db "example.com/music-app/db/sqlc"
+	"example.com/music-app/internal/realtime"
 )
 
 // L'avancement automatique de la file : un minuteur par événement en direct
@@ -52,6 +53,7 @@ func (s *Service) EndOverdueEvents(ctx context.Context) (int, error) {
 	}
 	for _, id := range ids {
 		s.cancelAutoAdvance(id)
+		s.hub.Publish(realtime.Event(id))
 	}
 	return len(ids), nil
 }

@@ -35,16 +35,11 @@ class LiveEventPage extends StatefulWidget {
   /// [platformAudioOutput]: just_audio.
   final AudioOutput Function()? audio;
 
-  /// A parameter for tests: how often the queue and the playback are read
-  /// again ([LiveEventStore.pollEvery]).
-  final Duration pollEvery;
-
   const LiveEventPage({
     super.key,
     required this.publicId,
     this.now = DateTime.now,
     this.audio,
-    this.pollEvery = const Duration(seconds: 5),
   });
 
   @override
@@ -73,7 +68,6 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
       user.publicId,
       audio: widget.audio,
       now: widget.now,
-      pollEvery: widget.pollEvery,
     )..start();
   }
 

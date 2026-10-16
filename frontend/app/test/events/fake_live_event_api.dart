@@ -33,6 +33,10 @@ QueueEntry entry(String id,
 /// vote counts once, like the server's, and re-sorts [queued]. A suggestion
 /// joins [queued] with no votes, is refused like the server's when the song
 /// is queued or playing, and starts playing when nothing is.
+///
+/// watch ([watches] counts them) sends the state when listened to, then again
+/// on each [push]: someone else's change reaches the screen only when a test
+/// pushes it. [endWatches] drops every open stream (a server restart).
 class FakeLiveEventApi implements LiveEventApi {
   EventSummary eventSummary = home.event('e1');
   EventPlayback current = EventPlayback.idle(DateTime(2026, 10, 3, 21));
@@ -48,6 +52,27 @@ class FakeLiveEventApi implements LiveEventApi {
 
   int playbackReads = 0;
   int queueReads = 0;
+  int watches = 0;
+  final List<StreamController<LiveEventView>> _open = [];
+
+  /// The streams still listened to.
+  int get openWatches => _open.length;
+
+  /// What the server would push now to every open stream.
+  void push() {
+    for (final watch in [..._open]) {
+      watch.add(_view());
+    }
+  }
+
+  void endWatches() {
+    for (final watch in [..._open]) {
+      watch.close();
+    }
+  }
+
+  LiveEventView _view() =>
+      (event: eventSummary, playback: current, canControl: canControl, queue: queued);
 
   /// While set, queue reads wait for it, then answer with the queue as it
   /// was when they were asked: a slow read.
@@ -71,6 +96,26 @@ class FakeLiveEventApi implements LiveEventApi {
   Future<EventSummary> event(String eventPublicId, String viewerPublicId) async {
     _fail();
     return eventSummary;
+  }
+
+  @override
+  Stream<LiveEventView> watch(String eventPublicId, String viewerPublicId) {
+    watches++;
+    late final StreamController<LiveEventView> watch;
+    watch = StreamController(
+      onListen: () {
+        final error = failure;
+        if (error != null) {
+          watch.addError(error);
+          watch.close();
+          return;
+        }
+        _open.add(watch);
+        watch.add(_view());
+      },
+      onCancel: () => _open.remove(watch),
+    );
+    return watch.stream;
   }
 
   @override

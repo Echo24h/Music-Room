@@ -39,6 +39,10 @@ abstract interface class PlaylistApi {
   });
 }
 
+/// One state of a playlist as the viewer sees it: what openPlaylist answers,
+/// and what watchPlaylist sends.
+typedef PlaylistView = ({PlaylistDetails details, List<PlaylistEntry> songs, bool canEdit});
+
 /// What the playlist page needs from PlaylistService: one playlist, its
 /// songs, and the edits to them. Separate from [PlaylistApi] so the pages that
 /// only list playlists (and their fakes) do not grow with it.
@@ -55,8 +59,7 @@ abstract interface class PlaylistEditorApi {
   /// The same as [openPlaylist] at once, then again after every change anyone
   /// makes, for as long as it is listened to. Ends with NotFoundError when
   /// the viewer may no longer see the playlist (made private, deleted).
-  Stream<({PlaylistDetails details, List<PlaylistEntry> songs, bool canEdit})> watchPlaylist(
-      String publicId, String viewerPublicId);
+  Stream<PlaylistView> watchPlaylist(String publicId, String viewerPublicId);
 
   /// Appends the Deezer song [deezerId]. Throws ConflictError when it is
   /// already in the playlist, unless [allowDuplicate]: the server checks it
@@ -157,8 +160,7 @@ class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient>
   }
 
   @override
-  Stream<({PlaylistDetails details, List<PlaylistEntry> songs, bool canEdit})> watchPlaylist(
-          String publicId, String viewerPublicId) =>
+  Stream<PlaylistView> watchPlaylist(String publicId, String viewerPublicId) =>
       WatchPlaylistCommand(WatchPlaylistRequest(
         playlistPublicId: publicId,
         viewerPublicId: viewerPublicId,

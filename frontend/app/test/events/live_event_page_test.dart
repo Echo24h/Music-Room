@@ -64,10 +64,7 @@ void main() {
 
   // pump, not pumpAndSettle: the progress bar repaints on a timer while the
   // song plays, so the tree never settles.
-  Future<void> pumpPage(
-    WidgetTester tester, {
-    Duration pollEvery = const Duration(minutes: 10),
-  }) async {
+  Future<void> pumpPage(WidgetTester tester) async {
     // A phone-height screen: the default 800x600 puts the controls and the
     // queue below the fold, where the list does not build them.
     tester.view
@@ -85,7 +82,6 @@ void main() {
           publicId: 'e1',
           now: () => now,
           audio: () => FakeAudioOutput(),
-          pollEvery: pollEvery,
         ),
       ),
     ));
@@ -229,7 +225,7 @@ void main() {
     expect(find.text('Song q1'), findsOneWidget);
     expect(find.text('Song q2'), findsOneWidget);
     expect(find.text('Song q3'), findsOneWidget);
-    expect(api.queueReads, 1, reason: 'searching sends nothing');
+    expect((api.watches, api.queueReads), (1, 0), reason: 'searching sends nothing');
   });
 
   testWidgets('the search scrolls away, and comes back on scrolling up', (tester) async {
@@ -258,20 +254,19 @@ void main() {
     expect(find.text('Song q0'), findsNothing, reason: 'still mid-list');
   });
 
-  testWidgets("the queue is read again while open: others' votes show up", (tester) async {
-    await pumpPage(tester, pollEvery: const Duration(seconds: 5));
+  testWidgets("others' votes show up as the server pushes them", (tester) async {
+    await pumpPage(tester);
     expect(find.text('4'), findsOneWidget);
 
     api.queued = [entry('q1', votes: 9)];
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pump();
+    api.push();
+    await tester.pump(); // the push arrives
+    await tester.pump(); // the queue rebuilds
     expect(find.text('9'), findsOneWidget);
 
-    // Closed: no more reads.
+    // Closed: the stream is let go.
     await tester.pumpWidget(const SizedBox());
-    final reads = api.queueReads;
-    await tester.pump(const Duration(seconds: 20));
-    expect(api.queueReads, reads);
+    expect(api.openWatches, 0);
   });
 
   // --- Suggesting. Paused, so the banner's bar does not tick and the sheet's

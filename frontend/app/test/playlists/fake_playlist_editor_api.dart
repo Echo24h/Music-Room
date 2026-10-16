@@ -6,8 +6,6 @@ import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 
-typedef PlaylistView = ({PlaylistDetails details, List<PlaylistEntry> songs, bool canEdit});
-
 /// A 30-second song called [title], by "Artist of [title]".
 EventTrack song(int deezerId, String title) => EventTrack(
       deezerId: deezerId,

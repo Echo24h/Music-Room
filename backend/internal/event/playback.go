@@ -6,6 +6,7 @@ import (
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/realtime"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/grpc/codes"
@@ -102,6 +103,11 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64,
 	if err != nil {
 		return nil, nil, err
 	}
+	// Déclaré avant le Rollback, donc exécuté après lui : la transaction est
+	// close quand les WatchEvent relisent. Sur tous les chemins, échecs
+	// compris -- une relecture de trop ne coûte rien, et Next, l'auto-start
+	// d'une suggestion et le minuteur d'auto-advance passent tous par ici.
+	defer s.hub.Publish(realtime.Event(eventID))
 	defer tx.Rollback(ctx)
 
 	// `ended` est terminal (docs/permissions.md §13) : rien ne doit plus
@@ -245,6 +251,7 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	}
 	if !row.CurrentEntryID.Valid {
 		s.cancelAutoAdvance(req.GetEventId())
+		s.hub.Publish(realtime.Event(req.GetEventId()))
 		return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, event.Status, nil)}, nil
 	}
 	// The song goes out paused too, not only playing: without it, a paused
@@ -269,6 +276,7 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 		s.scheduleAutoAdvance(req.GetEventId(), remainingPlayback(row.PositionMs, song.DurationSeconds))
 	}
 	song = s.withFreshPreview(ctx, song)
+	s.hub.Publish(realtime.Event(req.GetEventId()))
 	return &pb.SetEventPlaybackResponse{Playback: playbackStateDTO(row, event.Status, &song)}, nil
 }
 

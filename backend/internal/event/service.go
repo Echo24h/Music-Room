@@ -14,6 +14,7 @@ import (
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/music_provider"
+	"example.com/music-app/internal/realtime"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc/codes"
@@ -27,6 +28,9 @@ type Service struct {
 	deezer *music_provider.DeezerClient
 	sched  *scheduler
 	authz  *authz.Client
+	// hub réveille les WatchEvent ouverts : chaque écriture qui réussit
+	// publie l'événement qu'elle a changé, après son commit.
+	hub *realtime.Hub
 }
 
 // NewService : le pool pour les lectures et la lecture en cours, le repository
@@ -35,8 +39,8 @@ type Service struct {
 // part du Repository (qui n'expose qu'Apply, l'écriture -- voir
 // playlist.Repository pour le même raisonnement) : seule GetMusicEvents s'en
 // sert, pour ListObjects.
-func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, authzClient *authz.Client) *Service {
-	return &Service{pool: pool, repo: repo, deezer: deezer, sched: newScheduler(), authz: authzClient}
+func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, authzClient *authz.Client, hub *realtime.Hub) *Service {
+	return &Service{pool: pool, repo: repo, deezer: deezer, sched: newScheduler(), authz: authzClient, hub: hub}
 }
 
 // beginTx démarre une transaction et retourne un Queries qui y est lié.

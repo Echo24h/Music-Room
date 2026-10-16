@@ -427,6 +427,15 @@ var policies = map[string]Policy{
 				Permission: authz.PermEventView, Resolve: true, NotFound: true},
 		},
 	},
+	// Checked when the stream opens; the handler checks can_view again before
+	// every send (docs/permissions.md §7).
+	"/music_room.v1.EventService/WatchEvent": {
+		CallerPublicIDField: "viewer_public_id",
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventView, Resolve: true, NotFound: true},
+		},
+	},
 	// No permission on event_public_id: it is only resolved for the
 	// handler's own use (fetching the event for the response, listing the
 	// queue) -- can_remove is asymmetric (the suggester OR the host/admin,
