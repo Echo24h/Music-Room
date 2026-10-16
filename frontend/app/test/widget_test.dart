@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
@@ -43,17 +41,10 @@ void main() {
   late SessionStore store;
   late FakePlaylistApi playlists;
 
-  // Connected once, in a zone that swallows its errors: AppNetwork.connect
-  // also opens a WebSocket to localhost:8080, and with no backend that fails
-  // asynchronously, inside whichever test happens to be running. Nothing here
-  // uses the network (the fakes replace it), only its SessionCredentials.
+  // Nothing here uses the network (the fakes replace it), only its
+  // SessionCredentials.
   setUpAll(() async {
-    final connected = Completer<AppNetwork>();
-    runZonedGuarded(
-      () => AppNetwork.connect().then(connected.complete),
-      (error, _) => debugPrint('Test network (no backend, expected): $error'),
-    );
-    appNetwork = await connected.future;
+    appNetwork = await AppNetwork.connect();
   });
 
   SessionStore newStore({OAuthBrowserFlow? oauth}) => SessionStore(

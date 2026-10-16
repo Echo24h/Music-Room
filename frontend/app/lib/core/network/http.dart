@@ -4,8 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:app/gen/openapi_client/lib/api.dart';
 import './grpc.dart';
 
-export 'websocket/websocket.dart';
-
 typedef NetworkService = HttpService;
 
 /// A concrete implementation of [RemoteService] managing a gRPC connection channel.

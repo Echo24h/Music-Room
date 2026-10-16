@@ -39,7 +39,6 @@ import (
 	"example.com/music-app/internal/playlist"
 	"example.com/music-app/internal/realtime"
 	"example.com/music-app/internal/services"
-	"github.com/gorilla/websocket"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc/credentials/insecure"
 
@@ -82,43 +81,6 @@ func runMigrations(dbURL string) error {
 
 	log.Println("Database schema is up to date!")
 	return nil
-}
-
-var upgrader = websocket.Upgrader{
-	ReadBufferSize:  1024,
-	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
-		// Allow all origins for development (restrict this in production)
-		return true
-	},
-}
-
-func handleWebSocket(w http.ResponseWriter, r *http.Request) {
-	conn, err := upgrader.Upgrade(w, r, nil)
-	if err != nil {
-		log.Printf("Failed to set websocket upgrade: %v", err)
-		return
-	}
-	defer conn.Close()
-
-	log.Println("Client connected via WebSocket")
-
-	for {
-		_, msg, err := conn.ReadMessage()
-		if err != nil {
-			log.Printf("WebSocket disconnected: %v", err)
-			break
-		}
-
-		log.Printf("Received message: %s", string(msg))
-
-		// Echo back or push notifications
-		err = conn.WriteMessage(websocket.TextMessage, msg)
-		if err != nil {
-			log.Printf("Error writing message: %v", err)
-			break
-		}
-	}
 }
 
 func main() {
@@ -222,8 +184,8 @@ func main() {
 	//
 	// Il est monte ici, sur le serveur gRPC, et couvre donc aussi la passerelle
 	// REST : grpc-gateway rappelle ce meme port en loopback et reexpedie le
-	// header Authorization. Ce qu'il ne couvre pas, c'est /ws, qui est un
-	// handler maison et ne voit aucun intercepteur.
+	// header Authorization. Les streams Watch* passent par lui aussi
+	// (interceptor.Stream).
 	sessionIdleDays := config.Getenv("APP_SESSION_IDLE_DAYS", 7)
 	authenticator := authn.NewAuthenticator(sessionRepo, tokenGen,
 		time.Duration(sessionIdleDays)*24*time.Hour)
@@ -338,9 +300,8 @@ func main() {
 		log.Fatalf("Failed to register gRPC-Gateway endpoint: %v", err)
 	}
 
-	// 3. Create top-level HTTP router to combine WebSocket and Gateway
+	// 3. Create top-level HTTP router around the Gateway
 	topMux := http.NewServeMux()
-	topMux.HandleFunc("/ws", handleWebSocket) // WebSocket endpoint
 	// Swagger UI + le spec OpenAPI lui-même (docs/todo.md §7), générés par
 	// buf depuis les mêmes .proto que le reste de l'API -- voir
 	// internal/apidocs.
@@ -358,7 +319,7 @@ func main() {
 	topMux.Handle(oauth.CallbackPath, oauthCallback)
 	topMux.Handle("/", gwmux) // gRPC-Gateway REST routes
 
-	log.Printf("HTTP Gateway and WebSocket server listening on %s", httpAddr)
+	log.Printf("HTTP Gateway listening on %s", httpAddr)
 	if err := http.ListenAndServe(httpAddr, topMux); err != nil {
 		log.Fatalf("failed to serve HTTP: %v", err)
 	}

@@ -1,6 +1,5 @@
 // package authn : resout un token de session en utilisateur.
-// pas de grpc, pas de sql. appele par l'intercepteur grpc et par le
-// handshake websocket.
+// pas de grpc, pas de sql. appele par l'intercepteur grpc.
 package authn
 
 import (
