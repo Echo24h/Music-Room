@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/features/event/presentation/widgets/event_tile.dart';
 import 'package:app/globals/app_router.dart';
 
 /// The Home events carousel. It opens on what is happening now; swiping right
@@ -108,7 +110,18 @@ class _EventCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _PhaseChip(label: _label(phase), live: phase == EventPhase.current),
+                Row(
+                  children: [
+                    _PhaseChip(
+                      label: _label(phase),
+                      live: phase == EventPhase.current && event.status != 'paused',
+                    ),
+                    const Spacer(),
+                    if (event.visibility == EventVisibility.private)
+                      const Icon(Icons.lock_outline,
+                          color: onCard, size: 20, semanticLabel: 'Private'),
+                  ],
+                ),
                 const Spacer(),
                 Text(
                   event.name,
@@ -135,7 +148,8 @@ class _EventCard extends StatelessWidget {
   String _label(EventPhase phase) {
     final format = DateFormat('d MMM · HH:mm');
     return switch (phase) {
-      EventPhase.current => event.status == 'paused' ? 'Paused' : 'Live now',
+      // Same words as the Events list: "Live · until 23:00", "Paused".
+      EventPhase.current => EventTile.when(event, now()),
       EventPhase.past => switch (event.endsAt ?? event.startsAt) {
           final at? => 'Ended ${DateFormat('d MMM').format(at)}',
           null => 'Ended',

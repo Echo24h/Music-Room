@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/playlist/playlist_summary.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
@@ -113,6 +114,21 @@ void main() {
       await tester.drag(find.byType(PageView), const Offset(400, 0));
       await tester.pumpAndSettle();
       expect(page(tester), 0);
+    });
+
+    testWidgets('a live card says until when, a paused one says so, a private one has a lock',
+        (tester) async {
+      events.events = [
+        event('live', status: 'live', endsAt: hours(2), visibility: EventVisibility.private),
+      ];
+      await pumpHome(tester);
+      expect(find.textContaining('Live · until'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+
+      events.events = [event('paused', status: 'paused')];
+      await pumpHome(tester);
+      expect(find.text('Paused'), findsOneWidget);
+      expect(find.byIcon(Icons.circle), findsNothing); // no red dot on a paused event
     });
 
     testWidgets('with nothing live, the middle card says so', (tester) async {
