@@ -142,7 +142,7 @@ void main() {
     await pumpPage(tester);
 
     expect(find.text('Public · Only invited people can edit'), findsOneWidget);
-    expect(find.text('You can view this playlist but not edit it.'), findsOneWidget);
+    expect(find.text('Only invited people can edit it. You can listen.'), findsOneWidget);
     expect(rowTitles(tester), ['Midnight City', 'Harder', 'Breathe']);
     expect(find.byTooltip('Add songs'), findsNothing);
     expect(find.byIcon(Icons.drag_handle), findsNothing);

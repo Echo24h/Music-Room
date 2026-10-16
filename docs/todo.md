@@ -85,7 +85,7 @@ Frontend:
   interceptor.
 - [ ] **Profile**: field visibility, avatar.
 - [ ] **Friends**: cancel a sent request.
-- [ ] **Playlist page**: invite, visibility / licence switches, rename, cover.
+- [ ] **Playlist page**: cover (the settings page has the rest: rename, visibility, licence, members).
 - [ ] **Track Vote**: `geolocator` for `location_time` events (votes and suggestions refused
   until then); host actions on event pages (edit, invite, licence); create form with
   `location_time` and playlist seeding.

@@ -3,6 +3,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:app/core/mapping/playlist.mapping.dart';
 import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
+import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/models/playlist/playlist_summary.dart';
 import 'package:app/core/network/app_network.dart';
@@ -77,10 +78,34 @@ abstract interface class PlaylistEditorApi {
       {required int afterEntryId});
 }
 
+/// What a playlist's settings page needs from PlaylistService: its people,
+/// and the changes its owner and admins make after creation. Separate from
+/// [PlaylistEditorApi] so the song editor and its fake do not grow with it.
+///
+/// [userPublicId] is the signed-in user, checked against the session by the
+/// server, which also decides who may do what (the owner and admins manage,
+/// invited people may invite, only the owner deletes); refusals throw its
+/// AppError.
+abstract interface class PlaylistSettingsApi {
+  /// The owner first, then admins, editors and viewers.
+  Future<List<PlaylistMember>> members(String publicId, String userPublicId);
+
+  Future<void> rename(String publicId, String name);
+
+  Future<void> setVisibility(String publicId, PlaylistVisibility visibility);
+
+  Future<void> setEditLicense(String publicId, EditLicense license);
+
+  /// Makes [inviteePublicId] an editor of the playlist.
+  Future<void> invite(String publicId, String userPublicId, String inviteePublicId);
+
+  Future<void> delete(String publicId);
+}
+
 /// Native gRPC implementation of [PlaylistApi] and [PlaylistEditorApi]. Built with the network's
 /// interceptors, so the session token is attached.
 class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient>
-    implements PlaylistApi, PlaylistEditorApi {
+    implements PlaylistApi, PlaylistEditorApi, PlaylistSettingsApi {
   @override
   final PlaylistServiceClient client;
 
@@ -204,6 +229,45 @@ class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient>
     ))(client);
     return _contents(response.playlist, response.songs);
   }
+
+  @override
+  Future<List<PlaylistMember>> members(String publicId, String userPublicId) async {
+    final response = await ListPlaylistMembersCommand(ListPlaylistMembersRequest(
+      playlistPublicId: publicId,
+      viewerPublicId: userPublicId,
+    ))(client);
+    return [for (final member in response.members) member.toMember()];
+  }
+
+  @override
+  Future<void> rename(String publicId, String name) =>
+      RenamePlaylistCommand(RenamePlaylistRequest(playlistPublicId: publicId, name: name))(client);
+
+  @override
+  Future<void> setVisibility(String publicId, PlaylistVisibility visibility) =>
+      SetPlaylistVisibilityCommand(SetPlaylistVisibilityRequest(
+        playlistPublicId: publicId,
+        visibility: visibility.wire,
+      ))(client);
+
+  @override
+  Future<void> setEditLicense(String publicId, EditLicense license) =>
+      SetPlaylistEditLicenseCommand(SetPlaylistEditLicenseRequest(
+        playlistPublicId: publicId,
+        editLicense: license.wire,
+      ))(client);
+
+  @override
+  Future<void> invite(String publicId, String userPublicId, String inviteePublicId) =>
+      InviteToPlaylistCommand(InviteToPlaylistRequest(
+        playlistPublicId: publicId,
+        inviterUserPublicId: userPublicId,
+        inviteeUserPublicId: inviteePublicId,
+      ))(client);
+
+  @override
+  Future<void> delete(String publicId) =>
+      DeletePlaylistCommand(DeletePlaylistRequest(playlistPublicId: publicId))(client);
 
   static PlaylistContents _contents(PlaylistDTO playlist, List<PlaylistSongDTO> songs) => (
         details: playlist.toDetails(),

@@ -276,7 +276,7 @@ Open one at `/playlists/<id>`. *Edit* is who may change the songs; *Rev.* is the
 | Campfire Songs | `5eed0002-0000-4000-8000-00000000000f` | Liam O'Connor | public | invited_only | 10 | Alex Martin (editor), Sarah Chen (editor) | 12 | no | Alex is editor |
 | Pop Radar | `5eed0002-0000-4000-8000-000000000010` | Gabrielle Moreau | private | everyone | 10 | Alex Martin (editor) | 10 | yes | Alex is editor |
 | Crate Diggers | `5eed0002-0000-4000-8000-000000000011` | riley.brown | public | invited_only | 24 | Alex Martin (editor), Aarav Patel (editor) | 31 | yes | Alex is editor |
-| 42 Coding Lo-fi | `5eed0002-0000-4000-8000-000000000012` | ytanaka | private | invited_only | 15 | Sarah Chen (editor), Alex Martin (viewer) | 15 | yes | Alex is viewer: the read-only page |
+| 42 Coding Lo-fi | `5eed0002-0000-4000-8000-000000000012` | ytanaka | private | invited_only | 15 | Sarah Chen (editor), Alex Martin (editor) | 15 | yes | Alex is invited: private, and he edits it |
 
 ### Friends' playlists (10)
 

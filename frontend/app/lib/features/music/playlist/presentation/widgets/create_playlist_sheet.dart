@@ -146,6 +146,8 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
                 onSelectionChanged:
                     _busy ? null : (picked) => setState(() => _editLicense = picked.single),
               ),
+              const SizedBox(height: 4),
+              Text(_editLicense.description, style: hint),
               if (error != null) ...[
                 const SizedBox(height: 16),
                 Text(

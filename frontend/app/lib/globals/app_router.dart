@@ -19,6 +19,7 @@ import 'package:app/pages/upcoming_event_page.dart';
 import 'package:app/pages/user_page.dart';
 import 'package:app/pages/settings_page.dart';
 import 'package:app/pages/playlist_detail_page.dart';
+import 'package:app/pages/playlist_settings_page.dart';
 import 'package:app/pages/permissions_page.dart';
 
 
@@ -73,6 +74,7 @@ String eventPathFor(EventSummary event, DateTime now) => switch (event.phaseAt(n
       EventPhase.upcoming => eventPath(event.publicId),
     };
 String playlistPath(String publicId) => '/playlists/$publicId';
+String playlistSettingsPath(String publicId) => '/playlists/$publicId/settings';
 String userPath(String publicId) => '/users/$publicId';
 
 /// The pages a signed-out user may see.
@@ -185,6 +187,10 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     GoRoute(
       path: '/playlists/:id',
       builder: (context, state) => PlaylistDetailPage(publicId: state.pathParameters['id']!),
+    ),
+    GoRoute(
+      path: '/playlists/:id/settings',
+      builder: (context, state) => PlaylistSettingsPage(publicId: state.pathParameters['id']!),
     ),
     GoRoute(
       path: friendsRoute,

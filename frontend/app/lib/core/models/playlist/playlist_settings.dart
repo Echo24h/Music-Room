@@ -18,13 +18,24 @@ enum PlaylistVisibility {
 /// [PlaylistVisibility]: on a private playlist "everyone" still means only
 /// the people who can see it, that is its members.
 enum EditLicense {
-  everyone('everyone', 'Anyone who can see it'),
-  invitedOnly('invited_only', 'Only people I invite');
+  everyone(
+    'everyone',
+    'Anyone who can see it',
+    'Anyone who can open it can add, move and remove songs.',
+  ),
+  invitedOnly(
+    'invited_only',
+    'Only invited people',
+    'Only the people invited to it can add, move and remove songs. Everyone else can listen.',
+  );
 
   final String wire;
   final String label;
 
-  const EditLicense(this.wire, this.label);
+  /// What the choice means, in a sentence, under the picker.
+  final String description;
+
+  const EditLicense(this.wire, this.label, this.description);
 
   /// Unknown or empty values read as [everyone], the server's default.
   static EditLicense fromWire(String value) =>

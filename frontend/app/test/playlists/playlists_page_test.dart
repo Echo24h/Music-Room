@@ -248,7 +248,7 @@ void main() {
       await tester.enterText(nameField(), '  Road trip ');
       await tap(tester, find.text('Private'));
       expect(find.text(PlaylistVisibility.private.description), findsOneWidget);
-      await tap(tester, find.text('Only people I invite'));
+      await tap(tester, find.text('Only invited people'));
       await tap(tester, find.widgetWithText(FilledButton, 'Create'));
 
       expect(playlists.created.single, (

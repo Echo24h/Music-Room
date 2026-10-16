@@ -1,6 +1,7 @@
 import 'package:app/core/mapping/event.mapping.dart';
 import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
+import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/models/playlist/playlist_summary.dart';
 import 'package:app/gen/music_room/v1/dto/playlist.pb.dart';
@@ -32,6 +33,18 @@ extension PlaylistDTOMapping on PlaylistDTO {
         songCount: songCount,
         totalDuration: Duration(seconds: totalDurationSeconds),
         revision: revision.toInt(),
+      );
+}
+
+extension PlaylistMemberDTOMapping on PlaylistMemberDTO {
+  /// [mediaUrl] turns the avatar's storage key into a URL; the default points
+  /// at the configured backend, tests pass their own.
+  PlaylistMember toMember({String Function(String storageKey) mediaUrl = AppConstants.mediaUrl}) =>
+      PlaylistMember(
+        publicId: userPublicId,
+        displayName: displayName,
+        avatarUrl: avatarStorageKey.isEmpty ? null : mediaUrl(avatarStorageKey),
+        role: PlaylistRole.fromWire(role),
       );
 }
 

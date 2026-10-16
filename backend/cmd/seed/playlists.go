@@ -124,8 +124,8 @@ func (w *World) buildPlaylists() {
 			group: groupShared, note: "Alex is editor"},
 		{owner: uIntra42, name: "42 Coding Lo-fi", desc: "Shh. Piscine in progress.",
 			vis: "private", license: "invited_only", age: 80 * day, cover: true, genres: []int64{173, 106}, size: 15,
-			viewers: []int{uAlex}, editors: []int{uSarah}, dupSong: none,
-			group: groupShared, note: "Alex is viewer: the read-only page"},
+			editors: []int{uSarah, uAlex}, dupSong: none,
+			group: groupShared, note: "Alex is invited: private, and he edits it"},
 	}
 
 	// --- friends' public playlists: 10 ------------------------------------------

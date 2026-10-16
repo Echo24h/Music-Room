@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
@@ -15,6 +16,7 @@ import 'package:app/features/music/playlist/presentation/playlist_error_messages
 import 'package:app/features/music/playlist/presentation/stores/playlist_editor_store.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
 import 'package:app/features/music/song/presentation/widgets/song_search_sheet.dart';
+import 'package:app/globals/app_router.dart';
 
 /// One playlist (`/playlists/:id`): its songs in order, and for those who
 /// may edit it, a + that opens a Deezer search to add songs, a handle on each
@@ -74,6 +76,15 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       await action();
     } on AppError catch (error) {
       _showMessage(playlistEditErrorMessage(error, kind), error: true);
+    }
+  }
+
+  /// Its name, visibility, licence and people. Closes this page too when the
+  /// playlist was deleted there.
+  Future<void> _openSettings() async {
+    final deleted = await context.push<bool>(playlistSettingsPath(widget.publicId));
+    if ((deleted ?? false) && mounted) {
+      context.pop();
     }
   }
 
@@ -157,6 +168,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
           valueListenable: _store.details,
           builder: (context, state, _) => Text(state.data?.name ?? 'Playlist'),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Playlist settings',
+            icon: const Icon(Icons.tune),
+            onPressed: _openSettings,
+          ),
+        ],
       ),
       // The song tapped below, playing (song_player_sheet.dart).
       bottomNavigationBar: const MiniPlayerBar(),
@@ -278,7 +296,13 @@ class _Header extends StatelessWidget {
                 ),
                 if (!canEdit) ...[
                   const SizedBox(height: 8),
-                  Text('You can view this playlist but not edit it.', style: muted),
+                  // Why there is no + and no drag handle.
+                  Text(
+                    playlist.editLicense == EditLicense.invitedOnly
+                        ? 'Only invited people can edit it. You can listen.'
+                        : 'You can listen to this playlist but not edit it.',
+                    style: muted,
+                  ),
                 ],
               ],
             ),

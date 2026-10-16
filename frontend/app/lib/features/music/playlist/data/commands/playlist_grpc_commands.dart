@@ -95,3 +95,63 @@ class MoveSongInPlaylistCommand extends RpcCallCommand<MoveSongInPlaylistRequest
   ) =>
       client.moveSongInPlaylist(request);
 }
+
+class ListPlaylistMembersCommand extends RpcCallCommand<ListPlaylistMembersRequest,
+    ListPlaylistMembersResponse, PlaylistServiceClient> {
+  const ListPlaylistMembersCommand(super.request);
+
+  @override
+  Future<ListPlaylistMembersResponse> execute(
+          PlaylistServiceClient client, ListPlaylistMembersRequest request) =>
+      client.listPlaylistMembers(request);
+}
+
+class RenamePlaylistCommand
+    extends RpcCallCommand<RenamePlaylistRequest, RenamePlaylistResponse, PlaylistServiceClient> {
+  const RenamePlaylistCommand(super.request);
+
+  @override
+  Future<RenamePlaylistResponse> execute(
+          PlaylistServiceClient client, RenamePlaylistRequest request) =>
+      client.renamePlaylist(request);
+}
+
+class SetPlaylistVisibilityCommand extends RpcCallCommand<SetPlaylistVisibilityRequest,
+    SetPlaylistVisibilityResponse, PlaylistServiceClient> {
+  const SetPlaylistVisibilityCommand(super.request);
+
+  @override
+  Future<SetPlaylistVisibilityResponse> execute(
+          PlaylistServiceClient client, SetPlaylistVisibilityRequest request) =>
+      client.setPlaylistVisibility(request);
+}
+
+class SetPlaylistEditLicenseCommand extends RpcCallCommand<SetPlaylistEditLicenseRequest,
+    SetPlaylistEditLicenseResponse, PlaylistServiceClient> {
+  const SetPlaylistEditLicenseCommand(super.request);
+
+  @override
+  Future<SetPlaylistEditLicenseResponse> execute(
+          PlaylistServiceClient client, SetPlaylistEditLicenseRequest request) =>
+      client.setPlaylistEditLicense(request);
+}
+
+class InviteToPlaylistCommand extends RpcCallCommand<InviteToPlaylistRequest,
+    InviteToPlaylistResponse, PlaylistServiceClient> {
+  const InviteToPlaylistCommand(super.request);
+
+  @override
+  Future<InviteToPlaylistResponse> execute(
+          PlaylistServiceClient client, InviteToPlaylistRequest request) =>
+      client.inviteToPlaylist(request);
+}
+
+class DeletePlaylistCommand
+    extends RpcCallCommand<DeletePlaylistRequest, DeletePlaylistResponse, PlaylistServiceClient> {
+  const DeletePlaylistCommand(super.request);
+
+  @override
+  Future<DeletePlaylistResponse> execute(
+          PlaylistServiceClient client, DeletePlaylistRequest request) =>
+      client.deletePlaylist(request);
+}

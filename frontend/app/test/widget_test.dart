@@ -32,6 +32,7 @@ import 'home/fake_home_apis.dart';
 import 'mocks/mock_flutter_secure_storage.dart';
 import 'music/fake_song_search_api.dart';
 import 'playlists/fake_playlist_editor_api.dart';
+import 'playlists/fake_playlist_settings_api.dart';
 import 'user/fake_social_api.dart';
 
 void main() {
@@ -94,6 +95,7 @@ void main() {
         eventInfoApi: FakeEventInfoApi(),
         playlistApi: playlists,
         playlistEditorApi: FakePlaylistEditorApi(),
+        playlistSettingsApi: FakePlaylistSettingsApi(FakePlaylistEditorApi()),
         songSearchApi: FakeSongSearchApi(),
         router: createAppRouter(store),
       ),
