@@ -37,13 +37,13 @@ def test_location_time_requires_venue_fields(api, make_user, create_event):
     assert status == 400
 
 
-def test_seeds_the_queue_from_a_source_playlist_and_starts_playing(
+def test_seeds_the_queue_from_a_source_playlist_and_stays_silent(
     api, make_user, make_song, create_event, auth_headers, eventually
 ):
     """CreateEvent(source_playlist_id=...) copie les morceaux d'une playlist
     existante dans la file de vote, ce qui la rend non-vide dès la création
-    -- et donc démarre la radio toute seule (autoStartIfIdle), sans qu'un
-    client ait besoin d'appeler PlayNextInEventQueue juste après."""
+    -- mais la radio ne démarre pas : elle attend que l'hôte appuie sur
+    lecture (docs/todo.md §4, D3)."""
     host = make_user()
     # Une playlist normale, créée via PlaylistService (V.2.3), avec deux
     # morceaux -- c'est elle que CreateEvent va copier dans la file de vote.
@@ -78,10 +78,9 @@ def test_seeds_the_queue_from_a_source_playlist_and_starts_playing(
     status, body = create_event(host, source_playlist_public_id=playlist_public_id)
     assert status == 200
     assert int(body["event"]["sourcePlaylistId"]) == playlist_id
-    # Le premier morceau copié est déjà en train de jouer (radio démarrée
-    # toute seule), le second attend son tour dans la file.
-    assert body["playback"] is not None
-    assert len(body["queue"]) == 1
+    # Rien ne joue : les deux morceaux copiés attendent dans la file.
+    assert body.get("playback") is None
+    assert len(body["queue"]) == 2
 
 
 def test_seeding_from_a_playlist_you_cannot_view_is_denied(

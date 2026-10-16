@@ -80,10 +80,10 @@ func (s *Service) PlayNextInEventQueue(ctx context.Context, req *pb.PlayNextInEv
 var errAlreadyPlaying = errors.New("event playback: already playing")
 
 // autoStartIfIdle démarre la lecture si la radio est silencieuse (aucun
-// morceau en cours), pour qu'un événement qui vient d'être créé ou dont la
-// file vient de se vider reparte tout seul dès qu'un morceau devient
-// disponible, sans qu'un client ait besoin d'appeler PlayNextInEventQueue à
-// la main. Ne fait jamais rien si un morceau est déjà en cours ou en pause :
+// morceau en cours), pour qu'un événement dont la file vient de se vider
+// reparte tout seul dès qu'un morceau est suggéré, sans qu'un client ait
+// besoin d'appeler PlayNextInEventQueue à la main. Ne fait jamais rien si un
+// morceau est déjà en cours ou en pause :
 // un simple ajout à la file ne doit jamais couper ce qui joue.
 func (s *Service) autoStartIfIdle(ctx context.Context, eventID, controllerUserID int64) *pb.EventPlaybackDTO {
 	playback, _, err := s.playNext(ctx, eventID, controllerUserID, true)

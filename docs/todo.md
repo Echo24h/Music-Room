@@ -41,7 +41,6 @@ Backend:
 - [ ] **Grants write every capability** (D5): `GrantDeviceControl` sets `can_play_pause`,
   `can_skip`, `can_seek` explicitly.
 - [ ] **`viewer_can_control` for delegates** (host-only today), once the speaker exists.
-- [ ] **Stop autostarting** (D3): remove `autoStartIfIdle` from `CreateEvent` (keep auto-advance).
 
 Frontend:
 

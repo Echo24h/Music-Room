@@ -91,16 +91,14 @@ func (s *Service) CreateEvent(ctx context.Context, req *pb.CreateEventRequest) (
 		return nil, databaseError(err)
 	}
 
-	// Seeded from a playlist: let the radio start playing right away instead
-	// of sitting silent until a client remembers to call
-	// PlayNextInEventQueue.
-	playback := s.autoStartIfIdle(ctx, created.ID, req.GetHostId())
-
+	// Pas de démarrage automatique, même seedé depuis une playlist : la radio
+	// ne part que quand l'hôte appuie sur lecture (docs/todo.md §4, D3).
+	// C'est ce geste qui fixera l'appareil qui joue le son (D1).
 	queueDto, err := s.listQueue(ctx, created.ID, req.GetHostId())
 	if err != nil {
 		return nil, err
 	}
-	return &pb.CreateEventResponse{Event: eventDTO(created), Queue: queueDto, Playback: playback}, nil
+	return &pb.CreateEventResponse{Event: eventDTO(created), Queue: queueDto}, nil
 }
 
 // SuggestSong ajoute un morceau à la file de vote en direct, en le récupérant

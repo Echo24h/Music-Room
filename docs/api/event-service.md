@@ -106,8 +106,9 @@ La "station de radio" : ce qui joue actuellement.
 ## `CreateEvent`
 
 Démarre une playlist en direct ; si `source_playlist_id` est fourni, la
-file de vote est initialisée avec les morceaux de cette playlist (et la
-radio démarre immédiatement si au moins un morceau a été chargé).
+file de vote est initialisée avec les morceaux de cette playlist. La radio
+reste silencieuse jusqu'à ce que l'hôte appuie sur lecture
+(`PlayNextInEventQueue`), même avec une file déjà remplie.
 
 **Request** (`CreateEventRequest`)
 
@@ -134,7 +135,7 @@ radio démarre immédiatement si au moins un morceau a été chargé).
 | --- | --- | --- |
 | `event` | `MusicEventDTO` | |
 | `queue` | `EventQueueEntryDTO[]` | Vide si `source_playlist_public_id` omis. |
-| `playback` | `EventPlaybackDTO` | Présent seulement si le chargement de la playlist source a démarré la radio ; absent (`null`) pour un événement qui démarre silencieux. |
+| `playback` | `EventPlaybackDTO` | Toujours absent (`null`) : un événement démarre silencieux. Gardé pour la compatibilité. |
 
 **Erreurs**
 

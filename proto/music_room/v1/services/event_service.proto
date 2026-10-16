@@ -346,8 +346,8 @@ message CreateEventRequest {
 message CreateEventResponse {
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
-  // Set when seeding the queue also started the radio (e.g. from a source
-  // playlist); absent for an event that starts silent.
+  // Always absent: an event starts silent, even seeded from a playlist, until
+  // the host presses play (PlayNextInEventQueue). Kept for wire compatibility.
   EventPlaybackDTO playback = 3;
 }
 
