@@ -69,8 +69,10 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `user_id` | `string` *(int64)* | |
+| `user_id` | `string` *(int64)* | Id interne ; les clients utilisent `user_public_id`. |
+| `user_public_id` | `string` (UUID) | Ouvre son profil (`UserService.GetUser`). |
 | `display_name` | `string` | |
+| `avatar_storage_key` | `string` | Vide sans photo ; servi sous `/media/`. |
 | `role` | `string` (`owner`\|`admin`\|`editor`\|`viewer`) | L'hôte est `owner` ; un invité via `InviteToEvent` est ajouté avec un autre rôle. |
 | `joined_at` | `string` *(int64)* | |
 

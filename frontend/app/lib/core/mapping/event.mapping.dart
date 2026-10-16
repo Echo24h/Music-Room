@@ -7,6 +7,7 @@ import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/gen/music_room/v1/dto/event.pb.dart';
 import 'package:app/gen/music_room/v1/dto/song.pb.dart';
 import 'package:app/gen/music_room/v1/services/event_service.pb.dart';
+import 'package:app/globals/app_constants.dart';
 
 // gRPC only for now: EventService is called natively, so there is no
 // V1MusicEventDTO (OpenAPI) mapper yet. Add one with the web source.
@@ -67,8 +68,13 @@ extension EventQueueEntryDTOMapping on EventQueueEntryDTO {
 }
 
 extension EventMemberDTOMapping on EventMemberDTO {
-  EventMember toMember() => EventMember(
+  /// [mediaUrl] turns the avatar's storage key into a URL; the default points
+  /// at the configured backend, tests pass their own.
+  EventMember toMember({String Function(String storageKey) mediaUrl = AppConstants.mediaUrl}) =>
+      EventMember(
         displayName: displayName,
+        publicId: userPublicId.isEmpty ? null : userPublicId,
+        avatarUrl: avatarStorageKey.isEmpty ? null : mediaUrl(avatarStorageKey),
         role: role,
         joinedAt: _time(joinedAt),
       );

@@ -2,12 +2,17 @@ import 'package:flutter/foundation.dart';
 
 import 'package:app/core/models/event/event_playback.dart';
 
-/// Someone invited to an event, or its host (ListEventMembers). The server
-/// sends a name only: no public id or picture yet, so the app cannot link to
-/// their profile or show their avatar.
+/// Someone invited to an event, or its host (ListEventMembers).
 @immutable
 class EventMember {
   final String displayName;
+
+  /// What opens their profile (`/users/:id`). Null only if the server sent
+  /// none.
+  final String? publicId;
+
+  /// Absolute URL of their picture, or null if they have none.
+  final String? avatarUrl;
 
   /// owner | admin | editor | viewer, as the server sends it. The host is
   /// the owner; an invited user is a viewer.
@@ -15,7 +20,13 @@ class EventMember {
 
   final DateTime? joinedAt;
 
-  const EventMember({required this.displayName, required this.role, this.joinedAt});
+  const EventMember({
+    required this.displayName,
+    required this.role,
+    this.publicId,
+    this.avatarUrl,
+    this.joinedAt,
+  });
 
   bool get isHost => role == 'owner';
 
@@ -23,11 +34,13 @@ class EventMember {
   bool operator ==(Object other) =>
       other is EventMember &&
       other.displayName == displayName &&
+      other.publicId == publicId &&
+      other.avatarUrl == avatarUrl &&
       other.role == role &&
       other.joinedAt == joinedAt;
 
   @override
-  int get hashCode => Object.hash(displayName, role, joinedAt);
+  int get hashCode => Object.hash(displayName, publicId, avatarUrl, role, joinedAt);
 }
 
 /// A song an event played (or skipped), for its recap.

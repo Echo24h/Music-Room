@@ -47,9 +47,12 @@ ON CONFLICT (event_id, user_id) DO NOTHING;
 
 -- "who is invited to this event" (the host included, as the 'owner' row).
 -- name: ListEventMembers :many
-SELECT m.user_id, u.display_name, m.role, m.joined_at
+SELECT m.user_id, u.public_id, u.display_name, img.storage_key AS avatar_storage_key,
+       m.role, m.joined_at
 FROM event_members m
 JOIN users u ON u.id = m.user_id
+LEFT JOIN user_profiles p ON p.user_id = u.id
+LEFT JOIN images img      ON img.id = p.avatar_image_id
 WHERE m.event_id = sqlc.arg('event_id')
 ORDER BY m.joined_at;
 

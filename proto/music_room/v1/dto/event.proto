@@ -38,10 +38,12 @@ message MusicEventDTO {
 // A member of an event: the host, or a user invited to a private event so
 // they can find it, suggest songs and vote (V.2.1 visibility management).
 message EventMemberDTO {
-  int64 user_id = 1; // internal id.
+  int64 user_id = 1; // internal id; clients use user_public_id.
   string display_name = 2;
   string role = 3; // owner | admin | editor | viewer
   int64 joined_at = 4; // unix seconds.
+  string user_public_id = 5; // the id to open their profile with (UserService.GetUser).
+  string avatar_storage_key = 6; // empty when they have no picture; served under /media/.
 }
 
 // One song in the live vote queue of an event.

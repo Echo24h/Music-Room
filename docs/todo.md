@@ -84,11 +84,11 @@ Frontend:
 - [ ] **Client metadata** (`x-platform`, `x-device-model`, `x-app-version`) via a second client
   interceptor.
 - [ ] **Profile**: field visibility, avatar.
-- [ ] **Friends**: cancel a sent request; event members need a public id to link to profiles.
+- [ ] **Friends**: cancel a sent request.
 - [ ] **Playlist page**: invite, visibility / licence switches, rename, cover.
 - [ ] **Track Vote**: `geolocator` for `location_time` events (votes and suggestions refused
-  until then); host actions on event pages (edit, invite, licence); `EventMemberDTO` public id +
-  avatar; create form with `location_time` and playlist seeding.
+  until then); host actions on event pages (edit, invite, licence); create form with
+  `location_time` and playlist seeding.
 - [ ] **Delegation**: see §4 frontend.
 - [ ] **Permissions page** (local-state toggles) wired to the real RPCs.
 - [ ] **Show it on Android** (subject: "either for Android or iOS"). The `:6080` phone is the

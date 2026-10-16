@@ -45,9 +45,9 @@ void main() {
       ..eventSummary =
           home.event('e1', startsAt: starts, endsAt: starts.add(const Duration(hours: 3)))
       ..guestList = const [
-        EventMember(displayName: 'Morpheus', role: 'owner'),
-        EventMember(displayName: 'Neo', role: 'viewer'),
-        EventMember(displayName: 'Trinity', role: 'viewer'),
+        EventMember(displayName: 'Morpheus', role: 'owner', publicId: 'u-morpheus'),
+        EventMember(displayName: 'Neo', role: 'viewer', publicId: 'u-neo'),
+        EventMember(displayName: 'Trinity', role: 'viewer', publicId: 'u-trinity'),
       ]
       ..queued = [entry('q1', votes: 3), entry('q2', votes: 1)];
   });
@@ -69,6 +69,10 @@ void main() {
         GoRoute(
           path: '/events/:id/live',
           builder: (context, state) => Text('live ${state.pathParameters['id']}'),
+        ),
+        GoRoute(
+          path: '/users/:id',
+          builder: (context, state) => Text('profile ${state.pathParameters['id']}'),
         ),
       ],
     );
@@ -116,5 +120,17 @@ void main() {
     await tester.tap(find.text('Join now'));
     await tester.pumpAndSettle();
     expect(find.text('live e1'), findsOneWidget);
+  });
+
+  testWidgets('the host and each guest open their profile', (tester) async {
+    await pumpPage(tester);
+    await tester.tap(find.text('Morpheus'));
+    await tester.pumpAndSettle();
+    expect(find.text('profile u-morpheus'), findsOneWidget);
+
+    await pumpPage(tester);
+    await tester.tap(find.byTooltip('Trinity'));
+    await tester.pumpAndSettle();
+    expect(find.text('profile u-trinity'), findsOneWidget);
   });
 }

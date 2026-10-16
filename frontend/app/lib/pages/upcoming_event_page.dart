@@ -235,6 +235,13 @@ class _People extends StatelessWidget {
     }
     final host = members.where((m) => m.isHost).firstOrNull;
     final guests = members.where((m) => !m.isHost).toList();
+    void open(EventMember member) {
+      final id = member.publicId;
+      if (id != null) {
+        context.push(userPath(id));
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -242,9 +249,10 @@ class _People extends StatelessWidget {
           const EventSectionTitle('Host'),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: UserAvatar(url: null, name: host.displayName),
+            leading: UserAvatar(url: host.avatarUrl, name: host.displayName),
             title: Text(host.displayName),
             subtitle: const Text('Hosting'),
+            onTap: host.publicId == null ? null : () => open(host),
           ),
         ],
         const EventSectionTitle('Who is coming'),
@@ -253,7 +261,7 @@ class _People extends StatelessWidget {
               ? 'No one invited yet.'
               : 'No one invited yet. It is public: anyone can join in.')
         else ...[
-          MemberAvatarRow(members: guests),
+          MemberAvatarRow(members: guests, onOpen: open),
           const SizedBox(height: 8),
           EventNote(guests.map((m) => m.displayName).join(', ')),
         ],

@@ -138,13 +138,14 @@ class _StatTile extends StatelessWidget {
   }
 }
 
-/// The first [max] [members] as overlapping initials, and "+N" for the rest.
-/// Initials only: the server sends no picture with a member.
+/// The first [max] [members] as overlapping pictures (initials when they have
+/// none), and "+N" for the rest. Tapping one calls [onOpen] with them.
 class MemberAvatarRow extends StatelessWidget {
   final List<EventMember> members;
   final int max;
+  final ValueChanged<EventMember>? onOpen;
 
-  const MemberAvatarRow({super.key, required this.members, this.max = 6});
+  const MemberAvatarRow({super.key, required this.members, this.max = 6, this.onOpen});
 
   static const _radius = 20.0;
   static const _step = 28.0;
@@ -165,7 +166,10 @@ class MemberAvatarRow extends StatelessWidget {
               left: i * _step,
               child: Tooltip(
                 message: member.displayName,
-                child: _Ring(child: UserAvatar(url: null, name: member.displayName)),
+                child: GestureDetector(
+                  onTap: onOpen == null || member.publicId == null ? null : () => onOpen!(member),
+                  child: _Ring(child: UserAvatar(url: member.avatarUrl, name: member.displayName)),
+                ),
               ),
             ),
           if (rest > 0)
