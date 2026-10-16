@@ -232,7 +232,18 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
         return FormPage(
           formKey: _formKey,
           maxWidth: 480,
-          appBar: AppBar(title: const Text('Profile'), centerTitle: true),
+          appBar: AppBar(
+            title: const Text('Profile'),
+            centerTitle: true,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.logout_rounded),
+                tooltip: 'Log out',
+                // The router sends the user to /login once the session is gone.
+                onPressed: () => context.read<SessionStore>().logout(),
+              ),
+            ],
+          ),
           children: [
             if (profile != null)
               ..._form(profile)

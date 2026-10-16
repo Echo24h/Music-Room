@@ -5,7 +5,7 @@ import 'package:app/features/user/presentation/widgets/profile_button.dart';
 import 'package:app/globals/app_router.dart';
 
 /// The top bar of each tab's first page: the user's profile on the left,
-/// settings on the right.
+/// delegation (who may control the music) on the right.
 ///
 /// Each tab page puts it in its own Scaffold rather than MainShell owning one
 /// bar for all, so a page pushed inside a tab can have its own bar (with a
@@ -25,9 +25,9 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
       title: const Align(alignment: Alignment.centerLeft, child: ProfileButton()),
       actions: [
         IconButton(
-          icon: const Icon(Icons.settings_outlined),
-          tooltip: 'Settings',
-          onPressed: () => context.push(settingsRoute),
+          icon: const Icon(Icons.devices_rounded),
+          tooltip: 'Delegation',
+          onPressed: () => context.push(delegationRoute),
         ),
       ],
     );

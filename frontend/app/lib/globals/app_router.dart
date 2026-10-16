@@ -16,11 +16,10 @@ import 'package:app/pages/playlists_page.dart';
 import 'package:app/pages/profile_page.dart';
 import 'package:app/pages/upcoming_event_page.dart';
 import 'package:app/pages/user_page.dart';
-import 'package:app/pages/settings_page.dart';
+import 'package:app/pages/delegation_page.dart';
 import 'package:app/pages/playlist_detail_page.dart';
 import 'package:app/pages/playlist_settings_page.dart';
 import 'package:app/pages/event_settings_page.dart';
-import 'package:app/pages/permissions_page.dart';
 
 
 // Note:
@@ -45,7 +44,7 @@ const registerRoute = '/register';
 const forgotPasswordRoute = '/forgot-password';
 const verifyEmailRoute = '/verify-email';
 const profileRoute = '/profile';
-const settingsRoute = '/settings';
+const delegationRoute = '/delegation';
 
 // The four tabs of MainShell, in bottom-bar order. homeRoute is where the app
 // lands at launch and after signing in.
@@ -162,8 +161,8 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
       builder: (context, state) => const VerifyEmailPage(),
     ),
     GoRoute(
-      path: settingsRoute,
-      builder: (context, state) => const SettingsPage(),
+      path: delegationRoute,
+      builder: (context, state) => const DelegationPage(),
     ),
     GoRoute(
       path: profileRoute,
@@ -198,10 +197,6 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     GoRoute(
       path: '/users/:id',
       builder: (context, state) => UserPage(publicId: state.pathParameters['id']!),
-    ),
-    GoRoute(
-      path: '/permissions',
-      builder: (context, state) => const PermissionsPage(),
     ),
   ],
 );
