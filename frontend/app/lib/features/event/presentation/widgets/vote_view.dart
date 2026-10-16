@@ -226,7 +226,11 @@ class _NowPlayingBanner extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        track?.artist ?? 'The most-voted song plays next',
+                        // Nothing starts on its own: the host's play does.
+                        track?.artist ??
+                            (playsHere
+                                ? 'Press play to start the most-voted song'
+                                : 'Waiting for the host to press play'),
                         style: muted,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

@@ -42,4 +42,10 @@ void main() {
     expect(EventTile.when(live(playback: 'idle'), now), 'No music · until 23:00');
     expect(live(playback: 'idle').isPlayingAt(now), isFalse);
   });
+
+  test('an event in its times whose host has not pressed play reads Not started', () {
+    final waiting = live(status: 'scheduled', playback: 'idle');
+    expect(EventTile.when(waiting, now), 'Not started · until 23:00');
+    expect(waiting.isPlayingAt(now), isFalse);
+  });
 }

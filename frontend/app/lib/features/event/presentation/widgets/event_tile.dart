@@ -43,12 +43,16 @@ class EventTile extends StatelessWidget {
   }
 
   /// What the subtitle says: for an event running now, whether it is live,
-  /// paused or out of songs, and until when; otherwise when it runs ([dates]).
+  /// paused, not started yet (the host has not pressed play) or out of songs,
+  /// and until when; otherwise when it runs ([dates]).
   static String when(EventSummary event, DateTime now) {
     if (event.phaseAt(now) != EventPhase.current) {
       return dates(event);
     }
     final state = switch (event) {
+      // Within its planned times, but the first song has not played: a
+      // scheduled event turns live only when the host presses play.
+      _ when event.status == 'scheduled' => 'Not started',
       _ when event.status == 'paused' || event.playback == 'paused' => 'Paused',
       _ when event.playback == 'idle' => 'No music',
       _ => 'Live',

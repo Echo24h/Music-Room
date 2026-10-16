@@ -31,7 +31,7 @@ void main() {
   DateTime at(int day, int hour) => DateTime(2026, 10, day, hour);
 
   final all = [
-    event('live', startsAt: at(15, 19), endsAt: at(15, 23)),
+    event('live', status: 'live', startsAt: at(15, 19), endsAt: at(15, 23)),
     event('paused', status: 'paused', visibility: EventVisibility.private),
     event('later', startsAt: at(20, 18), endsAt: at(21, 2)),
     event('next', startsAt: at(16, 20), endsAt: at(16, 23)),

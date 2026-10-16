@@ -412,6 +412,7 @@ void main() {
     expect(find.byType(SuggestSongSheet), findsNothing);
     expect(find.text('One More Time'), findsOneWidget, reason: 'in the queue');
     expect(find.text('Nothing is playing yet'), findsOneWidget);
+    expect(find.text('Waiting for the host to press play'), findsOneWidget);
   });
 
   testWidgets('the person in control gets the player, and can switch to the vote page',
