@@ -453,3 +453,20 @@ WHERE public_id = $1
 SELECT id
 FROM event_queue_entries
 WHERE public_id = $1;
+
+-- The events whose auto-advance timer must be armed again at boot: the timers
+-- live in memory (internal/event/scheduler.go), so a restart loses them all and
+-- every playing event would stay on its song past the end. remaining_ms is how
+-- much of the current song is left now, from the playhead as of updated_at
+-- (what clients extrapolate from too); negative when it is already over.
+-- name: ListPlayingEvents :many
+SELECT p.event_id,
+       (s.duration_seconds::bigint * 1000 - p.position_ms
+        - (EXTRACT(EPOCH FROM (NOW() - p.updated_at)) * 1000)::bigint)::bigint AS remaining_ms
+FROM event_playback_states p
+JOIN events e ON e.id = p.event_id
+JOIN event_queue_entries q ON q.id = p.current_entry_id
+JOIN songs s ON s.id = q.song_id
+WHERE NOT p.is_paused
+  AND e.status = 'live'
+  AND e.deleted_at IS NULL;

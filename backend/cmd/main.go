@@ -265,7 +265,14 @@ func main() {
 	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore, fgaClient))
 
 	// Create an EventService instance (Music Track Vote / live playlist)
-	pb.RegisterEventServiceServer(grpcServer, event.NewService(pool, eventRepo, deezerClient, fgaClient))
+	eventSvc := event.NewService(pool, eventRepo, deezerClient, fgaClient)
+	// The auto-advance timers live in memory: arm again those a restart lost.
+	if rearmed, err := eventSvc.RearmAutoAdvance(ctx); err != nil {
+		log.Printf("event: could not re-arm the auto-advance timers: %v", err)
+	} else {
+		log.Printf("event: re-armed the auto-advance timer of %d playing event(s)", rearmed)
+	}
+	pb.RegisterEventServiceServer(grpcServer, eventSvc)
 
 	// Create a DelegationService instance (Music Control Delegation)
 	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool, delegationRepo))

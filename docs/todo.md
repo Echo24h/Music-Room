@@ -299,10 +299,11 @@ already describes (`position_ms` as of `updated_at`, so a client computes the pl
   seeded queue `played`, 30 s a song, before anyone joins. Keep auto-advance from one song to
   the next once the host has started. Pressing play is also the natural `scheduled → live`
   transition from §3, if that lands.
-- [ ] **Timers are not re-armed at boot.** `scheduler.go` keeps them in memory; after a backend
-  restart a playing event stays "playing" with a playhead drifting past the song's end until
-  someone presses Next. On boot, scan `event_playback_states` where `current_entry_id IS NOT
-  NULL AND NOT is_paused` and schedule each (or advance it if already past the end).
+- [x] **Timers are not re-armed at boot.** Fixed 2026-10-16: `scheduler.go` keeps them in
+  memory, so after a backend restart a playing event stayed on its song past the end (30/30)
+  until someone pressed Next. `RearmAutoAdvance` (`internal/event/scheduler.go`, called from
+  `cmd/main.go`) schedules every live, unpaused event for what is left of its song
+  (`ListPlayingEvents`), or advances it at once if the song is already over.
 - [x] Optional, §3: `events.status` checked before a playback command (`live` / `paused`). Fait
   avec la state machine (branche `feat/event`): `SetEventPlayback` refuse hors `live`/`paused`
   (`internal/event/playback.go`), `PlayNextInEventQueue`/l'auto-advance refusent sur `ended`

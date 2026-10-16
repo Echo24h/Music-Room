@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	db "example.com/music-app/db/sqlc"
 )
 
 // L'avancement automatique de la file : un minuteur par événement en direct
@@ -35,6 +37,23 @@ func (s *Service) cancelAutoAdvance(eventID int64) {
 		t.Stop()
 		delete(s.sched.timers, eventID)
 	}
+}
+
+// RearmAutoAdvance réarme, au démarrage, le minuteur de chaque événement en
+// direct qui joue un morceau : les minuteurs vivent en mémoire, un redémarrage
+// du backend les perd tous, et sans eux chaque événement resterait sur son
+// morceau une fois celui-ci fini (barre à 30/30) jusqu'à un Next manuel. Un
+// morceau déjà terminé passe au suivant tout de suite. Renvoie le nombre
+// d'événements réarmés.
+func (s *Service) RearmAutoAdvance(ctx context.Context) (int, error) {
+	rows, err := db.New(s.pool).ListPlayingEvents(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, row := range rows {
+		s.scheduleAutoAdvance(row.EventID, max(0, time.Duration(row.RemainingMs)*time.Millisecond))
+	}
+	return len(rows), nil
 }
 
 // autoAdvance tourne dans la goroutine du minuteur : aucune requête cliente
