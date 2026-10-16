@@ -97,14 +97,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('opens on Current: what runs now, with when and who can see it', (tester) async {
+  testWidgets('opens on Current: what runs now, live until when, or paused', (tester) async {
     await pumpPage(tester);
 
     expect(selected(tester, 'Current'), isTrue);
     expect(shown(tester), ['paused', 'live']);
     expect(find.text('Event live'), findsOneWidget);
-    expect(find.text('Thu 15 Oct · 19:00 – 23:00 · Public'), findsOneWidget);
-    expect(find.text('No date set · Private'), findsOneWidget);
+    expect(find.text('Live · until 23:00'), findsOneWidget);
+    expect(find.text('Paused'), findsOneWidget);
     expect(find.byIcon(Icons.lock_outline), findsOneWidget); // on the private one only
   });
 
@@ -115,7 +115,7 @@ void main() {
     expect(selected(tester, 'Upcoming'), isTrue);
     expect(selected(tester, 'Current'), isFalse);
     expect(shown(tester), ['next', 'later']);
-    expect(find.text('20 Oct 18:00 – 21 Oct 02:00 · Public'), findsOneWidget);
+    expect(find.text('20 Oct 18:00 – 21 Oct 02:00'), findsOneWidget);
 
     await tap(tester, pill('Previous'));
     expect(shown(tester), ['past']);
@@ -272,7 +272,7 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, pill('Upcoming'));
       expect(shown(tester), ['new-1', 'next', 'later']);
-      expect(find.text('15 Oct 21:00 – 16 Oct 00:00 · Private'), findsOneWidget);
+      expect(find.text('15 Oct 21:00 – 16 Oct 00:00'), findsOneWidget);
     });
 
     testWidgets('a refusal keeps the form open with the message and what was typed',

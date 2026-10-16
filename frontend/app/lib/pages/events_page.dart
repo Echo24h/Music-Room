@@ -21,8 +21,8 @@ import 'package:app/pages/main_app_bar.dart';
 /// the Playlists tab: arriving through the tab bar, which always goes to
 /// `/events`, shows Current, and changing pills keeps the loaded events.
 ///
-/// Today the list holds only the events the user hosts: GetMusicEvents does
-/// not list the ones they were invited to yet (docs/todo.md §3).
+/// The list holds every event the user may see: theirs, the ones they were
+/// invited to, and public ones (GetMusicEvents, ListObjects(can_view)).
 class EventsPage extends StatefulWidget {
   final EventFilter filter;
 

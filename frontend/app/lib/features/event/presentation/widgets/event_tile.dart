@@ -7,8 +7,8 @@ import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/globals/app_router.dart';
 
 /// One row of the Events tab: a calendar leaf with the start day, the name,
-/// when it runs and who can see it. Tapping opens the screen for its phase
-/// ([eventPathFor]).
+/// and when it runs -- "● Live · until 23:00" while it does. A lock marks a
+/// private one. Tapping opens the screen for its phase ([eventPathFor]).
 class EventTile extends StatelessWidget {
   final EventSummary event;
 
@@ -39,36 +39,65 @@ class EventTile extends StatelessWidget {
     return '${full.format(starts)} – ${full.format(ends)}';
   }
 
+  /// What the subtitle says: for an event running now, that it is live (or
+  /// paused) and until when; otherwise when it runs ([dates]).
+  static String when(EventSummary event, DateTime now) {
+    if (event.phaseAt(now) != EventPhase.current) {
+      return dates(event);
+    }
+    if (event.status == 'paused') {
+      return 'Paused';
+    }
+    return switch (event.endsAt) {
+      final ends? => 'Live · until ${DateFormat('HH:mm').format(ends)}',
+      null => 'Live now',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final private = event.visibility == EventVisibility.private;
+    final live = event.phaseAt(now) == EventPhase.current && event.status != 'paused';
     return ListTile(
-      leading: _DateLeaf(
-        start: event.startsAt,
-        live: event.phaseAt(now) == EventPhase.current,
-      ),
+      leading: _DateLeaf(start: event.startsAt),
       title: Text(event.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text('${dates(event)} · ${event.visibility.label}'),
+      subtitle: Row(
+        children: [
+          if (live) ...[
+            const Icon(Icons.circle, size: 8, color: Colors.redAccent),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(
+              when(event, now),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: live ? TextStyle(color: theme.colorScheme.onSurface) : null,
+            ),
+          ),
+        ],
+      ),
       trailing: private ? const Icon(Icons.lock_outline, semanticLabel: 'Private') : null,
       onTap: () => context.push(eventPathFor(event, now)),
     );
   }
 }
 
-/// A 56 px calendar leaf: the start's month over its day, in the primary
-/// colour while the event is live. An event icon when there is no start.
+/// A 56 px calendar leaf: the start's month over its day, in soft colours (a
+/// list of them stays light; the subtitle says what is live). An event icon
+/// when there is no start.
 class _DateLeaf extends StatelessWidget {
   final DateTime? start;
-  final bool live;
 
-  const _DateLeaf({required this.start, required this.live});
+  const _DateLeaf({required this.start});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final background = live ? scheme.primary : scheme.surfaceContainerHighest;
-    final foreground = live ? scheme.onPrimary : scheme.onSurfaceVariant;
+    final background = scheme.surfaceContainerHighest;
+    final foreground = scheme.onSurfaceVariant;
     final start = this.start;
     return Container(
       width: 56,
