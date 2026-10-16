@@ -188,27 +188,14 @@ void main() {
       expect(playlists.calls.where((c) => c == 'library'), hasLength(1));
     });
 
-    testWidgets('the Events tab always opens on Current', (tester) async {
+    testWidgets('the Events tab is one list, with no pills to pick from', (tester) async {
       await pumpApp(tester);
       await signIn(tester);
-      Future<void> tapTab(String label) async {
-        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
-        await tester.pumpAndSettle();
-      }
-
-      bool selected(String label) =>
-          tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label)).selected;
-
-      await tapTab('Events');
-      expect(selected('Current'), isTrue);
-
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Upcoming'));
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Events')));
       await tester.pumpAndSettle();
-      expect(selected('Upcoming'), isTrue);
 
-      await tapTab('Home');
-      await tapTab('Events');
-      expect(selected('Current'), isTrue);
+      expect(find.widgetWithText(FilledButton, 'Create event'), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNothing);
     });
 
     testWidgets('the profile button opens the profile full screen; back returns to the tab',

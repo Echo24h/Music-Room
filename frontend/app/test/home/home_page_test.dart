@@ -101,34 +101,30 @@ void main() {
     double page(WidgetTester tester) =>
         tester.widget<PageView>(find.byType(PageView)).controller!.page!;
 
-    testWidgets('opens on the live event; swipe left for upcoming, right for past', (tester) async {
+    testWidgets('opens on the live event; swipe left for upcoming; ended ones are left out',
+        (tester) async {
       await pumpHome(tester);
-      expect(page(tester), 1); // past, [live], next
+      expect(page(tester), 0); // [live], next
+      expect(find.text('Event past'), findsNothing);
 
       await tester.drag(find.byType(PageView), const Offset(-400, 0));
       await tester.pumpAndSettle();
-      expect(page(tester), 2);
-
-      await tester.drag(find.byType(PageView), const Offset(400, 0));
-      await tester.pumpAndSettle();
-      await tester.drag(find.byType(PageView), const Offset(400, 0));
-      await tester.pumpAndSettle();
-      expect(page(tester), 0);
+      expect(page(tester), 1);
     });
 
-    testWidgets('a live card says until when, a paused one says so, a private one has a lock',
+    testWidgets('a running card says until when, with no status; a private one has a lock',
         (tester) async {
       events.events = [
         event('live', status: 'live', endsAt: hours(2), visibility: EventVisibility.private),
       ];
       await pumpHome(tester);
-      expect(find.textContaining('Live · until'), findsOneWidget);
+      expect(find.textContaining('Until '), findsOneWidget);
       expect(find.byIcon(Icons.lock_outline), findsOneWidget);
 
       events.events = [event('paused', status: 'paused')];
       await pumpHome(tester);
-      expect(find.text('Paused'), findsOneWidget);
-      expect(find.byIcon(Icons.circle), findsNothing); // no red dot on a paused event
+      expect(find.textContaining('Paused'), findsNothing);
+      expect(find.byIcon(Icons.circle), findsNothing); // no red dot
     });
 
     testWidgets('with nothing live, the middle card says so', (tester) async {
@@ -136,7 +132,7 @@ void main() {
       await pumpHome(tester);
 
       expect(find.text('Nothing live right now'), findsOneWidget);
-      expect(page(tester), 1);
+      expect(page(tester), 0);
     });
 
     testWidgets('tapping an event opens the screen for its phase, as the Events tab does',

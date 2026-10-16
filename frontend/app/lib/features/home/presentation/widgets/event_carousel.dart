@@ -62,14 +62,12 @@ class _EventCarouselState extends State<EventCarousel> {
   }
 
   static PageController _controllerFor(EventTimeline timeline) =>
-      PageController(viewportFraction: 0.88, initialPage: timeline.past.length);
+      PageController(viewportFraction: 0.88);
 
   @override
   Widget build(BuildContext context) {
     final timeline = widget.timeline;
     final cards = <Widget>[
-      for (final event in timeline.past)
-        _EventCard(event: event, now: widget.now, onReturn: widget.onReturn),
       if (timeline.current.isEmpty)
         const _NothingLiveCard()
       else
@@ -129,10 +127,7 @@ class _EventCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    _PhaseChip(
-                      label: _label(phase),
-                      live: event.isPlayingAt(now()),
-                    ),
+                    _PhaseChip(label: _label(phase)),
                     const Spacer(),
                     if (event.visibility == EventVisibility.private)
                       const Icon(Icons.lock_outline,
@@ -181,9 +176,8 @@ class _EventCard extends StatelessWidget {
 
 class _PhaseChip extends StatelessWidget {
   final String label;
-  final bool live;
 
-  const _PhaseChip({required this.label, required this.live});
+  const _PhaseChip({required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -193,16 +187,7 @@ class _PhaseChip extends StatelessWidget {
         color: Colors.black.withValues(alpha: 0.25),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (live) ...[
-            const Icon(Icons.circle, size: 8, color: Colors.redAccent),
-            const SizedBox(width: 6),
-          ],
-          Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-        ],
-      ),
+      child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
     );
   }
 }

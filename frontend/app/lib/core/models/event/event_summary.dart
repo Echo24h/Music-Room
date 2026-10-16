@@ -31,10 +31,6 @@ class EventSummary {
   /// [VoteLicense], which leaves out location_time on purpose.
   final String voteLicense;
 
-  /// What its player is doing: playing | paused | idle (no song), as the
-  /// server sends it in lists; empty when the answer did not say.
-  final String playback;
-
   /// Where votes count from, for a place-and-time event; null otherwise.
   final EventVenue? venue;
 
@@ -48,18 +44,9 @@ class EventSummary {
     this.endsAt,
     this.visibility = EventVisibility.public,
     this.voteLicense = 'everyone',
-    this.playback = '',
     this.venue,
   });
 
-  /// Whether music is actually playing now: the event is on, not paused
-  /// (as an event or as a player), and has a song. An unknown [playback]
-  /// counts as playing.
-  bool isPlayingAt(DateTime now) =>
-      phaseAt(now) == EventPhase.current &&
-      status != 'paused' &&
-      playback != 'paused' &&
-      playback != 'idle';
 
   /// The status wins when it is decisive (live or paused is happening, ended
   /// is over); otherwise the planned times decide, and an event with no times
@@ -95,12 +82,11 @@ class EventSummary {
       other.createdAt == createdAt &&
       other.visibility == visibility &&
       other.voteLicense == voteLicense &&
-      other.playback == playback &&
       other.venue == venue;
 
   @override
   int get hashCode => Object.hash(publicId, name, description, status, startsAt, endsAt,
-      createdAt, visibility, voteLicense, playback, venue);
+      createdAt, visibility, voteLicense, venue);
 }
 
 /// Events in carousel order: [past] (oldest first), [current], [upcoming]
@@ -139,32 +125,20 @@ class EventTimeline {
   bool get isEmpty => past.isEmpty && current.isEmpty && upcoming.isEmpty;
 }
 
-/// The Events tab's pills, one per [EventPhase], in the order they show.
-/// Current comes first and is the default: what is happening now is what the
-/// tab is for.
+/// The Events tab's two parts, in the order they show: what runs now, then
+/// what is coming. Ended events are not listed anywhere.
 enum EventFilter {
-  current('Current', EventPhase.current),
-  upcoming('Upcoming', EventPhase.upcoming),
-  previous('Previous', EventPhase.past);
+  current('Happening now', EventPhase.current),
+  upcoming('Coming up', EventPhase.upcoming);
 
   final String label;
   final EventPhase phase;
 
   const EventFilter(this.label, this.phase);
 
-  /// The `filter` query parameter: none for [current], the default.
-  String? get queryValue => this == current ? null : name;
-
-  /// An unknown or missing value is [current].
-  static EventFilter fromQuery(String? value) =>
-      values.firstWhere((f) => f.name == value, orElse: () => current);
-
-  /// The [events] under this pill as of [now], in list order:
-  ///  - current: the one ending soonest first;
-  ///  - upcoming: the one starting soonest first;
-  ///  - previous: the most recent first (the Home carousel shows them the
-  ///    other way round, oldest at the far left).
-  /// An event with no times falls back on when it was created.
+  /// The [events] in this part as of [now], in list order: current, the one
+  /// ending soonest first; upcoming, the one starting soonest first. An event
+  /// with no times falls back on when it was created.
   List<EventSummary> pick(Iterable<EventSummary> events, DateTime now) {
     final picked = events.where((e) => e.phaseAt(now) == phase).toList();
     switch (this) {
@@ -172,9 +146,6 @@ enum EventFilter {
         picked.sort((a, b) => (a.endsAt ?? a.createdAt).compareTo(b.endsAt ?? b.createdAt));
       case upcoming:
         picked.sort((a, b) => (a.startsAt ?? a.createdAt).compareTo(b.startsAt ?? b.createdAt));
-      case previous:
-        picked.sort((a, b) => (b.endsAt ?? b.startsAt ?? b.createdAt)
-            .compareTo(a.endsAt ?? a.startsAt ?? a.createdAt));
     }
     return picked;
   }

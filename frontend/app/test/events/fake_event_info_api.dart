@@ -5,22 +5,14 @@ import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/features/event/data/event_source.dart';
 
 import '../home/fake_home_apis.dart' as home;
-import 'fake_live_event_api.dart';
 
-/// A song that played, suggested by [by], with [votes].
-PlayedSong played(String title, {int votes = 0, String? by, bool skipped = false}) =>
-    PlayedSong(track: track(title), voteCount: votes, suggestedBy: by, skipped: skipped);
-
-/// In-memory [EventInfoApi]. Answers with [eventSummary], [queued],
-/// [guestList] and [eventRecap]; throws [failure] from every call, or
-/// [recapFailure] from recap only.
+/// In-memory [EventInfoApi]. Answers with [eventSummary], [queued] and
+/// [guestList]; throws [failure] from every call.
 class FakeEventInfoApi implements EventInfoApi {
   EventSummary eventSummary = home.event('e1');
   List<QueueEntry> queued = const [];
   List<EventMember> guestList = const [];
-  EventRecap eventRecap = const EventRecap();
   AppError? failure;
-  AppError? recapFailure;
 
   void _fail() {
     if (failure != null) {
@@ -44,14 +36,5 @@ class FakeEventInfoApi implements EventInfoApi {
   Future<List<EventMember>> members(String eventPublicId, String viewerPublicId) async {
     _fail();
     return guestList;
-  }
-
-  @override
-  Future<EventRecap> recap(String eventPublicId, String viewerPublicId) async {
-    _fail();
-    if (recapFailure != null) {
-      throw recapFailure!;
-    }
-    return eventRecap;
   }
 }

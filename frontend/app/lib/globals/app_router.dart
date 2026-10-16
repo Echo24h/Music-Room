@@ -8,7 +8,6 @@ import 'package:app/pages/friends_page.dart';
 import 'package:app/pages/login_page.dart';
 import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
-import 'package:app/pages/event_recap_page.dart';
 import 'package:app/pages/events_page.dart';
 import 'package:app/pages/home_page.dart';
 import 'package:app/pages/live_event_page.dart';
@@ -55,7 +54,7 @@ const playlistsRoute = '/playlists';
 const eventsRoute = '/events';
 
 // Pages the Home tab links to. An event's three screens are built
-// (UpcomingEventPage, LiveEventPage, EventRecapPage), and so are someone's
+// (UpcomingEventPage, LiveEventPage), and so are someone's
 // profile (UserPage), the friends page (FriendsPage) and a playlist
 // (PlaylistDetailPage). Top-level,
 // so full screen over the tabs like the profile; a page can move under its
@@ -64,15 +63,15 @@ const friendsRoute = '/friends';
 String eventPath(String publicId) => '/events/$publicId';
 String eventSettingsPath(String publicId) => '/events/$publicId/settings';
 String eventLivePath(String publicId) => '/events/$publicId/live';
-String eventRecapPath(String publicId) => '/events/$publicId/recap';
 
 /// Where tapping [event] goes, as of [now]: the live collaboration screen
-/// while it runs, its recap once over, its info page ([eventPath]) before.
+/// while it runs, its info page ([eventPath]) before or once over.
 /// The Events tab and the Home carousel both use it, so an event opens the
 /// same screen from either.
 String eventPathFor(EventSummary event, DateTime now) => switch (event.phaseAt(now)) {
       EventPhase.current => eventLivePath(event.publicId),
-      EventPhase.past => eventRecapPath(event.publicId),
+      // Not listed anywhere; reached by a link, its info page says it is over.
+      EventPhase.past => eventPath(event.publicId),
       EventPhase.upcoming => eventPath(event.publicId),
     };
 String playlistPath(String publicId) => '/playlists/$publicId';
@@ -141,9 +140,7 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
           GoRoute(
             path: eventsRoute,
             // The selected pill: /events?filter=upcoming. See EventsPage.
-            builder: (context, state) => EventsPage(
-              filter: EventFilter.fromQuery(state.uri.queryParameters['filter']),
-            ),
+            builder: (context, state) => const EventsPage(),
           ),
         ]),
       ],
@@ -185,10 +182,6 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     GoRoute(
       path: '/events/:id/settings',
       builder: (context, state) => EventSettingsPage(publicId: state.pathParameters['id']!),
-    ),
-    GoRoute(
-      path: '/events/:id/recap',
-      builder: (context, state) => EventRecapPage(publicId: state.pathParameters['id']!),
     ),
     GoRoute(
       path: '/playlists/:id',

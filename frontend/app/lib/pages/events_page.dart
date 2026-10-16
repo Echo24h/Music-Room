@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/sources/source_state.dart';
-import 'package:app/core/widgets/filter_pills.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/stores/my_events_store.dart';
@@ -14,22 +13,17 @@ import 'package:app/features/home/presentation/widgets/home_section.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/pages/main_app_bar.dart';
 
-/// The Events tab: pills to pick which events to show (Current, Upcoming,
-/// Previous), a button to create one, and the list.
-///
-/// The selected pill is the page's address (`/events?filter=upcoming`), as on
-/// the Playlists tab: arriving through the tab bar, which always goes to
-/// `/events`, shows Current, and changing pills keeps the loaded events.
+/// The Events tab: a button to create one, then one list in two parts, what
+/// is happening now and what is coming up. Ended events are not shown.
 ///
 /// The list holds every event the user may see: theirs, the ones they were
 /// invited to, and public ones (GetMusicEvents, ListObjects(can_view)).
 class EventsPage extends StatefulWidget {
-  final EventFilter filter;
-
-  /// Where "now" is, which sorts events into the pills. A parameter for tests.
+  /// Where "now" is, which sorts events into the two parts. A parameter for
+  /// tests.
   final DateTime Function() now;
 
-  const EventsPage({super.key, this.filter = EventFilter.current, this.now = DateTime.now});
+  const EventsPage({super.key, this.now = DateTime.now});
 
   @override
   State<EventsPage> createState() => _EventsPageState();
@@ -52,19 +46,6 @@ class _EventsPageState extends State<EventsPage> {
     super.dispose();
   }
 
-  /// There is no "all" to fall back to, so tapping the selected pill does
-  /// nothing.
-  void _select(EventFilter tapped) {
-    if (tapped == widget.filter) {
-      return;
-    }
-    final value = tapped.queryValue;
-    context.go(Uri(
-      path: eventsRoute,
-      queryParameters: value == null ? null : {'filter': value},
-    ).toString());
-  }
-
   /// Opens the new event's screen once created: its info page, or the live
   /// screen for an event that starts now.
   Future<void> _create() async {
@@ -80,14 +61,8 @@ class _EventsPageState extends State<EventsPage> {
       appBar: const MainAppBar(),
       body: Column(
         children: [
-          FilterPills(
-            values: EventFilter.values,
-            selected: widget.filter,
-            label: (filter) => filter.label,
-            onTap: _select,
-          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: SizedBox(
               width: double.infinity,
               child: FilledButton.tonalIcon(
@@ -102,15 +77,13 @@ class _EventsPageState extends State<EventsPage> {
               valueListenable: _store.events,
               builder: (context, state, _) {
                 final now = widget.now();
+                final events = state.data;
                 return _EventList(
                   state: state,
-                  items: state.data == null ? null : widget.filter.pick(state.data!, now),
+                  sections: events == null
+                      ? null
+                      : [for (final part in EventFilter.values) (part, part.pick(events, now))],
                   now: now,
-                  empty: switch (widget.filter) {
-                    EventFilter.current => 'Nothing is live right now.',
-                    EventFilter.upcoming => 'No upcoming events. Create one!',
-                    EventFilter.previous => 'Your past events show up here.',
-                  },
                   onRefresh: _store.reload,
                 );
               },
@@ -122,22 +95,22 @@ class _EventsPageState extends State<EventsPage> {
   }
 }
 
-/// The list under the pills, with its loading, error and empty states. Always
-/// scrollable, so pull-to-refresh works on an empty or failed list too.
+/// The two parts, each under its title, with the loading, error and empty
+/// states. A part with nothing in it is left out; with nothing at all, one
+/// line says so. Always scrollable, so pull-to-refresh works on an empty or
+/// failed list too.
 class _EventList extends StatelessWidget {
   final ListState<EventSummary> state;
 
-  /// What to show; null until the first load succeeds.
-  final List<EventSummary>? items;
+  /// Each part and its events; null until the first load succeeds.
+  final List<(EventFilter, List<EventSummary>)>? sections;
   final DateTime now;
-  final String empty;
   final Future<void> Function() onRefresh;
 
   const _EventList({
     required this.state,
-    required this.items,
+    required this.sections,
     required this.now,
-    required this.empty,
     required this.onRefresh,
   });
 
@@ -145,19 +118,30 @@ class _EventList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = this.items;
+    final sections = this.sections;
     final error = state.error;
+    final shown = [
+      for (final (part, events) in sections ?? const <(EventFilter, List<EventSummary>)>[])
+        if (events.isNotEmpty) (part, events),
+    ];
+    final theme = Theme.of(context);
     final children = <Widget>[
-      if (items == null && error != null)
+      if (sections == null && error != null)
         SectionPlaceholder.error(error, height: _placeholderHeight, onRetry: onRefresh)
-      else if (items == null)
+      else if (sections == null)
         const SectionPlaceholder.loading(height: _placeholderHeight)
-      else if (items.isEmpty && error == null)
-        SectionPlaceholder.message(empty, height: _placeholderHeight),
-      for (final event in items ?? const <EventSummary>[])
-        EventTile(event: event, now: now, onReturn: onRefresh),
+      else if (shown.isEmpty && error == null)
+        const SectionPlaceholder.message('No events yet. Create one!',
+            height: _placeholderHeight),
+      for (final (part, events) in shown) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(part.label, style: theme.textTheme.titleMedium),
+        ),
+        for (final event in events) EventTile(event: event, now: now, onReturn: onRefresh),
+      ],
       // A failed refresh keeps the rows above, which are still valid.
-      if (items != null && error != null)
+      if (sections != null && error != null)
         SectionPlaceholder.error(error, height: 96, onRetry: onRefresh),
     ];
     return RefreshIndicator(

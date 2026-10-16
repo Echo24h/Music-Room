@@ -47,10 +47,6 @@ class FakeEventSettingsApi implements EventInfoApi, EventSettingsApi {
   Future<List<QueueEntry>> queue(String eventPublicId, String viewerPublicId) async => const [];
 
   @override
-  Future<EventRecap> recap(String eventPublicId, String viewerPublicId) =>
-      throw UnimplementedError();
-
-  @override
   Future<void> setVisibility(
       String eventPublicId, String userPublicId, EventVisibility visibility) async {
     _change('visibility ${visibility.wire}');

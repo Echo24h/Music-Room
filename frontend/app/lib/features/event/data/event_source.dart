@@ -126,9 +126,6 @@ abstract interface class EventInfoApi {
 
   /// The host and everyone invited, in the order they joined.
   Future<List<EventMember>> members(String eventPublicId, String viewerPublicId);
-
-  /// What the event played and its totals, so far if it is not over.
-  Future<EventRecap> recap(String eventPublicId, String viewerPublicId);
 }
 
 /// Native gRPC implementation of [EventApi]. Built with the network's
@@ -367,14 +364,6 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
       ListEventMembersRequest(eventPublicId: eventPublicId, viewerPublicId: viewerPublicId),
     )(client);
     return [for (final member in response.members) member.toMember()];
-  }
-
-  @override
-  Future<EventRecap> recap(String eventPublicId, String viewerPublicId) async {
-    final response = await GetEventRecapCommand(
-      GetEventRecapRequest(eventPublicId: eventPublicId, viewerPublicId: viewerPublicId),
-    )(client);
-    return response.toRecap();
   }
 }
 

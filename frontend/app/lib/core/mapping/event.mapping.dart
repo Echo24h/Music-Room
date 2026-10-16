@@ -6,7 +6,6 @@ import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/gen/music_room/v1/dto/event.pb.dart';
 import 'package:app/gen/music_room/v1/dto/song.pb.dart';
-import 'package:app/gen/music_room/v1/services/event_service.pb.dart';
 import 'package:app/globals/app_constants.dart';
 
 // gRPC only for now: EventService is called natively, so there is no
@@ -23,7 +22,6 @@ extension MusicEventDTOMapping on MusicEventDTO {
         createdAt: _time(createdAt) ?? DateTime.fromMillisecondsSinceEpoch(0),
         visibility: EventVisibility.fromWire(visibility),
         voteLicense: voteLicense.isEmpty ? 'everyone' : voteLicense,
-        playback: playback,
         venue: venueRadiusMeters > 0
             ? (
                 latitude: venueLatitude,
@@ -84,26 +82,6 @@ extension EventMemberDTOMapping on EventMemberDTO {
         avatarUrl: avatarStorageKey.isEmpty ? null : mediaUrl(avatarStorageKey),
         role: role,
         joinedAt: _time(joinedAt),
-      );
-}
-
-extension EventPlayedSongDTOMapping on EventPlayedSongDTO {
-  PlayedSong toPlayedSong() => PlayedSong(
-        track: song.toTrack(),
-        voteCount: voteCount.toInt(),
-        playedAt: _time(playedAt),
-        skipped: skipped,
-        suggestedBy: suggestedByName.isEmpty ? null : suggestedByName,
-      );
-}
-
-extension GetEventRecapResponseMapping on GetEventRecapResponse {
-  EventRecap toRecap() => EventRecap(
-        played: [for (final song in played) song.toPlayedSong()],
-        votesCast: votesCast.toInt(),
-        songsSuggested: songsSuggested.toInt(),
-        participants: participants.toInt(),
-        members: members.toInt(),
       );
 }
 

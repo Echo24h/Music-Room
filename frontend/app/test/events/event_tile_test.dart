@@ -5,25 +5,31 @@ import 'package:app/features/event/presentation/widgets/event_tile.dart';
 
 void main() {
   final now = DateTime(2026, 10, 15, 20);
-  EventSummary live({String status = 'live', String playback = ''}) => EventSummary(
+  EventSummary live({String status = 'live'}) => EventSummary(
         publicId: 'e',
         name: 'E',
         status: status,
         createdAt: now,
         startsAt: DateTime(2026, 10, 15, 19),
         endsAt: DateTime(2026, 10, 15, 23),
-        playback: playback,
       );
 
-  test('a live event says until when while it plays', () {
-    expect(EventTile.when(live(playback: 'playing'), now), 'Live · until 23:00');
-    expect(live(playback: 'playing').isPlayingAt(now), isTrue);
+  test('a running event says until when, whatever plays: no status to read', () {
+    for (final status in ['live', 'paused', 'scheduled']) {
+      expect(EventTile.when(live(status: status), now), 'Until 23:00', reason: status);
+    }
   });
 
-  test('paused as an event or as a player reads Paused, and is not playing', () {
-    expect(EventTile.when(live(status: 'paused'), now), 'Paused · until 23:00');
-    expect(EventTile.when(live(playback: 'paused'), now), 'Paused · until 23:00');
-    expect(live(playback: 'paused').isPlayingAt(now), isFalse);
+  test('just after midnight is still the time alone', () {
+    final night = EventSummary(
+      publicId: 'n',
+      name: 'N',
+      status: 'live',
+      createdAt: now,
+      startsAt: DateTime(2026, 10, 15, 19),
+      endsAt: DateTime(2026, 10, 16, 1, 30),
+    );
+    expect(EventTile.when(night, now), 'Until 01:30');
   });
 
   test('an end on another day says the day too', () {
@@ -35,17 +41,34 @@ void main() {
       startsAt: DateTime(2026, 10, 15, 12),
       endsAt: DateTime(2026, 10, 18, 2),
     );
-    expect(EventTile.when(festival, now), 'Live · until 18 Oct 02:00');
+    expect(EventTile.when(festival, now), 'Until 18 Oct 02:00');
   });
 
-  test('an event out of songs reads No music, and is not playing', () {
-    expect(EventTile.when(live(playback: 'idle'), now), 'No music · until 23:00');
-    expect(live(playback: 'idle').isPlayingAt(now), isFalse);
-  });
+  group('an upcoming row says the hours: the leaf has the day', () {
+    EventSummary at(DateTime starts, Duration length) => EventSummary(
+          publicId: 'u',
+          name: 'U',
+          status: 'scheduled',
+          createdAt: now,
+          startsAt: starts,
+          endsAt: starts.add(length),
+        );
 
-  test('an event in its times whose host has not pressed play reads Not started', () {
-    final waiting = live(status: 'scheduled', playback: 'idle');
-    expect(EventTile.when(waiting, now), 'Not started · until 23:00');
-    expect(waiting.isPlayingAt(now), isFalse);
+    test('within a day, and how soon', () {
+      expect(EventTile.slot(at(DateTime(2026, 10, 15, 20, 20), const Duration(hours: 3)), now),
+          '20:20 – 23:20 · in 20 min');
+      expect(EventTile.slot(at(DateTime(2026, 10, 16, 2), const Duration(hours: 2)), now),
+          '02:00 – 04:00 · in 6 h');
+    });
+
+    test('later, the hours only; across midnight too', () {
+      expect(EventTile.slot(at(DateTime(2026, 10, 19, 23), const Duration(hours: 3)), now),
+          '23:00 – 02:00');
+    });
+
+    test('a day or more: the start and how many days', () {
+      expect(EventTile.slot(at(DateTime(2026, 10, 23, 21), const Duration(days: 5)), now),
+          '21:00 · 5 days');
+    });
   });
 }

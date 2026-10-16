@@ -14,13 +14,8 @@ void main() {
   DateTime hours(int h) => now.add(Duration(hours: h));
 
   group('EventFilter', () {
-    test('the address names every pill but Current, the default', () {
-      expect(EventFilter.values.map((f) => f.label), ['Current', 'Upcoming', 'Previous']);
-      expect(EventFilter.current.queryValue, isNull);
-      expect(EventFilter.upcoming.queryValue, 'upcoming');
-      expect(EventFilter.fromQuery('previous'), EventFilter.previous);
-      expect(EventFilter.fromQuery(null), EventFilter.current);
-      expect(EventFilter.fromQuery('nonsense'), EventFilter.current);
+    test('two parts, now then later: ended events are in neither', () {
+      expect(EventFilter.values.map((f) => f.label), ['Happening now', 'Coming up']);
     });
 
     final events = [
@@ -46,15 +41,13 @@ void main() {
       expect(ids(EventFilter.upcoming), ['undated', 'tomorrow', 'next-week']);
     });
 
-    test('Previous: what is over, the most recent first', () {
-      expect(ids(EventFilter.previous), ['yesterday', 'ended', 'last-month']);
-    });
   });
 
-  test('eventPathFor opens the live screen, the recap or the info page', () {
+  test('eventPathFor opens the live screen, or the info page', () {
     expect(eventPathFor(event('a', status: 'live'), now), '/events/a/live');
     expect(eventPathFor(event('b', startsAt: hours(-1), endsAt: hours(1)), now), '/events/b/live');
-    expect(eventPathFor(event('c', status: 'ended'), now), '/events/c/recap');
+    // Not listed; reached by a link, its info page says it is over.
+    expect(eventPathFor(event('c', status: 'ended'), now), '/events/c');
     expect(eventPathFor(event('d', startsAt: hours(1), endsAt: hours(2)), now), '/events/d');
   });
 

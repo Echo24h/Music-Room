@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_settings.dart';
-import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
@@ -20,8 +19,7 @@ import '../auth/fake_auth_api.dart';
 import '../home/fake_home_apis.dart';
 import '../mocks/mock_flutter_secure_storage.dart';
 
-// The page under a small router: /events reads the pill from the address as
-// the app's route does, and an event's three screens only say where they are.
+// The page under a small router: an event's screens only say where they are.
 void main() {
   late FakeEventApi events;
   late SessionStore session;
@@ -62,14 +60,10 @@ void main() {
     final router = GoRouter(initialLocation: location, routes: [
       GoRoute(
         path: '/events',
-        builder: (context, state) => EventsPage(
-          filter: EventFilter.fromQuery(state.uri.queryParameters['filter']),
-          now: () => now,
-        ),
+        builder: (context, state) => EventsPage(now: () => now),
       ),
       GoRoute(path: '/events/:id', builder: opened),
       GoRoute(path: '/events/:id/live', builder: opened),
-      GoRoute(path: '/events/:id/recap', builder: opened),
     ]);
     addTearDown(router.dispose);
     await tester.pumpWidget(MultiProvider(
@@ -83,11 +77,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder pill(String label) => find.widgetWithText(ChoiceChip, label);
-
-  bool selected(WidgetTester tester, String label) =>
-      tester.widget<ChoiceChip>(pill(label)).selected;
-
   List<String> shown(WidgetTester tester) =>
       tester.widgetList<EventTile>(find.byType(EventTile)).map((t) => t.event.publicId).toList();
 
@@ -97,52 +86,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('opens on Current: what runs now, live until when, or paused', (tester) async {
+  testWidgets('one list: what happens now, then what is coming; ended events are left out',
+      (tester) async {
     await pumpPage(tester);
 
-    expect(selected(tester, 'Current'), isTrue);
-    expect(shown(tester), ['paused', 'live']);
-    expect(find.text('Event live'), findsOneWidget);
-    expect(find.text('Live · until 23:00'), findsOneWidget);
-    expect(find.text('Paused'), findsOneWidget);
+    expect(find.text('Happening now'), findsOneWidget);
+    expect(find.text('Coming up'), findsOneWidget);
+    expect(shown(tester), ['paused', 'live', 'next', 'later']);
+    // No status (live, paused): when it runs until, that's all.
+    expect(find.text('Until 23:00'), findsOneWidget);
+    expect(find.text('Now'), findsOneWidget); // no end time
+    expect(find.textContaining('Paused'), findsNothing);
     expect(find.byIcon(Icons.lock_outline), findsOneWidget); // on the private one only
-  });
-
-  testWidgets('each pill lists its events; the loaded list is reused', (tester) async {
-    await pumpPage(tester);
-
-    await tap(tester, pill('Upcoming'));
-    expect(selected(tester, 'Upcoming'), isTrue);
-    expect(selected(tester, 'Current'), isFalse);
-    expect(shown(tester), ['next', 'later']);
-    expect(find.text('20 Oct 18:00 – 21 Oct 02:00'), findsOneWidget);
-
-    await tap(tester, pill('Previous'));
-    expect(shown(tester), ['past']);
-
-    // Tapping the selected pill changes nothing: there is no "all".
-    await tap(tester, pill('Previous'));
-    expect(selected(tester, 'Previous'), isTrue);
-
+    // The leaf has the day: the row says the hours, and how soon.
+    expect(find.text('20:00 – 23:00 · in 23 h'), findsOneWidget);
+    expect(find.text('18:00 – 02:00'), findsOneWidget);
     expect(events.calls, 1);
   });
 
-  testWidgets('the address picks the pill', (tester) async {
-    await pumpPage(tester, location: '/events?filter=previous');
-
-    expect(selected(tester, 'Previous'), isTrue);
-    expect(shown(tester), ['past']);
-  });
-
-  testWidgets('each pill says what it would hold when empty', (tester) async {
+  testWidgets('with nothing at all, one line says so', (tester) async {
     events.events = const [];
     await pumpPage(tester);
 
-    expect(find.text('Nothing is live right now.'), findsOneWidget);
-    await tap(tester, pill('Upcoming'));
-    expect(find.text('No upcoming events. Create one!'), findsOneWidget);
-    await tap(tester, pill('Previous'));
-    expect(find.text('Your past events show up here.'), findsOneWidget);
+    expect(find.text('No events yet. Create one!'), findsOneWidget);
+    expect(find.text('Happening now'), findsNothing);
   });
 
   testWidgets('a failed load says so, and Try again recovers', (tester) async {
@@ -153,7 +120,7 @@ void main() {
 
     events.failure = null;
     await tap(tester, find.text('Try again'));
-    expect(shown(tester), ['paused', 'live']);
+    expect(shown(tester), ['paused', 'live', 'next', 'later']);
   });
 
   group('tapping an event opens the screen for its phase', () {
@@ -164,15 +131,9 @@ void main() {
     });
 
     testWidgets('upcoming: the info page', (tester) async {
-      await pumpPage(tester, location: '/events?filter=upcoming');
+      await pumpPage(tester);
       await tap(tester, find.text('Event next'));
       expect(find.text('opened /events/next'), findsOneWidget);
-    });
-
-    testWidgets('previous: the recap', (tester) async {
-      await pumpPage(tester, location: '/events?filter=previous');
-      await tap(tester, find.text('Event past'));
-      expect(find.text('opened /events/past/recap'), findsOneWidget);
     });
   });
 
@@ -196,12 +157,11 @@ void main() {
       expect(find.text('New event'), findsOneWidget);
     }
 
-    testWidgets('the button sits right below the pills', (tester) async {
+    testWidgets('the button sits at the top, above the list', (tester) async {
       await pumpPage(tester);
 
       final rect = tester.getRect(createButton());
-      expect(rect.top, greaterThanOrEqualTo(tester.getRect(pill('Current')).bottom));
-      expect(rect.bottom, lessThanOrEqualTo(tester.getRect(find.byType(EventTile).first).top));
+      expect(rect.bottom, lessThanOrEqualTo(tester.getRect(find.text('Happening now')).top));
     });
 
     testWidgets('it starts at the next full hour and lasts 3 hours', (tester) async {
@@ -271,9 +231,8 @@ void main() {
 
       GoRouter.of(tester.element(find.text('opened /events/new-1'))).pop();
       await tester.pumpAndSettle();
-      await tap(tester, pill('Upcoming'));
-      expect(shown(tester), ['new-1', 'next', 'later']);
-      expect(find.text('15 Oct 21:00 – 16 Oct 00:00'), findsOneWidget);
+      expect(shown(tester), ['paused', 'live', 'new-1', 'next', 'later']);
+      expect(find.text('21:00 – 00:00 · in 30 min'), findsOneWidget);
     });
 
     testWidgets('a refusal keeps the form open with the message and what was typed',

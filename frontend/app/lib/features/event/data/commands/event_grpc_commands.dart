@@ -126,18 +126,6 @@ class ListEventMembersCommand
       client.listEventMembers(request);
 }
 
-class GetEventRecapCommand
-    extends RpcCallCommand<GetEventRecapRequest, GetEventRecapResponse, EventServiceClient> {
-  const GetEventRecapCommand(super.request);
-
-  @override
-  Future<GetEventRecapResponse> execute(
-    EventServiceClient client,
-    GetEventRecapRequest request,
-  ) =>
-      client.getEventRecap(request);
-}
-
 class SetEventVisibilityCommand extends RpcCallCommand<SetEventVisibilityRequest,
     SetEventVisibilityResponse, EventServiceClient> {
   const SetEventVisibilityCommand(super.request);

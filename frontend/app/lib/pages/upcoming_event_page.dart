@@ -151,15 +151,7 @@ class _Countdown extends StatelessWidget {
             onPressed: () => context.pushReplacement(eventLivePath(event.publicId)),
           ),
         ),
-      EventPhase.past => (
-          'This event is over',
-          null,
-          FilledButton.tonalIcon(
-            icon: const Icon(Icons.history),
-            label: const Text('See the recap'),
-            onPressed: () => context.pushReplacement(eventRecapPath(event.publicId)),
-          ),
-        ),
+      EventPhase.past => ('This event has ended', null, null),
     };
     return Container(
       padding: const EdgeInsets.all(20),
