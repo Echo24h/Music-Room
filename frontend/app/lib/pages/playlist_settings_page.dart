@@ -8,6 +8,7 @@ import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/invite_friend_sheet.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
@@ -82,7 +83,7 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
     final picked = await showModalBottomSheet<FriendSummary>(
       context: context,
       showDragHandle: true,
-      builder: (context) => _InviteSheet(friends: friends),
+      builder: (context) => InviteFriendSheet(friends: friends),
     );
     if (picked != null && await run(() => _store.invite(picked), message: _errorMessage)) {
       showInfo('${picked.displayName} is in the playlist now.');
@@ -311,48 +312,6 @@ class _RenameDialogState extends State<_RenameDialog> {
           child: const Text('Rename'),
         ),
       ],
-    );
-  }
-}
-
-/// The friends who can be invited; picking one closes the sheet with them.
-class _InviteSheet extends StatelessWidget {
-  final List<FriendSummary> friends;
-
-  const _InviteSheet({required this.friends});
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('Invite a friend', style: Theme.of(context).textTheme.titleMedium),
-          ),
-          if (friends.isEmpty)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
-              child: Text('All your friends are already in it, or you have none yet.'),
-            )
-          else
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final friend in friends)
-                    ListTile(
-                      leading: UserAvatar(url: friend.avatarUrl, name: friend.displayName),
-                      title: Text(friend.displayName),
-                      onTap: () => Navigator.of(context).pop(friend),
-                    ),
-                ],
-              ),
-            ),
-        ],
-      ),
     );
   }
 }

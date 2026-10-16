@@ -56,6 +56,15 @@ class _UpcomingEventPageState extends State<UpcomingEventPage> {
     super.dispose();
   }
 
+  /// Who can find it, who can vote, its people. Closes this page too when the
+  /// event was deleted there.
+  Future<void> _openSettings() async {
+    final deleted = await context.push<bool>(eventSettingsPath(widget.publicId));
+    if ((deleted ?? false) && mounted) {
+      context.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -64,6 +73,13 @@ class _UpcomingEventPageState extends State<UpcomingEventPage> {
           valueListenable: _store.event,
           builder: (context, state, _) => Text(state.data?.name ?? 'Event'),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Event settings',
+            icon: const Icon(Icons.tune),
+            onPressed: _openSettings,
+          ),
+        ],
       ),
       body: ValueListenableBuilder(
         valueListenable: _store.event,

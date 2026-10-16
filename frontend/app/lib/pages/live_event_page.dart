@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/globals/app_router.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_audio_output.dart';
 import 'package:app/features/event/data/event_source.dart';
@@ -108,6 +110,15 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
   bool get _showsVoteView =>
       _store.playback.value.hasData && (!_store.canControl.value || _view == _View.vote);
 
+  /// Who can find it, who can vote, its people. Closes this page too when the
+  /// event was deleted there.
+  Future<void> _openSettings() async {
+    final deleted = await context.push<bool>(eventSettingsPath(widget.publicId));
+    if ((deleted ?? false) && mounted) {
+      context.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -116,6 +127,13 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           valueListenable: _store.event,
           builder: (context, state, _) => Text(state.data?.name ?? 'Live event'),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Event settings',
+            icon: const Icon(Icons.tune),
+            onPressed: _openSettings,
+          ),
+        ],
       ),
       // The suggest button belongs to the vote page; the player has no use
       // for it.

@@ -137,3 +137,41 @@ class GetEventRecapCommand
   ) =>
       client.getEventRecap(request);
 }
+
+class SetEventVisibilityCommand extends RpcCallCommand<SetEventVisibilityRequest,
+    SetEventVisibilityResponse, EventServiceClient> {
+  const SetEventVisibilityCommand(super.request);
+
+  @override
+  Future<SetEventVisibilityResponse> execute(
+          EventServiceClient client, SetEventVisibilityRequest request) =>
+      client.setEventVisibility(request);
+}
+
+class SetEventVoteLicenseCommand extends RpcCallCommand<SetEventVoteLicenseRequest,
+    SetEventVoteLicenseResponse, EventServiceClient> {
+  const SetEventVoteLicenseCommand(super.request);
+
+  @override
+  Future<SetEventVoteLicenseResponse> execute(
+          EventServiceClient client, SetEventVoteLicenseRequest request) =>
+      client.setEventVoteLicense(request);
+}
+
+class InviteToEventCommand
+    extends RpcCallCommand<InviteToEventRequest, InviteToEventResponse, EventServiceClient> {
+  const InviteToEventCommand(super.request);
+
+  @override
+  Future<InviteToEventResponse> execute(EventServiceClient client, InviteToEventRequest request) =>
+      client.inviteToEvent(request);
+}
+
+class DeleteEventCommand
+    extends RpcCallCommand<DeleteEventRequest, DeleteEventResponse, EventServiceClient> {
+  const DeleteEventCommand(super.request);
+
+  @override
+  Future<DeleteEventResponse> execute(EventServiceClient client, DeleteEventRequest request) =>
+      client.deleteEvent(request);
+}

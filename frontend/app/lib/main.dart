@@ -62,6 +62,7 @@ Future<void> main() async {
     eventApi: eventApi,
     liveEventApi: eventApi,
     eventInfoApi: eventApi,
+    eventSettingsApi: eventApi,
     playlistApi: playlistApi,
     playlistEditorApi: playlistApi,
     playlistSettingsApi: playlistApi,
@@ -80,6 +81,7 @@ class MyApp extends StatelessWidget {
   final EventApi eventApi;
   final LiveEventApi liveEventApi;
   final EventInfoApi eventInfoApi;
+  final EventSettingsApi eventSettingsApi;
   final PlaylistApi playlistApi;
   final PlaylistEditorApi playlistEditorApi;
   final PlaylistSettingsApi playlistSettingsApi;
@@ -96,6 +98,7 @@ class MyApp extends StatelessWidget {
     required this.eventApi,
     required this.liveEventApi,
     required this.eventInfoApi,
+    required this.eventSettingsApi,
     required this.playlistApi,
     required this.playlistEditorApi,
     required this.playlistSettingsApi,
@@ -117,6 +120,7 @@ class MyApp extends StatelessWidget {
         Provider<EventApi>.value(value: eventApi),
         Provider<LiveEventApi>.value(value: liveEventApi),
         Provider<EventInfoApi>.value(value: eventInfoApi),
+        Provider<EventSettingsApi>.value(value: eventSettingsApi),
         Provider<PlaylistApi>.value(value: playlistApi),
         Provider<PlaylistEditorApi>.value(value: playlistEditorApi),
         Provider<PlaylistSettingsApi>.value(value: playlistSettingsApi),

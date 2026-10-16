@@ -1,7 +1,7 @@
 /// Who can find and open an event (`events.visibility`).
 enum EventVisibility {
   public('public', 'Public', 'Anyone can find it and join in.'),
-  private('private', 'Private', 'Only people you invite can find it.');
+  private('private', 'Private', 'Only invited people can find it and vote.');
 
   final String wire;
   final String label;
@@ -22,13 +22,27 @@ enum EventVisibility {
 /// time window), is not offered: it needs a venue, a radius and a vote
 /// window, which means a map and geolocation (docs/todo.md §10).
 enum VoteLicense {
-  everyone('everyone', 'Anyone who can see it'),
-  invitedOnly('invited_only', 'Only people I invite');
+  everyone(
+    'everyone',
+    'Anyone who can see it',
+    'Anyone who can find it can suggest songs and vote.',
+  ),
+  invitedOnly(
+    'invited_only',
+    'Only invited people',
+    'Only the people invited to it can suggest songs and vote. Everyone else can listen.',
+  );
 
   final String wire;
   final String label;
 
-  const VoteLicense(this.wire, this.label);
+  /// What the choice means, in a sentence, under the picker.
+  final String description;
+
+  const VoteLicense(this.wire, this.label, this.description);
+
+  /// Null for `location_time`, which only the create form sets.
+  static VoteLicense? fromWire(String value) => values.where((l) => l.wire == value).firstOrNull;
 }
 
 /// Who can vote, in words, for any licence the server sends ([VoteLicense]

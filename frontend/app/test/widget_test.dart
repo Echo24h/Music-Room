@@ -33,6 +33,7 @@ import 'mocks/mock_flutter_secure_storage.dart';
 import 'music/fake_song_search_api.dart';
 import 'playlists/fake_playlist_editor_api.dart';
 import 'playlists/fake_playlist_settings_api.dart';
+import 'events/fake_event_settings_api.dart';
 import 'user/fake_social_api.dart';
 
 void main() {
@@ -93,6 +94,7 @@ void main() {
         eventApi: FakeEventApi(),
         liveEventApi: FakeLiveEventApi(),
         eventInfoApi: FakeEventInfoApi(),
+        eventSettingsApi: FakeEventSettingsApi(event('e1')),
         playlistApi: playlists,
         playlistEditorApi: FakePlaylistEditorApi(),
         playlistSettingsApi: FakePlaylistSettingsApi(FakePlaylistEditorApi()),

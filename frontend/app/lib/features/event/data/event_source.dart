@@ -126,8 +126,24 @@ abstract interface class EventInfoApi {
 
 /// Native gRPC implementation of [EventApi]. Built with the network's
 /// interceptors, so the session token is attached.
+/// What an event's settings page needs from EventService: the changes its
+/// host and admins make after creation. [userPublicId] is the signed-in
+/// user, checked against the session by the server, which also decides who
+/// may do what; refusals throw its AppError.
+abstract interface class EventSettingsApi {
+  Future<void> setVisibility(String eventPublicId, String userPublicId, EventVisibility visibility);
+
+  /// Everyone or invited people only: `location_time` needs a venue and a
+  /// window, which only the create form asks for.
+  Future<void> setVoteLicense(String eventPublicId, String userPublicId, VoteLicense license);
+
+  Future<void> invite(String eventPublicId, String userPublicId, String inviteePublicId);
+
+  Future<void> delete(String eventPublicId);
+}
+
 class EventGrpcSource extends GrpcSource<void, EventServiceClient>
-    implements EventApi, LiveEventApi, EventInfoApi {
+    implements EventApi, LiveEventApi, EventInfoApi, EventSettingsApi {
   @override
   final EventServiceClient client;
 
@@ -175,8 +191,7 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
   }
 
   @override
-  Stream<LiveEventView> watch(String eventPublicId, String viewerPublicId) =>
-      WatchEventCommand(
+  Stream<LiveEventView> watch(String eventPublicId, String viewerPublicId) => WatchEventCommand(
         WatchEventRequest(eventPublicId: eventPublicId, viewerPublicId: viewerPublicId),
       )(client)
           .map((response) => (
@@ -268,6 +283,38 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
     ))(client);
     return [for (final entry in response.queue) entry.toQueueEntry()];
   }
+
+  @override
+  Future<void> setVisibility(
+    String eventPublicId,
+    String userPublicId,
+    EventVisibility visibility,
+  ) =>
+      SetEventVisibilityCommand(SetEventVisibilityRequest(
+        eventPublicId: eventPublicId,
+        userPublicId: userPublicId,
+        visibility: visibility.wire,
+      ))(client);
+
+  @override
+  Future<void> setVoteLicense(String eventPublicId, String userPublicId, VoteLicense license) =>
+      SetEventVoteLicenseCommand(SetEventVoteLicenseRequest(
+        eventPublicId: eventPublicId,
+        userPublicId: userPublicId,
+        voteLicense: license.wire,
+      ))(client);
+
+  @override
+  Future<void> invite(String eventPublicId, String userPublicId, String inviteePublicId) =>
+      InviteToEventCommand(InviteToEventRequest(
+        eventPublicId: eventPublicId,
+        inviterUserPublicId: userPublicId,
+        inviteeUserPublicId: inviteePublicId,
+      ))(client);
+
+  @override
+  Future<void> delete(String eventPublicId) =>
+      DeleteEventCommand(DeleteEventRequest(eventPublicId: eventPublicId))(client);
 
   @override
   Future<List<EventMember>> members(String eventPublicId, String viewerPublicId) async {

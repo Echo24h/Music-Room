@@ -20,6 +20,7 @@ import 'package:app/pages/user_page.dart';
 import 'package:app/pages/settings_page.dart';
 import 'package:app/pages/playlist_detail_page.dart';
 import 'package:app/pages/playlist_settings_page.dart';
+import 'package:app/pages/event_settings_page.dart';
 import 'package:app/pages/permissions_page.dart';
 
 
@@ -61,6 +62,7 @@ const eventsRoute = '/events';
 // tab's branch later, same URL.
 const friendsRoute = '/friends';
 String eventPath(String publicId) => '/events/$publicId';
+String eventSettingsPath(String publicId) => '/events/$publicId/settings';
 String eventLivePath(String publicId) => '/events/$publicId/live';
 String eventRecapPath(String publicId) => '/events/$publicId/recap';
 
@@ -179,6 +181,10 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     GoRoute(
       path: '/events/:id/live',
       builder: (context, state) => LiveEventPage(publicId: state.pathParameters['id']!),
+    ),
+    GoRoute(
+      path: '/events/:id/settings',
+      builder: (context, state) => EventSettingsPage(publicId: state.pathParameters['id']!),
     ),
     GoRoute(
       path: '/events/:id/recap',

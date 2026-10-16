@@ -253,7 +253,7 @@ void main() {
           find.widgetWithText(TextFormField, 'Description (optional)'), 'Bring snacks');
       await tap(tester, find.text('Private'));
       expect(find.text(EventVisibility.private.description), findsOneWidget);
-      await tap(tester, find.text('Only people I invite'));
+      await tap(tester, find.text('Only invited people'));
       await tap(tester, submit());
 
       expect(events.created.single, (
