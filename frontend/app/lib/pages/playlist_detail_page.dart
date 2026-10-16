@@ -277,7 +277,12 @@ class _Header extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: SizedBox.square(dimension: 120, child: PlaylistCover(url: playlist.coverUrl)),
+            // The first song's art, as in the lists (Home, Playlists): the
+            // same picture everywhere, and it follows a move to the top.
+            child: SizedBox.square(
+              dimension: 120,
+              child: PlaylistCover(url: songs.firstOrNull?.track.coverUrl),
+            ),
           ),
           const SizedBox(width: 16),
           Expanded(

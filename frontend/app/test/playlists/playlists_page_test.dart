@@ -171,7 +171,8 @@ void main() {
     ]);
   });
 
-  testWidgets('My taste keeps the playlists of people with your taste, and lets go', (tester) async {
+  testWidgets('My taste keeps the playlists of people with your taste, and lets go',
+      (tester) async {
     playlists.publicPlaylistsByQuery = {
       '': [
         libraryPlaylist('jazz', relation: PlaylistRelation.public, owner: 'smith'),

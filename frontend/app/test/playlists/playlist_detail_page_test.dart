@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
+import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
@@ -132,6 +134,24 @@ void main() {
     expect(find.byTooltip('Add songs'), findsOneWidget);
     expect(find.byIcon(Icons.drag_handle), findsNWidgets(3));
     expect(find.byType(Dismissible), findsNWidgets(3));
+  });
+
+  testWidgets("the header shows the first song's art, as the lists do", (tester) async {
+    EventTrack withArt(int id, String title) => EventTrack(
+          deezerId: id,
+          title: title,
+          artist: 'Artist of $title',
+          duration: const Duration(seconds: 30),
+          coverUrl: 'http://art.test/$id.jpg',
+        );
+    api.rows = [
+      PlaylistEntry(id: 1, track: withArt(11, 'a')),
+      PlaylistEntry(id: 2, track: withArt(12, 'b')),
+    ];
+    await pumpPage(tester);
+
+    String? header() => tester.widget<PlaylistCover>(find.byType(PlaylistCover).first).url;
+    expect(header(), 'http://art.test/11.jpg');
   });
 
   testWidgets('a viewer who may not edit sees the songs, and nothing to change them with',
