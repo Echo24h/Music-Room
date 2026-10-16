@@ -61,6 +61,16 @@ service EventService {
   rpc ListEventMembers(ListEventMembersRequest) returns (ListEventMembersResponse) {
     option (google.api.http) = {get: "/v1/events/{event_public_id}/members"};
   }
+  // Makes an event public or private after creation.
+  //
+  // Host or admin (event#can_change_settings). Made private, only its members
+  // can find and open it; anyone else who had it open loses it.
+  rpc SetEventVisibility(SetEventVisibilityRequest) returns (SetEventVisibilityResponse) {
+    option (google.api.http) = {
+      patch: "/v1/events/{event_public_id}/visibility"
+      body: "*"
+    };
+  }
   // Changes an event's vote license.
   //
   // Changes an event's vote license (and its venue/vote-window for
@@ -295,6 +305,20 @@ message SetEventVoteLicenseRequest {
 
 // Response for SetEventVoteLicense: the updated event.
 message SetEventVoteLicenseResponse {
+  MusicEventDTO event = 1;
+}
+
+// The event and its new visibility.
+message SetEventVisibilityRequest {
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 user_id = 2; // Filled by the server; clients leave it unset. Must be host or admin.
+  string visibility = 3; // public | private
+  string event_public_id = 4;
+  string user_public_id = 5; // the caller; may be omitted (taken from the session), must match it otherwise.
+}
+
+// The event as it is now.
+message SetEventVisibilityResponse {
   MusicEventDTO event = 1;
 }
 

@@ -135,6 +135,21 @@ func NewEvent(eventPublicID, hostPublicID string, visibility Visibility, license
 
 // EventVoteLicense swaps the licence flag. The two it did not pick are deleted in
 // the same Change, which is the whole point -- see voteLicenseTuples.
+// EventVisibility makes the public wildcard match the column, the same as
+// PlaylistVisibility: written when public, deleted when private.
+func EventVisibility(eventPublicID string, visibility Visibility) Change {
+	object := Object(TypeEvent, eventPublicID)
+	tuple := Tuple{User: Everyone, Relation: RelEventPublic, Object: object}
+
+	change := Change{ObjectKey: object, Origin: OriginEventVisibility}
+	if visibility == VisibilityPublic {
+		change.Writes = []Tuple{tuple}
+	} else {
+		change.Deletes = []Tuple{tuple}
+	}
+	return change
+}
+
 func EventVoteLicense(eventPublicID string, license VoteLicense, window *VoteWindow) Change {
 	object := Object(TypeEvent, eventPublicID)
 	writes, deletes := voteLicenseTuples(object, license, window)

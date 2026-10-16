@@ -95,3 +95,38 @@ def test_invite_a_nonexistent_user_is_denied(make_user, create_event, invite_to_
         headers=auth_headers(host),
     )
     assert status == 403
+
+
+def test_the_host_makes_a_public_event_private_and_back(
+    make_user, create_event, get_event, invite_to_event, set_visibility, eventually
+):
+    """V.2.1 visibility, changed after creation: made private, the event
+    disappears for a stranger (404, as if it never existed) and stays open to
+    an invited guest; made public again, the stranger finds it again."""
+    host = make_user()
+    guest = make_user()
+    stranger = make_user()
+    _, body = create_event(host)  # public by default
+    event_id = int(body["event"]["id"])
+    invite_to_event(event_id, host, guest)
+    assert get_event(event_id, stranger)[0] == 200
+
+    status, body = set_visibility(event_id, host, "private")
+    assert status == 200
+    assert body["event"]["visibility"] == "private"
+    # The tuple goes through the outbox (tests/conftest.py:eventually).
+    eventually(lambda: get_event(event_id, stranger), lambda status, _: status == 404)
+    assert get_event(event_id, guest)[0] == 200
+
+    assert set_visibility(event_id, host, "public")[0] == 200
+    eventually(lambda: get_event(event_id, stranger), lambda status, _: status == 200)
+
+
+def test_only_the_host_changes_visibility(make_user, create_event, set_visibility):
+    host = make_user()
+    other = make_user()
+    _, body = create_event(host)
+    event_id = int(body["event"]["id"])
+
+    assert set_visibility(event_id, other, "private")[0] == 403
+    assert set_visibility(event_id, host, "secret")[0] == 400

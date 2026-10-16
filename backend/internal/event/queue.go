@@ -324,6 +324,26 @@ func (s *Service) ListEventMembers(ctx context.Context, req *pb.ListEventMembers
 	return &pb.ListEventMembersResponse{Members: members}, nil
 }
 
+// SetEventVisibility rend un événement public ou privé après sa création.
+// event#can_change_settings (hôte ou admin) a déjà répondu. Passé en privé,
+// seuls ses membres le trouvent encore : les autres perdent can_view, et
+// leurs WatchEvent ouverts se ferment au prochain envoi (watch.go).
+func (s *Service) SetEventVisibility(ctx context.Context, req *pb.SetEventVisibilityRequest) (*pb.SetEventVisibilityResponse, error) {
+	if req.GetEventId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "event_id is required")
+	}
+	visibility, err := validVisibility(req.GetVisibility())
+	if err != nil {
+		return nil, err
+	}
+	updated, err := s.repo.SetVisibility(ctx, req.GetEventId(), db.ResourceVisibility(visibility))
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	s.hub.Publish(realtime.Event(req.GetEventId()))
+	return &pb.SetEventVisibilityResponse{Event: eventDTO(updated)}, nil
+}
+
 // SetEventVoteLicense change la licence de vote (et son lieu/créneau pour
 // location_time) après création. Réservé à l'hôte.
 func (s *Service) SetEventVoteLicense(ctx context.Context, req *pb.SetEventVoteLicenseRequest) (*pb.SetEventVoteLicenseResponse, error) {

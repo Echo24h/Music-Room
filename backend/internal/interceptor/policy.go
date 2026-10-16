@@ -464,6 +464,13 @@ var policies = map[string]Policy{
 		},
 		Residual: "entry status must be queued -- scoped by the query",
 	},
+	"/music_room.v1.EventService/SetEventVisibility": {
+		CallerPublicIDField: "user_public_id",
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventChangeSettings, Resolve: true},
+		},
+	},
 	"/music_room.v1.EventService/SetEventVoteLicense": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{

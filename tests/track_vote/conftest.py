@@ -158,6 +158,18 @@ def invite_to_event(api, public_id_of, auth_headers, event_public_id_of):
 
 
 @pytest.fixture
+def set_visibility(api, auth_headers, event_public_id_of):
+    def _set(event_id, actor_id, visibility):
+        return api.patch(
+            f"/v1/events/{event_public_id_of(event_id)}/visibility",
+            json={"visibility": visibility},
+            headers=auth_headers(actor_id),
+        )
+
+    return _set
+
+
+@pytest.fixture
 def set_vote_license(api, auth_headers, event_public_id_of):
     def _set(event_id, actor_id, **fields):
         return api.patch(

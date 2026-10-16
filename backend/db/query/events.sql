@@ -60,6 +60,13 @@ ORDER BY m.joined_at;
 -- venue/window columns are always overwritten together with the license --
 -- switching away from location_time clears them, since the CHECK constraint
 -- forbids a non-location_time license from keeping stale venue data.
+-- Makes an event public or private after creation.
+-- name: SetEventVisibility :one
+UPDATE events
+SET visibility = sqlc.arg('visibility')
+WHERE id = sqlc.arg('id')
+RETURNING *;
+
 -- name: SetEventVoteLicense :one
 UPDATE events
 SET vote_license        = sqlc.arg('vote_license'),

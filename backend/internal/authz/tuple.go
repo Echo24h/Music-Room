@@ -176,9 +176,10 @@ const (
 	OriginPlaylistCover      = "playlist_cover"
 	OriginPlaylistCoverClear = "playlist_cover_clear"
 
-	OriginEventCreate  = "event_create"
-	OriginEventLicense = "event_license"
-	OriginEventMember  = "event_member"
+	OriginEventCreate     = "event_create"
+	OriginEventLicense    = "event_license"
+	OriginEventMember     = "event_member"
+	OriginEventVisibility = "event_visibility"
 
 	OriginQueueSuggest = "queue_suggest"
 

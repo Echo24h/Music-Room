@@ -93,6 +93,22 @@ func (r *Repository) Create(ctx context.Context, params CreateParams) (sqlc.Even
 		})
 }
 
+// SetVisibility makes the event public or private, and its public wildcard
+// follow, in the same transaction.
+func (r *Repository) SetVisibility(ctx context.Context, eventID int64, visibility sqlc.ResourceVisibility) (sqlc.Event, error) {
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (sqlc.Event, []authz.Change, error) {
+			updated, err := sqlc.New(tx).SetEventVisibility(ctx, sqlc.SetEventVisibilityParams{
+				ID: eventID, Visibility: visibility,
+			})
+			if err != nil {
+				return sqlc.Event{}, nil, err
+			}
+			change := authz.EventVisibility(updated.PublicID.String(), authz.Visibility(updated.Visibility))
+			return updated, []authz.Change{change}, nil
+		})
+}
+
 // SetVoteLicense swaps the licence and the venue/window columns that go with it.
 func (r *Repository) SetVoteLicense(ctx context.Context, params sqlc.SetEventVoteLicenseParams) (sqlc.Event, error) {
 	return outbox.InTx(ctx, r.outbox, r.db,
