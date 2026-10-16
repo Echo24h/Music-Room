@@ -86,23 +86,61 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 	}
 }
 
-// Stream denies everything except gRPC's own reflection.
+// Stream authorizes server-streaming RPCs exactly like unary ones, against the
+// same policy table, at the moment the stream opens.
 //
-// There is no streaming RPC in this API yet, and defaulting a whole transport
-// to "allowed" against the day someone adds one is how the hole gets opened.
-// When a stream does arrive it needs more than a copy of the unary path: a
-// subscriber who was allowed in while a playlist was public keeps receiving ops
-// after it goes private unless something re-checks and drops them
-// (docs/permissions.md §7 and open question 2). The same applies, harder, to the
-// bespoke /ws handler in cmd/main.go, which no interceptor sees at all.
+// The request of a server stream only exists once the handler reads it, so the
+// check runs inside RecvMsg (authorizedStream): the generated handler reads the
+// one request first thing, gets the denial as the error of that read, and
+// returns it before any message is sent. Client and bidirectional streams are
+// refused outright -- with several requests there is no single one to check.
+//
+// Opening is not the end of it: a viewer let in while a playlist was public
+// must be dropped when it goes private (docs/permissions.md §7). That re-check
+// belongs to each Watch handler, before every send, since only it knows when
+// the state changed.
 func (i *Interceptor) Stream() grpc.StreamServerInterceptor {
 	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		if allowedWithoutPolicy[info.FullMethod] {
 			return handler(srv, stream)
 		}
-		log.Printf("authz: streaming method %s has no authorization path -- denied", info.FullMethod)
-		return status.Error(codes.PermissionDenied, "permission denied")
+		if info.IsClientStream {
+			log.Printf("authz: client-streaming method %s has no authorization path -- denied", info.FullMethod)
+			return status.Error(codes.PermissionDenied, "permission denied")
+		}
+		return handler(srv, &authorizedStream{ServerStream: stream, ctx: stream.Context(), method: info.FullMethod, i: i})
 	}
+}
+
+// authorizedStream runs authorize on the stream's one request, and hands the
+// handler the context carrying the caller's identity from then on.
+type authorizedStream struct {
+	grpc.ServerStream
+	ctx        context.Context
+	method     string
+	i          *Interceptor
+	authorized bool
+}
+
+func (s *authorizedStream) Context() context.Context { return s.ctx }
+
+func (s *authorizedStream) RecvMsg(m any) error {
+	if err := s.ServerStream.RecvMsg(m); err != nil {
+		return err
+	}
+	if s.authorized {
+		return nil
+	}
+	ctx, err := s.i.authorize(s.ctx, s.method, m)
+	identity, ok := authn.FromContext(ctx)
+	// Logged at opening, denials included, like a unary call: a stream can
+	// stay open for an hour, and the opening is what someone asked for.
+	s.i.logActivity(ctx, s.method, m, identity, ok, err)
+	if err != nil {
+		return err
+	}
+	s.ctx, s.authorized = ctx, true
+	return nil
 }
 
 // authorize is the whole decision. It returns the context the handler should

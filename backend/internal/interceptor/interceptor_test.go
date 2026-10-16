@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 // These tests exercise the decisions, not the dependencies: OpenFGA and
@@ -380,11 +381,85 @@ func TestIdentityReachesTheHandler(t *testing.T) {
 	}
 }
 
-func TestStreamsAreDeniedExceptReflection(t *testing.T) {
+// fakeStream delivers one request, the way a server stream's client sends it.
+type fakeStream struct {
+	grpc.ServerStream
+	ctx context.Context
+	req proto.Message
+}
+
+func (f *fakeStream) Context() context.Context { return f.ctx }
+
+func (f *fakeStream) RecvMsg(m any) error {
+	proto.Merge(m.(proto.Message), f.req)
+	return nil
+}
+
+// runStream opens a server stream on method the way the generated handler
+// does: read the request, then serve. It returns the request as the handler
+// read it and the context the handler ran with.
+func runStream(t *testing.T, i *Interceptor, ctx context.Context, method string, req proto.Message) (proto.Message, context.Context, error) {
+	t.Helper()
+
+	got := req.ProtoReflect().New().Interface()
+	var handlerCtx context.Context
+	handler := func(_ any, stream grpc.ServerStream) error {
+		if err := stream.RecvMsg(got); err != nil {
+			return err
+		}
+		handlerCtx = stream.Context()
+		return nil
+	}
+	info := &grpc.StreamServerInfo{FullMethod: method, IsServerStream: true}
+	err := i.Stream()(nil, &fakeStream{ctx: ctx, req: req}, info, handler)
+	return got, handlerCtx, err
+}
+
+// The policy table does not care whether a method streams, so a unary
+// method's entry stands in for a Watch RPC here.
+func TestStreamIsAuthorizedOnItsRequest(t *testing.T) {
+	i, _ := harness(t)
+
+	got, ctx, err := runStream(t, i, withToken(context.Background()),
+		"/music_room.v1.UserService/GetFriends", &pb.GetFriendsRequest{})
+	if err != nil {
+		t.Fatalf("err=%v", err)
+	}
+	if id := got.(*pb.GetFriendsRequest).GetUserId(); id != callerID {
+		t.Errorf("user_id = %d, want the caller stamped in (%d)", id, callerID)
+	}
+	if identity, ok := authn.FromContext(ctx); !ok || identity.UserID != callerID {
+		t.Errorf("handler context has identity %+v (present=%v), want the caller", identity, ok)
+	}
+}
+
+func TestStreamWithoutTokenIsUnauthenticated(t *testing.T) {
+	i, _ := harness(t)
+
+	_, ctx, err := runStream(t, i, context.Background(),
+		"/music_room.v1.UserService/GetFriends", &pb.GetFriendsRequest{})
+	assertCode(t, err, codes.Unauthenticated)
+	if ctx != nil {
+		t.Error("the handler went on serving after a denied read")
+	}
+}
+
+func TestStreamDeniedReadIsNotFound(t *testing.T) {
+	i, checker := harness(t)
+	checker.allow = false
+
+	_, _, err := runStream(t, i, withToken(context.Background()),
+		"/music_room.v1.PlaylistService/GetPlaylist", &pb.GetPlaylistRequest{PlaylistPublicId: otherPublicID})
+	assertCode(t, err, codes.NotFound)
+}
+
+func TestClientStreamsAreDeniedExceptReflection(t *testing.T) {
 	i, _ := harness(t)
 
 	handler := func(any, grpc.ServerStream) error { return nil }
-	err := i.Stream()(nil, nil, &grpc.StreamServerInfo{FullMethod: "/music_room.v1.EventService/SomeFutureStream"}, handler)
+	err := i.Stream()(nil, nil, &grpc.StreamServerInfo{
+		FullMethod: "/music_room.v1.EventService/SomeFutureStream", IsClientStream: true,
+	}, handler)
 	assertCode(t, err, codes.PermissionDenied)
 
 	err = i.Stream()(nil, nil,
