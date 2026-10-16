@@ -164,6 +164,26 @@ void main() {
     expect(created.ownerName, 'neo');
   });
 
+  test('a reload keeps a new playlist until the server lists it, then shows the server\'s',
+      () async {
+    await store.start();
+    await store.create(
+      name: 'Road trip',
+      visibility: PlaylistVisibility.public,
+      editLicense: EditLicense.everyone,
+    );
+
+    // Not listed yet (OpenFGA has not caught up): still shown, at the top.
+    await store.reloadLibrary();
+    expect(ids(store.library.value.data), ['new-1', 'm']);
+
+    // Listed now, with the songs added meanwhile: the server's row wins.
+    api.libraryPlaylists = [libraryPlaylist('new-1', songs: 3), libraryPlaylist('m')];
+    await store.reloadLibrary();
+    expect(ids(store.library.value.data), ['new-1', 'm']);
+    expect(store.library.value.data!.first.songCount, 3);
+  });
+
   test('a failed create throws and leaves the library as it was', () async {
     await store.start();
     api.failure = const InvalidInputError('name is required');

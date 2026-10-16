@@ -41,6 +41,9 @@ class LibraryStore {
 
   String? _nextPageToken;
 
+  /// Playlists created on this page that the server has not listed yet.
+  final List<LibraryPlaylist> _created = [];
+
   /// Bumped by every new search or reload. A response carrying an older
   /// number is dropped: a slow answer to "ro" must not overwrite "rock".
   int _generation = 0;
@@ -94,6 +97,7 @@ class LibraryStore {
       ownerName: _userName,
       relation: PlaylistRelation.mine,
     );
+    _created.insert(0, playlist);
     final current = library.value;
     _set(library, ListState.success([playlist, ...?current.data], hasReachedEnd: true));
     return playlist;
@@ -102,7 +106,12 @@ class LibraryStore {
   Future<void> reloadLibrary() async {
     _set(library, ListState.loading(library.value.data));
     try {
-      _set(library, ListState.success(await _api.library(_userPublicId), hasReachedEnd: true));
+      final loaded = await _api.library(_userPublicId);
+      // A playlist created here a moment ago may not be listed yet (its
+      // owner tuple reaches OpenFGA through the outbox): keep it on top
+      // until the server lists it.
+      _created.removeWhere((c) => loaded.any((p) => p.publicId == c.publicId));
+      _set(library, ListState.success([..._created, ...loaded], hasReachedEnd: true));
     } on AppError catch (error) {
       _set(library, ListState.error(error, library.value.data));
     }

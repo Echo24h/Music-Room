@@ -75,11 +75,12 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
   }
 
   /// Opens the new playlist once created, as Spotify does; back from it, it
-  /// is at the top of the list.
+  /// is at the top of the list, with the songs added meanwhile.
   Future<void> _create() async {
     final created = await showCreatePlaylistSheet(context, _store.create);
     if (created != null && mounted) {
-      context.push(playlistPath(created.publicId));
+      await context.push(playlistPath(created.publicId));
+      _store.reloadLibrary();
     }
   }
 
@@ -224,7 +225,9 @@ class _PlaylistList extends StatelessWidget {
             if (onNearEnd != null && row >= rows.length - 5) {
               WidgetsBinding.instance.addPostFrameCallback((_) => onNearEnd());
             }
-            return LibraryPlaylistTile(playlist: rows[row]);
+            // Back from the playlist, read the list again: the counts and the
+            // cover shown here are from before what was done there.
+            return LibraryPlaylistTile(playlist: rows[row], onReturn: onRefresh);
           }
           return footer[row - rows.length];
         },

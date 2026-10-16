@@ -6,13 +6,16 @@ import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/globals/app_router.dart';
 
 /// One row of the Playlists tab: the cover, the name, and how the user
-/// relates to it with its editor and song counts. Opens the playlist.
+/// relates to it with its editor and song counts. Opens the playlist, and
+/// calls [onReturn] once the user is back from it: its songs and cover may
+/// have changed there.
 class LibraryPlaylistTile extends StatelessWidget {
   final LibraryPlaylist playlist;
+  final VoidCallback? onReturn;
 
   static const coverSize = 56.0;
 
-  const LibraryPlaylistTile({super.key, required this.playlist});
+  const LibraryPlaylistTile({super.key, required this.playlist, this.onReturn});
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +30,10 @@ class LibraryPlaylistTile extends StatelessWidget {
       ),
       title: Text(playlist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(playlist.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-      onTap: () => context.push(playlistPath(playlist.publicId)),
+      onTap: () async {
+        await context.push(playlistPath(playlist.publicId));
+        onReturn?.call();
+      },
     );
   }
 }
