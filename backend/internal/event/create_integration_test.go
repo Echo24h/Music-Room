@@ -12,11 +12,13 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
 	appdb "example.com/music-app/db"
 	db "example.com/music-app/db/sqlc"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -97,5 +99,63 @@ func TestCreateEventStoresItsTimes(t *testing.T) {
 	dto = eventDTO(insert(db.CreateEventSimpleParams{Name: "Undated"}))
 	if dto.GetStartsAt() != 0 || dto.GetEndsAt() != 0 {
 		t.Errorf("undated: got starts_at=%d ends_at=%d, want 0", dto.GetStartsAt(), dto.GetEndsAt())
+	}
+}
+
+// EndOverdueEvents: a live event past its planned end is ended; one still
+// within it, and one with no planned end, are left alone.
+func TestEndOverdueEvents(t *testing.T) {
+	ctx := context.Background()
+	queries := testQueries(t)
+
+	stamp := time.Now().UnixNano()
+	host, err := queries.CreateUser(ctx, db.CreateUserParams{
+		DisplayName: fmt.Sprintf("event-end-%d", stamp),
+		Email:       fmt.Sprintf("event-end-%d@example.test", stamp),
+	})
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	live := func(name string, starts, ends time.Time) int64 {
+		t.Helper()
+		params := db.CreateEventSimpleParams{
+			HostID: host.ID, Name: name,
+			Visibility: db.ResourceVisibilityPublic, VoteLicense: db.VoteLicenseEveryone,
+		}
+		if !ends.IsZero() {
+			params.StartsAt = pgtype.Timestamptz{Time: starts, Valid: true}
+			params.EndsAt = pgtype.Timestamptz{Time: ends, Valid: true}
+		}
+		created, err := queries.CreateEventSimple(ctx, params)
+		if err != nil {
+			t.Fatalf("insert: %v", err)
+		}
+		if _, err := queries.StartEvent(ctx, created.ID); err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		return created.ID
+	}
+	now := time.Now()
+	over := live("Over", now.Add(-3*time.Hour), now.Add(-time.Hour))
+	running := live("Running", now.Add(-time.Hour), now.Add(time.Hour))
+	undated := live("Undated", time.Time{}, time.Time{})
+
+	ended, err := queries.EndOverdueEvents(ctx)
+	if err != nil {
+		t.Fatalf("EndOverdueEvents: %v", err)
+	}
+	if !slices.Contains(ended, over) || slices.Contains(ended, running) || slices.Contains(ended, undated) {
+		t.Fatalf("ended %v, want %d and not %d / %d", ended, over, running, undated)
+	}
+	for id, want := range map[int64]db.EventStatus{
+		over: db.EventStatusEnded, running: db.EventStatusLive, undated: db.EventStatusLive,
+	} {
+		got, err := queries.GetEventByID(ctx, id)
+		if err != nil {
+			t.Fatalf("get %d: %v", id, err)
+		}
+		if got.Status != want {
+			t.Errorf("event %d: status %s, want %s", id, got.Status, want)
+		}
 	}
 }

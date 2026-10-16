@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"log"
 	"sync"
 	"time"
 
@@ -36,6 +37,41 @@ func (s *Service) cancelAutoAdvance(eventID int64) {
 	if t, ok := s.sched.timers[eventID]; ok {
 		t.Stop()
 		delete(s.sched.timers, eventID)
+	}
+}
+
+// EndOverdueEvents termine les événements live ou paused dont l'heure de fin
+// prévue est passée -- ce que ferait EndEvent, sans attendre qu'un hôte
+// appuie dessus -- et arrête leur minuteur. Sans ça, un événement que personne
+// ne termine reste "en cours" pour toujours dans les listes. Renvoie combien
+// ont été terminés.
+func (s *Service) EndOverdueEvents(ctx context.Context) (int, error) {
+	ids, err := db.New(s.pool).EndOverdueEvents(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		s.cancelAutoAdvance(id)
+	}
+	return len(ids), nil
+}
+
+// RunEventEnder appelle EndOverdueEvents toutes les [every], jusqu'à ce que
+// ctx soit annulé. À lancer dans sa propre goroutine.
+func (s *Service) RunEventEnder(ctx context.Context, every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if ended, err := s.EndOverdueEvents(ctx); err != nil {
+				log.Printf("event: could not end overdue events: %v", err)
+			} else if ended > 0 {
+				log.Printf("event: ended %d event(s) past their planned end", ended)
+			}
+		}
 	}
 }
 

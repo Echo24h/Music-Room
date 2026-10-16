@@ -266,6 +266,15 @@ func main() {
 
 	// Create an EventService instance (Music Track Vote / live playlist)
 	eventSvc := event.NewService(pool, eventRepo, deezerClient, fgaClient)
+	// Events past their planned end are ended by the server, once now --
+	// before re-arming, so an event that is over is not restarted -- then
+	// every minute.
+	if ended, err := eventSvc.EndOverdueEvents(ctx); err != nil {
+		log.Printf("event: could not end overdue events: %v", err)
+	} else {
+		log.Printf("event: ended %d event(s) past their planned end", ended)
+	}
+	go eventSvc.RunEventEnder(ctx, time.Minute)
 	// The auto-advance timers live in memory: arm again those a restart lost.
 	if rearmed, err := eventSvc.RearmAutoAdvance(ctx); err != nil {
 		log.Printf("event: could not re-arm the auto-advance timers: %v", err)

@@ -477,3 +477,17 @@ WHERE NOT p.is_paused
 SELECT event_id, (current_entry_id IS NOT NULL)::boolean AS has_song, is_paused
 FROM event_playback_states
 WHERE event_id = ANY(sqlc.arg('event_ids')::BIGINT[]);
+
+-- Ends, at once, every live or paused event whose planned end has passed: what
+-- EndEvent does for one, run by the server on its own (RunEventEnder, every
+-- minute) so an event nobody ended does not stay "current" forever. Events
+-- with no ends_at are left alone. Returns their ids, to stop their timers.
+-- name: EndOverdueEvents :many
+UPDATE events
+SET status = 'ended',
+    revision = revision + 1
+WHERE status IN ('live', 'paused')
+  AND ends_at IS NOT NULL
+  AND ends_at <= NOW()
+  AND deleted_at IS NULL
+RETURNING id;
