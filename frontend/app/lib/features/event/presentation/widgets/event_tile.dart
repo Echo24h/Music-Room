@@ -42,21 +42,22 @@ class EventTile extends StatelessWidget {
     return '${full.format(starts)} – ${full.format(ends)}';
   }
 
-  /// What the subtitle says: for an event running now, that it is live and
-  /// until when, paused, or out of songs; otherwise when it runs ([dates]).
+  /// What the subtitle says: for an event running now, whether it is live,
+  /// paused or out of songs, and until when; otherwise when it runs ([dates]).
   static String when(EventSummary event, DateTime now) {
     if (event.phaseAt(now) != EventPhase.current) {
       return dates(event);
     }
-    if (event.status == 'paused' || event.playback == 'paused') {
-      return 'Paused';
-    }
-    if (event.playback == 'idle') {
-      return 'No music';
-    }
+    final state = switch (event) {
+      _ when event.status == 'paused' || event.playback == 'paused' => 'Paused',
+      _ when event.playback == 'idle' => 'No music',
+      _ => 'Live',
+    };
     return switch (event.endsAt) {
-      final ends? => 'Live · until ${DateFormat('HH:mm').format(ends)}',
-      null => 'Live now',
+      // The time alone when it ends today, the day too when it does not.
+      final ends? => '$state · until '
+          '${DateFormat(DateUtils.isSameDay(ends, now) ? 'HH:mm' : 'd MMM HH:mm').format(ends)}',
+      null => state == 'Live' ? 'Live now' : state,
     };
   }
 
