@@ -12,8 +12,8 @@
 # Targets (`docker build --target <t> --output <dir>`):
 #   gen      lib/gen/ alone: the Dart stubs, the merged spec and the OpenAPI
 #            client, what `make generate` puts there on a host with the tools
-#   apk-out  music-room.apk alone, release mode, x86_64, for a real phone
-#            (`make apk`, BACKEND_HOST = the machine's LAN address)
+#   apk-out  music-room.apk alone, release mode, arm64 (real phones) + x86_64
+#            (emulators), `make apk`, BACKEND_HOST = the machine's LAN address
 #   phone    the Linux build of the app on a virtual screen, in a browser
 #            through noVNC (:6080): the evaluation's phone (`make phone`)
 #
@@ -111,7 +111,7 @@ ARG BACKEND_HTTP_PORT=8081
 # again. Not the SDK: that is installed above, in the image.
 RUN --mount=type=cache,target=/root/.gradle/caches \
     --mount=type=cache,target=/root/.gradle/wrapper \
-    flutter build apk --release --target-platform android-x64 \
+    flutter build apk --release --target-platform android-arm64,android-x64 \
         --dart-define=BACKEND_HOST=${BACKEND_HOST} \
         --dart-define=BACKEND_PORT=${BACKEND_PORT} \
         --dart-define=BACKEND_HTTP_PORT=${BACKEND_HTTP_PORT}

@@ -522,7 +522,7 @@ eval-check:
 	done; fi; \
 	[ $$ok = 1 ] && echo "Ready for make eval." || { echo "Fix the FAIL lines first."; exit 1; }
 
-## The Android APK, built in Docker -> dist/music-room.apk (release, x86_64),
+## The Android APK, built in Docker -> dist/music-room.apk (release, arm64 + x86_64),
 ## for a real phone: the demo itself runs on `make phone`, which needs no APK.
 ## Cached: a rebuild with nothing changed takes seconds.
 apk:

@@ -7,6 +7,16 @@ Order: §2, §3 (missing RPCs) → §5 (realtime) → §4 → §6 → §10 (app)
 
 §0 Hygiene and §1 User: done.
 
+## Housekeeping
+
+Quick, no design needed.
+
+- [ ] **Unused packages**: `frontend/packages/chihuahua` (not in the app's `pubspec.yaml`, never
+  imported) and `frontend/packages/protoc-gen-commands` (called by no Makefile target or
+  `buf.gen*.yaml`). Keep them for §5 or delete them — team decision.
+- [ ] **Unused helpers** `_applyEvent` / `_applyDetailEvent` in
+  `lib/features/music/song/data/song_repository.dart`: wire them in §5 or delete them.
+
 ## 4. Control Delegation — the event player
 
 Scope: the shared player exists only inside an event. Local playlist playback (`SongPlayer`,
@@ -101,5 +111,5 @@ dead code.
   Linux build on a virtual screen, not an emulator: an evaluator who only sees it can say "a
   Linux app, not Android". Same Flutter code and gRPC layer, and `make apk`, `make emulator` and
   the manifest (`musicroom://oauth`) exist — demo once on a real Android phone, or on the
-  emulator where KVM is available. Before that: `make apk` builds `android-x64` only
-  (`frontend/Dockerfile`), which a real (arm64) phone refuses — add `android-arm64` and test it.
+  emulator where KVM is available. `make apk` now builds arm64 + x86_64: install it on a real
+  phone before the evaluation.
