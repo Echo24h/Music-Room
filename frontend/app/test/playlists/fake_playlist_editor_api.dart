@@ -6,6 +6,8 @@ import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 
+typedef PlaylistView = ({PlaylistDetails details, List<PlaylistEntry> songs, bool canEdit});
+
 /// A 30-second song called [title], by "Artist of [title]".
 EventTrack song(int deezerId, String title) => EventTrack(
       deezerId: deezerId,
@@ -24,6 +26,11 @@ EventTrack song(int deezerId, String title) => EventTrack(
 /// [failNext] by the next call only.
 /// While [holdOpen] is set, openPlaylist answers with the playlist as it was
 /// when asked, once it completes: a read that started before an edit.
+///
+/// watchPlaylist ("watch" in [calls]) sends the playlist when listened to,
+/// then again on each [push]: someone else's edit reaches the screen only
+/// when a test pushes it, the way the server's push arrives a moment later.
+/// [endWatches] drops every open stream (a server restart).
 class FakePlaylistEditorApi implements PlaylistEditorApi {
   String name = 'Road trip';
   PlaylistVisibility visibility = PlaylistVisibility.public;
@@ -40,6 +47,7 @@ class FakePlaylistEditorApi implements PlaylistEditorApi {
   Completer<void>? holdOpen;
   final List<String> calls = [];
   int _nextRow = 100;
+  final List<StreamController<PlaylistView>> _watches = [];
 
   /// Fills the playlist with [tracks], as rows 1, 2, 3...
   void seed(List<EventTrack> tracks) {
@@ -50,6 +58,24 @@ class FakePlaylistEditorApi implements PlaylistEditorApi {
   void othersEdit(void Function(List<PlaylistEntry> rows) change) {
     change(rows);
     revision++;
+  }
+
+  /// What the server would push now to every open stream.
+  void push() {
+    for (final watch in [..._watches]) {
+      watch.add(_view());
+    }
+  }
+
+  void endWatches() {
+    for (final watch in [..._watches]) {
+      watch.close();
+    }
+  }
+
+  PlaylistView _view() {
+    final contents = _contents();
+    return (details: contents.details, songs: contents.songs, canEdit: canEdit);
   }
 
   PlaylistContents _contents() => (
@@ -84,6 +110,26 @@ class FakePlaylistEditorApi implements PlaylistEditorApi {
     final asked = _contents();
     await holdOpen?.future;
     return (details: asked.details, songs: asked.songs, canEdit: canEdit);
+  }
+
+  @override
+  Stream<PlaylistView> watchPlaylist(String publicId, String viewerPublicId) {
+    late final StreamController<PlaylistView> watch;
+    watch = StreamController(
+      onListen: () {
+        try {
+          _call('watch');
+        } on AppError catch (error) {
+          watch.addError(error);
+          watch.close();
+          return;
+        }
+        _watches.add(watch);
+        watch.add(_view());
+      },
+      onCancel: () => _watches.remove(watch),
+    );
+    return watch.stream;
   }
 
   @override

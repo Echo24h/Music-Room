@@ -241,6 +241,15 @@ var policies = map[string]Policy{
 				Permission: authz.PermPlaylistView, Resolve: true, NotFound: true},
 		},
 	},
+	// Checked when the stream opens; the handler checks can_view again before
+	// every send (docs/permissions.md §7).
+	"/music_room.v1.PlaylistService/WatchPlaylist": {
+		CallerPublicIDField: "viewer_public_id",
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistView, Resolve: true, NotFound: true},
+		},
+	},
 	// No per-object Requirement: there is no single playlist to Check before
 	// the handler runs. Authorization IS the query here -- ListObjects(can_view)
 	// inside the handler -- same shape as EventService.GetMusicEvents below.

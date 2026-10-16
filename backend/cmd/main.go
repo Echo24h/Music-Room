@@ -37,6 +37,7 @@ import (
 	"example.com/music-app/internal/event"
 	"example.com/music-app/internal/music_provider"
 	"example.com/music-app/internal/playlist"
+	"example.com/music-app/internal/realtime"
 	"example.com/music-app/internal/services"
 	"github.com/gorilla/websocket"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
@@ -257,12 +258,16 @@ func main() {
 	// la transaction, donc c'est lui qui porte l'outbox. Voir
 	// docs/authz-sync-guide.md -- passer le pool à Enqueue au lieu de la
 	// transaction compile et vide le pattern de sa garantie.
+	// Réveille les streams Watch* ouverts après chaque écriture
+	// (internal/realtime). En mémoire : un seul processus backend.
+	liveUpdates := realtime.NewHub()
+
 	playlistRepo := playlist.NewRepository(pool, tupleOutbox)
 	eventRepo := event.NewRepository(pool, tupleOutbox)
 	delegationRepo := delegation.NewRepository(pool, tupleOutbox)
 
 	// Create a PlaylistService instance
-	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore, fgaClient))
+	pb.RegisterPlaylistServiceServer(grpcServer, playlist.NewService(pool, playlistRepo, deezerClient, mediaClient, mediaStore, fgaClient, liveUpdates))
 
 	// Create an EventService instance (Music Track Vote / live playlist)
 	eventSvc := event.NewService(pool, eventRepo, deezerClient, fgaClient)

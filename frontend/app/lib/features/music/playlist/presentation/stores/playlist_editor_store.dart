@@ -13,14 +13,13 @@ import 'package:app/features/music/playlist/data/playlist_source.dart';
 /// Page-level (built and stopped by PlaylistDetailPage, see the note in
 /// globals/app_router.dart).
 ///
-/// Several people can edit the same playlist and nothing is pushed by the
-/// server yet (docs/todo.md §5), so the playlist is read on [start], taken
-/// from the answer to each edit (which is the whole playlist, others' changes
-/// included), and read every [pollEvery] while the page is open.
+/// Several people can edit the same playlist. The server pushes the whole
+/// playlist after every change anyone makes (PlaylistService.WatchPlaylist),
+/// for as long as the page is open, and each edit's answer carries it too.
 ///
-/// Answers can arrive out of order: a poll sent before an edit can come back
-/// after it. The server's revision orders them -- it is bumped by every
-/// change -- so an answer older than what is shown is dropped.
+/// Those can arrive out of order: a push sent before an edit can come after
+/// its answer. The server's revision orders them -- it is bumped by every
+/// change -- so a state older than what is shown is dropped.
 ///
 /// Removing and moving show at once, before the server answers: a swiped row
 /// has to leave the list on the spot, and a dragged one has to stay where it
@@ -30,9 +29,9 @@ class PlaylistEditorStore {
   final String _publicId;
   final String _userPublicId;
 
-  /// How often the playlist is read again while the page is open: the same
-  /// stand-in for a subscription as LiveEventStore.pollEvery.
-  final Duration pollEvery;
+  /// How long to wait before opening the stream again after it drops, one
+  /// step further each time it fails in a row (the last step repeats).
+  final List<Duration> retryDelays;
 
   final ValueNotifier<ItemState<PlaylistDetails>> details = ValueNotifier(ItemState.initial());
   final ValueNotifier<ListState<PlaylistEntry>> songs = ValueNotifier(ListState.initial());
@@ -40,16 +39,12 @@ class PlaylistEditorStore {
   /// Whether the signed-in user may add, move and remove songs.
   final ValueNotifier<bool> canEdit = ValueNotifier(false);
 
-  Timer? _poll;
+  StreamSubscription<void>? _watch;
+  Timer? _retry;
 
-  /// A poll is still waiting for its answer: the next tick is skipped rather
-  /// than stacking reads on a slow connection.
-  bool _polling = false;
-
-  /// Edits sent and not answered yet. A tick is skipped meanwhile: the edit's
-  /// own answer carries the playlist, and an older read would briefly undo
-  /// the row just removed or moved.
-  int _writesInFlight = 0;
+  /// What [start] waits for: the first state, the first failure, or [stop].
+  Completer<void>? _opened;
+  int _failures = 0;
 
   /// Set by [stop]. A request can outlive the page, and writing to a disposed
   /// notifier throws.
@@ -59,23 +54,86 @@ class PlaylistEditorStore {
     this._api,
     this._publicId,
     this._userPublicId, {
-    this.pollEvery = const Duration(seconds: 5),
+    this.retryDelays = const [
+      Duration(seconds: 1),
+      Duration(seconds: 2),
+      Duration(seconds: 5),
+      Duration(seconds: 10),
+    ],
   });
 
-  Future<void> start() async {
-    _poll = Timer.periodic(pollEvery, (_) => _pollOnce());
-    await refresh();
+  /// Opens the stream. Completes once the first state is shown, or the first
+  /// attempt failed.
+  Future<void> start() {
+    _set(details, ItemState.loading(details.value.data));
+    _set(songs, ListState.loading(songs.value.data));
+    return _subscribe();
   }
 
   void stop() {
     _stopped = true;
-    _poll?.cancel();
+    _settle();
+    _watch?.cancel();
+    _retry?.cancel();
     details.dispose();
     songs.dispose();
     canEdit.dispose();
   }
 
-  /// Reads the playlist again.
+  void _settle() {
+    final opened = _opened;
+    if (opened != null && !opened.isCompleted) {
+      opened.complete();
+    }
+  }
+
+  Future<void> _subscribe() {
+    _settle();
+    final opened = _opened = Completer<void>();
+    _watch = _api.watchPlaylist(_publicId, _userPublicId).listen(
+      (state) {
+        _failures = 0;
+        if (_show((details: state.details, songs: state.songs))) {
+          _set(canEdit, state.canEdit);
+        }
+        _settle();
+      },
+      onError: (Object error) {
+        // A dropped connection keeps what is shown: only a page with nothing
+        // yet, or a playlist that is gone (deleted, made private), shows it.
+        if (error is AppError && (details.value.data == null || error is NotFoundError)) {
+          _set(details, ItemState.error(error, details.value.data));
+          _set(songs, ListState.error(error, songs.value.data));
+        }
+        _settle();
+      },
+      // Ended by the server (restart) or after an error: open it again.
+      onDone: () {
+        _watch = null;
+        _settle();
+        _scheduleRetry();
+      },
+      cancelOnError: false,
+    );
+    return opened.future;
+  }
+
+  /// Not after NotFoundError: asking again would get the same answer.
+  void _scheduleRetry() {
+    if (_stopped || details.value.error is NotFoundError) {
+      return;
+    }
+    final delay = retryDelays[_failures.clamp(0, retryDelays.length - 1)];
+    _failures++;
+    _retry = Timer(delay, () {
+      if (!_stopped) {
+        _subscribe();
+      }
+    });
+  }
+
+  /// Reads the playlist again, and opens the stream again if it had stopped
+  /// for good (the "Try again" after a NotFoundError).
   Future<void> refresh() async {
     _set(details, ItemState.loading(details.value.data));
     _set(songs, ListState.loading(songs.value.data));
@@ -83,6 +141,9 @@ class PlaylistEditorStore {
       final result = await _api.openPlaylist(_publicId, _userPublicId);
       if (_show((details: result.details, songs: result.songs))) {
         _set(canEdit, result.canEdit);
+      }
+      if (!_stopped && _watch == null && !(_retry?.isActive ?? false)) {
+        unawaited(_subscribe());
       }
     } on AppError catch (error) {
       _set(details, ItemState.error(error, details.value.data));
@@ -143,31 +204,14 @@ class PlaylistEditorStore {
   // --- Helpers.
 
   Future<void> _write(Future<PlaylistContents> Function() send) async {
-    _writesInFlight++;
-    try {
-      // An edit's answer is newer than anything shown: it is the state right
-      // after this edit, under the server's lock.
-      _show(await send(), force: true);
-    } finally {
-      _writesInFlight--;
-    }
-  }
-
-  Future<void> _pollOnce() async {
-    if (_stopped || _polling || _writesInFlight > 0) {
-      return;
-    }
-    _polling = true;
-    try {
-      await refresh();
-    } finally {
-      _polling = false;
-    }
+    // An edit's answer is newer than anything shown: it is the state right
+    // after this edit, under the server's lock.
+    _show(await send(), force: true);
   }
 
   /// Shows [contents] unless what is shown is newer, and says whether it did.
-  /// [force] for an edit's answer, which a read that started before the edit
-  /// cannot have seen.
+  /// [force] for an edit's answer, which a read or push that started before
+  /// the edit cannot have seen.
   bool _show(PlaylistContents contents, {bool force = false}) {
     final shown = details.value.data?.revision;
     if (!force && shown != null && contents.details.revision < shown) {

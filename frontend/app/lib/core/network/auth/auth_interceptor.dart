@@ -10,8 +10,9 @@ import 'session_credentials.dart';
 /// get no header, and their `UNAUTHENTICATED` (a wrong password) is not a dead
 /// session, so it is not reported.
 ///
-/// Streams pass through untouched: the server denies every stream today
-/// (interceptor.Stream), so there is nothing to authenticate yet.
+/// Streams (the Watch RPCs) carry the same header. Their `UNAUTHENTICATED` is
+/// not reported: the response stream can only be listened to once, by its
+/// caller, and the next unary call reports a dead session anyway.
 class AuthInterceptor extends ClientInterceptor {
   final SessionCredentials credentials;
 
@@ -54,5 +55,23 @@ class AuthInterceptor extends ClientInterceptor {
       }
     });
     return response;
+  }
+
+  @override
+  ResponseStream<R> interceptStreaming<Q, R>(
+    ClientMethod<Q, R> method,
+    Stream<Q> requests,
+    CallOptions options,
+    ClientStreamingInvoker<Q, R> invoker,
+  ) {
+    final token = credentials.token;
+    if (token == null) {
+      return invoker(method, requests, options);
+    }
+    return invoker(
+      method,
+      requests,
+      options.mergedWith(CallOptions(metadata: {'authorization': 'Bearer $token'})),
+    );
   }
 }

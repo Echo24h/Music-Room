@@ -13,6 +13,7 @@ import (
 	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/media"
 	"example.com/music-app/internal/music_provider"
+	"example.com/music-app/internal/realtime"
 	songservice "example.com/music-app/internal/songs"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -44,14 +45,17 @@ type Service struct {
 	images *media.Client
 	covers *media.Store
 	perms  permissionChecker
+	// hub réveille les WatchPlaylist ouverts : chaque écriture qui réussit
+	// publie la playlist qu'elle a changée, après son commit.
+	hub *realtime.Hub
 }
 
 // NewService prend le pool ET un Repository : le pool pour les lectures et pour
 // les écritures que le graphe de permissions ignore (ajout/retrait de morceaux),
 // le repository pour celles qui doivent écrire des tuples. Voir repository.go
 // pour la raison de ce partage plutôt qu'un déplacement complet.
-func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, images *media.Client, covers *media.Store, perms permissionChecker) *Service {
-	return &Service{pool: pool, repo: repo, deezer: deezer, images: images, covers: covers, perms: perms}
+func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, images *media.Client, covers *media.Store, perms permissionChecker, hub *realtime.Hub) *Service {
+	return &Service{pool: pool, repo: repo, deezer: deezer, images: images, covers: covers, perms: perms, hub: hub}
 }
 
 // beginTx démarre une transaction et retourne un Queries qui y est lié.
@@ -112,6 +116,7 @@ func (s *Service) SetPlaylistVisibility(ctx context.Context, req *pb.SetPlaylist
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.SetPlaylistVisibilityResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
@@ -132,6 +137,7 @@ func (s *Service) SetPlaylistEditLicense(ctx context.Context, req *pb.SetPlaylis
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.SetPlaylistEditLicenseResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
@@ -168,6 +174,7 @@ func (s *Service) RenamePlaylist(ctx context.Context, req *pb.RenamePlaylistRequ
 	if err := commitTx(ctx, tx, "could not rename playlist"); err != nil {
 		return nil, err
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.RenamePlaylistResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
@@ -189,6 +196,7 @@ func (s *Service) SetPlaylistMemberRole(ctx context.Context, req *pb.SetPlaylist
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.SetPlaylistMemberRoleResponse{Member: &pb.PlaylistMemberDTO{
 		UserId: updated.UserID, DisplayName: updated.DisplayName,
 		Role: string(updated.Role), JoinedAt: updated.JoinedAt.Time.Unix(),
@@ -211,6 +219,7 @@ func (s *Service) InviteToPlaylist(ctx context.Context, req *pb.InviteToPlaylist
 	if err := s.repo.AddMember(ctx, req.GetPlaylistId(), req.GetInviteeUserId()); err != nil {
 		return nil, databaseError(err)
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.InviteToPlaylistResponse{}, nil
 }
 
@@ -281,6 +290,7 @@ func (s *Service) SetPlaylistCover(ctx context.Context, req *pb.SetPlaylistCover
 		s.covers.Delete(key)
 	}
 
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.SetPlaylistCoverResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
@@ -307,6 +317,7 @@ func (s *Service) DeletePlaylistCover(ctx context.Context, req *pb.DeletePlaylis
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.DeletePlaylistCoverResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
@@ -393,6 +404,7 @@ func (s *Service) AddSongToPlaylist(ctx context.Context, req *pb.AddSongToPlayli
 	if err != nil {
 		return nil, err
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.AddSongToPlaylistResponse{Playlist: playlistDto, Songs: songsDto}, nil
 }
 
@@ -439,6 +451,7 @@ func (s *Service) RemoveSongFromPlaylist(ctx context.Context, req *pb.RemoveSong
 	if err != nil {
 		return nil, err
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.RemoveSongFromPlaylistResponse{
 		Playlist: playlistDto,
 		Songs:    songsDto,
@@ -519,6 +532,7 @@ func (s *Service) MoveSongInPlaylist(ctx context.Context, req *pb.MoveSongInPlay
 	if err != nil {
 		return nil, err
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.MoveSongInPlaylistResponse{Playlist: playlistDto, Songs: songsDto}, nil
 }
 
@@ -542,6 +556,70 @@ func (s *Service) GetPlaylist(ctx context.Context, req *pb.GetPlaylistRequest) (
 		Playlist: playlistDTO(ctx, queries, found), Songs: playlistSongsDTO(songs),
 		ViewerCanEditSongs: s.canEditSongs(ctx, req.GetViewerPublicId(), req.GetPlaylistPublicId()),
 	}, nil
+}
+
+// WatchPlaylist envoie la playlist tout de suite, puis à nouveau après chaque
+// changement publié sur le hub.
+//
+// Chaque envoi relit tout avec GetPlaylist : un état complet et enregistré,
+// avec le viewer_can_edit_songs de CE viewer. playlist#can_view est vérifié à
+// nouveau avant chaque envoi, l'intercepteur ne l'ayant vérifié qu'à
+// l'ouverture : une playlist passée en privée, ou supprimée, ferme le flux
+// des viewers qui n'y ont plus droit, avec le même NotFound que GetPlaylist.
+func (s *Service) WatchPlaylist(req *pb.WatchPlaylistRequest, stream pb.PlaylistService_WatchPlaylistServer) error {
+	if req.GetPlaylistId() <= 0 {
+		return status.Error(codes.InvalidArgument, "playlist_id is required")
+	}
+	ctx := stream.Context()
+	// Avant la première lecture : un changement commité entre les deux
+	// réveillera quand même la boucle.
+	changed, stop := s.hub.Subscribe(realtime.Playlist(req.GetPlaylistId()))
+	defer stop()
+
+	read := &pb.GetPlaylistRequest{
+		PlaylistId: req.GetPlaylistId(), ViewerId: req.GetViewerId(),
+		PlaylistPublicId: req.GetPlaylistPublicId(), ViewerPublicId: req.GetViewerPublicId(),
+	}
+	for first := true; ; first = false {
+		// À l'ouverture, l'intercepteur vient de répondre.
+		if !first && !s.canView(ctx, req.GetViewerPublicId(), req.GetPlaylistPublicId()) {
+			return status.Error(codes.NotFound, "playlist not found")
+		}
+		state, err := s.GetPlaylist(ctx, read)
+		if err != nil {
+			return err
+		}
+		if err := stream.Send(&pb.WatchPlaylistResponse{
+			Playlist: state.GetPlaylist(), Songs: state.GetSongs(), ViewerCanEditSongs: state.GetViewerCanEditSongs(),
+		}); err != nil {
+			return err
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return nil
+		}
+	}
+}
+
+// canView pose la question de l'intercepteur (playlist#can_view) pour un flux
+// déjà ouvert. Une erreur d'OpenFGA répond "non" : le flux se ferme et l'app
+// se reconnecte, plutôt que de continuer à envoyer sans vérification.
+func (s *Service) canView(ctx context.Context, viewerPublicID, playlistPublicID string) bool {
+	publicID, err := authz.NormalizePublicID(playlistPublicID)
+	if err != nil || s.perms == nil {
+		return false
+	}
+	allowed, err := s.perms.Check(ctx, authz.CheckRequest{
+		Subject:    authz.UserRef(viewerPublicID),
+		Permission: authz.PermPlaylistView,
+		Object:     authz.Object(authz.TypePlaylist, publicID),
+	})
+	if err != nil {
+		log.Printf("playlist: watch can_view: %v", err)
+		return false
+	}
+	return allowed
 }
 
 // canEditSongs répond à viewer_can_edit_songs avec la même question que
@@ -778,6 +856,7 @@ func (s *Service) DeletePlaylist(ctx context.Context, req *pb.DeletePlaylistRequ
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.DeletePlaylistResponse{Playlist: playlistDTO(ctx, db.New(s.pool), deleted)}, nil
 }
 
@@ -797,6 +876,7 @@ func (s *Service) TransferPlaylistOwnership(ctx context.Context, req *pb.Transfe
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	s.hub.Publish(realtime.Playlist(req.GetPlaylistId()))
 	return &pb.TransferPlaylistOwnershipResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 

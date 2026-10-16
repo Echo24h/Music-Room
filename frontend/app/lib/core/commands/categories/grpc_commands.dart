@@ -39,8 +39,13 @@ abstract class RpcWatchCommand<Req, Res, ClientType>
 
   Stream<Res> execute(ClientType client, Req request) => throw const NeedsOverrideError();
 
+  /// The stream's errors come out as AppErrors, like RpcCallCommand's.
   @override
-  Stream<Res> call(ClientType client) => execute(client, request);
+  Stream<Res> call(ClientType client) => execute(client, request).handleError(
+        (Object error, StackTrace stackTrace) => throw error is GrpcError
+            ? ErrorMapper.fromGrpc(error, stackTrace)
+            : ErrorMapper.from(error, stackTrace),
+      );
 }
 
 class RpcSyncCommand<Req, Res, ClientType> extends RemoteSyncCommand<Req, Res, ClientType> {

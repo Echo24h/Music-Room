@@ -27,15 +27,7 @@ import 'package:app/features/music/song/presentation/widgets/song_search_sheet.d
 class PlaylistDetailPage extends StatefulWidget {
   final String publicId;
 
-  /// A parameter for tests: how often the playlist is read again
-  /// ([PlaylistEditorStore.pollEvery]).
-  final Duration pollEvery;
-
-  const PlaylistDetailPage({
-    super.key,
-    required this.publicId,
-    this.pollEvery = const Duration(seconds: 5),
-  });
+  const PlaylistDetailPage({super.key, required this.publicId});
 
   @override
   State<PlaylistDetailPage> createState() => _PlaylistDetailPageState();
@@ -53,7 +45,6 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       context.read<PlaylistEditorApi>(),
       widget.publicId,
       user.publicId,
-      pollEvery: widget.pollEvery,
     )..start();
   }
 

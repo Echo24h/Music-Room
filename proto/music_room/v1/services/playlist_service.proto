@@ -113,6 +113,17 @@ service PlaylistService {
   rpc GetPlaylist(GetPlaylistRequest) returns (GetPlaylistResponse) {
     option (google.api.http) = {get: "/v1/playlists/{playlist_public_id}"};
   }
+  // Streams the playlist: its current state at once, then again after every
+  // change anyone makes to it (songs, name, visibility, licence, cover,
+  // members), so every open editor sees the others' edits live.
+  //
+  // Same permission as GetPlaylist, checked when the stream opens and again
+  // before every send: a viewer who loses playlist#can_view (the playlist
+  // went private, or was deleted) gets NotFound and the stream ends. Each
+  // message is a whole state; order them by playlist.revision.
+  rpc WatchPlaylist(WatchPlaylistRequest) returns (stream WatchPlaylistResponse) {
+    option (google.api.http) = {get: "/v1/playlists/{playlist_public_id}/watch"};
+  }
   // Lists every playlist the caller may view.
   //
   // Their own (any role) plus every public one, site-wide. The authorization
@@ -343,6 +354,21 @@ message GetPlaylistResponse {
   repeated PlaylistSongDTO songs = 2; // ordered by position.
   // playlist#can_edit_songs for the viewer, so the app shows the add / move /
   // remove controls only to those who may use them.
+  bool viewer_can_edit_songs = 3;
+}
+
+// The playlist to follow.
+message WatchPlaylistRequest {
+  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
+  int64 viewer_id = 2; // Filled by the server; clients leave it unset.
+  string playlist_public_id = 3;
+  string viewer_public_id = 4; // the caller; may be omitted (taken from the session), must match it otherwise.
+}
+
+// One state of the playlist, the same fields as GetPlaylistResponse.
+message WatchPlaylistResponse {
+  PlaylistDTO playlist = 1;
+  repeated PlaylistSongDTO songs = 2; // ordered by position.
   bool viewer_can_edit_songs = 3;
 }
 

@@ -65,7 +65,7 @@ void main() {
         ChangeNotifierProvider<SongPlayer>(create: (_) => SongPlayer()),
       ],
       child: const MaterialApp(
-        home: PlaylistDetailPage(publicId: 'p1', pollEvery: Duration(minutes: 10)),
+        home: PlaylistDetailPage(publicId: 'p1'),
       ),
     ));
     await tester.pumpAndSettle();

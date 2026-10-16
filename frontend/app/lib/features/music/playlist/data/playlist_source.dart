@@ -52,6 +52,12 @@ abstract interface class PlaylistEditorApi {
   Future<({PlaylistDetails details, List<PlaylistEntry> songs, bool canEdit})> openPlaylist(
       String publicId, String viewerPublicId);
 
+  /// The same as [openPlaylist] at once, then again after every change anyone
+  /// makes, for as long as it is listened to. Ends with NotFoundError when
+  /// the viewer may no longer see the playlist (made private, deleted).
+  Stream<({PlaylistDetails details, List<PlaylistEntry> songs, bool canEdit})> watchPlaylist(
+      String publicId, String viewerPublicId);
+
   /// Appends the Deezer song [deezerId]. Throws ConflictError when it is
   /// already in the playlist, unless [allowDuplicate]: the server checks it
   /// under the playlist's lock, so this also catches someone else adding the
@@ -149,6 +155,19 @@ class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient>
       canEdit: response.viewerCanEditSongs,
     );
   }
+
+  @override
+  Stream<({PlaylistDetails details, List<PlaylistEntry> songs, bool canEdit})> watchPlaylist(
+          String publicId, String viewerPublicId) =>
+      WatchPlaylistCommand(WatchPlaylistRequest(
+        playlistPublicId: publicId,
+        viewerPublicId: viewerPublicId,
+      ))(client)
+          .map((response) => (
+                details: response.playlist.toDetails(),
+                songs: [for (final song in response.songs) song.toEntry()],
+                canEdit: response.viewerCanEditSongs,
+              ));
 
   @override
   Future<PlaylistContents> addSong(String publicId, String userPublicId, int deezerId,

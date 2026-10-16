@@ -14,8 +14,8 @@ void main() {
 
   setUp(() {
     api = FakePlaylistEditorApi()..seed([song(11, 'a'), song(12, 'b'), song(13, 'c')]);
-    // No tick during a test unless it asks: the poll is driven by hand.
-    store = PlaylistEditorStore(api, 'p1', 'u1', pollEvery: const Duration(hours: 1));
+    // Retried at once, so a test sees the stream come back without waiting.
+    store = PlaylistEditorStore(api, 'p1', 'u1', retryDelays: const [Duration.zero]);
   });
 
   tearDown(() => store.stop());
@@ -114,7 +114,7 @@ void main() {
     test('not at all when dropped where it was', () async {
       await store.start();
       await store.move(1, 1);
-      expect(api.calls, ['open']);
+      expect(api.calls, ['watch']);
     });
   });
 
@@ -151,14 +151,45 @@ void main() {
     expect(shown(), ['c', 'a', 'b']);
   });
 
-  test("the poll shows another editor's change", () async {
-    store.stop();
-    store = PlaylistEditorStore(api, 'p1', 'u1', pollEvery: const Duration(milliseconds: 10));
+  test("a push shows another editor's change", () async {
     await store.start();
     api.othersEdit((rows) => rows.removeAt(1));
 
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    api.push();
+    await pumpEventQueue();
     expect(shown(), ['a', 'c']);
+  });
+
+  test('a push older than an edit does not undo it', () async {
+    await store.start();
+    final stale = api.revision;
+    await store.move(2, 0);
+
+    api.revision = stale; // what a push sent before the move carries
+    api.push();
+    await pumpEventQueue();
+    expect(shown(), ['c', 'a', 'b']);
+  });
+
+  test('the stream reopens after it drops, and shows what changed meanwhile', () async {
+    await store.start();
+    api.endWatches();
+    api.othersEdit((rows) => rows.removeAt(0));
+
+    await pumpEventQueue();
+    expect(api.calls.where((c) => c == 'watch'), hasLength(2));
+    expect(shown(), ['b', 'c']);
+  });
+
+  test('a playlist that is gone ends the stream for good', () async {
+    await store.start();
+    api.failure = const NotFoundError('playlist not found');
+    api.endWatches();
+
+    await pumpEventQueue();
+    expect(store.details.value.error, isA<NotFoundError>());
+    await pumpEventQueue();
+    expect(api.calls.where((c) => c == 'watch'), hasLength(2), reason: 'no third attempt');
   });
 
   test('nothing is written after stop', () async {
