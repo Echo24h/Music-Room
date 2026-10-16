@@ -8,6 +8,7 @@
 #   websockify :6080    noVNC, the VNC client in the browser, + the VNC socket
 #   pulseaudio          the sound card: a null sink, "music", the app plays into
 #   websockify :6090    that sink as raw PCM, for sound.js (noVNC has no audio)
+#   position.py :6100   the phone's position, set with position.js's 📍 button
 #   dbus + gnome-keyring  libsecret's Secret Service: where
 #                       flutter_secure_storage keeps the session token
 set -eu
@@ -45,6 +46,13 @@ pulseaudio --daemonize=yes --exit-idle-time=-1 -n \
 	--load="module-simple-protocol-tcp source=music.monitor record=true playback=false listen=127.0.0.1 port=4712 rate=48000 format=s16le channels=2" \
 	2>/dev/null
 websockify 6090 localhost:4712 >/dev/null 2>&1 &
+
+# No GPS either: the 📍 button on the page (position.js) sets the phone's
+# position through this, in the file the app reads (FilePositionSource,
+# demoPositionFile). Off until someone picks one.
+mkdir -p /tmp/music-room
+[ -f /tmp/music-room/position ] || printf off > /tmp/music-room/position
+python3 /opt/phone/position.py 6100 /tmp/music-room/position &
 
 # The keyring --unlock creates is "login", but libsecret stores in the
 # collection aliased "default", and with no alias set it asks, in a dialog on

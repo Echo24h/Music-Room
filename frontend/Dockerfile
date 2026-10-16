@@ -179,11 +179,14 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 # http://localhost:6080 opens the screen directly, as docker-android's did.
 RUN printf '%s\n' '<!doctype html><meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true&resize=scale&reconnect=true">' \
         > /usr/share/novnc/index.html
-# The Sound button, in vnc.html itself so a bookmarked vnc.html URL has it too.
-COPY frontend/phone/sound.js /usr/share/novnc/sound.js
-RUN sed -i 's|</body>|<script src="sound.js"></script></body>|' /usr/share/novnc/vnc.html
+# The Sound and 📍 position buttons, in vnc.html itself so a bookmarked
+# vnc.html URL has them too. position.py is what the 📍 one calls (:6100).
+COPY frontend/phone/sound.js frontend/phone/position.js /usr/share/novnc/
+RUN sed -i 's|</body>|<script src="sound.js"></script><script src="position.js"></script></body>|' \
+        /usr/share/novnc/vnc.html
+COPY frontend/phone/position.py /opt/phone/position.py
 COPY --from=linux-build /bundle /opt/music-room
 COPY frontend/phone/entrypoint.sh /usr/local/bin/phone-entrypoint
 ENV LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 NO_AT_BRIDGE=1
-EXPOSE 6080 6090
+EXPOSE 6080 6090 6100
 ENTRYPOINT ["phone-entrypoint"]

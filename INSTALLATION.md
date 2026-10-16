@@ -28,7 +28,7 @@ make eval         # backend + données de démo + le téléphone
 
 L'écran du téléphone s'affiche ensuite dans le navigateur, sur **http://localhost:6080**. On se connecte avec `alex@musicroom.test` / `musicroom42`.
 
-Pourquoi pas un émulateur Android : sans `/dev/kvm`, l'émulateur x86_64 refuse de démarrer. Le « téléphone » est donc la version Linux de la même app. Elle passe par le même code réseau que sur Android (gRPC), seule la fenêtre change. Le son passe à part, puisque noVNC n'en transporte pas : PulseAudio dans le conteneur, envoyé au navigateur par `frontend/phone/sound.js`. Il démarre seul, ou au premier clic si le navigateur bloque la lecture automatique. Le bouton en haut à droite le coupe.
+Pourquoi pas un émulateur Android : sans `/dev/kvm`, l'émulateur x86_64 refuse de démarrer. Le « téléphone » est donc la version Linux de la même app. Elle passe par le même code réseau que sur Android (gRPC), seule la fenêtre change. Le son passe à part, puisque noVNC n'en transporte pas : PulseAudio dans le conteneur, envoyé au navigateur par `frontend/phone/sound.js`. Il démarre seul, ou au premier clic si le navigateur bloque la lecture automatique. Le bouton en haut à droite le coupe. Pas de GPS non plus : le bouton **📍**, à côté, choisit la position du téléphone (Paris, Lyon, Marseille, des coordonnées, ou aucune). Elle sert aux événements où seules les personnes présentes sur place peuvent voter : avec deux téléphones, l'un à Paris et l'autre à Lyon, on voit l'un voter et l'autre être refusé.
 
 | Commande | Effet |
 |----------|-------|
