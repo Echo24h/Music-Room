@@ -15,18 +15,18 @@ import 'package:app/features/music/playlist/presentation/widgets/library_playlis
 import 'package:app/globals/app_router.dart';
 import 'package:app/pages/main_app_bar.dart';
 
-/// The Playlists tab: pills to pick which playlists to show (All, Mine,
-/// Shared with me, Friends', Public), and the list under them.
+/// The Playlists tab: two pills, the user's Library and every Public
+/// playlist (searched), and the list under them.
 ///
-/// The selected pill is the page's address (`/playlists?filter=mine`), so
+/// The selected pill is the page's address (`/playlists?filter=public`), so
 /// tapping a pill is a navigation. Two consequences: another screen can open
 /// the page on a given pill, and arriving through the tab bar, which always
-/// goes to `/playlists`, shows All. Changing the address rebuilds this widget
+/// goes to `/playlists`, shows the Library. Changing the address rebuilds this widget
 /// with a new [filter] but keeps its state, so the library is loaded once.
 class PlaylistsPage extends StatefulWidget {
   final LibraryFilter filter;
 
-  const PlaylistsPage({super.key, this.filter = LibraryFilter.all});
+  const PlaylistsPage({super.key, this.filter = LibraryFilter.library});
 
   @override
   State<PlaylistsPage> createState() => _PlaylistsPageState();
@@ -66,10 +66,8 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
     super.dispose();
   }
 
-  /// Tapping the selected pill goes back to All, like Spotify's clear button.
   void _select(LibraryFilter tapped) {
-    final next = tapped == widget.filter ? LibraryFilter.all : tapped;
-    final value = next.queryValue;
+    final value = tapped.queryValue;
     context.go(Uri(
       path: playlistsRoute,
       queryParameters: value == null ? null : {'filter': value},
@@ -125,16 +123,10 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
     return ValueListenableBuilder(
       valueListenable: _store.library,
       builder: (context, state, _) {
-        final filter = widget.filter;
         return _PlaylistList(
           state: state,
-          items: state.data?.where(filter.matches).toList(),
-          empty: switch (filter) {
-            LibraryFilter.mine => 'You have no playlists yet.',
-            LibraryFilter.shared => 'Playlists people invite you to edit show up here.',
-            LibraryFilter.friends => "Your friends' public playlists show up here.",
-            _ => 'Your playlists, the ones shared with you and your friends\' show up here.',
-          },
+          items: state.data,
+          empty: 'Your playlists, the ones shared with you and your friends\' show up here.',
           onRefresh: _store.reloadLibrary,
           onRetry: _store.reloadLibrary,
         );

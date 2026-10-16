@@ -37,8 +37,8 @@ class LibraryPlaylist {
   final String ownerName;
   final PlaylistRelation relation;
 
-  /// Separate from [relation] so a friend's playlist you edit is both under
-  /// Shared (its label) and under Friends'.
+  /// Separate from [relation]: a friend's playlist you edit is labelled
+  /// Shared, and its owner is still a friend.
   final bool ownerIsFriend;
 
   const LibraryPlaylist({
@@ -86,37 +86,26 @@ class LibraryPlaylist {
       ownerName, relation, ownerIsFriend);
 }
 
-/// The pills of the Playlists tab. Every one but [public] filters the
-/// library the page already has; [public] lists and searches every public
-/// playlist instead.
+/// The pills of the Playlists tab: the user's [library] (theirs, shared with
+/// them, their friends'; each row says which), or every [public] playlist,
+/// searched. Two rather than one per relation: the rows already name it, and
+/// a pill per relation overlapped (a friend's playlist you edit is both).
 enum LibraryFilter {
-  all('All'),
-  mine('Mine'),
-  shared('Shared with me'),
-  friends("Friends'"),
+  library('Library'),
   public('Public');
 
   final String label;
 
   const LibraryFilter(this.label);
 
-  /// The `filter` query parameter (`/playlists?filter=mine`); null for [all],
-  /// which is the page's address without one.
-  String? get queryValue => this == all ? null : name;
+  /// The `filter` query parameter (`/playlists?filter=public`); null for
+  /// [library], which is the page's address without one.
+  String? get queryValue => this == library ? null : name;
 
-  /// An unknown or missing value is [all].
+  /// An unknown or missing value is [library], so an old link
+  /// (`?filter=mine`) still opens the tab.
   static LibraryFilter fromQuery(String? value) =>
-      values.firstWhere((f) => f.name == value, orElse: () => all);
-
-  /// Whether [playlist], from the library, shows under this pill. All is the
-  /// whole library (mine, shared and friends'), not every public playlist.
-  bool matches(LibraryPlaylist playlist) => switch (this) {
-        all => true,
-        mine => playlist.relation == PlaylistRelation.mine,
-        shared => playlist.relation == PlaylistRelation.shared,
-        friends => playlist.ownerIsFriend,
-        public => playlist.relation == PlaylistRelation.public,
-      };
+      values.firstWhere((f) => f.name == value, orElse: () => library);
 }
 
 /// One page of public playlists. [nextPageToken] is null on the last one.

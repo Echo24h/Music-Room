@@ -169,7 +169,7 @@ void main() {
       expect(find.byType(PlaylistsPage), findsNothing); // kept alive, but offstage
     });
 
-    testWidgets('the Playlists tab always opens on All, keeping what it loaded', (tester) async {
+    testWidgets('the Playlists tab always opens on the Library, keeping what it loaded', (tester) async {
       await pumpApp(tester);
       await signIn(tester);
       Future<void> tapTab(String label) async {
@@ -181,15 +181,15 @@ void main() {
           tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label)).selected;
 
       await tapTab('Playlists');
-      expect(selected('All'), isTrue);
+      expect(selected('Library'), isTrue);
 
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Mine'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Public'));
       await tester.pumpAndSettle();
-      expect(selected('Mine'), isTrue);
+      expect(selected('Public'), isTrue);
 
       await tapTab('Home');
       await tapTab('Playlists');
-      expect(selected('All'), isTrue);
+      expect(selected('Library'), isTrue);
       expect(playlists.calls.where((c) => c == 'library'), hasLength(1));
     });
 

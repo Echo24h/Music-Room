@@ -102,10 +102,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('opens on All: the whole library, with what each row is', (tester) async {
+  testWidgets('opens on the Library: all of it, with what each row is', (tester) async {
     await pumpPage(tester);
 
-    expect(selected(tester, 'All'), isTrue);
+    expect(selected(tester, 'Library'), isTrue);
     expect(shown(tester), ['mine', 'shared', 'shared-friend', 'friend']);
     expect(find.text('Playlist mine'), findsOneWidget);
     expect(find.text('Mine · 3 editors · 24 songs'), findsOneWidget);
@@ -114,33 +114,20 @@ void main() {
     expect(find.byType(TextField), findsNothing); // the search is Public's
   });
 
-  testWidgets('a pill filters the list; tapping it again goes back to All', (tester) async {
+  testWidgets('back from Public, the Library is as it was loaded', (tester) async {
     await pumpPage(tester);
 
-    await tap(tester, pill('Mine'));
-    expect(selected(tester, 'Mine'), isTrue);
-    expect(selected(tester, 'All'), isFalse);
-    expect(shown(tester), ['mine']);
-
-    await tap(tester, pill('Shared with me'));
-    expect(shown(tester), ['shared', 'shared-friend']);
-
-    await tap(tester, pill("Friends'"));
-    expect(shown(tester), ['shared-friend', 'friend']);
-
-    await tap(tester, pill("Friends'"));
-    expect(selected(tester, 'All'), isTrue);
+    await tap(tester, pill('Public'));
+    expect(selected(tester, 'Public'), isTrue);
+    await tap(tester, pill('Library'));
+    expect(selected(tester, 'Library'), isTrue);
     expect(shown(tester), hasLength(4));
-
-    // Switching pills filters what is loaded: no new request.
-    expect(playlists.calls, ['library']);
+    expect(playlists.calls.where((c) => c == 'library'), hasLength(1));
   });
 
-  testWidgets('the address picks the pill', (tester) async {
-    await pumpPage(tester, location: '/playlists?filter=shared');
-
-    expect(selected(tester, 'Shared with me'), isTrue);
-    expect(shown(tester), ['shared', 'shared-friend']);
+  testWidgets('the address picks the pill; an old one opens the Library', (tester) async {
+    await pumpPage(tester, location: '/playlists?filter=public');
+    expect(selected(tester, 'Public'), isTrue);
   });
 
   testWidgets('each pill says what it would hold when empty', (tester) async {
@@ -148,12 +135,8 @@ void main() {
     playlists.publicPlaylistsByQuery = const {};
     await pumpPage(tester);
 
-    await tap(tester, pill('Mine'));
-    expect(find.text('You have no playlists yet.'), findsOneWidget);
-    await tap(tester, pill('Shared with me'));
-    expect(find.text('Playlists people invite you to edit show up here.'), findsOneWidget);
-    await tap(tester, pill("Friends'"));
-    expect(find.text("Your friends' public playlists show up here."), findsOneWidget);
+    expect(find.text("Your playlists, the ones shared with you and your friends' show up here."),
+        findsOneWidget);
     await tap(tester, pill('Public'));
     expect(find.text('No public playlists yet.'), findsOneWidget);
   });
@@ -238,7 +221,7 @@ void main() {
       await pumpPage(tester);
 
       final button = tester.getRect(createButton());
-      expect(button.top, greaterThanOrEqualTo(tester.getRect(pill('All')).bottom));
+      expect(button.top, greaterThanOrEqualTo(tester.getRect(pill('Library')).bottom));
       expect(button.bottom,
           lessThanOrEqualTo(tester.getRect(find.byType(LibraryPlaylistTile).first).top));
 

@@ -127,7 +127,7 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
         StatefulShellBranch(routes: [
           GoRoute(
             path: playlistsRoute,
-            // The selected pill: /playlists?filter=mine. See PlaylistsPage.
+            // The selected pill: /playlists?filter=public. See PlaylistsPage.
             builder: (context, state) => PlaylistsPage(
               filter: LibraryFilter.fromQuery(state.uri.queryParameters['filter']),
             ),
