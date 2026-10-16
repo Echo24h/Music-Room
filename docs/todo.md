@@ -15,8 +15,6 @@ Quick, no design needed.
 - [ ] **Unused packages**: `frontend/packages/chihuahua` (not in the app's `pubspec.yaml`, never
   imported) and `frontend/packages/protoc-gen-commands` (called by no Makefile target or
   `buf.gen*.yaml`). §5 shipped without them: delete them, or keep them — team decision.
-- [ ] **Unused helpers** `_applyEvent` / `_applyDetailEvent` in
-  `lib/features/music/song/data/song_repository.dart`: §5 shipped without them, delete them.
 
 ## 4. Control Delegation — the event player
 
