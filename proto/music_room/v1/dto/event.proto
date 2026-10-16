@@ -33,6 +33,11 @@ message MusicEventDTO {
   // GetMusicEvent, for lists and info pages; empty in other answers, which
   // carry the full EventPlaybackDTO when they need it.
   string playback = 16;
+  // Where a location_time event counts votes from: its venue, in degrees,
+  // and how far from it, in meters. 0 for any other licence.
+  double venue_latitude = 17;
+  double venue_longitude = 18;
+  int32 venue_radius_meters = 19;
 }
 
 // A member of an event: the host, or a user invited to a private event so

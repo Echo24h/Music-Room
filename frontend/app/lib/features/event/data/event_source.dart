@@ -141,6 +141,14 @@ abstract interface class EventSettingsApi {
   /// window, which only the create form asks for.
   Future<void> setVoteLicense(String eventPublicId, String userPublicId, VoteLicense license);
 
+  /// Only people within [venue] during [window] can vote (`location_time`).
+  Future<void> setPlaceAndTime(
+    String eventPublicId,
+    String userPublicId,
+    EventVenue venue,
+    ({String start, String end, String timezone}) window,
+  );
+
   Future<void> invite(String eventPublicId, String userPublicId, String inviteePublicId);
 
   Future<void> delete(String eventPublicId);
@@ -309,6 +317,25 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
         eventPublicId: eventPublicId,
         userPublicId: userPublicId,
         voteLicense: license.wire,
+      ))(client);
+
+  @override
+  Future<void> setPlaceAndTime(
+    String eventPublicId,
+    String userPublicId,
+    EventVenue venue,
+    ({String start, String end, String timezone}) window,
+  ) =>
+      SetEventVoteLicenseCommand(SetEventVoteLicenseRequest(
+        eventPublicId: eventPublicId,
+        userPublicId: userPublicId,
+        voteLicense: 'location_time',
+        venueLatitude: venue.latitude,
+        venueLongitude: venue.longitude,
+        venueRadiusMeters: venue.radiusMeters,
+        voteWindowStart: window.start,
+        voteWindowEnd: window.end,
+        voteWindowTimezone: window.timezone,
       ))(client);
 
   @override

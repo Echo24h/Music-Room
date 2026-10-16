@@ -85,8 +85,8 @@ Frontend:
   interceptor.
 - [ ] **Profile**: field visibility, avatar.
 - [ ] **Friends**: cancel a sent request.
-- [ ] **Track Vote**: `geolocator` for `location_time` events (votes and suggestions refused
-  until then); create form with `location_time` and playlist seeding.
+- [ ] **Track Vote**: create form with `location_time` (the settings page sets it after
+  creation) and playlist seeding.
 - [ ] **Delegation**: see §4 frontend.
 - [ ] **Permissions page** (local-state toggles) wired to the real RPCs.
 - [ ] **Show it on Android** (subject: "either for Android or iOS"). The `:6080` phone is the

@@ -24,6 +24,13 @@ extension MusicEventDTOMapping on MusicEventDTO {
         visibility: EventVisibility.fromWire(visibility),
         voteLicense: voteLicense.isEmpty ? 'everyone' : voteLicense,
         playback: playback,
+        venue: venueRadiusMeters > 0
+            ? (
+                latitude: venueLatitude,
+                longitude: venueLongitude,
+                radiusMeters: venueRadiusMeters,
+              )
+            : null,
       );
 }
 

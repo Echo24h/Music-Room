@@ -24,7 +24,8 @@ class FakeEventSettingsApi implements EventInfoApi, EventSettingsApi {
     }
   }
 
-  EventSummary _with({EventVisibility? visibility, String? voteLicense}) => EventSummary(
+  EventSummary _with({EventVisibility? visibility, String? voteLicense, EventVenue? venue}) =>
+      EventSummary(
         publicId: eventSummary.publicId,
         name: eventSummary.name,
         status: eventSummary.status,
@@ -33,6 +34,7 @@ class FakeEventSettingsApi implements EventInfoApi, EventSettingsApi {
         endsAt: eventSummary.endsAt,
         visibility: visibility ?? eventSummary.visibility,
         voteLicense: voteLicense ?? eventSummary.voteLicense,
+        venue: venue ?? eventSummary.venue,
       );
 
   @override
@@ -60,6 +62,21 @@ class FakeEventSettingsApi implements EventInfoApi, EventSettingsApi {
       String eventPublicId, String userPublicId, VoteLicense license) async {
     _change('license ${license.wire}');
     eventSummary = _with(voteLicense: license.wire);
+  }
+
+  /// What the last setPlaceAndTime sent.
+  ({EventVenue venue, ({String start, String end, String timezone}) window})? placeAndTime;
+
+  @override
+  Future<void> setPlaceAndTime(
+    String eventPublicId,
+    String userPublicId,
+    EventVenue venue,
+    ({String start, String end, String timezone}) window,
+  ) async {
+    _change('place and time');
+    placeAndTime = (venue: venue, window: window);
+    eventSummary = _with(voteLicense: 'location_time', venue: venue);
   }
 
   @override

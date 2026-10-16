@@ -30,7 +30,19 @@ func eventDTO(e db.Event) *pb.MusicEventDTO {
 		Visibility: string(e.Visibility), VoteLicense: string(e.VoteLicense), Status: string(e.Status),
 		Revision: e.Revision, CreatedAt: e.CreatedAt.Time.Unix(), UpdatedAt: e.UpdatedAt.Time.Unix(),
 		StartsAt: unixOrZero(e.StartsAt), EndsAt: unixOrZero(e.EndsAt), DeletedAt: unixOrZero(e.DeletedAt),
+		VenueLatitude: numericOrZero(e.VenueLatitude), VenueLongitude: numericOrZero(e.VenueLongitude),
+		VenueRadiusMeters: e.VenueRadiusMeters.Int32,
 	}
+}
+
+// numericOrZero lit une colonne NUMERIC nullable (venue_latitude/longitude),
+// 0 quand elle est vide.
+func numericOrZero(n pgtype.Numeric) float64 {
+	f, err := n.Float64Value()
+	if err != nil || !f.Valid {
+		return 0
+	}
+	return f.Float64
 }
 
 func validVisibility(value string) (string, error) {

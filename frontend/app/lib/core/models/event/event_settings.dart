@@ -45,6 +45,35 @@ enum VoteLicense {
   static VoteLicense? fromWire(String value) => values.where((l) => l.wire == value).firstOrNull;
 }
 
+/// Where a place-and-time event (vote licence `location_time`) counts votes
+/// from: [latitude], [longitude] in degrees, and up to [radiusMeters] from it.
+typedef EventVenue = ({double latitude, double longitude, int radiusMeters});
+
+/// The radii offered for a venue, in meters.
+const venueRadii = [100, 500, 1000];
+
+/// The daily vote window the server wants for a place-and-time event
+/// ("HH:MM" to "HH:MM" in [timezone]), taken from the event's own planned
+/// times: people vote while it runs. Null when the event has no times.
+///
+/// In UTC, so the window means the same hours whatever the phone's zone. An
+/// event of a day or more votes all day: a daily window from its start to
+/// its end hour would shut it off every night.
+({String start, String end, String timezone})? voteWindowFor(DateTime? startsAt, DateTime? endsAt) {
+  if (startsAt == null || endsAt == null) {
+    return null;
+  }
+  if (endsAt.difference(startsAt) >= const Duration(days: 1)) {
+    return (start: '00:00', end: '23:59', timezone: 'UTC');
+  }
+  String hhmm(DateTime t) {
+    final u = t.toUtc();
+    return '${u.hour.toString().padLeft(2, '0')}:${u.minute.toString().padLeft(2, '0')}';
+  }
+
+  return (start: hhmm(startsAt), end: hhmm(endsAt), timezone: 'UTC');
+}
+
 /// Who can vote, in words, for any licence the server sends ([VoteLicense]
 /// only lists the ones the create form offers). An unknown value reads as the
 /// server's default.

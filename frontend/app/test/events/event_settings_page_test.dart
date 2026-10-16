@@ -23,11 +23,13 @@ import '../home/fake_home_apis.dart' as home;
 import '../mocks/mock_flutter_secure_storage.dart';
 import '../user/fake_social_api.dart';
 import 'fake_event_settings_api.dart';
+import 'fake_live_event_api.dart' show FakePositionSource;
 
 void main() {
   late FakeEventSettingsApi api;
   late FakeSocialApi social;
   late SessionStore session;
+  late FakePositionSource positions;
 
   // The signed-in user is u-1 (FakeAuthApi). The host is the owner.
   EventMember member(String id, String role) =>
@@ -50,6 +52,7 @@ void main() {
     await session.login(email: 'neo@example.test', password: 'password1234');
     api = FakeEventSettingsApi(home.event('e1'));
     social = FakeSocialApi();
+    positions = FakePositionSource();
   });
 
   Future<void> pumpPage(WidgetTester tester, List<EventMember> people) async {
@@ -63,7 +66,11 @@ void main() {
       routes: [
         GoRoute(
           path: '/events/:id/settings',
-          builder: (context, state) => EventSettingsPage(publicId: state.pathParameters['id']!),
+          builder: (context, state) => EventSettingsPage(
+            publicId: state.pathParameters['id']!,
+            positions: positions,
+            showMap: false,
+          ),
         ),
         GoRoute(
           path: '/users/:id',
@@ -94,7 +101,7 @@ void main() {
     expect(find.text(VoteLicense.everyone.description), findsOneWidget);
     expect(find.text('Invited people (2)'), findsOneWidget);
     expect(find.text('Host'), findsOneWidget);
-    expect(find.text('Invited'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Invited'), findsOneWidget); // not the licence's
   });
 
   testWidgets('the host makes it private and votes invited-only', (tester) async {
@@ -102,7 +109,7 @@ void main() {
 
     await tester.tap(find.text('Private'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(VoteLicense.invitedOnly.label));
+    await tester.tap(find.text('Invited').first);
     await tester.pumpAndSettle();
 
     expect(api.calls, ['visibility private', 'license invited_only']);
@@ -121,7 +128,7 @@ void main() {
     await pumpPage(tester, [member('u-1', 'owner')]);
     expect(find.textContaining('Only people at the venue'), findsOneWidget);
 
-    await tester.tap(find.text(VoteLicense.everyone.label));
+    await tester.tap(find.text('Everyone'));
     await tester.pumpAndSettle();
 
     expect(api.calls, ['license everyone']);
@@ -186,5 +193,82 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('profile u-2'), findsOneWidget);
+  });
+
+  group('Place & time', () {
+    EventSummary timed({String license = 'everyone', EventVenue? venue}) => EventSummary(
+          publicId: 'e1',
+          name: 'Event e1',
+          status: 'scheduled',
+          createdAt: home.epoch,
+          startsAt: DateTime.utc(2026, 10, 17, 18),
+          endsAt: DateTime.utc(2026, 10, 17, 21),
+          voteLicense: license,
+          venue: venue,
+        );
+
+    testWidgets('the host places it, and the window is the event\'s hours', (tester) async {
+      api.eventSummary = timed();
+      positions.position = (latitude: 46.5374, longitude: 6.589);
+      await pumpPage(tester, [member('u-1', 'owner')]);
+
+      await tester.tap(find.text('Place & time'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use my position'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1 km'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      final sent = api.placeAndTime!;
+      expect(sent.venue, (latitude: 46.5374, longitude: 6.589, radiusMeters: 1000));
+      expect(sent.window, (start: '18:00', end: '21:00', timezone: 'UTC'));
+      expect(find.textContaining('within 1 km of the venue'), findsOneWidget);
+    });
+
+    testWidgets('coordinates can be typed, and nonsense is refused', (tester) async {
+      api.eventSummary = timed();
+      await pumpPage(tester, [member('u-1', 'owner')]);
+      await tester.tap(find.text('Place & time'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.widgetWithText(TextField, 'Latitude'), '95');
+      await tester.pump();
+      expect(find.text('Latitude -90 to 90, longitude -180 to 180.'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Latitude'), '43.2965');
+      await tester.enterText(find.widgetWithText(TextField, 'Longitude'), '5.3698');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(api.placeAndTime!.venue.latitude, 43.2965);
+      expect(api.placeAndTime!.venue.radiusMeters, 500, reason: 'the default');
+    });
+
+    testWidgets('no position says so, and the venue shown can still be saved', (tester) async {
+      api.eventSummary = timed();
+      await pumpPage(tester, [member('u-1', 'owner')]);
+      await tester.tap(find.text('Place & time'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Use my position'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your position is not available.'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(api.placeAndTime, isNotNull);
+    });
+
+    testWidgets('an event with no times cannot use it', (tester) async {
+      await pumpPage(tester, [member('u-1', 'owner')]);
+
+      expect(find.text("Place & time needs the event's start and end times."), findsOneWidget);
+      await tester.tap(find.text('Place & time'));
+      await tester.pumpAndSettle();
+      expect(find.text('Where votes count from'), findsNothing);
+    });
   });
 }

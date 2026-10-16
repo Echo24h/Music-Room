@@ -62,6 +62,19 @@ class EventSettingsStore {
     await _loadEvent();
   }
 
+  /// Only people within [venue] can vote, while the event runs: the window is
+  /// its planned times (voteWindowFor). Throws [StateError] for an event
+  /// with no times, which the page does not offer it for.
+  Future<void> setPlaceAndTime(EventVenue venue) async {
+    final current = event.value.data;
+    final window = voteWindowFor(current?.startsAt, current?.endsAt);
+    if (window == null) {
+      throw StateError('a place-and-time licence needs the event\'s times');
+    }
+    await _api.setPlaceAndTime(_eventPublicId, _userPublicId, venue, window);
+    await _loadEvent();
+  }
+
   /// The signed-in user's friends who are not in the event yet.
   Future<List<FriendSummary>> invitableFriends() async {
     final friends = await _social.friends(_userPublicId);

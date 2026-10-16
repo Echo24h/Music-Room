@@ -35,6 +35,9 @@ class EventSummary {
   /// server sends it in lists; empty when the answer did not say.
   final String playback;
 
+  /// Where votes count from, for a place-and-time event; null otherwise.
+  final EventVenue? venue;
+
   const EventSummary({
     required this.publicId,
     required this.name,
@@ -46,6 +49,7 @@ class EventSummary {
     this.visibility = EventVisibility.public,
     this.voteLicense = 'everyone',
     this.playback = '',
+    this.venue,
   });
 
   /// Whether music is actually playing now: the event is on, not paused
@@ -91,11 +95,12 @@ class EventSummary {
       other.createdAt == createdAt &&
       other.visibility == visibility &&
       other.voteLicense == voteLicense &&
-      other.playback == playback;
+      other.playback == playback &&
+      other.venue == venue;
 
   @override
   int get hashCode => Object.hash(publicId, name, description, status, startsAt, endsAt,
-      createdAt, visibility, voteLicense, playback);
+      createdAt, visibility, voteLicense, playback, venue);
 }
 
 /// Events in carousel order: [past] (oldest first), [current], [upcoming]
