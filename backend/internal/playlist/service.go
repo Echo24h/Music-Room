@@ -833,6 +833,7 @@ func (s *Service) SearchPublicPlaylists(ctx context.Context, req *pb.SearchPubli
 	// Une ligne de plus que la page : sa présence dit qu'il y a une suite.
 	rows, err := db.New(s.pool).SearchPublicPlaylists(ctx, db.SearchPublicPlaylistsParams{
 		ViewerID: req.GetViewerId(), Query: strings.TrimSpace(req.GetQuery()),
+		MyTaste:  req.GetMyTaste(),
 		RowLimit: size + 1, RowOffset: int32(offset),
 	})
 	if err != nil {

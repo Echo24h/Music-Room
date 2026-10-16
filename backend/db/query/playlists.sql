@@ -446,6 +446,19 @@ JOIN users o ON o.id = p.owner_id
 WHERE p.visibility = 'public'
   AND p.deleted_at IS NULL
   AND strpos(lower(p.name), lower(sqlc.arg('query')::text)) > 0
+  -- "My taste": the owner likes at least one genre the viewer likes. Only
+  -- owners who show their music preferences to everyone count, or the
+  -- filter would reveal tastes kept for friends or for themselves.
+  AND (NOT sqlc.arg('my_taste')::bool OR EXISTS (
+        SELECT 1
+        FROM user_music_preferences theirs
+        JOIN user_music_preferences mine
+          ON mine.deezer_genre_id = theirs.deezer_genre_id
+         AND mine.user_id = sqlc.arg('viewer_id')::bigint
+        LEFT JOIN user_profiles op ON op.user_id = theirs.user_id
+        WHERE theirs.user_id = p.owner_id
+          -- No profile row yet: the column's default, public.
+          AND COALESCE(op.preferences_visibility, 'public') = 'public'))
   AND NOT EXISTS (SELECT 1 FROM user_blocks b
                   WHERE (b.blocker_id = sqlc.arg('viewer_id')::bigint AND b.blocked_id = p.owner_id)
                      OR (b.blocker_id = p.owner_id AND b.blocked_id = sqlc.arg('viewer_id')::bigint))

@@ -108,12 +108,32 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
               ),
             ),
           ),
-          if (public)
+          if (public) ...[
             SearchField(
               controller: _search,
               onChanged: _store.search,
               hintText: 'Search public playlists',
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                // V.2.3: "people with the same musical tastes".
+                child: FilterChip(
+                  avatar: const Icon(Icons.auto_awesome, size: 18),
+                  // The icon stays: a check over it reads as a grey blot.
+                  showCheckmark: false,
+                  label: const Text('My taste'),
+                  tooltip: 'Only playlists by people who like a genre you like',
+                  selected: _store.myTaste,
+                  onSelected: (on) {
+                    setState(() {}); // the chip and the empty text follow
+                    _store.setMyTaste(on);
+                  },
+                ),
+              ),
+            ),
+          ],
           Expanded(child: public ? _publicList() : _libraryList()),
         ],
       ),
@@ -143,8 +163,14 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
         return _PlaylistList(
           state: state,
           items: state.data,
-          empty:
-              query.isEmpty ? 'No public playlists yet.' : 'No public playlist matches “$query”.',
+          empty: switch ((query.isEmpty, _store.myTaste)) {
+            (true, false) => 'No public playlists yet.',
+            (false, false) => 'No public playlist matches “$query”.',
+            // Also what someone sees who picked no genres: say where to.
+            (_, true) => 'No public playlist by someone with your taste'
+                '${query.isEmpty ? '' : ' matches “$query”'}. '
+                'Your music preferences, in your profile, decide what matches.',
+          },
           onRefresh: _store.reloadPublic,
           onRetry: _store.retryPublic,
           onNearEnd: _store.loadMorePublic,

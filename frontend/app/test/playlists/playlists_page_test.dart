@@ -171,6 +171,43 @@ void main() {
     ]);
   });
 
+  testWidgets('My taste keeps the playlists of people with your taste, and lets go', (tester) async {
+    playlists.publicPlaylistsByQuery = {
+      '': [
+        libraryPlaylist('jazz', relation: PlaylistRelation.public, owner: 'smith'),
+        libraryPlaylist('rock', relation: PlaylistRelation.public, owner: 'smith'),
+      ],
+      'taste:': [libraryPlaylist('jazz', relation: PlaylistRelation.public, owner: 'smith')],
+    };
+    await pumpPage(tester);
+    await tap(tester, pill('Public'));
+    expect(shown(tester), ['jazz', 'rock']);
+
+    await tap(tester, find.text('My taste'));
+    expect(shown(tester), ['jazz']);
+
+    await tap(tester, find.text('My taste'));
+    expect(shown(tester), ['jazz', 'rock']);
+    expect(playlists.calls.where((c) => c.startsWith('publicPlaylists')), [
+      'publicPlaylists()',
+      'publicPlaylists(, my taste)',
+      'publicPlaylists()',
+    ]);
+  });
+
+  testWidgets('My taste with nothing to show says where tastes come from', (tester) async {
+    playlists.publicPlaylistsByQuery = const {};
+    await pumpPage(tester);
+    await tap(tester, pill('Public'));
+
+    await tap(tester, find.text('My taste'));
+    expect(
+      find.text('No public playlist by someone with your taste. '
+          'Your music preferences, in your profile, decide what matches.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Public loads the next page when the list reaches its end', (tester) async {
     playlists.publicPlaylistsByQuery = {
       '': [

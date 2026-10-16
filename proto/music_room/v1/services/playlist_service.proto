@@ -409,6 +409,9 @@ message SearchPublicPlaylistsRequest {
   string query = 3; // part of the name, any case; empty = every public playlist.
   int32 page_size = 4; // 1..100; 0 = 30.
   string page_token = 5; // next_page_token of the previous page; empty = first page.
+  // Only playlists whose owner likes at least one genre the caller likes
+  // (music preferences), among owners who show theirs to everyone.
+  bool my_taste = 6;
 }
 
 // One page, newest first.

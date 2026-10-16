@@ -39,6 +39,14 @@ class LibraryStore {
   String get resultsQuery => _resultsQuery;
   String _resultsQuery = '';
 
+  /// Only playlists by people with the user's taste (the "My taste" chip).
+  bool get myTaste => _myTaste;
+  bool _myTaste = false;
+
+  /// Whether [publicResults] were read with [myTaste] on, next to
+  /// [resultsQuery]: the two together say what the results answer.
+  bool _resultsMyTaste = false;
+
   String? _nextPageToken;
 
   /// Playlists created on this page that the server has not listed yet.
@@ -137,21 +145,34 @@ class LibraryStore {
     _searchTimer = Timer(searchDelay, reloadPublic);
   }
 
-  /// The first page for [query]. Results for another query are cleared
-  /// rather than shown under the new one while it loads.
+  /// Turns the "My taste" filter on or off, and reads the first page again.
+  Future<void> setMyTaste(bool on) {
+    if (on == _myTaste) {
+      return Future.value();
+    }
+    _myTaste = on;
+    return reloadPublic();
+  }
+
+  /// The first page for [query]. Results for another query, or with the
+  /// other filter, are cleared rather than shown under the new one while it
+  /// loads.
   Future<void> reloadPublic() async {
     _searchTimer?.cancel();
     _publicRequested = true;
     final generation = ++_generation;
     final query = _query;
-    final kept = query == _resultsQuery ? publicResults.value.data : null;
+    final myTaste = _myTaste;
+    final kept =
+        query == _resultsQuery && myTaste == _resultsMyTaste ? publicResults.value.data : null;
     _set(publicResults, ListState.loading(kept));
     try {
-      final page = await _api.publicPlaylists(query: query, pageSize: pageSize);
+      final page = await _api.publicPlaylists(query: query, pageSize: pageSize, myTaste: myTaste);
       if (generation != _generation) {
         return;
       }
       _resultsQuery = query;
+      _resultsMyTaste = myTaste;
       _nextPageToken = page.nextPageToken;
       _set(publicResults, ListState.success(page.items, hasReachedEnd: page.nextPageToken == null));
     } on AppError catch (error) {
@@ -183,7 +204,8 @@ class LibraryStore {
     final generation = _generation;
     _set(publicResults, ListState.fetchingMore(currentData: shown));
     try {
-      final page = await _api.publicPlaylists(query: _query, pageToken: token, pageSize: pageSize);
+      final page = await _api.publicPlaylists(
+          query: _query, pageToken: token, pageSize: pageSize, myTaste: _myTaste);
       if (generation != _generation) {
         return;
       }

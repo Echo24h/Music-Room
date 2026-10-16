@@ -27,9 +27,11 @@ abstract interface class PlaylistApi {
   Future<List<LibraryPlaylist>> library(String userPublicId);
 
   /// Public playlists whose name matches [query], newest first when it is
-  /// empty. [pageToken] is the previous page's `nextPageToken`.
+  /// empty. [pageToken] is the previous page's `nextPageToken`. With
+  /// [myTaste], only those whose owner likes a genre the user likes (among
+  /// owners who show their music preferences to everyone).
   Future<PlaylistResults> publicPlaylists(
-      {String query = '', String? pageToken, int pageSize = 30});
+      {String query = '', String? pageToken, int pageSize = 30, bool myTaste = false});
 
   /// Creates an empty playlist owned by [ownerPublicId] (the signed-in user).
   Future<PlaylistSummary> createPlaylist(
@@ -142,11 +144,13 @@ class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient>
     String query = '',
     String? pageToken,
     int pageSize = 30,
+    bool myTaste = false,
   }) async {
     final response = await SearchPublicPlaylistsCommand(SearchPublicPlaylistsRequest(
       query: query,
       pageSize: pageSize,
       pageToken: pageToken ?? '',
+      myTaste: myTaste,
     ))(client);
     return PlaylistResults(
       [for (final playlist in response.playlists) playlist.toLibraryPlaylist()],

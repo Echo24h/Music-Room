@@ -124,13 +124,17 @@ class FakePlaylistApi implements PlaylistApi {
     String query = '',
     String? pageToken,
     int pageSize = 30,
+    bool myTaste = false,
   }) async {
-    calls.add('publicPlaylists($query${pageToken == null ? '' : ', $pageToken'})');
+    calls.add('publicPlaylists($query${pageToken == null ? '' : ', $pageToken'}'
+        '${myTaste ? ', my taste' : ''})');
     await beforePublicAnswer?.call(query);
     if (failure != null) {
       throw failure!;
     }
-    final all = publicPlaylistsByQuery[query] ?? const <LibraryPlaylist>[];
+    // "My taste" answers are keyed "taste:<query>".
+    final all =
+        publicPlaylistsByQuery[myTaste ? 'taste:$query' : query] ?? const <LibraryPlaylist>[];
     final start = int.parse(pageToken ?? '0');
     final end = (start + pageSize).clamp(0, all.length);
     return PlaylistResults(
