@@ -57,8 +57,9 @@ func (s *Service) cancelAutoAdvance(eventID int64) {
 }
 
 // EndOverdueEvents termine les événements live ou paused dont l'heure de fin
-// prévue est passée -- ce que ferait EndEvent, sans attendre qu'un hôte
-// appuie dessus -- et arrête leur minuteur. Sans ça, un événement que personne
+// prévue est passée et où rien ne joue -- ce que ferait EndEvent, sans
+// attendre qu'un hôte appuie dessus -- et arrête leur minuteur. Une soirée
+// qui joue continue jusqu'à ce que l'hôte appuie sur End event. Sans ça, un événement que personne
 // ne termine reste "en cours" pour toujours dans les listes. Renvoie combien
 // ont été terminés.
 func (s *Service) EndOverdueEvents(ctx context.Context) (int, error) {

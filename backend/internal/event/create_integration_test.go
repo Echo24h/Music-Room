@@ -103,7 +103,8 @@ func TestCreateEventStoresItsTimes(t *testing.T) {
 }
 
 // EndOverdueEvents: a live event past its planned end is ended; one still
-// within it, and one with no planned end, are left alone.
+// within it, one with no planned end, and one past it whose music still
+// plays are left alone.
 func TestEndOverdueEvents(t *testing.T) {
 	ctx := context.Background()
 	queries := testQueries(t)
@@ -139,16 +140,39 @@ func TestEndOverdueEvents(t *testing.T) {
 	over := live("Over", now.Add(-3*time.Hour), now.Add(-time.Hour))
 	running := live("Running", now.Add(-time.Hour), now.Add(time.Hour))
 	undated := live("Undated", time.Time{}, time.Time{})
+	playing := live("Playing", now.Add(-3*time.Hour), now.Add(-time.Hour))
+	song, err := queries.UpsertSongFromDeezer(ctx, db.UpsertSongFromDeezerParams{
+		DeezerSongID: stamp, Title: "Still on", DurationSeconds: 30, ArtistName: "Artist",
+	})
+	if err != nil {
+		t.Fatalf("song: %v", err)
+	}
+	entry, err := queries.SuggestSongToQueue(ctx, db.SuggestSongToQueueParams{
+		EventID: playing, SongID: song.ID, SuggestedByID: host.ID,
+	})
+	if err != nil {
+		t.Fatalf("suggest: %v", err)
+	}
+	if err := queries.CreateEventPlaybackState(ctx, playing); err != nil {
+		t.Fatalf("playback state: %v", err)
+	}
+	if _, err := queries.StartEventPlayback(ctx, db.StartEventPlaybackParams{
+		EventID: playing, CurrentEntryID: pgtype.Int8{Int64: entry.ID, Valid: true},
+	}); err != nil {
+		t.Fatalf("play: %v", err)
+	}
 
 	ended, err := queries.EndOverdueEvents(ctx)
 	if err != nil {
 		t.Fatalf("EndOverdueEvents: %v", err)
 	}
-	if !slices.Contains(ended, over) || slices.Contains(ended, running) || slices.Contains(ended, undated) {
-		t.Fatalf("ended %v, want %d and not %d / %d", ended, over, running, undated)
+	if !slices.Contains(ended, over) || slices.Contains(ended, running) ||
+		slices.Contains(ended, undated) || slices.Contains(ended, playing) {
+		t.Fatalf("ended %v, want %d and not %d / %d / %d", ended, over, running, undated, playing)
 	}
 	for id, want := range map[int64]db.EventStatus{
 		over: db.EventStatusEnded, running: db.EventStatusLive, undated: db.EventStatusLive,
+		playing: db.EventStatusLive,
 	} {
 		got, err := queries.GetEventByID(ctx, id)
 		if err != nil {

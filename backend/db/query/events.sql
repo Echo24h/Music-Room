@@ -136,16 +136,16 @@ WHERE id = $1
   AND status = 'paused'
 RETURNING *;
 
--- End is legal from EITHER live or paused (docs/todo.md discussion): a host
--- who paused should be able to end directly, without an artificial
--- Resume+End round trip.
+-- End is legal from any status but ended: a host who paused ends directly,
+-- without a Resume+End round trip, and one whose event never started ends
+-- it too (the app has End event, not Delete).
 -- name: EndEvent :one
 UPDATE events
 SET status = 'ended',
     revision = revision + 1
 WHERE id = $1
   AND deleted_at IS NULL
-  AND status IN ('live', 'paused')
+  AND status IN ('scheduled', 'live', 'paused')
 RETURNING *;
 
 -- Soft delete. Legal from ANY status (docs/permissions.md §13 states no
@@ -492,12 +492,20 @@ WHERE event_id = ANY(sqlc.arg('event_ids')::BIGINT[]);
 -- EndEvent does for one, run by the server on its own (RunEventEnder, every
 -- minute) so an event nobody ended does not stay "current" forever. Events
 -- with no ends_at are left alone. Returns their ids, to stop their timers.
+-- A party that still plays goes on until the host presses End event: only
+-- the events where nothing plays (no song, or a paused one) end on time.
 -- name: EndOverdueEvents :many
-UPDATE events
+UPDATE events e
 SET status = 'ended',
     revision = revision + 1
-WHERE status IN ('live', 'paused')
-  AND ends_at IS NOT NULL
-  AND ends_at <= NOW()
-  AND deleted_at IS NULL
-RETURNING id;
+WHERE e.status IN ('live', 'paused')
+  AND e.ends_at IS NOT NULL
+  AND e.ends_at <= NOW()
+  AND e.deleted_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM event_playback_states p
+      WHERE p.event_id = e.id
+        AND p.current_entry_id IS NOT NULL
+        AND NOT p.is_paused
+  )
+RETURNING e.id;

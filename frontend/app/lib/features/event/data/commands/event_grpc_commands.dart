@@ -155,11 +155,11 @@ class InviteToEventCommand
       client.inviteToEvent(request);
 }
 
-class DeleteEventCommand
-    extends RpcCallCommand<DeleteEventRequest, DeleteEventResponse, EventServiceClient> {
-  const DeleteEventCommand(super.request);
+class EndEventCommand
+    extends RpcCallCommand<EndEventRequest, EndEventResponse, EventServiceClient> {
+  const EndEventCommand(super.request);
 
   @override
-  Future<DeleteEventResponse> execute(EventServiceClient client, DeleteEventRequest request) =>
-      client.deleteEvent(request);
+  Future<EndEventResponse> execute(EventServiceClient client, EndEventRequest request) =>
+      client.endEvent(request);
 }

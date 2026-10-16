@@ -1,4 +1,5 @@
-// Lifecycle: scheduled -> live -> paused <-> live -> ended, `ended` terminal
+// Lifecycle: scheduled -> live -> paused <-> live -> ended, `ended` terminal,
+// and any of the first three -> ended through EndEvent
 // (docs/permissions.md §13, docs/todo.md §3). event#can_change_status (host
 // or admin) is already checked by the interceptor before any handler below
 // runs; each query in db/query/events.sql is its own compare-and-swap on the
@@ -76,8 +77,8 @@ func (s *Service) ResumeEvent(ctx context.Context, req *pb.ResumeEventRequest) (
 	return &pb.ResumeEventResponse{Event: eventDTO(updated)}, nil
 }
 
-// EndEvent is legal from live OR paused (db/query/events.sql) -- never from
-// scheduled, see DeleteEvent for cancelling an event that never went live.
+// EndEvent is legal from scheduled, live or paused (db/query/events.sql):
+// the app's End event also closes an event that never started.
 func (s *Service) EndEvent(ctx context.Context, req *pb.EndEventRequest) (*pb.EndEventResponse, error) {
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
@@ -85,7 +86,7 @@ func (s *Service) EndEvent(ctx context.Context, req *pb.EndEventRequest) (*pb.En
 	updated, err := db.New(s.pool).EndEvent(ctx, req.GetEventId())
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, status.Error(codes.FailedPrecondition, "event must be live or paused to end")
+			return nil, status.Error(codes.FailedPrecondition, "this event has already ended")
 		}
 		return nil, databaseError(err)
 	}

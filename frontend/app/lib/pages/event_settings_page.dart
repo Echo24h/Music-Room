@@ -25,9 +25,9 @@ import 'package:app/globals/app_router.dart';
 ///
 /// Everyone who can open the event sees all of it; the host and admins
 /// change the settings, invited people may invite too, only the host
-/// deletes. The server checks each change again.
+/// ends it. The server checks each change again.
 ///
-/// Pops with true once the event is deleted, so its page closes as well.
+/// Pops with true once the event is ended, so its page closes as well.
 class EventSettingsPage extends StatefulWidget {
   final String publicId;
 
@@ -112,24 +112,25 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     }
   }
 
-  Future<void> _delete(String name) async {
+  Future<void> _end(String name) async {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Delete $name?'),
-        content: const Text('It disappears for everyone in it. This cannot be undone.'),
+        title: Text('End $name?'),
+        content: const Text('The music stops for everyone and it leaves the lists. '
+            'This cannot be undone.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
+            child: const Text('End'),
           ),
         ],
       ),
     );
-    if ((sure ?? false) && await run(_store.delete, message: _errorMessage) && mounted) {
+    if ((sure ?? false) && await run(_store.end, message: _errorMessage) && mounted) {
       // Opened from its page, which closes too; reached directly (a link),
       // the events list is what is left.
       context.canPop() ? context.pop(true) : context.go(eventsRoute);
@@ -285,14 +286,14 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
               onOpen:
                   member.publicId == null ? null : () => context.push(userPath(member.publicId!)),
             ),
-        if (_store.canDelete) ...[
+        if (_store.canEnd && event.status != 'ended') ...[
           const SizedBox(height: 32),
           Center(
             child: TextButton.icon(
-              onPressed: busy ? null : () => _delete(event.name),
+              onPressed: busy ? null : () => _end(event.name),
               style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Delete event'),
+              icon: const Icon(Icons.stop_circle_outlined),
+              label: const Text('End event'),
             ),
           ),
         ],

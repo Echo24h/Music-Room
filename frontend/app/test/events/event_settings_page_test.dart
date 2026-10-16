@@ -143,7 +143,7 @@ void main() {
     expect(api.calls, isEmpty);
     expect(find.text('Only its host and admins can change these.'), findsOneWidget);
     expect(find.text('Invite'), findsNothing);
-    expect(find.text('Delete event'), findsNothing);
+    expect(find.text('End event'), findsNothing);
   });
 
   testWidgets('invite lists the friends not in it yet, and adds the one picked', (tester) async {
@@ -173,17 +173,24 @@ void main() {
     expect(find.text("You can't change this event."), findsOneWidget);
   });
 
-  testWidgets('the host deletes it after saying yes', (tester) async {
+  testWidgets('the host ends it after saying yes', (tester) async {
     await pumpPage(tester, [member('u-1', 'owner')]);
 
-    await tester.tap(find.text('Delete event'));
+    await tester.tap(find.text('End event'));
     await tester.pumpAndSettle();
-    expect(api.deleted, isFalse, reason: 'asks first');
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    expect(api.ended, isFalse, reason: 'asks first');
+    await tester.tap(find.widgetWithText(FilledButton, 'End'));
     await tester.pumpAndSettle();
 
-    expect(api.deleted, isTrue);
+    expect(api.ended, isTrue);
     expect(find.text('events list'), findsOneWidget);
+  });
+
+  testWidgets('an ended event has no End button', (tester) async {
+    api.eventSummary = home.event('e1', status: 'ended');
+    await pumpPage(tester, [member('u-1', 'owner')]);
+
+    expect(find.text('End event'), findsNothing);
   });
 
   testWidgets('an invited person opens their profile', (tester) async {

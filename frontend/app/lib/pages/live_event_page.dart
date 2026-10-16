@@ -124,10 +124,10 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
       _store.playback.value.hasData && (!_store.canControl.value || _view == _View.vote);
 
   /// Who can find it, who can vote, its people. Closes this page too when the
-  /// event was deleted there.
+  /// event was ended there.
   Future<void> _openSettings() async {
-    final deleted = await context.push<bool>(eventSettingsPath(widget.publicId));
-    if ((deleted ?? false) && mounted) {
+    final ended = await context.push<bool>(eventSettingsPath(widget.publicId));
+    if ((ended ?? false) && mounted) {
       context.pop();
     }
   }

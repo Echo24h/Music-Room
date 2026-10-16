@@ -13,7 +13,7 @@ class FakeEventSettingsApi implements EventInfoApi, EventSettingsApi {
   List<EventMember> people;
   final List<String> calls = [];
   AppError? failure;
-  bool deleted = false;
+  bool ended = false;
 
   FakeEventSettingsApi(this.eventSummary, {this.people = const []});
 
@@ -85,8 +85,8 @@ class FakeEventSettingsApi implements EventInfoApi, EventSettingsApi {
   }
 
   @override
-  Future<void> delete(String eventPublicId) async {
-    _change('delete');
-    deleted = true;
+  Future<void> end(String eventPublicId) async {
+    _change('end');
+    ended = true;
   }
 }

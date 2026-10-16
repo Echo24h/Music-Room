@@ -40,7 +40,7 @@ class EventSettingsStore {
 
   bool get canInvite => canManage || myRole == 'editor';
 
-  bool get canDelete => myRole == 'owner';
+  bool get canEnd => myRole == 'owner';
 
   Future<void> start() => refresh();
 
@@ -90,7 +90,8 @@ class EventSettingsStore {
     await _loadMembers();
   }
 
-  Future<void> delete() => _api.delete(_eventPublicId);
+  /// Ends it for everyone, whether it started or not.
+  Future<void> end() => _api.end(_eventPublicId);
 
   Future<void> _loadEvent() async {
     _set(event, ItemState.loading(event.value.data));

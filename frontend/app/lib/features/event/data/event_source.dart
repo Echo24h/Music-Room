@@ -151,7 +151,7 @@ abstract interface class EventSettingsApi {
 
   Future<void> invite(String eventPublicId, String userPublicId, String inviteePublicId);
 
-  Future<void> delete(String eventPublicId);
+  Future<void> end(String eventPublicId);
 }
 
 class EventGrpcSource extends GrpcSource<void, EventServiceClient>
@@ -355,8 +355,8 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
       ))(client);
 
   @override
-  Future<void> delete(String eventPublicId) =>
-      DeleteEventCommand(DeleteEventRequest(eventPublicId: eventPublicId))(client);
+  Future<void> end(String eventPublicId) =>
+      EndEventCommand(EndEventRequest(eventPublicId: eventPublicId))(client);
 
   @override
   Future<List<EventMember>> members(String eventPublicId, String viewerPublicId) async {

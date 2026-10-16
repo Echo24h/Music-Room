@@ -71,16 +71,16 @@ def test_cannot_resume_a_live_event(make_user, create_event, start_event, resume
     assert status == 400
 
 
-def test_cannot_end_a_scheduled_event(make_user, create_event, end_event):
-    """ended = "une session live qui s'est terminée", pas "annulée avant
-    même d'avoir commencé" -- ça passe par DeleteEvent, pas par une
-    transition de statut (docs/todo.md, décision explicite)."""
+def test_a_scheduled_event_can_be_ended(make_user, create_event, end_event):
+    """The app has End event, not Delete: it also closes an event that
+    never started."""
     host = make_user()
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
 
-    status, _ = end_event(event_id, host)
-    assert status == 400
+    status, body = end_event(event_id, host)
+    assert status == 200
+    assert body["event"]["status"] == "ended"
 
 
 def test_ended_is_terminal(make_user, create_event, start_event, end_event, resume_event):
