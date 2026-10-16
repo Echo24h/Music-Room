@@ -15,6 +15,13 @@ set -eu
 export DISPLAY=:0
 SCREEN="${PHONE_SCREEN:-412x915}"
 
+# A container restarted rather than recreated (docker restart, the machine
+# rebooting) keeps its /tmp: the previous Xvfb's lock and socket are still
+# there, and Xvfb refuses to start ("Server is already active for display
+# 0") while the wait below sees the old socket and moves on -- the app then
+# loops on "cannot open display". Nothing else runs yet, so they are stale.
+rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
+
 Xvfb :0 -screen 0 "${SCREEN}x24" +extension GLX -nolisten tcp &
 i=0
 until [ -e /tmp/.X11-unix/X0 ]; do
