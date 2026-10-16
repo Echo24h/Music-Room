@@ -316,8 +316,8 @@ func (s *Service) ListEventMembers(ctx context.Context, req *pb.ListEventMembers
 	members := make([]*pb.EventMemberDTO, len(rows))
 	for i, row := range rows {
 		members[i] = &pb.EventMemberDTO{
-			UserId: row.UserID, UserPublicId: row.PublicID.String(), DisplayName: row.DisplayName,
-			AvatarStorageKey: row.AvatarStorageKey.String,
+			UserId: row.UserID, UserPublicId: row.PublicID.String(),
+			DisplayName: row.DisplayName, AvatarStorageKey: row.AvatarStorageKey.String,
 			Role: string(row.Role), JoinedAt: row.JoinedAt.Time.Unix(),
 		}
 	}

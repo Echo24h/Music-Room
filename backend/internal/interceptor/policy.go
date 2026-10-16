@@ -356,6 +356,13 @@ var policies = map[string]Policy{
 	// Two objects, two checks (docs/permissions.md §9): may you invite to this
 	// playlist, and may this person be invited at all -- the second is where a
 	// block between the two users stops the invitation.
+	"/music_room.v1.PlaylistService/ListPlaylistMembers": {
+		CallerPublicIDField: "viewer_public_id",
+		Require: []Requirement{
+			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
+				Permission: authz.PermPlaylistView, Resolve: true, NotFound: true},
+		},
+	},
 	"/music_room.v1.PlaylistService/InviteToPlaylist": {
 		CallerPublicIDField: "inviter_user_public_id",
 		Require: []Requirement{

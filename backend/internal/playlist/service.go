@@ -178,6 +178,28 @@ func (s *Service) RenamePlaylist(ctx context.Context, req *pb.RenamePlaylistRequ
 	return &pb.RenamePlaylistResponse{Playlist: playlistDTO(ctx, db.New(s.pool), updated)}, nil
 }
 
+// ListPlaylistMembers liste les membres d'une playlist, propriétaire d'abord,
+// pour sa page de réglages. playlist#can_view a déjà répondu : qui peut voir
+// la playlist peut voir qui y participe.
+func (s *Service) ListPlaylistMembers(ctx context.Context, req *pb.ListPlaylistMembersRequest) (*pb.ListPlaylistMembersResponse, error) {
+	if req.GetPlaylistId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "playlist_id is required")
+	}
+	rows, err := db.New(s.pool).ListPlaylistMembers(ctx, req.GetPlaylistId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	members := make([]*pb.PlaylistMemberDTO, len(rows))
+	for i, row := range rows {
+		members[i] = &pb.PlaylistMemberDTO{
+			UserId: row.UserID, UserPublicId: row.PublicID.String(),
+			DisplayName: row.DisplayName, AvatarStorageKey: row.AvatarStorageKey.String,
+			Role: string(row.Role), JoinedAt: row.JoinedAt.Time.Unix(),
+		}
+	}
+	return &pb.ListPlaylistMembersResponse{Members: members}, nil
+}
+
 // SetPlaylistMemberRole change le rôle d'un membre existant. playlist#can_
 // manage_members (owner ou admin) est déjà vérifié par l'intercepteur ; ce
 // qui reste ici est la règle que la permission ne couvre pas : "owner" n'est
