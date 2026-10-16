@@ -54,7 +54,7 @@ def test_open_edit_license_does_not_override_private_visibility(
 
 
 def test_owner_can_change_the_license_after_creation(
-    make_user, make_song, create_playlist, set_edit_license, add_song
+    make_user, make_song, create_playlist, set_edit_license, add_song, eventually
 ):
     """SetPlaylistEditLicense (docs/todo.md §2) : la licence n'est pas figée
     à la création. Le changement doit avoir un effet réel sur les appels
@@ -70,7 +70,14 @@ def test_owner_can_change_the_license_after_creation(
     assert status == 200
     assert body["playlist"]["editLicense"] == "invited_only"
 
-    status, _ = add_song(playlist_id, make_song(), outsider)
+    # Eventually, not at once: the change reaches OpenFGA through the outbox
+    # (~1 s), then its Check cache drops the old answer (cache controller,
+    # ~1-2 s, docker-compose.yaml). Staleness accepted for the load test.
+    status, _ = eventually(
+        lambda: add_song(playlist_id, make_song(), outsider),
+        lambda status, _: status == 403,
+        timeout=5.0,
+    )
     assert status == 403
 
 

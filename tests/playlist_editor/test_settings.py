@@ -2,7 +2,7 @@
 
 
 def test_owner_can_change_visibility_after_creation(
-    api, make_user, create_playlist, get_playlist, set_visibility
+    api, make_user, create_playlist, get_playlist, set_visibility, eventually
 ):
     """La visibilité n'est pas figée à la création : ce test vérifie que le
     changement a un effet réel sur les lectures suivantes (un outsider qui
@@ -18,8 +18,15 @@ def test_owner_can_change_visibility_after_creation(
     assert status == 200
     assert body["playlist"]["visibility"] == "private"
 
-    # The change actually takes effect for future reads.
-    assert get_playlist(playlist_id, outsider)[0] == 404
+    # Eventually, not at once: the change reaches OpenFGA through the outbox
+    # (~1 s), then its Check cache drops the old answer (cache controller,
+    # ~1-2 s, docker-compose.yaml). Staleness accepted for the load test.
+    status, _ = eventually(
+        lambda: get_playlist(playlist_id, outsider),
+        lambda status, _: status == 404,
+        timeout=5.0,
+    )
+    assert status == 404
     assert get_playlist(playlist_id, owner)[0] == 200
 
 
