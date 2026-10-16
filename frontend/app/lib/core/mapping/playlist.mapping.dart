@@ -1,4 +1,5 @@
 import 'package:app/core/mapping/event.mapping.dart';
+import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/models/playlist/playlist_summary.dart';
@@ -31,6 +32,23 @@ extension PlaylistDTOMapping on PlaylistDTO {
         songCount: songCount,
         totalDuration: Duration(seconds: totalDurationSeconds),
         revision: revision.toInt(),
+      );
+}
+
+extension PlaylistListItemDTOMapping on PlaylistListItemDTO {
+  LibraryPlaylist toLibraryPlaylist() => LibraryPlaylist(
+        publicId: publicId,
+        name: name,
+        coverUrl: firstSongCoverUrl.isEmpty ? null : firstSongCoverUrl,
+        songCount: songCount,
+        editorCount: editorCount,
+        ownerPublicId: ownerPublicId,
+        ownerName: ownerDisplayName,
+        // An unknown value reads as public: the loosest tie, never a claim
+        // the playlist is the user's.
+        relation: PlaylistRelation.values
+            .firstWhere((r) => r.name == relation, orElse: () => PlaylistRelation.public),
+        ownerIsFriend: ownerIsFriend,
       );
 }
 

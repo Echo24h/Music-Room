@@ -87,9 +87,12 @@ class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient>
   Future<List<PlaylistSummary>> recentPlaylists(String userPublicId, {int limit = 5}) async =>
       const [];
 
-  /// Empty until the backend has ListLibraryPlaylists (docs/todo.md §2).
   @override
-  Future<List<LibraryPlaylist>> library(String userPublicId) async => const [];
+  Future<List<LibraryPlaylist>> library(String userPublicId) async {
+    final response = await ListLibraryPlaylistsCommand(
+        ListLibraryPlaylistsRequest(viewerPublicId: userPublicId))(client);
+    return [for (final playlist in response.playlists) playlist.toLibraryPlaylist()];
+  }
 
   /// Empty until the backend has SearchPublicPlaylists (docs/todo.md §2).
   @override

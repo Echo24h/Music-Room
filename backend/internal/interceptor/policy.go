@@ -248,6 +248,11 @@ var policies = map[string]Policy{
 		CallerPublicIDField: "viewer_public_id",
 		Residual:            "can_view is enforced via ListObjects in the handler, not a Requirement",
 	},
+	// Same shape as ListPlaylists: ListObjects(can_view) in the handler.
+	"/music_room.v1.PlaylistService/ListLibraryPlaylists": {
+		CallerPublicIDField: "viewer_public_id",
+		Residual:            "can_view is enforced via ListObjects in the handler, not a Requirement",
+	},
 	"/music_room.v1.PlaylistService/DeletePlaylist": {
 		Require: []Requirement{
 			{Type: authz.TypePlaylist, IDField: "playlist_public_id",

@@ -70,8 +70,9 @@ class LibraryStore {
   /// Creates a playlist and puts it at the top of [library]. Throws the
   /// server's [AppError], leaving the library as it was.
   ///
-  /// Until ListLibraryPlaylists exists (docs/todo.md §2) the server's library
-  /// is always empty, so the new playlist lives only here: a reload drops it.
+  /// Added here rather than by reloading: the server lists a playlist once
+  /// its owner tuple has reached OpenFGA (the outbox), a moment after
+  /// CreatePlaylist answers.
   Future<LibraryPlaylist> create({
     required String name,
     required PlaylistVisibility visibility,

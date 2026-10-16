@@ -23,6 +23,26 @@ message PlaylistDTO {
   int64 revision = 13; // latest revision; see PlaylistOpDTO.
 }
 
+// A playlist as a list shows it (the app's Playlists tab), with how the
+// caller relates to it.
+message PlaylistListItemDTO {
+  string public_id = 1;
+  string name = 2;
+  int32 song_count = 3;
+  // The owner, admins and editors in playlist_members. People who may edit
+  // only because the licence is "everyone" are not counted.
+  int32 editor_count = 4;
+  string owner_public_id = 5;
+  string owner_display_name = 6;
+  string first_song_cover_url = 7; // album art of the first song; empty for an empty playlist.
+  // mine (owner) | shared (member, not owner) | friend (a friend owns it,
+  // caller not a member) | public. First match wins.
+  string relation = 8;
+  // Separate from relation, so a friend's playlist the caller edits counts
+  // as both shared and a friend's.
+  bool owner_is_friend = 9;
+}
+
 // One song at one position in a playlist.
 message PlaylistSongDTO {
   int64 id = 1; // internal id of this entry (the playlist_song_id other RPCs take).

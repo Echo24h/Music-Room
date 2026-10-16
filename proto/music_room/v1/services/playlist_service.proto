@@ -122,6 +122,16 @@ service PlaylistService {
   rpc ListPlaylists(ListPlaylistsRequest) returns (ListPlaylistsResponse) {
     option (google.api.http) = {get: "/v1/playlists"};
   }
+  // The caller's library, for the app's Playlists tab: the playlists they own
+  // or are a member of, plus the public playlists of their friends. Owners
+  // blocked in either direction are left out. Most recently changed first.
+  //
+  // Same authorization as ListPlaylists -- ListObjects(can_view) -- then
+  // narrowed to the library in SQL, so it can never list a playlist the caller
+  // may not view. Not paginated.
+  rpc ListLibraryPlaylists(ListLibraryPlaylistsRequest) returns (ListLibraryPlaylistsResponse) {
+    option (google.api.http) = {get: "/v1/users/{viewer_public_id}/playlists"};
+  }
   // Soft-deletes the playlist.
   //
   // Sets deleted_at. Owner-only -- can_delete does not extend to admins,
@@ -333,6 +343,17 @@ message ListPlaylistsRequest {
 // Every playlist the caller may view, newest first, without songs.
 message ListPlaylistsResponse {
   repeated PlaylistDTO playlists = 1;
+}
+
+// The caller's library.
+message ListLibraryPlaylistsRequest {
+  int64 viewer_id = 1; // Filled by the server; clients leave it unset.
+  string viewer_public_id = 2; // the caller; must match the session.
+}
+
+// The caller's library, most recently changed first.
+message ListLibraryPlaylistsResponse {
+  repeated PlaylistListItemDTO playlists = 1;
 }
 
 // Soft-deletes a playlist.

@@ -74,20 +74,20 @@ bonuses.
 - [x] **`SetPlaylistEditLicense`** — fait (branche `feat/playlist`) : miroir de
   `SetPlaylistVisibility` sur le wildcard `open_edit` (`can_change_license` = owner ou admin,
   pas owner-only). Testé : `tests/playlist_editor/test_edit_license.py`.
-- [ ] **`ListLibraryPlaylists(user_public_id)`** — feeds the app's Playlists tab
-  (`PlaylistApi.library` in `features/music/playlist/data/playlist_source.dart` returns an empty
-  list until it exists). The caller's library in one response, so the app's pills (All, Mine,
-  Shared with me, Friends') filter it locally: the playlists they own, those they are a member
-  of, and the **public** playlists owned by their friends; owners blocked in either direction
-  left out; `updated_at` desc. `ListObjects` (below) now exists (branch `feat/playlist`,
-  `authz.Client.ListObjects`) -- this item is no longer blocked on it, just not built: it needs
-  its own query (library + friends' public playlists is a different shape than
-  `ListPlaylists`', which is simply "everything can_view", below).
+- [x] **`ListLibraryPlaylists(viewer_public_id)`** — fait 2026-10-16, feeds the app's Playlists
+  tab (`GET /v1/users/{viewer_public_id}/playlists`). The playlists the caller owns, those they
+  are a member of, and the **public** playlists owned by their friends; owners blocked in either
+  direction left out; `updated_at` desc. Same authorization as `ListPlaylists`
+  (`ListObjects(can_view)`), narrowed to the library by `ListLibraryPlaylists`
+  (`db/query/playlists.sql`) and `libraryRelation` (`internal/playlist/service.go`). Returns
+  `PlaylistListItemDTO` (below). Tested: `tests/playlist_editor/test_library.py`,
+  `TestLibraryRelation`.
 - [ ] **`SearchPublicPlaylists(query, page_size, page_token)`** — the tab's Public pill
   (`PlaylistApi.publicPlaylists`, empty until then). Public, not deleted, name matched
   case-insensitively; newest first when `query` is empty; `next_page_token` empty on the last
   page. Same blocked-owner rule.
-- [ ] **`PlaylistListItemDTO`**, returned by both: the playlist's `public_id`, `name`,
+- [x] **`PlaylistListItemDTO`** — fait (flat `owner_public_id` / `owner_display_name`, no
+  nested owner), returned by both: the playlist's `public_id`, `name`,
   `song_count`; `owner { public_id, display_name }`; `editor_count` (owner + admins + editors in
   `playlist_members`); `first_song_cover_url` (the album art of the song at the lowest
   `position`, empty for an empty playlist); `relation` — `mine` / `shared` (member, not owner) /

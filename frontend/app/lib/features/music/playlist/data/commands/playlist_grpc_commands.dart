@@ -15,6 +15,18 @@ class CreatePlaylistCommand
       client.createPlaylist(request);
 }
 
+class ListLibraryPlaylistsCommand extends RpcCallCommand<ListLibraryPlaylistsRequest,
+    ListLibraryPlaylistsResponse, PlaylistServiceClient> {
+  const ListLibraryPlaylistsCommand(super.request);
+
+  @override
+  Future<ListLibraryPlaylistsResponse> execute(
+    PlaylistServiceClient client,
+    ListLibraryPlaylistsRequest request,
+  ) =>
+      client.listLibraryPlaylists(request);
+}
+
 class GetPlaylistCommand
     extends RpcCallCommand<GetPlaylistRequest, GetPlaylistResponse, PlaylistServiceClient> {
   const GetPlaylistCommand(super.request);

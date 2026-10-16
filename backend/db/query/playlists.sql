@@ -380,3 +380,30 @@ SELECT id
 FROM playlists
 WHERE public_id = $1
   AND deleted_at IS NULL;
+
+-- ListLibraryPlaylists: the playlists among public_ids (what ListObjects
+-- says the viewer may view) with everything the library list shows, and what
+-- the handler needs to keep only the library -- is_owner, is_member,
+-- owner_is_friend. Owners blocked in either direction are dropped here.
+-- name: ListLibraryPlaylists :many
+SELECT p.public_id, p.name, p.song_count, p.visibility,
+       o.public_id AS owner_public_id, o.display_name AS owner_display_name,
+       (p.owner_id = sqlc.arg('viewer_id')::bigint) AS is_owner,
+       EXISTS (SELECT 1 FROM playlist_members m
+               WHERE m.playlist_id = p.id AND m.user_id = sqlc.arg('viewer_id')::bigint) AS is_member,
+       EXISTS (SELECT 1 FROM friendships f
+               WHERE f.user_a_id = LEAST(p.owner_id, sqlc.arg('viewer_id')::bigint)
+                 AND f.user_b_id = GREATEST(p.owner_id, sqlc.arg('viewer_id')::bigint)) AS owner_is_friend,
+       (SELECT COUNT(*) FROM playlist_members m
+        WHERE m.playlist_id = p.id AND m.role IN ('owner', 'admin', 'editor'))::int AS editor_count,
+       COALESCE((SELECT s.cover_url FROM playlist_songs ps JOIN songs s ON s.id = ps.song_id
+                 WHERE ps.playlist_id = p.id
+                 ORDER BY ps.position, ps.id LIMIT 1), '')::text AS first_song_cover_url
+FROM playlists p
+JOIN users o ON o.id = p.owner_id
+WHERE p.public_id = ANY(sqlc.arg('public_ids')::UUID[])
+  AND p.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                  WHERE (b.blocker_id = sqlc.arg('viewer_id')::bigint AND b.blocked_id = p.owner_id)
+                     OR (b.blocker_id = p.owner_id AND b.blocked_id = sqlc.arg('viewer_id')::bigint))
+ORDER BY p.updated_at DESC, p.id DESC;

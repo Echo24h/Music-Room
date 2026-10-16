@@ -620,6 +620,72 @@ func (s *Service) ListPlaylists(ctx context.Context, req *pb.ListPlaylistsReques
 	return &pb.ListPlaylistsResponse{Playlists: playlists}, nil
 }
 
+// ListLibraryPlaylists renvoie la bibliothèque de l'appelant (onglet
+// Playlists de l'app) : ses playlists, celles dont il est membre, et les
+// playlists publiques de ses amis. Même autorisation que ListPlaylists --
+// ListObjects(can_view) -- puis réduite à la bibliothèque : la requête SQL
+// ne peut donc jamais lister une playlist que l'appelant ne peut pas voir.
+// Les propriétaires bloqués (dans un sens ou l'autre) sont écartés par la
+// requête.
+func (s *Service) ListLibraryPlaylists(ctx context.Context, req *pb.ListLibraryPlaylistsRequest) (*pb.ListLibraryPlaylistsResponse, error) {
+	if req.GetViewerId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "viewer_public_id is required")
+	}
+	publicIDs, err := s.perms.ListObjects(ctx, authz.UserRef(req.GetViewerPublicId()), authz.PermPlaylistView, authz.TypePlaylist)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not list visible playlists")
+	}
+	ids := make([]pgtype.UUID, 0, len(publicIDs))
+	for _, id := range publicIDs {
+		var parsed pgtype.UUID
+		if err := parsed.Scan(id); err != nil {
+			continue // même tolérance que ListPlaylists
+		}
+		ids = append(ids, parsed)
+	}
+	if len(ids) == 0 {
+		return &pb.ListLibraryPlaylistsResponse{Playlists: []*pb.PlaylistListItemDTO{}}, nil
+	}
+
+	rows, err := db.New(s.pool).ListLibraryPlaylists(ctx, db.ListLibraryPlaylistsParams{
+		ViewerID: req.GetViewerId(), PublicIds: ids,
+	})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	playlists := make([]*pb.PlaylistListItemDTO, 0, len(rows))
+	for _, row := range rows {
+		relation := libraryRelation(row)
+		if relation == "" {
+			continue // visible (publique), mais hors de la bibliothèque
+		}
+		playlists = append(playlists, &pb.PlaylistListItemDTO{
+			PublicId: row.PublicID.String(), Name: row.Name, SongCount: row.SongCount,
+			EditorCount: row.EditorCount, OwnerPublicId: row.OwnerPublicID.String(),
+			OwnerDisplayName: row.OwnerDisplayName, FirstSongCoverUrl: row.FirstSongCoverUrl,
+			Relation: relation, OwnerIsFriend: row.OwnerIsFriend,
+		})
+	}
+	return &pb.ListLibraryPlaylistsResponse{Playlists: playlists}, nil
+}
+
+// libraryRelation : mine / shared / friend, premier qui s'applique, ou ""
+// pour une playlist qui n'est pas dans la bibliothèque (publique, d'un
+// inconnu). Une playlist d'ami n'y entre que publique : une privée dont
+// l'appelant n'est pas membre, il ne peut de toute façon pas la voir.
+func libraryRelation(row db.ListLibraryPlaylistsRow) string {
+	switch {
+	case row.IsOwner:
+		return "mine"
+	case row.IsMember:
+		return "shared"
+	case row.OwnerIsFriend && row.Visibility == db.ResourceVisibilityPublic:
+		return "friend"
+	default:
+		return ""
+	}
+}
+
 // DeletePlaylist marque la playlist supprimée (deleted_at). playlist#can_delete
 // (propriétaire seulement -- n'inclut pas admin, contrairement à la plupart
 // des autres permissions de ce service) est déjà vérifié par l'intercepteur.
