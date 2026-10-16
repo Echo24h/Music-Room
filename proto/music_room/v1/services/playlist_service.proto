@@ -132,6 +132,18 @@ service PlaylistService {
   rpc ListLibraryPlaylists(ListLibraryPlaylistsRequest) returns (ListLibraryPlaylistsResponse) {
     option (google.api.http) = {get: "/v1/users/{viewer_public_id}/playlists"};
   }
+  // Searches every public playlist by name, for the app's Public pill.
+  //
+  // Public and not deleted, name containing `query` (any case; every public
+  // playlist when empty), newest first. Owners blocked in either direction are
+  // left out. Paged: pass back next_page_token, empty on the last page.
+  //
+  // No per-object check: a public playlist is viewable by everyone by
+  // definition, and playlists.visibility is what the OpenFGA wildcard tuple
+  // is written from, so the SQL filter is the authorization.
+  rpc SearchPublicPlaylists(SearchPublicPlaylistsRequest) returns (SearchPublicPlaylistsResponse) {
+    option (google.api.http) = {get: "/v1/users/{viewer_public_id}/playlists/public"};
+  }
   // Soft-deletes the playlist.
   //
   // Sets deleted_at. Owner-only -- can_delete does not extend to admins,
@@ -354,6 +366,21 @@ message ListLibraryPlaylistsRequest {
 // The caller's library, most recently changed first.
 message ListLibraryPlaylistsResponse {
   repeated PlaylistListItemDTO playlists = 1;
+}
+
+// One page of public playlists matching a name.
+message SearchPublicPlaylistsRequest {
+  int64 viewer_id = 1; // Filled by the server; clients leave it unset.
+  string viewer_public_id = 2; // the caller; must match the session.
+  string query = 3; // part of the name, any case; empty = every public playlist.
+  int32 page_size = 4; // 1..100; 0 = 30.
+  string page_token = 5; // next_page_token of the previous page; empty = first page.
+}
+
+// One page, newest first.
+message SearchPublicPlaylistsResponse {
+  repeated PlaylistListItemDTO playlists = 1;
+  string next_page_token = 2; // empty on the last page.
 }
 
 // Soft-deletes a playlist.

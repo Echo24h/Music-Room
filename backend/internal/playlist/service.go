@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"strconv"
+	"strings"
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
@@ -674,16 +676,87 @@ func (s *Service) ListLibraryPlaylists(ctx context.Context, req *pb.ListLibraryP
 // inconnu). Une playlist d'ami n'y entre que publique : une privée dont
 // l'appelant n'est pas membre, il ne peut de toute façon pas la voir.
 func libraryRelation(row db.ListLibraryPlaylistsRow) string {
+	return relation(row.IsOwner, row.IsMember, row.OwnerIsFriend && row.Visibility == db.ResourceVisibilityPublic)
+}
+
+// relation : mine / shared / friend, premier qui s'applique, "" sinon.
+// friendsPublic : un ami en est propriétaire et elle est publique.
+func relation(isOwner, isMember, friendsPublic bool) string {
 	switch {
-	case row.IsOwner:
+	case isOwner:
 		return "mine"
-	case row.IsMember:
+	case isMember:
 		return "shared"
-	case row.OwnerIsFriend && row.Visibility == db.ResourceVisibilityPublic:
+	case friendsPublic:
 		return "friend"
 	default:
 		return ""
 	}
+}
+
+const (
+	defaultSearchPageSize = 30
+	maxSearchPageSize     = 100
+)
+
+// SearchPublicPlaylists cherche parmi toutes les playlists publiques (filtre
+// Public de l'app), par nom, les plus récentes d'abord, page par page. Pas de
+// ListObjects ici : une playlist publique est visible de tous par définition,
+// et la tuple wildcard OpenFGA est écrite depuis playlists.visibility -- le
+// WHERE visibility = 'public' EST l'autorisation. relation dit tout de même
+// ce que la playlist est pour l'appelant (la sienne, partagée, d'un ami), sinon
+// "public".
+//
+// page_token est l'offset de la page suivante, en décimal : la pagination par
+// offset peut sauter ou répéter une playlist créée entre deux pages, ce qui
+// est sans conséquence pour une liste qu'on fait défiler.
+func (s *Service) SearchPublicPlaylists(ctx context.Context, req *pb.SearchPublicPlaylistsRequest) (*pb.SearchPublicPlaylistsResponse, error) {
+	if req.GetViewerId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "viewer_public_id is required")
+	}
+	size := req.GetPageSize()
+	if size <= 0 {
+		size = defaultSearchPageSize
+	}
+	if size > maxSearchPageSize {
+		size = maxSearchPageSize
+	}
+	offset := 0
+	if token := req.GetPageToken(); token != "" {
+		parsed, err := strconv.Atoi(token)
+		if err != nil || parsed < 0 {
+			return nil, status.Error(codes.InvalidArgument, "invalid page_token")
+		}
+		offset = parsed
+	}
+
+	// Une ligne de plus que la page : sa présence dit qu'il y a une suite.
+	rows, err := db.New(s.pool).SearchPublicPlaylists(ctx, db.SearchPublicPlaylistsParams{
+		ViewerID: req.GetViewerId(), Query: strings.TrimSpace(req.GetQuery()),
+		RowLimit: size + 1, RowOffset: int32(offset),
+	})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	next := ""
+	if len(rows) > int(size) {
+		rows = rows[:size]
+		next = strconv.Itoa(offset + int(size))
+	}
+	playlists := make([]*pb.PlaylistListItemDTO, len(rows))
+	for i, row := range rows {
+		rel := relation(row.IsOwner, row.IsMember, row.OwnerIsFriend)
+		if rel == "" {
+			rel = "public"
+		}
+		playlists[i] = &pb.PlaylistListItemDTO{
+			PublicId: row.PublicID.String(), Name: row.Name, SongCount: row.SongCount,
+			EditorCount: row.EditorCount, OwnerPublicId: row.OwnerPublicID.String(),
+			OwnerDisplayName: row.OwnerDisplayName, FirstSongCoverUrl: row.FirstSongCoverUrl,
+			Relation: rel, OwnerIsFriend: row.OwnerIsFriend,
+		}
+	}
+	return &pb.SearchPublicPlaylistsResponse{Playlists: playlists, NextPageToken: next}, nil
 }
 
 // DeletePlaylist marque la playlist supprimée (deleted_at). playlist#can_delete

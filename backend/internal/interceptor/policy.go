@@ -253,6 +253,12 @@ var policies = map[string]Policy{
 		CallerPublicIDField: "viewer_public_id",
 		Residual:            "can_view is enforced via ListObjects in the handler, not a Requirement",
 	},
+	// No per-object Requirement either: public playlists only, filtered in
+	// SQL on playlists.visibility, which the OpenFGA wildcard is written from.
+	"/music_room.v1.PlaylistService/SearchPublicPlaylists": {
+		CallerPublicIDField: "viewer_public_id",
+		Residual:            "public playlists only: the SQL filter on visibility is the authorization",
+	},
 	"/music_room.v1.PlaylistService/DeletePlaylist": {
 		Require: []Requirement{
 			{Type: authz.TypePlaylist, IDField: "playlist_public_id",

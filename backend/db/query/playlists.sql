@@ -407,3 +407,34 @@ WHERE p.public_id = ANY(sqlc.arg('public_ids')::UUID[])
                   WHERE (b.blocker_id = sqlc.arg('viewer_id')::bigint AND b.blocked_id = p.owner_id)
                      OR (b.blocker_id = p.owner_id AND b.blocked_id = sqlc.arg('viewer_id')::bigint))
 ORDER BY p.updated_at DESC, p.id DESC;
+
+-- SearchPublicPlaylists: one page of public playlists whose name contains
+-- `query` (strpos on lower(): no LIKE, so a % or _ typed by the user is just
+-- a character; '' matches every name), newest first, with what the list
+-- shows -- same columns as ListLibraryPlaylists, relation computed by the
+-- handler. Owners blocked in either direction are dropped. Offset paging:
+-- the handler asks for one row more than the page to know if there is a next.
+-- name: SearchPublicPlaylists :many
+SELECT p.public_id, p.name, p.song_count,
+       o.public_id AS owner_public_id, o.display_name AS owner_display_name,
+       (p.owner_id = sqlc.arg('viewer_id')::bigint) AS is_owner,
+       EXISTS (SELECT 1 FROM playlist_members m
+               WHERE m.playlist_id = p.id AND m.user_id = sqlc.arg('viewer_id')::bigint) AS is_member,
+       EXISTS (SELECT 1 FROM friendships f
+               WHERE f.user_a_id = LEAST(p.owner_id, sqlc.arg('viewer_id')::bigint)
+                 AND f.user_b_id = GREATEST(p.owner_id, sqlc.arg('viewer_id')::bigint)) AS owner_is_friend,
+       (SELECT COUNT(*) FROM playlist_members m
+        WHERE m.playlist_id = p.id AND m.role IN ('owner', 'admin', 'editor'))::int AS editor_count,
+       COALESCE((SELECT s.cover_url FROM playlist_songs ps JOIN songs s ON s.id = ps.song_id
+                 WHERE ps.playlist_id = p.id
+                 ORDER BY ps.position, ps.id LIMIT 1), '')::text AS first_song_cover_url
+FROM playlists p
+JOIN users o ON o.id = p.owner_id
+WHERE p.visibility = 'public'
+  AND p.deleted_at IS NULL
+  AND strpos(lower(p.name), lower(sqlc.arg('query')::text)) > 0
+  AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                  WHERE (b.blocker_id = sqlc.arg('viewer_id')::bigint AND b.blocked_id = p.owner_id)
+                     OR (b.blocker_id = p.owner_id AND b.blocked_id = sqlc.arg('viewer_id')::bigint))
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT sqlc.arg('row_limit')::int OFFSET sqlc.arg('row_offset')::int;

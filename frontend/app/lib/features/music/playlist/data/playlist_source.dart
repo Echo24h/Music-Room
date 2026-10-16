@@ -94,14 +94,24 @@ class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient>
     return [for (final playlist in response.playlists) playlist.toLibraryPlaylist()];
   }
 
-  /// Empty until the backend has SearchPublicPlaylists (docs/todo.md §2).
+  /// No viewer id to send: the interceptor fills the caller in from the
+  /// session (`viewer_public_id`).
   @override
   Future<PlaylistResults> publicPlaylists({
     String query = '',
     String? pageToken,
     int pageSize = 30,
-  }) async =>
-      PlaylistResults.empty;
+  }) async {
+    final response = await SearchPublicPlaylistsCommand(SearchPublicPlaylistsRequest(
+      query: query,
+      pageSize: pageSize,
+      pageToken: pageToken ?? '',
+    ))(client);
+    return PlaylistResults(
+      [for (final playlist in response.playlists) playlist.toLibraryPlaylist()],
+      nextPageToken: response.nextPageToken.isEmpty ? null : response.nextPageToken,
+    );
+  }
 
   @override
   Future<PlaylistSummary> createPlaylist(

@@ -82,10 +82,14 @@ bonuses.
   (`db/query/playlists.sql`) and `libraryRelation` (`internal/playlist/service.go`). Returns
   `PlaylistListItemDTO` (below). Tested: `tests/playlist_editor/test_library.py`,
   `TestLibraryRelation`.
-- [ ] **`SearchPublicPlaylists(query, page_size, page_token)`** — the tab's Public pill
-  (`PlaylistApi.publicPlaylists`, empty until then). Public, not deleted, name matched
-  case-insensitively; newest first when `query` is empty; `next_page_token` empty on the last
-  page. Same blocked-owner rule.
+- [x] **`SearchPublicPlaylists(query, page_size, page_token)`** — fait 2026-10-16, the tab's
+  Public pill (`GET /v1/users/{viewer_public_id}/playlists/public`). Public, not deleted, name
+  containing `query` in any case (`strpos` on `lower()`, so `%`/`_` are plain characters), newest
+  first; `page_size` 1..100 (30 by default); `page_token` is the next offset, `next_page_token`
+  empty on the last page. Same blocked-owner rule. No `ListObjects`: the SQL filter on
+  `playlists.visibility` is the authorization (the OpenFGA wildcard is written from it).
+  `relation` is `mine` / `shared` / `friend`, else `public`. Tested:
+  `tests/playlist_editor/test_search_public.py`.
 - [x] **`PlaylistListItemDTO`** — fait (flat `owner_public_id` / `owner_display_name`, no
   nested owner), returned by both: the playlist's `public_id`, `name`,
   `song_count`; `owner { public_id, display_name }`; `editor_count` (owner + admins + editors in
