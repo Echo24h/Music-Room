@@ -28,6 +28,11 @@ message MusicEventDTO {
   int64 starts_at = 13;
   int64 ends_at = 14;
   int64 deleted_at = 15; // 0 = not deleted. Set by DeleteEvent.
+  // What the event's player is doing: playing | paused | idle (no song: the
+  // queue ran dry, or nothing has played yet). Set by GetMusicEvents and
+  // GetMusicEvent, for lists and info pages; empty in other answers, which
+  // carry the full EventPlaybackDTO when they need it.
+  string playback = 16;
 }
 
 // A member of an event: the host, or a user invited to a private event so

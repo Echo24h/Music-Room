@@ -22,6 +22,7 @@ extension MusicEventDTOMapping on MusicEventDTO {
         createdAt: _time(createdAt) ?? DateTime.fromMillisecondsSinceEpoch(0),
         visibility: EventVisibility.fromWire(visibility),
         voteLicense: voteLicense.isEmpty ? 'everyone' : voteLicense,
+        playback: playback,
       );
 }
 

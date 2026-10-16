@@ -67,7 +67,11 @@ class _HomePageState extends State<HomePage> {
                   const height = EventCarousel.height;
                   final timeline = state.data;
                   if (timeline != null) {
-                    return EventCarousel(timeline: timeline, now: widget.now);
+                    return EventCarousel(
+                      timeline: timeline,
+                      now: widget.now,
+                      onReturn: _store.reloadEvents,
+                    );
                   }
                   if (state.error case final error?) {
                     return SectionPlaceholder.error(error,

@@ -154,7 +154,8 @@ class _EventList extends StatelessWidget {
         const SectionPlaceholder.loading(height: _placeholderHeight)
       else if (items.isEmpty && error == null)
         SectionPlaceholder.message(empty, height: _placeholderHeight),
-      for (final event in items ?? const <EventSummary>[]) EventTile(event: event, now: now),
+      for (final event in items ?? const <EventSummary>[])
+        EventTile(event: event, now: now, onReturn: onRefresh),
       // A failed refresh keeps the rows above, which are still valid.
       if (items != null && error != null)
         SectionPlaceholder.error(error, height: 96, onRetry: onRefresh),

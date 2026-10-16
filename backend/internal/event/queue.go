@@ -246,7 +246,45 @@ func (s *Service) GetMusicEvent(ctx context.Context, req *pb.GetMusicEventReques
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	return &pb.GetMusicEventResponse{Event: eventDTO(found)}, nil
+	dto := eventDTO(found)
+	if err := s.fillPlayback(ctx, []*pb.MusicEventDTO{dto}); err != nil {
+		return nil, err
+	}
+	return &pb.GetMusicEventResponse{Event: dto}, nil
+}
+
+// fillPlayback sets MusicEventDTO.playback for events a list or an info page
+// shows: one query for all of them.
+func (s *Service) fillPlayback(ctx context.Context, events []*pb.MusicEventDTO) error {
+	ids := make([]int64, len(events))
+	for i, e := range events {
+		ids[i] = e.GetId()
+	}
+	rows, err := db.New(s.pool).GetEventPlaybackSummaries(ctx, ids)
+	if err != nil {
+		return databaseError(err)
+	}
+	byEvent := make(map[int64]db.GetEventPlaybackSummariesRow, len(rows))
+	for _, row := range rows {
+		byEvent[row.EventID] = row
+	}
+	for _, e := range events {
+		e.Playback = playbackLabel(byEvent[e.GetId()])
+	}
+	return nil
+}
+
+// playbackLabel: idle without a song (also the zero row: never started),
+// otherwise paused or playing.
+func playbackLabel(row db.GetEventPlaybackSummariesRow) string {
+	switch {
+	case !row.HasSong:
+		return "idle"
+	case row.IsPaused:
+		return "paused"
+	default:
+		return "playing"
+	}
 }
 
 // InviteToEvent ajoute invitee_user_id aux invités d'un événement, pour
@@ -370,6 +408,9 @@ func (s *Service) GetMusicEvents(ctx context.Context, req *pb.GetMusicEventsRequ
 	events := make([]*pb.MusicEventDTO, len(found))
 	for i, e := range found {
 		events[i] = eventDTO(e)
+	}
+	if err := s.fillPlayback(ctx, events); err != nil {
+		return nil, err
 	}
 	return &pb.GetMusicEventsResponse{Events: events}, nil
 }

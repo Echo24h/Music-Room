@@ -31,6 +31,10 @@ class EventSummary {
   /// [VoteLicense], which leaves out location_time on purpose.
   final String voteLicense;
 
+  /// What its player is doing: playing | paused | idle (no song), as the
+  /// server sends it in lists; empty when the answer did not say.
+  final String playback;
+
   const EventSummary({
     required this.publicId,
     required this.name,
@@ -41,7 +45,17 @@ class EventSummary {
     this.endsAt,
     this.visibility = EventVisibility.public,
     this.voteLicense = 'everyone',
+    this.playback = '',
   });
+
+  /// Whether music is actually playing now: the event is on, not paused
+  /// (as an event or as a player), and has a song. An unknown [playback]
+  /// counts as playing.
+  bool isPlayingAt(DateTime now) =>
+      phaseAt(now) == EventPhase.current &&
+      status != 'paused' &&
+      playback != 'paused' &&
+      playback != 'idle';
 
   /// The status wins when it is decisive (live or paused is happening, ended
   /// is over); otherwise the planned times decide, and an event with no times
@@ -76,11 +90,12 @@ class EventSummary {
       other.endsAt == endsAt &&
       other.createdAt == createdAt &&
       other.visibility == visibility &&
-      other.voteLicense == voteLicense;
+      other.voteLicense == voteLicense &&
+      other.playback == playback;
 
   @override
-  int get hashCode => Object.hash(
-      publicId, name, description, status, startsAt, endsAt, createdAt, visibility, voteLicense);
+  int get hashCode => Object.hash(publicId, name, description, status, startsAt, endsAt,
+      createdAt, visibility, voteLicense, playback);
 }
 
 /// Events in carousel order: [past] (oldest first), [current], [upcoming]

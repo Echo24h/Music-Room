@@ -470,3 +470,10 @@ JOIN songs s ON s.id = q.song_id
 WHERE NOT p.is_paused
   AND e.status = 'live'
   AND e.deleted_at IS NULL;
+
+-- What each listed event's player is doing, for MusicEventDTO.playback: an
+-- event with no row here (never started) is idle, like one whose queue ran dry.
+-- name: GetEventPlaybackSummaries :many
+SELECT event_id, (current_entry_id IS NOT NULL)::boolean AS has_song, is_paused
+FROM event_playback_states
+WHERE event_id = ANY(sqlc.arg('event_ids')::BIGINT[]);

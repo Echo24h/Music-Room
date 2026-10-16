@@ -7,15 +7,18 @@ import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/globals/app_router.dart';
 
 /// One row of the Events tab: a calendar leaf with the start day, the name,
-/// and when it runs -- "● Live · until 23:00" while it does. A lock marks a
-/// private one. Tapping opens the screen for its phase ([eventPathFor]).
+/// and when it runs -- "● Live · until 23:00" while it plays. A lock marks a
+/// private one. Tapping opens the screen for its phase ([eventPathFor]), and
+/// [onReturn] runs once back: what happened there (a pause, the last song)
+/// changes what the row says.
 class EventTile extends StatelessWidget {
   final EventSummary event;
 
   /// Decides which screen a tap opens, and highlights a live event.
   final DateTime now;
+  final VoidCallback? onReturn;
 
-  const EventTile({super.key, required this.event, required this.now});
+  const EventTile({super.key, required this.event, required this.now, this.onReturn});
 
   /// When [event] runs, in the user's time zone:
   ///  - "Sat 15 Oct · 20:00 – 23:00" within a day;
@@ -39,14 +42,17 @@ class EventTile extends StatelessWidget {
     return '${full.format(starts)} – ${full.format(ends)}';
   }
 
-  /// What the subtitle says: for an event running now, that it is live (or
-  /// paused) and until when; otherwise when it runs ([dates]).
+  /// What the subtitle says: for an event running now, that it is live and
+  /// until when, paused, or out of songs; otherwise when it runs ([dates]).
   static String when(EventSummary event, DateTime now) {
     if (event.phaseAt(now) != EventPhase.current) {
       return dates(event);
     }
-    if (event.status == 'paused') {
+    if (event.status == 'paused' || event.playback == 'paused') {
       return 'Paused';
+    }
+    if (event.playback == 'idle') {
+      return 'No music';
     }
     return switch (event.endsAt) {
       final ends? => 'Live · until ${DateFormat('HH:mm').format(ends)}',
@@ -58,7 +64,7 @@ class EventTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final private = event.visibility == EventVisibility.private;
-    final live = event.phaseAt(now) == EventPhase.current && event.status != 'paused';
+    final live = event.isPlayingAt(now);
     return ListTile(
       leading: _DateLeaf(start: event.startsAt),
       title: Text(event.name, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -79,7 +85,10 @@ class EventTile extends StatelessWidget {
         ],
       ),
       trailing: private ? const Icon(Icons.lock_outline, semanticLabel: 'Private') : null,
-      onTap: () => context.push(eventPathFor(event, now)),
+      onTap: () async {
+        await context.push(eventPathFor(event, now));
+        onReturn?.call();
+      },
     );
   }
 }

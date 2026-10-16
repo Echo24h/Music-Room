@@ -19,9 +19,18 @@ class EventCarousel extends StatefulWidget {
   /// Used to word the dates ("Starts 15 Oct · 20:00"). A parameter for tests.
   final DateTime Function() now;
 
+  /// Runs once back from an event: what happened there (a pause, the last
+  /// song) changes what its card says.
+  final VoidCallback? onReturn;
+
   static const height = 180.0;
 
-  const EventCarousel({super.key, required this.timeline, this.now = DateTime.now});
+  const EventCarousel({
+    super.key,
+    required this.timeline,
+    this.now = DateTime.now,
+    this.onReturn,
+  });
 
   @override
   State<EventCarousel> createState() => _EventCarouselState();
@@ -59,12 +68,15 @@ class _EventCarouselState extends State<EventCarousel> {
   Widget build(BuildContext context) {
     final timeline = widget.timeline;
     final cards = <Widget>[
-      for (final event in timeline.past) _EventCard(event: event, now: widget.now),
+      for (final event in timeline.past)
+        _EventCard(event: event, now: widget.now, onReturn: widget.onReturn),
       if (timeline.current.isEmpty)
         const _NothingLiveCard()
       else
-        for (final event in timeline.current) _EventCard(event: event, now: widget.now),
-      for (final event in timeline.upcoming) _EventCard(event: event, now: widget.now),
+        for (final event in timeline.current)
+          _EventCard(event: event, now: widget.now, onReturn: widget.onReturn),
+      for (final event in timeline.upcoming)
+        _EventCard(event: event, now: widget.now, onReturn: widget.onReturn),
     ];
     return SizedBox(
       height: EventCarousel.height,
@@ -77,7 +89,9 @@ class _EventCard extends StatelessWidget {
   final EventSummary event;
   final DateTime Function() now;
 
-  const _EventCard({required this.event, required this.now});
+  final VoidCallback? onReturn;
+
+  const _EventCard({required this.event, required this.now, this.onReturn});
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +111,10 @@ class _EventCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         margin: EdgeInsets.zero,
         child: InkWell(
-          onTap: () => context.push(eventPathFor(event, now())),
+          onTap: () async {
+            await context.push(eventPathFor(event, now()));
+            onReturn?.call();
+          },
           child: Ink(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -114,7 +131,7 @@ class _EventCard extends StatelessWidget {
                   children: [
                     _PhaseChip(
                       label: _label(phase),
-                      live: phase == EventPhase.current && event.status != 'paused',
+                      live: event.isPlayingAt(now()),
                     ),
                     const Spacer(),
                     if (event.visibility == EventVisibility.private)
