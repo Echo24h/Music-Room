@@ -63,7 +63,6 @@ void main() {
         builder: (context, state) => EventsPage(now: () => now),
       ),
       GoRoute(path: '/events/:id', builder: opened),
-      GoRoute(path: '/events/:id/live', builder: opened),
     ]);
     addTearDown(router.dispose);
     await tester.pumpWidget(MultiProvider(
@@ -125,14 +124,14 @@ void main() {
     expect(shown(tester), ['paused', 'live']);
   });
 
-  group('tapping an event opens the screen for its phase', () {
-    testWidgets('current: the live screen', (tester) async {
+  group('tapping an event opens its one screen, whatever its phase', () {
+    testWidgets('current', (tester) async {
       await pumpPage(tester);
       await tap(tester, find.text('Event live'));
-      expect(find.text('opened /events/live/live'), findsOneWidget);
+      expect(find.text('opened /events/live'), findsOneWidget);
     });
 
-    testWidgets('upcoming: the info page', (tester) async {
+    testWidgets('upcoming: the same screen, to vote ahead', (tester) async {
       await pumpPage(tester);
       await tap(tester, find.text('Upcoming'));
       await tap(tester, find.text('Event next'));

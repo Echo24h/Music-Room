@@ -110,7 +110,7 @@ class _EventCard extends StatelessWidget {
         margin: EdgeInsets.zero,
         child: InkWell(
           onTap: () async {
-            await context.push(eventPathFor(event, now()));
+            await context.push(eventPath(event.publicId));
             onReturn?.call();
           },
           child: Ink(

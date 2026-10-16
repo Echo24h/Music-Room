@@ -8,7 +8,7 @@ import 'package:app/globals/app_router.dart';
 
 /// One row of the Events tab: a calendar leaf with the start day, the name,
 /// and when it runs ("Until 23:00", "20:00 – 23:00 · in 2 h"). A lock marks a
-/// private one. Tapping opens the screen for its phase ([eventPathFor]), and
+/// private one. Tapping opens the event's screen ([eventPath]), and
 /// [onReturn] runs once back: what happened there (a pause, the last song)
 /// changes what the row says.
 class EventTile extends StatelessWidget {
@@ -94,7 +94,7 @@ class EventTile extends StatelessWidget {
       subtitle: Text(when(event, now), maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: private ? const Icon(Icons.lock_outline, semanticLabel: 'Private') : null,
       onTap: () async {
-        await context.push(eventPathFor(event, now));
+        await context.push(eventPath(event.publicId));
         onReturn?.call();
       },
     );

@@ -48,12 +48,11 @@ class _EventsPageState extends State<EventsPage> {
     super.dispose();
   }
 
-  /// Opens the new event's screen once created: its info page, or the live
-  /// screen for an event that starts now.
+  /// Opens the new event's screen once created.
   Future<void> _create() async {
     final created = await showCreateEventSheet(context, _store.create, now: widget.now);
     if (created != null && mounted) {
-      context.push(eventPathFor(created, widget.now()));
+      context.push(eventPath(created.publicId));
     }
   }
 

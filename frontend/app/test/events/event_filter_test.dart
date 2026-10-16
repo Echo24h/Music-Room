@@ -5,7 +5,6 @@ import 'package:app/core/mapping/event.mapping.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/gen/music_room/v1/dto/event.pb.dart';
-import 'package:app/globals/app_router.dart';
 
 import '../home/fake_home_apis.dart';
 
@@ -41,14 +40,6 @@ void main() {
       expect(ids(EventFilter.upcoming), ['undated', 'tomorrow', 'next-week']);
     });
 
-  });
-
-  test('eventPathFor opens the live screen, or the info page', () {
-    expect(eventPathFor(event('a', status: 'live'), now), '/events/a/live');
-    expect(eventPathFor(event('b', startsAt: hours(-1), endsAt: hours(1)), now), '/events/b/live');
-    // Not listed; reached by a link, its info page says it is over.
-    expect(eventPathFor(event('c', status: 'ended'), now), '/events/c');
-    expect(eventPathFor(event('d', startsAt: hours(1), endsAt: hours(2)), now), '/events/d');
   });
 
   group('visibility', () {

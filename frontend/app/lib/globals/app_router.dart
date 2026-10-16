@@ -1,6 +1,5 @@
 import 'package:go_router/go_router.dart';
 
-import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/pages/forgot_password_page.dart';
@@ -14,7 +13,6 @@ import 'package:app/pages/live_event_page.dart';
 import 'package:app/pages/main_shell.dart';
 import 'package:app/pages/playlists_page.dart';
 import 'package:app/pages/profile_page.dart';
-import 'package:app/pages/upcoming_event_page.dart';
 import 'package:app/pages/user_page.dart';
 import 'package:app/pages/delegation_page.dart';
 import 'package:app/pages/playlist_detail_page.dart';
@@ -52,27 +50,17 @@ const homeRoute = '/home';
 const playlistsRoute = '/playlists';
 const eventsRoute = '/events';
 
-// Pages the Home tab links to. An event's three screens are built
-// (UpcomingEventPage, LiveEventPage), and so are someone's
+// Pages the Home tab links to. An event's screen is built
+// (LiveEventPage), and so are someone's
 // profile (UserPage), the friends page (FriendsPage) and a playlist
 // (PlaylistDetailPage). Top-level,
 // so full screen over the tabs like the profile; a page can move under its
 // tab's branch later, same URL.
 const friendsRoute = '/friends';
+/// An event's screen, whatever its phase: the Events tab and the Home
+/// carousel both open it.
 String eventPath(String publicId) => '/events/$publicId';
 String eventSettingsPath(String publicId) => '/events/$publicId/settings';
-String eventLivePath(String publicId) => '/events/$publicId/live';
-
-/// Where tapping [event] goes, as of [now]: the live collaboration screen
-/// while it runs, its info page ([eventPath]) before or once over.
-/// The Events tab and the Home carousel both use it, so an event opens the
-/// same screen from either.
-String eventPathFor(EventSummary event, DateTime now) => switch (event.phaseAt(now)) {
-      EventPhase.current => eventLivePath(event.publicId),
-      // Not listed anywhere; reached by a link, its info page says it is over.
-      EventPhase.past => eventPath(event.publicId),
-      EventPhase.upcoming => eventPath(event.publicId),
-    };
 String playlistPath(String publicId) => '/playlists/$publicId';
 String playlistSettingsPath(String publicId) => '/playlists/$publicId/settings';
 String userPath(String publicId) => '/users/$publicId';
@@ -168,14 +156,8 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
       path: profileRoute,
       builder: (context, state) => const ProfilePage(),
     ),
-    // An event's three screens, by phase (eventPathFor). Siblings, not nested:
-    // back from the live screen returns to the list, not to the info page.
     GoRoute(
       path: '/events/:id',
-      builder: (context, state) => UpcomingEventPage(publicId: state.pathParameters['id']!),
-    ),
-    GoRoute(
-      path: '/events/:id/live',
       builder: (context, state) => LiveEventPage(publicId: state.pathParameters['id']!),
     ),
     GoRoute(

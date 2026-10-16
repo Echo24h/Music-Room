@@ -15,6 +15,7 @@ import 'package:app/features/music/song/data/song_search_source.dart';
 import 'package:app/pages/live_event_page.dart';
 
 import '../auth/fake_auth_api.dart';
+import '../home/fake_home_apis.dart' as home;
 import '../mocks/mock_flutter_secure_storage.dart';
 import '../music/fake_song_search_api.dart';
 import 'fake_live_event_api.dart';
@@ -118,6 +119,31 @@ void main() {
     expect(find.text('4'), findsOneWidget);
     expect(find.byIcon(Icons.how_to_vote_outlined), findsNWidgets(2));
     expect(find.textContaining('Vote'), findsNothing);
+  });
+
+  group('the start banner', () {
+    testWidgets('before the start, it says when, and voting already works', (tester) async {
+      api.eventSummary = home.event(
+        'e1',
+        startsAt: now.add(const Duration(hours: 3)),
+        endsAt: now.add(const Duration(hours: 6)),
+      );
+      api.current = EventPlayback.idle(updatedAt);
+      await pumpPage(tester);
+
+      expect(find.text('Starts in 3 h'), findsOneWidget);
+      await tester.tap(ballotOf('Song q1'));
+      await tester.pump();
+      expect(api.votes, ['q1']);
+    });
+
+    testWidgets('once it runs, the banner is gone', (tester) async {
+      api.eventSummary = home.event('e1', status: 'live');
+      await pumpPage(tester);
+
+      expect(find.textContaining('Starts in'), findsNothing);
+      expect(find.text('Not started yet'), findsNothing);
+    });
   });
 
   testWidgets("the banner's bar follows the song; with nothing playing it says so", (tester) async {

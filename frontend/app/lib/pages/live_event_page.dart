@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_playback.dart';
+import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/globals/app_router.dart';
@@ -12,15 +15,18 @@ import 'package:app/features/event/data/event_audio_output.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/live_event_error_messages.dart';
 import 'package:app/features/event/presentation/stores/live_event_store.dart';
+import 'package:app/features/event/presentation/widgets/event_info.dart';
 import 'package:app/features/event/presentation/widgets/event_player.dart';
+import 'package:app/features/event/presentation/widgets/event_tile.dart';
 import 'package:app/features/event/presentation/widgets/suggest_song_sheet.dart';
 import 'package:app/features/event/presentation/widgets/up_next_list.dart';
 import 'package:app/features/event/presentation/widgets/vote_view.dart';
 import 'package:app/features/music/player/song_player.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
 
-/// The screen of a running event (`/events/:id/live`, which [eventPathFor]
-/// opens for an event in its current phase).
+/// The screen of an event (`/events/:id`), before it starts as while it
+/// runs: guests vote and suggest songs ahead of time, and the host can press
+/// play whenever they like. Until the start, a banner says when it is.
 ///
 /// Members see the vote page ([VoteView]): what plays, and the queue with a
 /// ballot button on each song, plus a floating + that opens a Deezer search
@@ -154,51 +160,68 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
               )
             : const SizedBox.shrink(),
       ),
-      body: ListenableBuilder(
-        listenable: Listenable.merge([_store.canControl, _store.playback]),
-        builder: (context, _) {
-          final playback = _store.playback.value;
-          // Until the first answer, it is not known whether this user sees the
-          // player at all.
-          if (!playback.hasData) {
-            return playback.hasError
-                ? _LoadFailed(onRetry: _store.refresh)
-                : const Center(child: CircularProgressIndicator());
-          }
-          if (!_store.canControl.value) {
-            return _voteView();
-          }
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: SegmentedButton<_View>(
-                  segments: const [
-                    ButtonSegment(
-                      value: _View.vote,
-                      icon: Icon(Icons.how_to_vote_outlined),
-                      label: Text('Vote'),
-                    ),
-                    ButtonSegment(
-                      value: _View.player,
-                      icon: Icon(Icons.play_circle_outline),
-                      label: Text('Player'),
-                    ),
-                  ],
-                  selected: {_view},
-                  onSelectionChanged: (picked) => setState(() => _view = picked.single),
-                ),
-              ),
-              Expanded(
-                child: switch (_view) {
-                  _View.vote => _voteView(),
-                  _View.player => _playerView(playback.data!),
-                },
-              ),
-            ],
-          );
-        },
+      body: Column(
+        children: [
+          ValueListenableBuilder(
+            valueListenable: _store.event,
+            builder: (context, state, _) {
+              final event = state.data;
+              return event == null
+                  ? const SizedBox.shrink()
+                  : _StartsBanner(event: event, now: widget.now);
+            },
+          ),
+          Expanded(child: _content()),
+        ],
       ),
+    );
+  }
+
+  Widget _content() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([_store.canControl, _store.playback]),
+      builder: (context, _) {
+        final playback = _store.playback.value;
+        // Until the first answer, it is not known whether this user sees the
+        // player at all.
+        if (!playback.hasData) {
+          return playback.hasError
+              ? _LoadFailed(onRetry: _store.refresh)
+              : const Center(child: CircularProgressIndicator());
+        }
+        if (!_store.canControl.value) {
+          return _voteView();
+        }
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: SegmentedButton<_View>(
+                segments: const [
+                  ButtonSegment(
+                    value: _View.vote,
+                    icon: Icon(Icons.how_to_vote_outlined),
+                    label: Text('Vote'),
+                  ),
+                  ButtonSegment(
+                    value: _View.player,
+                    icon: Icon(Icons.play_circle_outline),
+                    label: Text('Player'),
+                  ),
+                ],
+                selected: {_view},
+                onSelectionChanged: (picked) => setState(() => _view = picked.single),
+              ),
+            ),
+            Expanded(
+              child: switch (_view) {
+                _View.vote => _voteView(),
+                _View.player => _playerView(playback.data!),
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -269,6 +292,64 @@ class _UpNext extends StatelessWidget {
       );
     }
     return Column(children: [for (final entry in entries) UpNextTile(entry: entry)]);
+  }
+}
+
+/// When the event starts, while it has not; that it is over, once it is.
+/// Nothing while it runs. Ticks every minute so the countdown moves on.
+class _StartsBanner extends StatefulWidget {
+  final EventSummary event;
+  final DateTime Function() now;
+
+  const _StartsBanner({required this.event, required this.now});
+
+  @override
+  State<_StartsBanner> createState() => _StartsBannerState();
+}
+
+class _StartsBannerState extends State<_StartsBanner> {
+  late final Timer _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final event = widget.event;
+    final now = widget.now();
+    final starts = event.startsAt;
+    final String title;
+    switch (event.phaseAt(now)) {
+      case EventPhase.current:
+        return const SizedBox.shrink();
+      case EventPhase.upcoming:
+        title = starts == null
+            ? 'Not started yet'
+            : 'Starts in ${formatCountdown(starts.difference(now))}';
+      case EventPhase.past:
+        title = 'This event has ended';
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.primaryContainer,
+      child: ListTile(
+        leading: Icon(Icons.schedule, color: scheme.onPrimaryContainer),
+        title: Text(title, style: TextStyle(color: scheme.onPrimaryContainer)),
+        subtitle: Text(
+          EventTile.dates(event),
+          style: TextStyle(color: scheme.onPrimaryContainer),
+        ),
+      ),
+    );
   }
 }
 

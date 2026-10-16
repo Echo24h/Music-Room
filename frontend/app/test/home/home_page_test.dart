@@ -69,7 +69,6 @@ void main() {
     final router = GoRouter(routes: [
       GoRoute(path: '/', builder: (context, state) => HomePage(now: () => now)),
       GoRoute(path: '/events/:id', builder: opened),
-      GoRoute(path: '/events/:id/live', builder: opened),
       GoRoute(path: '/playlists/:id', builder: opened),
       GoRoute(path: '/users/:id', builder: opened),
       GoRoute(path: '/friends', builder: opened),
@@ -135,13 +134,13 @@ void main() {
       expect(page(tester), 0);
     });
 
-    testWidgets('tapping an event opens the screen for its phase, as the Events tab does',
+    testWidgets('tapping an event opens its screen, as the Events tab does',
         (tester) async {
       await pumpHome(tester);
 
       await tester.tap(find.text('Event live'));
       await tester.pumpAndSettle();
-      expect(find.text('opened /events/live/live'), findsOneWidget);
+      expect(find.text('opened /events/live'), findsOneWidget);
     });
   });
 
