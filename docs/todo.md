@@ -3,9 +3,10 @@
 Gap list against the subject (`en.subject.pdf`), checked against the code. Done items are
 removed (see git history). Bonuses (§11) are only assessed if §0–§10 are perfect.
 
-Order: §2, §3 (missing RPCs) → §5 (realtime) → §4 → §6 → §10 (app) → §8 → §9 → §7 → bonuses.
+Order: §4 → §6 → §10 (app) → §9 → bonuses.
 
-§0 Hygiene and §1 User: done.
+§0 Hygiene, §1 User and §5 Realtime: done. Realtime is gRPC server streams
+(`WatchPlaylist`, `WatchEvent`) woken by `internal/realtime`; `/ws` is gone.
 
 ## Housekeeping
 
@@ -13,9 +14,9 @@ Quick, no design needed.
 
 - [ ] **Unused packages**: `frontend/packages/chihuahua` (not in the app's `pubspec.yaml`, never
   imported) and `frontend/packages/protoc-gen-commands` (called by no Makefile target or
-  `buf.gen*.yaml`). Keep them for §5 or delete them — team decision.
+  `buf.gen*.yaml`). §5 shipped without them: delete them, or keep them — team decision.
 - [ ] **Unused helpers** `_applyEvent` / `_applyDetailEvent` in
-  `lib/features/music/song/data/song_repository.dart`: wire them in §5 or delete them.
+  `lib/features/music/song/data/song_repository.dart`: §5 shipped without them, delete them.
 
 ## 4. Control Delegation — the event player
 
@@ -26,8 +27,8 @@ state, one app (the speaker) plays the sound, every other app is a remote.
 Decisions: **D1** one speaker device per event, set when the host first presses play ·
 **D2** Previous = `SEEK` to 0 · **D3** the radio starts only when the host presses play ·
 **D4** `SetEventPlayback` gets an `action` (`PAUSE` / `RESUME` / `SEEK`) · **D5** a licence is
-all or nothing · **D6** transport waits on §5 — until then delegated control cannot be
-demonstrated · **D7** no volume RPC.
+all or nothing · **D6** delegates see the player move through `WatchEvent` (§5, done) ·
+**D7** no volume RPC.
 
 Backend:
 
@@ -52,20 +53,6 @@ Frontend:
   control plays the sound).
 - [ ] **Grant / revoke screen** from the live event: friend + scope (this event / always), list
   and revoke licences (`ListDeviceControlLicenses`, `RevokeDeviceControl`).
-
-## 5. Realtime
-
-Everything is pull-only: no streaming RPC, `/ws` is an echo server, `internal/transport/` is
-dead code.
-
-- [ ] **Pick one path** (gRPC server-streams or `/ws`) and delete the other.
-- [ ] **Streams**: `WatchPlaylist` (resume from a revision), `WatchEventQueue`,
-  `WatchEventPlayback` (unblocks D6).
-- [ ] **Stream authorization**: check at handshake and drop subscribers who lose the permission
-  (`docs/permissions.md` §7). If `/ws` is kept, authenticate it (token in query / subprotocol)
-  and re-check per message; otherwise delete the echo handler.
-- [ ] Then remove the 5 s polls (`LiveEventStore.pollEvery`, `PlaylistEditorStore`) and the
-  end-of-song timer.
 
 ## 6. Securing
 
