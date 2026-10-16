@@ -16,12 +16,8 @@ def test_ranked_by_vote_count_then_suggestion_order(
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
 
-    # Le premier morceau suggéré démarre tout seul la radio (event
-    # silencieux) et n'apparaît donc plus dans la file d'attente : c'est
-    # pour ça qu'on suggère un morceau "de sacrifice" ici avant B et C, pour
-    # que ce soit bien B et C qui restent en file à comparer.
-    status, body = suggest(event_id, host, make_song())
-    assert status == 200 and body["playback"] is not None
+    # Rien ne démarre tout seul (D3) : B et C restent tous deux en file,
+    # sans morceau "de sacrifice".
 
     song_b = make_song()
     _, body = suggest(event_id, host, song_b)

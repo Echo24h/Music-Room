@@ -216,14 +216,14 @@ void main() {
     expect(store.playback.value.data!.track!.title, 'a', reason: 'something was playing');
   });
 
-  test('a suggestion into a silent event shows it playing', () async {
+  test('a suggestion into a silent event queues it, and nothing starts', () async {
     await store.start();
     expect(store.playback.value.data!.track, isNull);
 
     await store
         .suggest(const EventTrack(title: 'x', artist: 'y', duration: Duration.zero, deezerId: 7));
-    expect(store.playback.value.data!.track!.deezerId, 7);
-    expect(store.playback.value.data!.isPlaying, isTrue);
+    expect(store.playback.value.data!.track, isNull);
+    expect(store.queue.value.data!.map((e) => e.track.deezerId), contains(7));
   });
 
   test('a song already queued is refused with ConflictError', () async {

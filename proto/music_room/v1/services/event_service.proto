@@ -87,8 +87,8 @@ service EventService {
   // Suggests a song for the vote queue.
   //
   // Adds a song to the live vote queue. Allowed to whoever may vote under the
-  // event's vote license; the event must be scheduled or live. Starts the
-  // radio when nothing is playing.
+  // event's vote license; the event must be scheduled or live. Never starts
+  // the radio, even when nothing plays: only the host's play does.
   rpc SuggestSong(SuggestSongRequest) returns (SuggestSongResponse) {
     option (google.api.http) = {
       post: "/v1/events/{event_public_id}/queue"
@@ -371,8 +371,8 @@ message SuggestSongRequest {
 message SuggestSongResponse {
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
-  // Set when this suggestion started the radio because it was silent
-  // (nothing was currently playing); absent otherwise.
+  // Always absent: a suggestion never starts the radio, the host's play does
+  // (PlayNextInEventQueue). Kept for wire compatibility.
   EventPlaybackDTO playback = 3;
 }
 

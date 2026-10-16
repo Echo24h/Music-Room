@@ -93,7 +93,6 @@ def test_removed_song_can_be_resuggested(make_user, make_song, create_event, sug
     host = make_user()
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
-    suggest(event_id, host, make_song())  # keeps the radio busy.
     song = make_song()
     status, body = suggest(event_id, host, song)
     entry_id = int(body["queue"][0]["id"])

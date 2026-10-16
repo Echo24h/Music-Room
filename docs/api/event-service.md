@@ -322,7 +322,7 @@ une fenêtre `location_time` qui exclut l'appelant échouerait aussi.
 | --- | --- | --- |
 | `event` | `MusicEventDTO` | |
 | `queue` | `EventQueueEntryDTO[]` | File complète à jour. |
-| `playback` | `EventPlaybackDTO` | Présent seulement si cette suggestion a démarré la radio parce qu'elle était silencieuse (`autoStartIfIdle`) ; absent sinon. |
+| `playback` | `EventPlaybackDTO` | Toujours absent (`null`) : une suggestion ne démarre jamais la radio, seul l'hôte le fait (`PlayNextInEventQueue`). Gardé pour la compatibilité. |
 
 **Erreurs**
 
@@ -496,11 +496,11 @@ La file avance aussi **automatiquement** : un minuteur serveur
 (`scheduler.go`) déclenche cette même logique à la fin de chaque morceau.
 
 **Fait aussi partie du [state machine](#lifecycle-scheduled--live--paused--ended)** :
-démarrer effectivement un morceau — manuellement ici, ou automatiquement via
-une suggestion sur un event silencieux (`autoStartIfIdle`) — promeut
+démarrer effectivement un morceau — manuellement ici, ou par le minuteur
+d'auto-advance — promeut
 `scheduled`/`paused` vers `live` tout seul, sans qu'un appel séparé à
 [`StartEvent`](#starteventpauseeventresumeeventendevent) soit nécessaire
-(testé : `tests/track_vote/test_status_residuals.py::test_first_suggestion_promotes_scheduled_to_live`).
+(testé : `tests/track_vote/test_status_residuals.py::test_first_play_promotes_scheduled_to_live`).
 
 ---
 
@@ -656,8 +656,9 @@ sérialise les votes simultanés ; `score_reached_at` utilise
 
 Au-delà du texte strict du sujet. La file avance automatiquement : un
 minuteur serveur (`scheduler.go`) déclenche `PlayNextInEventQueue` à la fin
-de chaque morceau, et une nouvelle suggestion démarre la radio si elle
-était silencieuse (`autoStartIfIdle`). `position_ms` est un *checkpoint* :
+de chaque morceau. Elle ne démarre jamais seule : ni la création de
+l'événement ni une suggestion ne lancent la radio, seul l'hôte le fait
+(`PlayNextInEventQueue`). `position_ms` est un *checkpoint* :
 un client calcule la position réelle comme `position_ms + (now -
 updated_at)` quand `!is_paused` (pas de tick poussé par le serveur — pas de
 websocket ni de polling serveur→client pour cette valeur).

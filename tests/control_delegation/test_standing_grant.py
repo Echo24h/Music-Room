@@ -8,7 +8,7 @@ liste)."""
 
 def test_standing_grant_controls_any_event(
     make_user, make_friendship, make_song, register_device, grant_control, create_event, suggest,
-    set_event_playback, eventually,
+    play_next, set_event_playback, eventually,
 ):
     """GrantDeviceControl sans event_id ("standing grant") doit donner à
     l'ami le contrôle de la lecture pour TOUS les événements de l'hôte,
@@ -29,6 +29,7 @@ def test_standing_grant_controls_any_event(
         _, event_body = create_event(host, name=name)
         event_id = int(event_body["event"]["id"])
         suggest(event_id, host, make_song())
+        play_next(event_id, host)  # l'hôte appuie sur lecture : rien ne démarre tout seul (D3).
 
         # L'ami contrôle la lecture de CE event alors que la délégation ne
         # cite aucun event précis. La tuple play_pause_grant du don passe
@@ -42,7 +43,7 @@ def test_standing_grant_controls_any_event(
 
 def test_revoking_a_standing_grant_removes_playback_control(
     make_user, make_friendship, make_song, register_device, grant_control, create_event, suggest,
-    set_event_playback, revoke_control, eventually,
+    play_next, set_event_playback, revoke_control, eventually,
 ):
     """Complément fonctionnel de test_revoking.py::test_grant_then_revoke_round_trip
     (qui ne vérifie que la liste des délégations) : ici on prouve que la
@@ -61,6 +62,7 @@ def test_revoking_a_standing_grant_removes_playback_control(
     _, event_body = create_event(host, name="Revocable")
     event_id = int(event_body["event"]["id"])
     suggest(event_id, host, make_song())
+    play_next(event_id, host)  # l'hôte appuie sur lecture : rien ne démarre tout seul (D3).
 
     # Avant révocation : l'ami contrôle la lecture normalement (la tuple du
     # don passe par l'outbox, asynchrone -- voir tests/conftest.py:eventually).

@@ -21,19 +21,19 @@ def test_suggesting_the_same_song_twice_is_rejected(make_user, make_song, create
 
 
 def test_suggesting_to_a_playing_event_does_not_restart_it(
-    make_user, make_song, create_event, suggest, get_playback
+    make_user, make_song, create_event, suggest, play_next, get_playback
 ):
-    """autoStartIfIdle ne démarre la radio QUE si elle était silencieuse
-    (aucun morceau en cours) : une suggestion qui arrive pendant qu'un
-    morceau joue déjà doit simplement rejoindre la file, sans jamais
-    interrompre ou remplacer ce qui est en train de jouer."""
+    """Une suggestion qui arrive pendant qu'un morceau joue déjà doit
+    simplement rejoindre la file, sans jamais interrompre ou remplacer ce
+    qui est en train de jouer."""
     host = make_user()
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
 
     first_song = make_song()
-    status, body = suggest(event_id, host, first_song)
+    status, _ = suggest(event_id, host, first_song)
     assert status == 200
+    status, body = play_next(event_id, host)  # l'hôte lance la radio (D3).
     assert int(body["playback"]["currentSong"]["id"]) == first_song["id"]
 
     # A second suggestion arrives while the radio is already playing: it must
@@ -41,7 +41,7 @@ def test_suggesting_to_a_playing_event_does_not_restart_it(
     second_song = make_song()
     status, body = suggest(event_id, host, second_song)
     assert status == 200
-    assert body["playback"] is None  # autoStartIfIdle was a no-op: already playing.
+    assert body.get("playback") is None  # a suggestion never touches playback.
 
     # Le morceau en cours de lecture n'a pas changé.
     status, body = get_playback(event_id, host)

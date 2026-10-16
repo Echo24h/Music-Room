@@ -10,13 +10,14 @@ extrapoler la position du morceau indéfiniment (docs/api/event-service.md
 
 
 def test_pausing_the_event_reports_playback_as_paused(
-    make_user, make_song, create_event, start_event, suggest, pause_event, get_playback
+    make_user, make_song, create_event, start_event, suggest, play_next, pause_event, get_playback
 ):
     host = make_user()
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
     start_event(event_id, host)
     suggest(event_id, host, make_song())
+    play_next(event_id, host)  # l'hôte appuie sur lecture : rien ne démarre tout seul (D3).
 
     status, body = get_playback(event_id, host)
     assert status == 200
@@ -31,13 +32,15 @@ def test_pausing_the_event_reports_playback_as_paused(
 
 
 def test_resuming_the_event_reports_playback_as_unpaused(
-    make_user, make_song, create_event, start_event, suggest, pause_event, resume_event, get_playback
+    make_user, make_song, create_event, start_event, suggest, play_next, pause_event, resume_event,
+    get_playback,
 ):
     host = make_user()
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
     start_event(event_id, host)
     suggest(event_id, host, make_song())
+    play_next(event_id, host)  # l'hôte appuie sur lecture : rien ne démarre tout seul (D3).
     pause_event(event_id, host)
 
     status, _ = resume_event(event_id, host)

@@ -142,17 +142,14 @@ func (s *Service) SuggestSong(ctx context.Context, req *pb.SuggestSongRequest) (
 		return nil, databaseError(err)
 	}
 
-	// The radio may have been sitting silent (fresh event, or a queue that
-	// just ran dry): a new suggestion is a good reason to start it right
-	// away rather than making the client call PlayNextInEventQueue itself.
-	playback := s.autoStartIfIdle(ctx, req.GetEventId(), req.GetUserId())
-
+	// Pas de démarrage automatique, même si rien ne joue : la radio ne part
+	// que quand l'hôte appuie sur lecture (docs/todo.md §4, D3).
 	queueDto, err := s.listQueue(ctx, req.GetEventId(), req.GetUserId())
 	if err != nil {
 		return nil, err
 	}
 	s.hub.Publish(realtime.Event(req.GetEventId()))
-	return &pb.SuggestSongResponse{Event: eventDTO(event), Queue: queueDto, Playback: playback}, nil
+	return &pb.SuggestSongResponse{Event: eventDTO(event), Queue: queueDto}, nil
 }
 
 // CastVote enregistre un vote pour un morceau en attente. Zéro ligne affectée

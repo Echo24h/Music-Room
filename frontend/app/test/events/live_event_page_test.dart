@@ -393,7 +393,8 @@ void main() {
     expect(find.text('One More Time'), findsOneWidget);
   });
 
-  testWidgets('a suggestion into a silent event starts playing', (tester) async {
+  testWidgets('a suggestion into a silent event joins the queue, and nothing starts',
+      (tester) async {
     api
       ..current = EventPlayback.idle(updatedAt)
       ..queued = [];
@@ -404,15 +405,13 @@ void main() {
     await tester.tap(plusOf('One More Time'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Playing now'), findsOneWidget);
+    expect(find.text('Playing now'), findsNothing);
 
-    // Not pumpAndSettle: the banner's bar now ticks.
     await tester.tapAt(const Offset(400, 20));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     expect(find.byType(SuggestSongSheet), findsNothing);
-    expect(find.text('One More Time'), findsOneWidget);
-    expect(find.text('Nothing is playing yet'), findsNothing);
+    expect(find.text('One More Time'), findsOneWidget, reason: 'in the queue');
+    expect(find.text('Nothing is playing yet'), findsOneWidget);
   });
 
   testWidgets('the person in control gets the player, and can switch to the vote page',

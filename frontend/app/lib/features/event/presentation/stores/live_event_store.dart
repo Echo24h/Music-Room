@@ -180,17 +180,11 @@ class LiveEventStore {
   }
 
   /// Adds [track] (a search result) to the queue and shows the queue the
-  /// server answers with; it comes with no votes, so at the bottom of it. If
-  /// nothing was playing, the server starts it at once, and the screen shows
-  /// that too. Throws the server's [AppError]: [ConflictError] when the song
-  /// is already queued or playing.
+  /// server answers with; it comes with no votes, so at the bottom of it.
+  /// Nothing starts playing: only the host's play does. Throws the server's
+  /// [AppError]: [ConflictError] when the song is already queued or playing.
   Future<void> suggest(EventTrack track) async {
-    final result = await _api.suggestSong(_eventPublicId, _userPublicId, track.deezerId);
-    _showQueue(result.queue);
-    final started = result.playback;
-    if (started != null) {
-      _showPlayback(started);
-    }
+    _showQueue(await _api.suggestSong(_eventPublicId, _userPublicId, track.deezerId));
   }
 
   // --- Loading.

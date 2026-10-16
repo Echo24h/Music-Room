@@ -153,6 +153,20 @@ def suggest(api, auth_headers, event_public_id_of):
 
 
 @pytest.fixture
+def play_next(api, auth_headers, event_public_id_of):
+    """L'hôte appuie sur lecture : la radio ne démarre jamais toute seule,
+    ni à la création ni sur une suggestion (docs/todo.md §4, D3)."""
+    def _next(event_id, user_id):
+        return api.post(
+            f"/v1/events/{event_public_id_of(event_id)}/playback/next",
+            json={},
+            headers=auth_headers(user_id),
+        )
+
+    return _next
+
+
+@pytest.fixture
 def set_event_playback(api, auth_headers, event_public_id_of, device_public_id_of):
     def _set(event_id, user_id, device_id=None, **fields):
         if device_id is not None:

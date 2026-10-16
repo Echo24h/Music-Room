@@ -17,8 +17,9 @@ def test_host_can_skip_to_the_next_song(
     event_id = int(body["event"]["id"])
     first_song = make_song()
     second_song = make_song()
-    suggest(event_id, host, first_song)  # devient "current" tout de suite (radio silencieuse).
-    suggest(event_id, host, second_song)  # reste en file, prêt à prendre le relais.
+    suggest(event_id, host, first_song)
+    suggest(event_id, host, second_song)
+    play_next(event_id, host)  # l'hôte lance la radio : first_song devient "current".
 
     status, body = play_next(event_id, host)
     assert status == 200
@@ -47,19 +48,19 @@ def test_skip_with_nothing_queued_fails_and_leaves_playback_untouched(
     assert int(body["playback"]["currentQueueEntryId"]) == 0
 
 
-def test_radio_restarts_when_a_song_is_suggested_after_the_queue_ran_dry(
+def test_radio_stays_silent_when_a_song_is_suggested_after_the_queue_ran_dry(
     make_user, make_song, create_event, suggest, play_next, get_playback
 ):
     """Version rapide (sans attendre de vrai temps, contrairement à
-    test_radio.py) du même scénario "la radio s'arrête proprement puis
-    redémarre toute seule" : on force l'arrêt en demandant explicitement
-    "morceau suivant" alors que la file est vide (au lieu d'attendre la fin
-    réelle du morceau), puis on vérifie qu'une nouvelle suggestion relance
-    la lecture sans appel explicite à PlayNextInEventQueue."""
+    test_radio.py) du scénario "la radio s'arrête proprement" : on force
+    l'arrêt en demandant explicitement "morceau suivant" alors que la file
+    est vide, puis on vérifie qu'une nouvelle suggestion ne relance PAS la
+    lecture toute seule -- seul l'hôte la relance (docs/todo.md §4, D3)."""
     host = make_user()
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
-    suggest(event_id, host, make_song())  # becomes "current", queue now empty
+    suggest(event_id, host, make_song())
+    play_next(event_id, host)  # becomes "current", queue now empty
 
     # Explicit skip with nothing queued behind it: the radio stops cleanly
     # (current_song cleared) instead of leaving a finished song looking
@@ -71,8 +72,12 @@ def test_radio_restarts_when_a_song_is_suggested_after_the_queue_ran_dry(
     assert body["playback"]["currentSong"] is None
     assert body["playback"]["isPaused"] is True
 
-    # A new suggestion to a silent event should start playing on its own
-    # (autoStartIfIdle), with no explicit PlayNextInEventQueue call needed.
+    # A new suggestion joins the queue and nothing starts: the host plays it.
     status, body = suggest(event_id, host, make_song())
     assert status == 200
-    assert body["playback"] is not None
+    assert body.get("playback") is None
+    assert len(body["queue"]) == 1
+
+    status, body = play_next(event_id, host)
+    assert status == 200
+    assert body["playback"]["currentSong"] is not None

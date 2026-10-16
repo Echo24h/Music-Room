@@ -157,8 +157,8 @@ RETURNING *;
 
 -- Internal promotion used by playNext (internal/event/playback.go), not
 -- exposed as its own RPC: starting an actual song -- manually via
--- PlayNextInEventQueue, or automatically via autoStartIfIdle/the
--- auto-advance scheduler -- is itself what makes an event "live" the first
+-- PlayNextInEventQueue, or automatically via the auto-advance
+-- scheduler -- is itself what makes an event "live" the first
 -- time, same as a radio station going live the moment it starts
 -- broadcasting rather than requiring the host to flip a separate switch
 -- first. Covers both `scheduled` (first song ever) and `paused` (skipping

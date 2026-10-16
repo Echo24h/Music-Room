@@ -18,7 +18,7 @@ pytestmark = pytest.mark.slow
 
 
 def test_auto_advances_when_the_current_song_ends(
-    make_user, make_song, create_event, suggest, get_playback
+    make_user, make_song, create_event, suggest, play_next, get_playback
 ):
     """Personne n'appelle PlayNextInEventQueue : c'est le minuteur côté
     serveur, programmé sur la durée du morceau en cours, qui doit faire
@@ -30,8 +30,9 @@ def test_auto_advances_when_the_current_song_ends(
     short_song = make_song(duration_seconds=2)  # assez court pour ne pas ralentir la suite.
     next_song = make_song()
 
-    status, body = suggest(event_id, host, short_song)
+    status, _ = suggest(event_id, host, short_song)
     assert status == 200
+    status, body = play_next(event_id, host)  # l'hôte lance la radio (D3).
     assert int(body["playback"]["currentSong"]["id"]) == short_song["id"]
 
     suggest(event_id, host, next_song)  # reste en file, prêt à prendre le relais.

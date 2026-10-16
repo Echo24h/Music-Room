@@ -95,10 +95,10 @@ abstract interface class LiveEventApi {
 
   /// Adds the Deezer song [deezerSongId] to the queue, with no votes: it
   /// goes after every song that has some, so only votes move it up.
-  /// Throws [ConflictError] when it is already queued or playing. [queue] is
-  /// the queue after it, in play order; [playback] is set only when nothing
-  /// was playing and this song started at once (the server's autostart).
-  Future<({List<QueueEntry> queue, EventPlayback? playback})> suggestSong(
+  /// Throws [ConflictError] when it is already queued or playing. Answers
+  /// with the queue after it, in play order. Never starts the radio, even
+  /// when nothing plays: only the host's play does.
+  Future<List<QueueEntry>> suggestSong(
     String eventPublicId,
     String userPublicId,
     int deezerSongId,
@@ -255,7 +255,7 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
   }
 
   @override
-  Future<({List<QueueEntry> queue, EventPlayback? playback})> suggestSong(
+  Future<List<QueueEntry>> suggestSong(
     String eventPublicId,
     String userPublicId,
     int deezerSongId,
@@ -266,10 +266,7 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
       userPublicId: userPublicId,
       deezerSongId: Int64(deezerSongId),
     ))(client);
-    return (
-      queue: [for (final entry in response.queue) entry.toQueueEntry()],
-      playback: response.hasPlayback() ? response.playback.toPlayback() : null,
-    );
+    return [for (final entry in response.queue) entry.toQueueEntry()];
   }
 
   @override

@@ -72,18 +72,25 @@ def test_cannot_control_playback_of_an_ended_event(
     assert status == 400
 
 
-def test_first_suggestion_promotes_scheduled_to_live(make_user, make_song, create_event, suggest, get_event):
+def test_first_play_promotes_scheduled_to_live(
+    make_user, make_song, create_event, suggest, play_next, get_event
+):
     """L'événement reste 'scheduled' jusqu'à ce qu'un morceau démarre
-    réellement -- pas de StartEvent explicite nécessaire, l'auto-start sur
-    suggestion (autoStartIfIdle) promeut lui-même le statut."""
+    réellement -- une suggestion ne suffit pas (rien ne démarre tout seul,
+    D3), mais le premier play de l'hôte promeut le statut, sans StartEvent
+    explicite."""
     host = make_user()
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
     assert body["event"]["status"] == "scheduled"
 
-    status, body = suggest(event_id, host, make_song())
+    status, _ = suggest(event_id, host, make_song())
     assert status == 200
-    assert body["playback"] is not None  # la radio a bien démarré toute seule.
+    status, body = get_event(event_id, host)
+    assert body["event"]["status"] == "scheduled"
+
+    status, body = play_next(event_id, host)
+    assert status == 200
 
     status, body = get_event(event_id, host)
     assert status == 200

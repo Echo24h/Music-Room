@@ -6,7 +6,7 @@ valable sur tout event), voir test_standing_grant.py."""
 
 def test_delegated_device_can_control_playback_but_only_for_its_scope(
     make_user, make_friendship, make_song, register_device, create_event, suggest,
-    set_event_playback, grant_control, eventually,
+    play_next, set_event_playback, grant_control, eventually,
 ):
     """Une délégation créée avec event_id=X (pas une délégation permanente)
     ne doit donner le contrôle QUE sur l'event X : ce test crée deux
@@ -27,6 +27,8 @@ def test_delegated_device_can_control_playback_but_only_for_its_scope(
     other_event_id = int(other_event_body["event"]["id"])
     suggest(event_id, host, make_song())
     suggest(other_event_id, host, make_song())
+    play_next(event_id, host)  # l'hôte appuie sur lecture : rien ne démarre tout seul (D3).
+    play_next(other_event_id, host)
 
     # No delegation yet: the friend cannot touch either event's playback.
     status, _ = set_event_playback(event_id, friend, device_id=device_id, is_paused=True)

@@ -31,8 +31,8 @@ QueueEntry entry(String id,
 /// [nextFailure] from playNext only, or [voteFailure] from castVote only, or
 /// [suggestFailure] from suggestSong only. Records what the buttons sent. A
 /// vote counts once, like the server's, and re-sorts [queued]. A suggestion
-/// joins [queued] with no votes, is refused like the server's when the song
-/// is queued or playing, and starts playing when nothing is.
+/// joins [queued] with no votes, and is refused like the server's when the
+/// song is queued or playing. Nothing starts playing on its own.
 ///
 /// watch ([watches] counts them) sends the state when listened to, then again
 /// on each [push]: someone else's change reaches the screen only when a test
@@ -199,7 +199,7 @@ class FakeLiveEventApi implements LiveEventApi {
   }
 
   @override
-  Future<({List<QueueEntry> queue, EventPlayback? playback})> suggestSong(
+  Future<List<QueueEntry>> suggestSong(
     String eventPublicId,
     String userPublicId,
     int deezerSongId,
@@ -224,19 +224,8 @@ class FakeLiveEventApi implements LiveEventApi {
             duration: const Duration(seconds: 30),
           ),
     );
-    // The server's autostart: a silent event plays the suggestion at once.
-    if (current.track == null) {
-      current = EventPlayback(
-        currentEntryId: 99,
-        track: added.track,
-        isPaused: false,
-        position: Duration.zero,
-        updatedAt: current.updatedAt,
-      );
-      return (queue: queued, playback: current);
-    }
     queued = _sorted([...queued, added]);
-    return (queue: queued, playback: null);
+    return queued;
   }
 }
 
