@@ -14,9 +14,9 @@ import 'package:app/gen/music_room/v1/services/playlist_service.pbgrpc.dart';
 /// What the app needs from PlaylistService. An interface so stores can be
 /// tested without a channel.
 abstract interface class PlaylistApi {
-  /// At most [limit] playlists for the Home "recent playlists" row: the ones
-  /// played at the events of [userPublicId] (the signed-in user), most recent
-  /// first, topped up with their own. The server decides the order.
+  /// At most [limit] playlists for the Home "Your playlists" row: the first
+  /// of [userPublicId]'s library (theirs, shared with them, their friends'),
+  /// most recently changed first.
   Future<List<PlaylistSummary>> recentPlaylists(String userPublicId, {int limit = 5});
 
   /// The Playlists tab's library, in one call: what [userPublicId] (the
@@ -81,11 +81,18 @@ class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient>
   static PlaylistGrpcSource from(AppNetwork appNetwork) =>
       GrpcSource.create(appNetwork, PlaylistGrpcSource.new);
 
-  /// Empty until the backend has ListRecentPlaylists (docs/todo.md §2): no
-  /// RPC lists playlists yet, so the Home row shows its empty state.
+  /// The library's first [limit] (ListLibraryPlaylists): no RPC of its own,
+  /// the library is already in the order the row wants.
   @override
-  Future<List<PlaylistSummary>> recentPlaylists(String userPublicId, {int limit = 5}) async =>
-      const [];
+  Future<List<PlaylistSummary>> recentPlaylists(String userPublicId, {int limit = 5}) async => [
+        for (final playlist in (await library(userPublicId)).take(limit))
+          PlaylistSummary(
+            publicId: playlist.publicId,
+            name: playlist.name,
+            songCount: playlist.songCount,
+            coverUrl: playlist.coverUrl,
+          ),
+      ];
 
   @override
   Future<List<LibraryPlaylist>> library(String userPublicId) async {

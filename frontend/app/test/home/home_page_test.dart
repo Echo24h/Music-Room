@@ -72,6 +72,8 @@ void main() {
       GoRoute(path: '/playlists/:id', builder: opened),
       GoRoute(path: '/users/:id', builder: opened),
       GoRoute(path: '/friends', builder: opened),
+      GoRoute(path: '/events', builder: opened),
+      GoRoute(path: '/playlists', builder: opened),
     ]);
     addTearDown(router.dispose);
     await tester.pumpWidget(MultiProvider(
@@ -176,7 +178,7 @@ void main() {
     testWidgets('with none yet, says where they will come from', (tester) async {
       await pumpHome(tester);
 
-      expect(find.text('Playlists played at events will show up here.'), findsOneWidget);
+      expect(find.text('Create a playlist in the Playlists tab.'), findsOneWidget);
     });
 
     testWidgets('shows the playlists and opens the one tapped', (tester) async {
@@ -202,5 +204,15 @@ void main() {
     users.failure = null;
     await tapVisible(tester, find.text('Try again'));
     expect(find.text('trinity'), findsOneWidget);
+  });
+
+  testWidgets('See all opens the tab that holds the rest', (tester) async {
+    await pumpHome(tester);
+    await tapVisible(tester, find.text('See all').first);
+    expect(find.text('opened /events'), findsOneWidget);
+
+    await pumpHome(tester);
+    await tapVisible(tester, find.text('See all').last);
+    expect(find.text('opened /playlists'), findsOneWidget);
   });
 }

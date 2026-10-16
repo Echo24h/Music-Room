@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -10,6 +11,7 @@ import 'package:app/features/home/presentation/widgets/home_section.dart';
 import 'package:app/features/home/presentation/widgets/recent_playlists.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/user/data/user_source.dart';
+import 'package:app/globals/app_router.dart';
 import 'package:app/pages/main_app_bar.dart';
 
 /// The first tab, where the app lands at launch and after signing in: the
@@ -58,6 +60,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             HomeSection(
               title: 'Events',
+              onSeeAll: () => context.go(eventsRoute),
               child: ValueListenableBuilder(
                 valueListenable: _store.events,
                 builder: (context, state, _) {
@@ -93,7 +96,8 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             HomeSection(
-              title: 'Recent playlists',
+              title: 'Your playlists',
+              onSeeAll: () => context.go(playlistsRoute),
               child: ValueListenableBuilder(
                 valueListenable: _store.playlists,
                 builder: (context, state, _) {
@@ -104,7 +108,7 @@ class _HomePageState extends State<HomePage> {
                   }
                   if (playlists != null) {
                     return const SectionPlaceholder.message(
-                      'Playlists played at events will show up here.',
+                      'Create a playlist in the Playlists tab.',
                       height: 80,
                     );
                   }

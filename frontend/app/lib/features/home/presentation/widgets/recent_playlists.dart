@@ -5,8 +5,8 @@ import 'package:app/core/models/playlist/playlist_summary.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/globals/app_router.dart';
 
-/// The Home "recent playlists" row: square covers, scrolling sideways. Which
-/// playlists and in what order is the server's call (PlaylistApi).
+/// The Home "Your playlists" row: square covers, scrolling sideways. Which
+/// playlists and in what order is PlaylistApi.recentPlaylists' call.
 class RecentPlaylists extends StatelessWidget {
   final List<PlaylistSummary> playlists;
 

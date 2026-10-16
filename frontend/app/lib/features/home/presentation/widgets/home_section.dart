@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import 'package:app/core/errors/app_error.dart';
 
-/// A titled block of the Home tab.
+/// A titled block of the Home tab, with a "See all" link to the tab that
+/// holds the rest when [onSeeAll] is set.
 class HomeSection extends StatelessWidget {
   final String title;
+  final VoidCallback? onSeeAll;
   final Widget child;
 
-  const HomeSection({super.key, required this.title, required this.child});
+  const HomeSection({super.key, required this.title, required this.child, this.onSeeAll});
 
   @override
   Widget build(BuildContext context) {
@@ -17,8 +19,14 @@ class HomeSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
+            child: Row(
+              children: [
+                Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
+                if (onSeeAll case final onSeeAll?)
+                  TextButton(onPressed: onSeeAll, child: const Text('See all')),
+              ],
+            ),
           ),
           child,
         ],
