@@ -86,30 +86,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('one list: what happens now, then what is coming; ended events are left out',
+  testWidgets('Current shows what runs now; Upcoming what is coming; ended events are left out',
       (tester) async {
     await pumpPage(tester);
 
-    expect(find.text('Happening now'), findsOneWidget);
-    expect(find.text('Coming up'), findsOneWidget);
-    expect(shown(tester), ['paused', 'live', 'next', 'later']);
+    expect(shown(tester), ['paused', 'live']);
     // No status (live, paused): when it runs until, that's all.
     expect(find.text('Until 23:00'), findsOneWidget);
     expect(find.text('Now'), findsOneWidget); // no end time
     expect(find.textContaining('Paused'), findsNothing);
     expect(find.byIcon(Icons.lock_outline), findsOneWidget); // on the private one only
+
+    await tap(tester, find.text('Upcoming'));
+    expect(shown(tester), ['next', 'later']);
     // The leaf has the day: the row says the hours, and how soon.
     expect(find.text('20:00 – 23:00 · in 23 h'), findsOneWidget);
     expect(find.text('18:00 – 02:00'), findsOneWidget);
-    expect(events.calls, 1);
+    expect(events.calls, 1, reason: 'a pill does not reload');
   });
 
-  testWidgets('with nothing at all, one line says so', (tester) async {
+  testWidgets('an empty pill says so', (tester) async {
     events.events = const [];
     await pumpPage(tester);
+    expect(find.text('Nothing is happening right now.'), findsOneWidget);
 
-    expect(find.text('No events yet. Create one!'), findsOneWidget);
-    expect(find.text('Happening now'), findsNothing);
+    await tap(tester, find.text('Upcoming'));
+    expect(find.text('No upcoming events. Create one!'), findsOneWidget);
   });
 
   testWidgets('a failed load says so, and Try again recovers', (tester) async {
@@ -120,7 +122,7 @@ void main() {
 
     events.failure = null;
     await tap(tester, find.text('Try again'));
-    expect(shown(tester), ['paused', 'live', 'next', 'later']);
+    expect(shown(tester), ['paused', 'live']);
   });
 
   group('tapping an event opens the screen for its phase', () {
@@ -132,6 +134,7 @@ void main() {
 
     testWidgets('upcoming: the info page', (tester) async {
       await pumpPage(tester);
+      await tap(tester, find.text('Upcoming'));
       await tap(tester, find.text('Event next'));
       expect(find.text('opened /events/next'), findsOneWidget);
     });
@@ -157,11 +160,12 @@ void main() {
       expect(find.text('New event'), findsOneWidget);
     }
 
-    testWidgets('the button sits at the top, above the list', (tester) async {
+    testWidgets('the button sits under the pills, above the list', (tester) async {
       await pumpPage(tester);
 
       final rect = tester.getRect(createButton());
-      expect(rect.bottom, lessThanOrEqualTo(tester.getRect(find.text('Happening now')).top));
+      expect(rect.top, greaterThanOrEqualTo(tester.getRect(find.text('Upcoming')).bottom));
+      expect(rect.bottom, lessThanOrEqualTo(tester.getRect(find.text('Event paused')).top));
     });
 
     testWidgets('it starts at the next full hour and lasts 3 hours', (tester) async {
@@ -231,7 +235,8 @@ void main() {
 
       GoRouter.of(tester.element(find.text('opened /events/new-1'))).pop();
       await tester.pumpAndSettle();
-      expect(shown(tester), ['paused', 'live', 'new-1', 'next', 'later']);
+      await tap(tester, find.text('Upcoming'));
+      expect(shown(tester), ['new-1', 'next', 'later']);
       expect(find.text('21:00 – 00:00 · in 30 min'), findsOneWidget);
     });
 

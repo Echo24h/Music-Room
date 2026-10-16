@@ -125,18 +125,18 @@ class EventTimeline {
   bool get isEmpty => past.isEmpty && current.isEmpty && upcoming.isEmpty;
 }
 
-/// The Events tab's two parts, in the order they show: what runs now, then
-/// what is coming. Ended events are not listed anywhere.
+/// The Events tab's two pills: what runs now, and what is coming. Ended
+/// events are not listed anywhere.
 enum EventFilter {
-  current('Happening now', EventPhase.current),
-  upcoming('Coming up', EventPhase.upcoming);
+  current('Current', EventPhase.current),
+  upcoming('Upcoming', EventPhase.upcoming);
 
   final String label;
   final EventPhase phase;
 
   const EventFilter(this.label, this.phase);
 
-  /// The [events] in this part as of [now], in list order: current, the one
+  /// The [events] under this pill as of [now], in list order: current, the one
   /// ending soonest first; upcoming, the one starting soonest first. An event
   /// with no times falls back on when it was created.
   List<EventSummary> pick(Iterable<EventSummary> events, DateTime now) {

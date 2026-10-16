@@ -10,7 +10,7 @@ import 'package:app/features/event/data/event_source.dart';
 ///
 /// Page-level (built and stopped by EventsPage, see the note in
 /// globals/app_router.dart). Which pill is selected is not kept here: it is
-/// the page's address, and each pill is [EventFilter.pick] over [events] as
+/// EventsPage's state, and each pill is [EventFilter.pick] over [events] as
 /// of now, so an event moves from Upcoming to Current without a reload.
 class MyEventsStore {
   final EventApi _api;

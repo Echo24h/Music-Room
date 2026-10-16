@@ -14,8 +14,8 @@ void main() {
   DateTime hours(int h) => now.add(Duration(hours: h));
 
   group('EventFilter', () {
-    test('two parts, now then later: ended events are in neither', () {
-      expect(EventFilter.values.map((f) => f.label), ['Happening now', 'Coming up']);
+    test('two pills, Current then Upcoming: ended events are in neither', () {
+      expect(EventFilter.values.map((f) => f.label), ['Current', 'Upcoming']);
     });
 
     final events = [

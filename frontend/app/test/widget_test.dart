@@ -188,14 +188,15 @@ void main() {
       expect(playlists.calls.where((c) => c == 'library'), hasLength(1));
     });
 
-    testWidgets('the Events tab is one list, with no pills to pick from', (tester) async {
+    testWidgets('the Events tab has two pills, Current selected', (tester) async {
       await pumpApp(tester);
       await signIn(tester);
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Events')));
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(FilledButton, 'Create event'), findsOneWidget);
-      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
+      expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Current')).selected, isTrue);
     });
 
     testWidgets('the profile button opens the profile full screen; back returns to the tab',
