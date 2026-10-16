@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
@@ -163,11 +162,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     final theme = Theme.of(context);
     final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final manage = _store.canManage && !busy;
-    final vote = switch (event.voteLicense) {
-      'invited_only' => _Vote.invited,
-      'location_time' => _Vote.placeAndTime,
-      _ => _Vote.everyone,
-    };
+    final vote = VoteChoice.fromWire(event.voteLicense);
     final window = voteWindowFor(event.startsAt, event.endsAt);
     final members = _store.members.value.data;
     return ListView(
@@ -192,41 +187,41 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
         const SizedBox(height: 16),
         Text('Who can vote', style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
-        SegmentedButton<_Vote>(
+        SegmentedButton<VoteChoice>(
           // Three labels on a phone: a check would wrap the last one.
           showSelectedIcon: false,
           segments: [
-            const ButtonSegment(value: _Vote.everyone, label: Text('Everyone')),
-            const ButtonSegment(value: _Vote.invited, label: Text('Invited')),
+            ButtonSegment(value: VoteChoice.everyone, label: Text(VoteChoice.everyone.label)),
+            ButtonSegment(value: VoteChoice.invited, label: Text(VoteChoice.invited.label)),
             // Its window is the event's own times: none, no window.
             ButtonSegment(
-              value: _Vote.placeAndTime,
-              label: const Text('Place & time'),
+              value: VoteChoice.placeAndTime,
+              label: Text(VoteChoice.placeAndTime.label),
               enabled: window != null,
             ),
           ],
           selected: {vote},
           onSelectionChanged: manage
               ? (picked) => switch (picked.single) {
-                    _Vote.everyone => run(() => _store.setVoteLicense(VoteLicense.everyone),
+                    VoteChoice.everyone => run(() => _store.setVoteLicense(VoteLicense.everyone),
                         message: _errorMessage),
-                    _Vote.invited => run(() => _store.setVoteLicense(VoteLicense.invitedOnly),
+                    VoteChoice.invited => run(() => _store.setVoteLicense(VoteLicense.invitedOnly),
                         message: _errorMessage),
-                    _Vote.placeAndTime => _pickVenue(event),
+                    VoteChoice.placeAndTime => _pickVenue(event),
                   }
               : null,
         ),
         const SizedBox(height: 4),
         Text(
           switch (vote) {
-            _Vote.everyone => VoteLicense.everyone.description,
-            _Vote.invited => VoteLicense.invitedOnly.description,
-            _Vote.placeAndTime => _placeAndTimeText(event),
+            VoteChoice.everyone => VoteLicense.everyone.description,
+            VoteChoice.invited => VoteLicense.invitedOnly.description,
+            VoteChoice.placeAndTime => placeAndTimeText(event.venue, event.startsAt, event.endsAt),
           },
           style: hint,
         ),
         // Where that is, on a map: still, and a tap changes it.
-        if (vote == _Vote.placeAndTime && event.venue != null && widget.showMap) ...[
+        if (vote == VoteChoice.placeAndTime && event.venue != null && widget.showMap) ...[
           const SizedBox(height: 8),
           VenueMap(
             // A new venue, a new map: its center is only read once.
@@ -238,7 +233,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
             onTap: manage ? (_) => _pickVenue(event) : null,
           ),
         ],
-        if (vote == _Vote.placeAndTime && _store.canManage)
+        if (vote == VoteChoice.placeAndTime && _store.canManage)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -304,25 +299,6 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
       ],
     );
   }
-}
-
-/// The three vote licences of V.2.1, as the page offers them.
-enum _Vote { everyone, invited, placeAndTime }
-
-/// "Only people within 500 m of the venue can vote, while the event runs
-/// (20:00 to 23:00)."
-String _placeAndTimeText(EventSummary event) {
-  final venue = event.venue;
-  final starts = event.startsAt;
-  final ends = event.endsAt;
-  final where = venue == null
-      ? 'at the venue'
-      : 'within ${venue.radiusMeters < 1000 ? '${venue.radiusMeters} m' : '${venue.radiusMeters ~/ 1000} km'}'
-          ' of the venue (${venue.latitude.toStringAsFixed(4)}, ${venue.longitude.toStringAsFixed(4)})';
-  final hours = starts == null || ends == null
-      ? ''
-      : ' (${DateFormat.Hm().format(starts.toLocal())} to ${DateFormat.Hm().format(ends.toLocal())})';
-  return 'Only people $where can suggest songs and vote, while the event runs$hours.';
 }
 
 String _errorMessage(AppError error) => switch (error) {

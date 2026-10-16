@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/features/event/presentation/widgets/venue_map.dart';
+import 'package:app/features/event/presentation/widgets/venue_picker_sheet.dart';
 
 /// What creates the event: MyEventsStore.create, passed in so the sheet does
 /// not depend on the store.
@@ -14,6 +18,7 @@ typedef CreateEvent = Future<EventSummary> Function({
   required VoteLicense voteLicense,
   required DateTime startsAt,
   required DateTime endsAt,
+  EventVenue? venue,
 });
 
 /// Opens the "new event" form from the bottom of the screen. Returns the
@@ -23,6 +28,8 @@ Future<EventSummary?> showCreateEventSheet(
   BuildContext context,
   CreateEvent create, {
   DateTime Function() now = DateTime.now,
+  PositionSource? positions,
+  bool showMap = true,
 }) {
   return showModalBottomSheet<EventSummary>(
     context: context,
@@ -30,7 +37,8 @@ Future<EventSummary?> showCreateEventSheet(
     // form, taller than a playlist's, use the screen's height.
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => CreateEventSheet(create: create, now: now),
+    builder: (_) =>
+        CreateEventSheet(create: create, now: now, positions: positions, showMap: showMap),
   );
 }
 
@@ -46,7 +54,20 @@ class CreateEventSheet extends StatefulWidget {
   /// How long a new event lasts unless the user picks an end.
   static const defaultLength = Duration(hours: 3);
 
-  const CreateEventSheet({super.key, required this.create, this.now = DateTime.now});
+  /// Where the phone is, for the venue's "Use my position". Defaults to
+  /// [platformPositionSource]; a parameter for tests.
+  final PositionSource? positions;
+
+  /// Off in tests, which have no network for the map's tiles.
+  final bool showMap;
+
+  const CreateEventSheet({
+    super.key,
+    required this.create,
+    this.now = DateTime.now,
+    this.positions,
+    this.showMap = true,
+  });
 
   @override
   State<CreateEventSheet> createState() => _CreateEventSheetState();
@@ -59,7 +80,10 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
 
   // The server's defaults.
   EventVisibility _visibility = EventVisibility.public;
-  VoteLicense _voteLicense = VoteLicense.everyone;
+  VoteChoice _vote = VoteChoice.everyone;
+
+  /// Where votes count from, under [VoteChoice.placeAndTime].
+  EventVenue? _venue;
 
   late DateTime _start;
   late DateTime _end;
@@ -139,11 +163,36 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
     return null;
   }
 
+  /// Where votes count from: Place & time is chosen once a venue is.
+  Future<void> _pickVenue() async {
+    final venue = await showModalBottomSheet<EventVenue>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => VenuePickerSheet(
+        initial: _venue,
+        positions: widget.positions ?? platformPositionSource(),
+        showMap: widget.showMap,
+      ),
+    );
+    if (venue != null && mounted) {
+      setState(() {
+        _venue = venue;
+        _vote = VoteChoice.placeAndTime;
+        _error = null;
+      });
+    }
+  }
+
   Future<void> _submit() async {
     final timesError = _checkTimes();
     final valid = _formKey.currentState!.validate();
     setState(() => _timesError = timesError);
     if (!valid || timesError != null) {
+      return;
+    }
+    if (_vote == VoteChoice.placeAndTime && _venue == null) {
+      setState(() => _error = 'Pick where votes count from.');
       return;
     }
     setState(() {
@@ -155,9 +204,11 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
         name: _name.text.trim(),
         description: _description.text.trim(),
         visibility: _visibility,
-        voteLicense: _voteLicense,
+        voteLicense: _vote == VoteChoice.invited ? VoteLicense.invitedOnly : VoteLicense.everyone,
         startsAt: _start,
         endsAt: _end,
+        // The window is the times above (voteWindowFor).
+        venue: _vote == VoteChoice.placeAndTime ? _venue : null,
       );
       if (mounted) {
         Navigator.of(context).pop(created);
@@ -260,15 +311,50 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                 const SizedBox(height: 16),
                 Text('Who can vote', style: theme.textTheme.titleSmall),
                 const SizedBox(height: 8),
-                SegmentedButton<VoteLicense>(
+                SegmentedButton<VoteChoice>(
+                  // Three labels on a phone: a check would wrap the last one.
+                  showSelectedIcon: false,
                   segments: [
-                    for (final l in VoteLicense.values)
-                      ButtonSegment(value: l, label: Text(l.label)),
+                    for (final v in VoteChoice.values)
+                      ButtonSegment(value: v, label: Text(v.label)),
                   ],
-                  selected: {_voteLicense},
-                  onSelectionChanged:
-                      _busy ? null : (picked) => setState(() => _voteLicense = picked.single),
+                  selected: {_vote},
+                  onSelectionChanged: _busy
+                      ? null
+                      : (picked) => picked.single == VoteChoice.placeAndTime
+                          ? _pickVenue()
+                          : setState(() => _vote = picked.single),
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  switch (_vote) {
+                    VoteChoice.everyone => VoteLicense.everyone.description,
+                    VoteChoice.invited => VoteLicense.invitedOnly.description,
+                    VoteChoice.placeAndTime => placeAndTimeText(_venue, _start, _end),
+                  },
+                  style: hint,
+                ),
+                if (_vote == VoteChoice.placeAndTime && _venue != null) ...[
+                  if (widget.showMap) ...[
+                    const SizedBox(height: 8),
+                    VenueMap(
+                      key: ValueKey(_venue),
+                      point: LatLng(_venue!.latitude, _venue!.longitude),
+                      radiusMeters: _venue!.radiusMeters,
+                      height: 140,
+                      interactive: false,
+                      onTap: _busy ? null : (_) => _pickVenue(),
+                    ),
+                  ],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _busy ? null : _pickVenue,
+                      icon: const Icon(Icons.edit_location_alt_outlined),
+                      label: const Text('Change the place'),
+                    ),
+                  ),
+                ],
                 if (error != null) ...[
                   const SizedBox(height: 16),
                   Text(error, style: errorStyle),

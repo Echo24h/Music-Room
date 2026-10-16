@@ -253,7 +253,7 @@ void main() {
           find.widgetWithText(TextFormField, 'Description (optional)'), 'Bring snacks');
       await tap(tester, find.text('Private'));
       expect(find.text(EventVisibility.private.description), findsOneWidget);
-      await tap(tester, find.text('Only invited people'));
+      await tap(tester, find.text(VoteChoice.invited.label));
       await tap(tester, submit());
 
       expect(events.created.single, (
@@ -264,6 +264,7 @@ void main() {
         voteLicense: VoteLicense.invitedOnly,
         startsAt: at(15, 21),
         endsAt: at(16, 0),
+        venue: null,
       ));
       // It starts in half an hour: its info page.
       expect(find.text('opened /events/new-1'), findsOneWidget);

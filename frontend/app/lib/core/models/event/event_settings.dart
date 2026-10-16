@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 /// Who can find and open an event (`events.visibility`).
 enum EventVisibility {
   public('public', 'Public', 'Anyone can find it and join in.'),
@@ -82,3 +84,34 @@ String voteLicenseLabel(String wire) => switch (wire) {
       'location_time' => 'Only at the venue, during the vote window',
       _ => 'Anyone who can see it can vote',
     };
+
+/// The three vote licences of V.2.1, as the create form and the settings
+/// page offer them: short labels, so three fit a phone's width.
+enum VoteChoice {
+  everyone('Everyone'),
+  invited('Invited'),
+  placeAndTime('Place & time');
+
+  final String label;
+
+  const VoteChoice(this.label);
+
+  static VoteChoice fromWire(String wire) => switch (wire) {
+        'invited_only' => invited,
+        'location_time' => placeAndTime,
+        _ => everyone,
+      };
+}
+
+/// "Only people within 500 m of the venue (46.5374, 6.5890) can suggest
+/// songs and vote, while the event runs (20:00 to 23:00)."
+String placeAndTimeText(EventVenue? venue, DateTime? startsAt, DateTime? endsAt) {
+  final where = venue == null
+      ? 'at the venue'
+      : 'within ${venue.radiusMeters < 1000 ? '${venue.radiusMeters} m' : '${venue.radiusMeters ~/ 1000} km'}'
+          ' of the venue (${venue.latitude.toStringAsFixed(4)}, ${venue.longitude.toStringAsFixed(4)})';
+  final hours = startsAt == null || endsAt == null
+      ? ''
+      : ' (${DateFormat.Hm().format(startsAt.toLocal())} to ${DateFormat.Hm().format(endsAt.toLocal())})';
+  return 'Only people $where can suggest songs and vote, while the event runs$hours.';
+}

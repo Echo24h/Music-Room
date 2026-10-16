@@ -52,6 +52,7 @@ class MyEventsStore {
     required VoteLicense voteLicense,
     required DateTime startsAt,
     required DateTime endsAt,
+    EventVenue? venue,
   }) async {
     final created = await _api.createEvent(
       _userPublicId,
@@ -61,6 +62,7 @@ class MyEventsStore {
       voteLicense: voteLicense,
       startsAt: startsAt,
       endsAt: endsAt,
+      venue: venue,
     );
     _set(ListState.success([created, ...?events.value.data], hasReachedEnd: true));
     return created;

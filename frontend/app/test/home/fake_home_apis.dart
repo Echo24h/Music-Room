@@ -22,6 +22,7 @@ class FakeEventApi implements EventApi {
         VoteLicense voteLicense,
         DateTime startsAt,
         DateTime endsAt,
+        EventVenue? venue,
       })> created = [];
 
   @override
@@ -42,6 +43,7 @@ class FakeEventApi implements EventApi {
     required VoteLicense voteLicense,
     required DateTime startsAt,
     required DateTime endsAt,
+    EventVenue? venue,
   }) async {
     if (failure != null) {
       throw failure!;
@@ -54,6 +56,7 @@ class FakeEventApi implements EventApi {
       voteLicense: voteLicense,
       startsAt: startsAt,
       endsAt: endsAt,
+      venue: venue,
     ));
     return EventSummary(
       publicId: 'new-${created.length}',

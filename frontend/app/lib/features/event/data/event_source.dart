@@ -22,7 +22,9 @@ abstract interface class EventApi {
   Future<List<EventSummary>> myEvents(String userPublicId);
 
   /// Creates an event hosted by [hostPublicId] (the signed-in user), planned
-  /// from [startsAt] to [endsAt]. The server refuses an end that is not after
+  /// from [startsAt] to [endsAt]. With [venue], only people there can vote,
+  /// while it runs (`location_time`, its window those times); [voteLicense]
+  /// is then not used. The server refuses an end that is not after
   /// the start or is already past; a start in the past is fine.
   Future<EventSummary> createEvent(
     String hostPublicId, {
@@ -32,6 +34,7 @@ abstract interface class EventApi {
     required VoteLicense voteLicense,
     required DateTime startsAt,
     required DateTime endsAt,
+    EventVenue? venue,
   });
 }
 
@@ -181,15 +184,23 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
     required VoteLicense voteLicense,
     required DateTime startsAt,
     required DateTime endsAt,
+    EventVenue? venue,
   }) async {
+    final window = venue == null ? null : voteWindowFor(startsAt, endsAt);
     final response = await CreateEventCommand(CreateEventRequest(
       hostPublicId: hostPublicId,
       name: name,
       description: description,
       visibility: visibility.wire,
-      voteLicense: voteLicense.wire,
+      voteLicense: venue == null ? voteLicense.wire : 'location_time',
       startsAt: _seconds(startsAt),
       endsAt: _seconds(endsAt),
+      venueLatitude: venue?.latitude,
+      venueLongitude: venue?.longitude,
+      venueRadiusMeters: venue?.radiusMeters,
+      voteWindowStart: window?.start,
+      voteWindowEnd: window?.end,
+      voteWindowTimezone: window?.timezone,
     ))(client);
     return response.event.toSummary();
   }

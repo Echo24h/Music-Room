@@ -55,6 +55,7 @@ void main() {
       voteLicense: VoteLicense.invitedOnly,
       startsAt: start,
       endsAt: start.add(const Duration(hours: 3)),
+      venue: null,
     ));
     expect(store.events.value.data!.map((e) => e.publicId), ['new-1', 'a', 'b']);
     expect(store.events.value.data!.first.visibility, EventVisibility.private);
