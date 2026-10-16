@@ -10,6 +10,7 @@ import 'package:app/core/models/user/friend_request.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/user_summary.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
+import 'package:app/core/theme/app_theme.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -45,9 +46,9 @@ void main() {
   });
 
   // The page under a small router, so a person has a profile to open.
-  Future<void> pumpPage(WidgetTester tester) async {
+  Future<void> pumpPage(WidgetTester tester, {Size size = const Size(800, 1600)}) async {
     tester.view
-      ..physicalSize = const Size(800, 1600)
+      ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final router = GoRouter(
@@ -66,7 +67,9 @@ void main() {
         Provider<SessionStore>.value(value: session),
         Provider<SocialApi>.value(value: api),
       ],
-      child: MaterialApp.router(routerConfig: router),
+      // The app's own theme: its full-width filled buttons are what broke
+      // the request row on the phone, and the default theme hides that.
+      child: MaterialApp.router(theme: AppTheme.lightTheme(), routerConfig: router),
     ));
     await tester.pumpAndSettle();
   }
@@ -266,5 +269,35 @@ void main() {
         const UserSummary(publicId: 'u-3', displayName: 'Cypher'),
       );
     });
+  });
+
+  testWidgets('on a phone, a request keeps its name and line readable', (tester) async {
+    api.incomingList = [request(7, 'Trinity')];
+    // The demo phone's screen (frontend/phone: 412x915).
+    await pumpPage(tester, size: const Size(412, 915));
+
+    // The buttons sit under the name: the text keeps the row's width
+    // instead of wrapping a letter per line beside them. (The test font is
+    // wide: two lines here, one on the phone.)
+    final line = tester.getSize(find.text('Wants to be your friend'));
+    expect(line.width, greaterThan(150));
+    expect(line.height, lessThan(60));
+
+    // The buttons are under the name and the line, not painted over them,
+    // and they work.
+    final name = tester.getRect(find.text('Trinity'));
+    final below = tester.getRect(find.text('Wants to be your friend')).bottom;
+    for (final label in ['Accept', 'Decline']) {
+      final button = tester.getRect(find.ancestor(
+        of: find.text(label),
+        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+      ));
+      expect(button.top, greaterThanOrEqualTo(below), reason: '$label under the text');
+      expect(button.left, greaterThanOrEqualTo(name.left), reason: '$label not over the avatar');
+      expect(button.right, lessThanOrEqualTo(412), reason: '$label on screen');
+    }
+    await tester.tap(find.text('Accept').hitTestable());
+    await tester.pumpAndSettle();
+    expect(api.calls, ['accept 7']);
   });
 }

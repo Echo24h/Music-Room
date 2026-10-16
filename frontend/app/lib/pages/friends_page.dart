@@ -135,7 +135,9 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
                   avatarUrl: request.user.avatarUrl,
                   subtitle: 'Wants to be your friend',
                   onTap: () => _open(request.user.publicId),
-                  trailing: _RequestActions(
+                  // Under the name, not beside it: two buttons on the right
+                  // left the name a column one letter wide on a phone.
+                  actions: _RequestActions(
                     busy: busy,
                     running: _running,
                     request: request,
@@ -270,12 +272,15 @@ class _SectionError extends StatelessWidget {
   }
 }
 
-/// One person in any of the lists: picture, name, and what can be done.
+/// One person in any of the lists: picture, name, and what can be done --
+/// [trailing] for something short beside the name, [actions] for buttons
+/// that need a line of their own under it.
 class _PersonTile extends StatelessWidget {
   final String name;
   final String? avatarUrl;
   final String? subtitle;
   final Widget? trailing;
+  final Widget? actions;
   final VoidCallback onTap;
 
   const _PersonTile({
@@ -284,17 +289,54 @@ class _PersonTile extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.trailing,
+    this.actions,
   });
 
   @override
   Widget build(BuildContext context) {
     final subtitle = this.subtitle;
-    return ListTile(
-      leading: UserAvatar(url: avatarUrl, name: name),
-      title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: subtitle == null ? null : Text(subtitle),
-      trailing: trailing,
+    final actions = this.actions;
+    if (actions == null) {
+      return ListTile(
+        leading: UserAvatar(url: avatarUrl, name: name),
+        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: subtitle == null ? null : Text(subtitle),
+        trailing: trailing,
+        onTap: onTap,
+      );
+    }
+    // Not a ListTile: its height is capped at two lines of text, and a row of
+    // buttons under them overflows it and paints over the name.
+    final theme = Theme.of(context);
+    return InkWell(
       onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            UserAvatar(url: avatarUrl, name: name),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name,
+                      style: theme.textTheme.bodyLarge,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  if (subtitle != null)
+                    Text(subtitle,
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  const SizedBox(height: 8),
+                  actions,
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -334,9 +376,16 @@ class _RequestActions extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextButton(onPressed: busy ? null : onDecline, child: const Text('Decline')),
-        const SizedBox(width: 4),
-        FilledButton.tonal(onPressed: busy ? null : onAccept, child: const Text('Accept')),
+        FilledButton.tonal(
+          onPressed: busy ? null : onAccept,
+          // The theme makes filled buttons full width (Size.fromHeight), for
+          // forms; in a row that width is infinite and the row cannot be laid
+          // out at all -- in a release build the buttons just vanish.
+          style: FilledButton.styleFrom(minimumSize: const Size(64, 40)),
+          child: const Text('Accept'),
+        ),
+        const SizedBox(width: 8),
+        OutlinedButton(onPressed: busy ? null : onDecline, child: const Text('Decline')),
       ],
     );
   }
