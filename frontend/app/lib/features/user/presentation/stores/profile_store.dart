@@ -69,6 +69,15 @@ class ProfileStore {
     _set(ItemState.success(await _users.updateProfile(_userPublicId, update)));
   }
 
+  /// Replaces the music preferences with [preferences].
+  Future<void> savePreferences(List<MusicPreference> preferences) async {
+    final saved = await _users.setMusicPreferences(_userPublicId, preferences);
+    final current = profile;
+    if (current != null) {
+      _set(ItemState.success(current.withMusicPreferences(saved)));
+    }
+  }
+
   /// Checks [image] locally (format, size), then uploads it. Throws
   /// [AvatarRejectedError] without calling the server if it would be refused.
   Future<void> changeAvatar(Uint8List image) async {

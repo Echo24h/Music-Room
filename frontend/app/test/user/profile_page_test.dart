@@ -98,6 +98,10 @@ void main() {
 
     await tester.enterText(field('Bio'), 'Wake up');
     await tester.enterText(field('Country'), 'fr');
+    // Otherwise the focused field scrolls itself back into view, taking the
+    // dropdown below off screen.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
 
     // First name: Friends -> Only me.
     final dropdown = find.byType(DropdownButton<ProfileVisibility>).first;
@@ -122,6 +126,42 @@ void main() {
     expect(sent.visibility[ProfileField.firstName], ProfileVisibility.private);
     expect(sent.visibility.keys, unorderedEquals(ProfileField.values));
     expect(find.text('Profile saved.'), findsOneWidget);
+  });
+
+  testWidgets('picking genres saves them as music preferences', (tester) async {
+    await pumpPage(tester);
+
+    for (final genre in ['Jazz', 'Rock']) {
+      final chip = find.widgetWithText(FilterChip, genre);
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+    }
+    final save = find.text('Save changes');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(users.calls, contains('setMusicPreferences'));
+    expect(
+      users.profile.musicPreferences.map((p) => p.genreName),
+      unorderedEquals(['Jazz', 'Rock']),
+    );
+    expect(find.text('Profile saved.'), findsOneWidget);
+  });
+
+  testWidgets('saving without touching the genres does not send them', (tester) async {
+    await pumpPage(tester);
+
+    final save = find.text('Save changes');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(users.calls, isNot(contains('setMusicPreferences')));
   });
 
   testWidgets('emptying a field clears it', (tester) async {

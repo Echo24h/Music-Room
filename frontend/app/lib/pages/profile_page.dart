@@ -43,6 +43,10 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
   final _bio = TextEditingController();
   final Map<ProfileField, ProfileVisibility> _visibility = {};
 
+  /// The picked genres, by Deezer genre id. A genre already saved keeps its
+  /// weight; a newly picked one gets the default.
+  final Map<int, MusicPreference> _preferences = {};
+
   /// Which action [busy] is for, so the spinner shows on the avatar during
   /// an upload and on the button during a save.
   bool _avatarBusy = false;
@@ -98,6 +102,9 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
       for (final field in ProfileField.values) {
         _visibility[field] = p.visibilityOf(field);
       }
+      _preferences
+        ..clear()
+        ..addAll({for (final pref in p.musicPreferences) pref.genreId: pref});
     });
   }
 
@@ -117,8 +124,17 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
       // The whole form is sent: a field left empty is cleared, not skipped.
       clearBlanks: true,
     );
+    final preferences = _preferences.values.toList();
     final saved = await run(
-      () => _store.save(update),
+      () async {
+        await _store.save(update);
+        // A separate RPC that replaces the whole set; skipped when nothing
+        // changed, so saving the details alone stays one call.
+        final stored = {for (final p in _store.profile!.musicPreferences) p.genreId: p};
+        if (!mapEquals(stored, _preferences)) {
+          await _store.savePreferences(preferences);
+        }
+      },
       message: (error) => profileErrorMessage(error, ProfileAction.save),
     );
     if (!saved || !mounted) {
@@ -329,6 +345,29 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
         keyboardType: TextInputType.multiline,
         textInputAction: TextInputAction.newline,
         maxLines: 3,
+      ),
+      FormGap.section,
+      Text('Music preferences', style: textTheme.titleMedium),
+      FormGap.small,
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final genre in musicGenres)
+            FilterChip(
+              label: Text(genre.genreName),
+              selected: _preferences.containsKey(genre.genreId),
+              onSelected: busy
+                  ? null
+                  : (selected) => setState(() {
+                        if (selected) {
+                          _preferences[genre.genreId] = genre;
+                        } else {
+                          _preferences.remove(genre.genreId);
+                        }
+                      }),
+            ),
+        ],
       ),
       FormGap.section,
       Text('Who can see what', style: textTheme.titleMedium),

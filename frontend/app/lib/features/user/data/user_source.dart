@@ -26,6 +26,13 @@ abstract interface class UserApi {
   /// Writes the non-null fields of [profile] and returns the saved profile.
   Future<UserProfile> updateProfile(String userPublicId, ProfileUpdate profile);
 
+  /// Replaces the whole set of music preferences (empty clears it) and
+  /// returns what was stored.
+  Future<List<MusicPreference>> setMusicPreferences(
+    String userPublicId,
+    List<MusicPreference> preferences,
+  );
+
   /// Replaces the avatar. [contentType] is image/png, image/jpeg or
   /// image/webp: the server rejects anything else.
   Future<UserProfile> uploadAvatar(String userPublicId, Uint8List image, String contentType);
@@ -110,6 +117,18 @@ class UserGrpcSource extends GrpcSource<void, UserServiceClient> implements User
   Future<UserProfile> updateProfile(String userPublicId, ProfileUpdate profile) async {
     final response = await UpdateUserProfileCommand(profile.toRequest(userPublicId))(client);
     return response.user.toDomain();
+  }
+
+  @override
+  Future<List<MusicPreference>> setMusicPreferences(
+    String userPublicId,
+    List<MusicPreference> preferences,
+  ) async {
+    final response = await SetMusicPreferencesCommand(SetMusicPreferencesRequest(
+      userPublicId: userPublicId,
+      preferences: [for (final p in preferences) p.toDto()],
+    ))(client);
+    return [for (final p in response.preferences) p.toDomain()];
   }
 
   @override

@@ -431,7 +431,19 @@ class _Details extends StatelessWidget {
             title: Text(value),
             subtitle: Text(label),
           ),
-        if (bio == null && rows.isEmpty)
+        if (profile.musicPreferences.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('Music preferences', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final pref in profile.musicPreferences) Chip(label: Text(pref.genreName)),
+            ],
+          ),
+        ],
+        if (bio == null && rows.isEmpty && profile.musicPreferences.isEmpty)
           _Note(self ? 'Nothing filled in yet.' : 'Nothing shared with you yet.'),
         if (sharesMore) _Note('${profile.displayName} shares more with friends.'),
       ],

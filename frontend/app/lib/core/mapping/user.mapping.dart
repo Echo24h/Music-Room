@@ -1,3 +1,5 @@
+import 'package:fixnum/fixnum.dart';
+
 import 'package:app/core/models/user/friend_request.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/profile_update.dart';
@@ -30,6 +32,7 @@ extension UserDTOMapping on UserDTO {
       city: text(city),
       countryCode: text(countryCode),
       phoneNumber: text(phoneNumber),
+      musicPreferences: [for (final p in musicPreferences) p.toDomain()],
       visibility: {
         ProfileField.firstName: scope(ProfileField.firstName, firstNameVisibility),
         ProfileField.lastName: scope(ProfileField.lastName, lastNameVisibility),
@@ -41,6 +44,16 @@ extension UserDTOMapping on UserDTO {
       },
     );
   }
+}
+
+extension MusicPreferenceDTOMapping on MusicPreferenceDTO {
+  MusicPreference toDomain() =>
+      MusicPreference(genreId: deezerGenreId.toInt(), genreName: genreName, weight: weight);
+}
+
+extension MusicPreferenceMapping on MusicPreference {
+  MusicPreferenceDTO toDto() =>
+      MusicPreferenceDTO(deezerGenreId: Int64(genreId), genreName: genreName, weight: weight);
 }
 
 extension FriendDTOMapping on FriendDTO {

@@ -89,7 +89,7 @@ dead code.
   with unlink and its errors (`AlreadyExists`, `FailedPrecondition` on the last sign-in method).
 - [ ] **Client metadata** (`x-platform`, `x-device-model`, `x-app-version`) via a second client
   interceptor.
-- [ ] **Profile**: field visibility, music preferences (`UserProfile` does not map them), avatar.
+- [ ] **Profile**: field visibility, avatar.
 - [ ] **Friends**: cancel a sent request; event members need a public id to link to profiles.
 - [ ] **Playlist page**: invite, visibility / licence switches, rename, cover.
 - [ ] **Track Vote**: `geolocator` for `location_time` events (votes and suggestions refused

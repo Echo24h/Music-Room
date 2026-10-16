@@ -15,6 +15,16 @@ class UpdateUserProfileCommand extends RpcCallCommand<UpdateUserProfileRequest,
       client.updateUserProfile(request);
 }
 
+class SetMusicPreferencesCommand extends RpcCallCommand<SetMusicPreferencesRequest,
+    SetMusicPreferencesResponse, UserServiceClient> {
+  const SetMusicPreferencesCommand(super.request);
+
+  @override
+  Future<SetMusicPreferencesResponse> execute(
+          UserServiceClient client, SetMusicPreferencesRequest request) =>
+      client.setMusicPreferences(request);
+}
+
 class GetUserCommand
     extends RpcCallCommand<GetUserRequest, GetUserResponse, UserServiceClient> {
   const GetUserCommand(super.request);

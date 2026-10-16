@@ -50,6 +50,50 @@ enum ProfileField {
       };
 }
 
+/// One music genre a user likes. [genreId] is Deezer's genre id; [weight]
+/// is 1 to 5, as the server requires.
+@immutable
+class MusicPreference {
+  final int genreId;
+  final String genreName;
+  final int weight;
+
+  const MusicPreference({required this.genreId, required this.genreName, this.weight = 3});
+
+  @override
+  bool operator ==(Object other) =>
+      other is MusicPreference &&
+      other.genreId == genreId &&
+      other.genreName == genreName &&
+      other.weight == weight;
+
+  @override
+  int get hashCode => Object.hash(genreId, genreName, weight);
+}
+
+/// The genres a user can pick from: Deezer's own ids and names
+/// (api.deezer.com/genre), the same list the seeder uses
+/// (backend/cmd/seed/music.go). Fixed in the app rather than fetched: Deezer's
+/// list barely changes, and the server stores whatever id and name it is sent.
+const musicGenres = [
+  MusicPreference(genreId: 132, genreName: 'Pop'),
+  MusicPreference(genreId: 116, genreName: 'Rap/Hip Hop'),
+  MusicPreference(genreId: 152, genreName: 'Rock'),
+  MusicPreference(genreId: 113, genreName: 'Dance'),
+  MusicPreference(genreId: 165, genreName: 'R&B'),
+  MusicPreference(genreId: 85, genreName: 'Alternative'),
+  MusicPreference(genreId: 106, genreName: 'Electro'),
+  MusicPreference(genreId: 466, genreName: 'Folk'),
+  MusicPreference(genreId: 144, genreName: 'Reggae'),
+  MusicPreference(genreId: 129, genreName: 'Jazz'),
+  MusicPreference(genreId: 98, genreName: 'Classical'),
+  MusicPreference(genreId: 173, genreName: 'Films/Games'),
+  MusicPreference(genreId: 464, genreName: 'Metal'),
+  MusicPreference(genreId: 169, genreName: 'Soul & Funk'),
+  MusicPreference(genreId: 2, genreName: 'African Music'),
+  MusicPreference(genreId: 197, genreName: 'Latin Music'),
+];
+
 /// A user's profile as the server returned it to the current viewer.
 ///
 /// For someone else's profile, a field hidden from the viewer comes back
@@ -73,6 +117,9 @@ class UserProfile {
   final String? countryCode;
   final String? phoneNumber;
 
+  /// Empty when none are set, or when they are hidden from the viewer.
+  final List<MusicPreference> musicPreferences;
+
   /// Always holds every [ProfileField].
   final Map<ProfileField, ProfileVisibility> visibility;
 
@@ -88,10 +135,28 @@ class UserProfile {
     this.city,
     this.countryCode,
     this.phoneNumber,
+    this.musicPreferences = const [],
   });
 
   ProfileVisibility visibilityOf(ProfileField field) =>
       visibility[field] ?? field.defaultVisibility;
+
+  /// This profile with [preferences] in place of its music preferences:
+  /// SetMusicPreferences returns only the list, not the whole profile.
+  UserProfile withMusicPreferences(List<MusicPreference> preferences) => UserProfile(
+        publicId: publicId,
+        displayName: displayName,
+        visibility: visibility,
+        avatarUrl: avatarUrl,
+        firstName: firstName,
+        lastName: lastName,
+        bio: bio,
+        birthDate: birthDate,
+        city: city,
+        countryCode: countryCode,
+        phoneNumber: phoneNumber,
+        musicPreferences: preferences,
+      );
 
   @override
   bool operator ==(Object other) =>
@@ -106,6 +171,7 @@ class UserProfile {
       other.city == city &&
       other.countryCode == countryCode &&
       other.phoneNumber == phoneNumber &&
+      listEquals(other.musicPreferences, musicPreferences) &&
       mapEquals(other.visibility, visibility);
 
   @override
@@ -120,6 +186,7 @@ class UserProfile {
         city,
         countryCode,
         phoneNumber,
+        Object.hashAll(musicPreferences),
         Object.hashAllUnordered(visibility.entries.map((e) => Object.hash(e.key, e.value))),
       );
 }

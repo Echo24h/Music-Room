@@ -134,8 +134,19 @@ class FakeUserApi implements UserApi {
       city: apply(update.city, p.city),
       countryCode: apply(update.countryCode, p.countryCode),
       phoneNumber: apply(update.phoneNumber, p.phoneNumber),
+      musicPreferences: p.musicPreferences,
       visibility: {...p.visibility, ...update.visibility},
     );
+  }
+
+  @override
+  Future<List<MusicPreference>> setMusicPreferences(
+    String userPublicId,
+    List<MusicPreference> preferences,
+  ) async {
+    _call('setMusicPreferences');
+    profile = profile.withMusicPreferences(preferences);
+    return preferences;
   }
 
   @override
@@ -168,6 +179,7 @@ class FakeUserApi implements UserApi {
         city: profile.city,
         countryCode: profile.countryCode,
         phoneNumber: profile.phoneNumber,
+        musicPreferences: profile.musicPreferences,
         visibility: profile.visibility,
       );
 }
