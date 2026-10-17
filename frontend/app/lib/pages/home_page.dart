@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -28,7 +27,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with ReloadWhenShown<HomePage> {
   late final HomeStore _store;
 
   @override
@@ -44,21 +43,18 @@ class _HomePageState extends State<HomePage> {
       now: widget.now,
     )..start();
     // Kept alive by the tabs: back on Home, what changed elsewhere (an event
-    // created, a playlist shared) shows. Null in tests without the shell.
-    _shownTab = context.read<ShownTab?>()?.index?..addListener(_onTabShown);
-  }
-
-  ValueListenable<int>? _shownTab;
-
-  void _onTabShown() {
-    if (_shownTab?.value == 0) {
-      _store.reload();
-    }
+    // created, a playlist shared) shows.
+    watchTab();
   }
 
   @override
+  int get tabIndex => 0;
+
+  @override
+  void onShownAgain() => _store.reload();
+
+  @override
   void dispose() {
-    _shownTab?.removeListener(_onTabShown);
     _store.stop();
     super.dispose();
   }

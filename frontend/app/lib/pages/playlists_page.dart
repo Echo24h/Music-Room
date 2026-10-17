@@ -14,6 +14,7 @@ import 'package:app/features/music/playlist/presentation/widgets/create_playlist
 import 'package:app/features/music/playlist/presentation/widgets/library_playlist_tile.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/pages/main_app_bar.dart';
+import 'package:app/pages/main_shell.dart';
 
 /// The Playlists tab: two pills, the user's Library and every Public
 /// playlist (searched), and the list under them.
@@ -32,7 +33,7 @@ class PlaylistsPage extends StatefulWidget {
   State<PlaylistsPage> createState() => _PlaylistsPageState();
 }
 
-class _PlaylistsPageState extends State<PlaylistsPage> {
+class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<PlaylistsPage> {
   late final LibraryStore _store;
   final _search = TextEditingController();
 
@@ -43,7 +44,16 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
     _store = LibraryStore(context.read<PlaylistApi>(), user.publicId, user.displayName)..start();
     _onFilter();
+    // Back on the tab, what changed elsewhere shows: a playlist deleted from
+    // Home, one shared with the user. The pill and the search stay.
+    watchTab();
   }
+
+  @override
+  int get tabIndex => 1;
+
+  @override
+  void onShownAgain() => _store.reloadLibrary();
 
   @override
   void didUpdateWidget(PlaylistsPage old) {

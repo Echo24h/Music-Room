@@ -13,6 +13,7 @@ import 'package:app/features/event/presentation/widgets/event_tile.dart';
 import 'package:app/features/home/presentation/widgets/home_section.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/pages/main_app_bar.dart';
+import 'package:app/pages/main_shell.dart';
 
 /// The Events tab: two pills (Current, Upcoming), a button to create an
 /// event, and the list under the selected pill. Ended events are not shown.
@@ -30,7 +31,7 @@ class EventsPage extends StatefulWidget {
   State<EventsPage> createState() => _EventsPageState();
 }
 
-class _EventsPageState extends State<EventsPage> {
+class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage> {
   late final MyEventsStore _store;
   var _filter = EventFilter.current;
 
@@ -40,7 +41,16 @@ class _EventsPageState extends State<EventsPage> {
     // The router only lets a signed-in user reach the tabs.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
     _store = MyEventsStore(context.read<EventApi>(), user.publicId)..start();
+    // Back on the tab, what changed elsewhere shows: an event ended from
+    // Home, one the user was invited to. The pill stays.
+    watchTab();
   }
+
+  @override
+  int get tabIndex => 2;
+
+  @override
+  void onShownAgain() => _store.reload();
 
   @override
   void dispose() {

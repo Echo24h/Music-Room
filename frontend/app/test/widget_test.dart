@@ -185,7 +185,9 @@ void main() {
       await tapTab('Home');
       await tapTab('Playlists');
       expect(selected('Library'), isTrue);
-      expect(playlists.calls.where((c) => c == 'library'), hasLength(1));
+      // Loaded on first opening, then again on coming back: what changed in
+      // another tab shows.
+      expect(playlists.calls.where((c) => c == 'library'), hasLength(2));
     });
 
     testWidgets('back on Home, it reloads: what changed in another tab shows', (tester) async {

@@ -14,7 +14,8 @@ import 'package:app/features/music/player/song_player_sheet.dart';
 /// same order as its branches.
 ///
 /// Kept alive, a tab does not reload on its own when shown again: the shell
-/// gives its pages the tab shown ([ShownTab]), and Home reloads on it.
+/// gives its pages the tab shown ([ShownTab]), and each tab reloads on it
+/// ([ReloadWhenShown]).
 class MainShell extends StatefulWidget {
   final StatefulNavigationShell navigationShell;
 
@@ -30,6 +31,44 @@ class ShownTab {
   final ValueListenable<int> index;
 
   const ShownTab(this.index);
+}
+
+/// For a tab's first page: [onShownAgain] runs each time its tab, number
+/// [tabIndex] in the bar, comes back on screen. Call [watchTab] from
+/// initState. Does nothing without the shell (tests of the page alone).
+mixin ReloadWhenShown<T extends StatefulWidget> on State<T> {
+  int get tabIndex;
+  void onShownAgain();
+
+  ValueListenable<int>? _shownTab;
+
+  /// A page built when its tab is first opened hears that same opening a
+  /// moment later (the shell says it after the frame): not a "shown again",
+  /// it has just loaded.
+  bool _skipNext = false;
+
+  void watchTab() {
+    final shown = context.read<ShownTab?>()?.index;
+    _shownTab = shown?..addListener(_onTabShown);
+    _skipNext = shown != null && shown.value != tabIndex;
+  }
+
+  void _onTabShown() {
+    if (_shownTab?.value != tabIndex) {
+      return;
+    }
+    if (_skipNext) {
+      _skipNext = false;
+      return;
+    }
+    onShownAgain();
+  }
+
+  @override
+  void dispose() {
+    _shownTab?.removeListener(_onTabShown);
+    super.dispose();
+  }
 }
 
 class _MainShellState extends State<MainShell> {
