@@ -473,26 +473,48 @@ void main() {
     expect(find.text('Waiting for the host to press play'), findsOneWidget);
   });
 
-  testWidgets('the person in control gets the player, and can switch to the vote page',
+  testWidgets('the person in control gets the same page, with the buttons in the banner',
       (tester) async {
     api.canControl = true;
     await pumpPage(tester);
 
+    // One page: no Vote / Player switch.
+    expect(find.text('Player'), findsNothing);
+    expect(find.text('NOW PLAYING'), findsOneWidget);
     expect(find.text('Midnight City'), findsOneWidget);
     expect(find.text('0:15'), findsOneWidget); // 10 s + the 5 since the server's answer
-    expect(find.text('Up next'), findsOneWidget);
-    expect(find.text('Song q1'), findsOneWidget);
+    expect(find.byTooltip('Restart'), findsOneWidget);
+    expect(find.byTooltip('Pause'), findsOneWidget);
+    expect(find.byTooltip('Next'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget, reason: 'they can move the song');
 
-    expect(find.byTooltip('Suggest a song'), findsNothing, reason: 'the player has no +');
-
-    await tester.tap(find.text('Vote'));
-    await tester.pump();
-    expect(find.text('NOW PLAYING'), findsOneWidget);
-    expect(find.byTooltip('Pause'), findsNothing);
+    // And they vote and suggest like everyone.
     expect(ballotOf('Song q1'), findsOneWidget);
     expect(find.byTooltip('Suggest a song'), findsOneWidget);
     // This app is the speaker: nothing to explain.
     expect(find.text("Playing on the host's device"), findsNothing);
+  });
+
+  testWidgets('with nothing playing, the host presses play from the banner', (tester) async {
+    api.canControl = true;
+    api.current = EventPlayback.idle(updatedAt);
+    api.afterNext = EventPlayback(
+      currentEntryId: 2,
+      track: track('Song q1'),
+      isPaused: false,
+      position: Duration.zero,
+      updatedAt: now,
+    );
+    await pumpPage(tester);
+
+    expect(find.text('Press play to start the most-voted song'), findsOneWidget);
+    await tester.tap(find.byTooltip('Play'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(api.nextCalls, 1, reason: 'play with nothing playing starts the most-voted song');
+    expect(find.text('Song q1'), findsOneWidget, reason: 'now in the banner');
+    expect(find.byTooltip('Pause'), findsOneWidget);
   });
 
   testWidgets('pause sends the live position', (tester) async {

@@ -3,51 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:app/core/models/event/event_playback.dart';
-import 'package:app/core/widgets/playlist_cover.dart';
-
-/// The song playing: its cover, title and artist. A music note and "Nothing
-/// is playing" when there is none.
-class PlayingTrackCard extends StatelessWidget {
-  final EventTrack? track;
-
-  const PlayingTrackCard({super.key, required this.track});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final track = this.track;
-    return Column(
-      children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 280),
-          child: AspectRatio(
-            aspectRatio: 1,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: PlaylistCover(url: track?.coverUrl, iconSize: 96),
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Text(
-          track?.title ?? 'Nothing is playing',
-          style: theme.textTheme.titleLarge,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          track?.artist ?? 'Press play to start the most-voted song',
-          style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
-    );
-  }
-}
 
 /// The seek bar, with the time played and the song's length under it.
 ///

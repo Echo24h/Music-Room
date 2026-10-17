@@ -9,8 +9,9 @@ import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/core/widgets/search_field.dart';
 import 'package:app/features/event/presentation/widgets/event_player.dart';
 
-/// The vote page of a live event: what plays, then the queue with a ballot
-/// button on each song.
+/// The page of a live event, the same for everyone: what plays, then the
+/// queue with a ballot button on each song. The person in control (the host,
+/// for now) also gets the player's buttons in the banner ([controls]).
 ///
 /// Two parts:
 /// - the "Now playing" banner, fixed at the top. Outside the scroll view
@@ -43,10 +44,11 @@ class VoteView extends StatefulWidget {
   /// Opens the suggest sheet, searching the given text.
   final ValueChanged<String> onSuggest;
 
-  /// Whether this app is the event's speaker (the person in control). When
-  /// it is not, the banner says the sound plays on the host's device, so a
-  /// guest hearing nothing does not think the app is broken.
-  final bool playsHere;
+  /// The player's buttons, for the person in control; null for everyone
+  /// else. This app is then the event's speaker; when it is not, the banner
+  /// says the sound plays on the host's device, so a guest hearing nothing
+  /// does not think the app is broken.
+  final PlayerActions? controls;
 
   /// A parameter for tests: the progress bar runs on it.
   final DateTime Function() now;
@@ -59,7 +61,7 @@ class VoteView extends StatefulWidget {
     required this.onVote,
     required this.onRefresh,
     required this.onSuggest,
-    this.playsHere = false,
+    this.controls,
     this.now = DateTime.now,
   });
 
@@ -92,7 +94,7 @@ class _VoteViewState extends State<VoteView> {
         ValueListenableBuilder(
           valueListenable: widget.playback,
           builder: (context, state, _) =>
-              _NowPlayingBanner(playback: state.data, playsHere: widget.playsHere, now: widget.now),
+              _NowPlayingBanner(playback: state.data, controls: widget.controls, now: widget.now),
         ),
         Expanded(
           child: RefreshIndicator(
@@ -176,19 +178,33 @@ class _VoteViewState extends State<VoteView> {
   }
 }
 
-/// The song playing, small: cover, title and artist, and where it is.
+/// What the person in control can do from the banner. A null action is a
+/// disabled button: a command in flight, or no song to act on.
+class PlayerActions {
+  final VoidCallback? restart;
+  final VoidCallback? playPause;
+  final VoidCallback? next;
+  final ValueChanged<Duration>? seek;
+
+  const PlayerActions({this.restart, this.playPause, this.next, this.seek});
+}
+
+/// The song playing, small: cover, title and artist, and where it is. With
+/// [controls], restart / play-pause / next beside it, and a bar to drag.
 class _NowPlayingBanner extends StatelessWidget {
   final EventPlayback? playback;
-  final bool playsHere;
+  final PlayerActions? controls;
   final DateTime Function() now;
 
-  const _NowPlayingBanner({required this.playback, required this.playsHere, required this.now});
+  const _NowPlayingBanner({required this.playback, required this.controls, required this.now});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final playback = this.playback;
     final track = playback?.track;
+    final controls = this.controls;
+    final playsHere = controls != null;
     final muted = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return Material(
       color: theme.colorScheme.surfaceContainer,
@@ -238,11 +254,33 @@ class _NowPlayingBanner extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (controls != null) ...[
+                  IconButton(
+                    tooltip: 'Restart',
+                    onPressed: track == null ? null : controls.restart,
+                    icon: const Icon(Icons.skip_previous_rounded),
+                  ),
+                  IconButton.filled(
+                    tooltip: playback?.isPlaying ?? false ? 'Pause' : 'Play',
+                    onPressed: controls.playPause,
+                    icon: Icon(playback?.isPlaying ?? false
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded),
+                  ),
+                  IconButton(
+                    tooltip: 'Next',
+                    onPressed: controls.next,
+                    icon: const Icon(Icons.skip_next_rounded),
+                  ),
+                ],
               ],
             ),
             if (playback != null && track != null) ...[
               const SizedBox(height: 8),
-              PlaybackBar(playback: playback, now: now),
+              if (controls != null)
+                PlaybackProgress(playback: playback, onSeek: controls.seek, now: now)
+              else
+                PlaybackBar(playback: playback, now: now),
               if (!playsHere) ...[
                 const SizedBox(height: 6),
                 Row(
