@@ -154,9 +154,27 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
             valueListenable: _store.event,
             builder: (context, state, _) {
               final event = state.data;
-              return event == null
-                  ? const SizedBox.shrink()
-                  : _StartsBanner(event: event, now: widget.now);
+              if (event == null) {
+                return const SizedBox.shrink();
+              }
+              final description = event.description;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _StartsBanner(event: event, now: widget.now),
+                  // What the host wrote about it, when they did.
+                  if (description != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                      child: Text(
+                        description,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              );
             },
           ),
           Expanded(child: _content()),

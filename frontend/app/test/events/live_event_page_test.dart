@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
+import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/auth_repository.dart';
@@ -189,6 +190,18 @@ void main() {
 
     expect(find.text('Waiting for the host to press play'), findsOneWidget);
     expect(find.byType(UserAvatar), findsNothing);
+  });
+
+  testWidgets('the description shows under the dates, when there is one', (tester) async {
+    api.eventSummary = EventSummary(
+      publicId: 'e1',
+      name: 'Event e1',
+      status: 'live',
+      createdAt: updatedAt,
+      description: 'Bring your own vinyl.',
+    );
+    await pumpPage(tester);
+    expect(find.text('Bring your own vinyl.'), findsOneWidget);
   });
 
   testWidgets("the banner's bar follows the song; with nothing playing it says so", (tester) async {
