@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
@@ -181,6 +182,37 @@ void main() {
 
     expect(find.text("Paused on Hostie's device"), findsOneWidget);
     expect(find.text('0:14'), findsOneWidget, reason: 'it stays where it stopped');
+  });
+
+  testWidgets("tapping the host opens their profile", (tester) async {
+    api.current = EventPlayback.idle(updatedAt);
+    final router = GoRouter(initialLocation: '/events/e1', routes: [
+      GoRoute(
+        path: '/events/:id',
+        builder: (context, state) => LiveEventPage(
+          publicId: 'e1',
+          now: () => now,
+          audio: () => FakeAudioOutput(),
+        ),
+      ),
+      GoRoute(
+          path: '/users/:id',
+          builder: (context, state) => Text('profile ${state.pathParameters['id']}')),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        Provider<SessionStore>.value(value: session),
+        Provider<LiveEventApi>.value(value: api),
+        Provider<SongSearchApi>.value(value: search),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Waiting for Hostie to press play'));
+    await tester.pumpAndSettle();
+    expect(find.text('profile u-9'), findsOneWidget);
   });
 
   testWidgets('without the guest list, the host is just "the host"', (tester) async {

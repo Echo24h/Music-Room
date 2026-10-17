@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_playback.dart';
@@ -10,6 +11,7 @@ import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/core/widgets/search_field.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/event/presentation/widgets/event_player.dart';
+import 'package:app/globals/app_router.dart';
 
 /// The page of a live event, the same for everyone: what plays, then the
 /// queue with a ballot button on each song. The person in control (the host,
@@ -226,22 +228,26 @@ class _NowPlayingBanner extends StatelessWidget {
     final host = this.host;
     final hostName = host?.displayName ?? 'the host';
     // The host's face, small, beside what is said about them; a speaker icon
-    // until they are known.
-    Widget hostLine(String text) => Row(
-          children: [
-            host == null
-                ? Icon(Icons.volume_up_outlined, size: 16, color: muted?.color)
-                : UserAvatar(url: host.avatarUrl, name: host.displayName, radius: 9),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                text,
-                style: theme.textTheme.bodySmall?.copyWith(color: muted?.color),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+    // until they are known. A tap opens their profile, as on a playlist page.
+    final hostId = host?.publicId;
+    Widget hostLine(String text) => InkWell(
+          onTap: hostId == null ? null : () => context.push(userPath(hostId)),
+          child: Row(
+            children: [
+              host == null
+                  ? Icon(Icons.volume_up_outlined, size: 16, color: muted?.color)
+                  : UserAvatar(url: host.avatarUrl, name: host.displayName, radius: 9),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  text,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted?.color),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
     return Material(
       color: theme.colorScheme.surfaceContainer,
