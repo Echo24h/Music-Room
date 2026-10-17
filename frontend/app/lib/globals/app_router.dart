@@ -42,6 +42,8 @@ const registerRoute = '/register';
 const forgotPasswordRoute = '/forgot-password';
 const verifyEmailRoute = '/verify-email';
 const profileRoute = '/profile';
+// The reset flow, for the signed-in user's own address: see ForgotPasswordPage.
+const changePasswordRoute = '/profile/password';
 const delegationRoute = '/delegation';
 
 // The four tabs of MainShell, in bottom-bar order. homeRoute is where the app
@@ -155,6 +157,13 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
     GoRoute(
       path: profileRoute,
       builder: (context, state) => const ProfilePage(),
+    ),
+    GoRoute(
+      path: changePasswordRoute,
+      // Signed in: authRedirect sends anyone else to /login first.
+      builder: (context, state) => ForgotPasswordPage(
+        email: (sessionStore.state.value as SignedIn).user.email,
+      ),
     ),
     GoRoute(
       path: '/events/:id',

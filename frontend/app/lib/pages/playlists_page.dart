@@ -37,6 +37,10 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
   late final LibraryStore _store;
   final _search = TextEditingController();
 
+  /// The list's pull-to-refresh, which the top bar's button runs: the same
+  /// spinner, and the list of the pill shown (only one is built at a time).
+  final _refresh = GlobalKey<RefreshIndicatorState>();
+
   @override
   void initState() {
     super.initState();
@@ -98,7 +102,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
   Widget build(BuildContext context) {
     final public = widget.filter == LibraryFilter.public;
     return Scaffold(
-      appBar: const MainAppBar(),
+      appBar: MainAppBar(onRefresh: () => _refresh.currentState?.show()),
       body: Column(
         children: [
           FilterPills(
@@ -155,6 +159,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
       valueListenable: _store.library,
       builder: (context, state, _) {
         return _PlaylistList(
+          refreshKey: _refresh,
           state: state,
           items: state.data,
           empty: 'Your playlists, the ones shared with you and your friends\' show up here.',
@@ -171,6 +176,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
       builder: (context, state, _) {
         final query = _store.resultsQuery;
         return _PlaylistList(
+          refreshKey: _refresh,
           state: state,
           items: state.data,
           empty: switch ((query.isEmpty, _store.myTaste)) {
@@ -193,6 +199,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
 /// The list under the pills, with its loading, error and empty states. Always
 /// scrollable, so pull-to-refresh works on an empty or failed list too.
 class _PlaylistList extends StatelessWidget {
+  final Key refreshKey;
   final ListState<LibraryPlaylist> state;
 
   /// What to show; null until the first load succeeds.
@@ -205,6 +212,7 @@ class _PlaylistList extends StatelessWidget {
   final Future<void> Function()? onNearEnd;
 
   const _PlaylistList({
+    required this.refreshKey,
     required this.state,
     required this.items,
     required this.empty,
@@ -244,6 +252,7 @@ class _PlaylistList extends StatelessWidget {
     final rows = items ?? const <LibraryPlaylist>[];
 
     return RefreshIndicator(
+      key: refreshKey,
       onRefresh: onRefresh,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),

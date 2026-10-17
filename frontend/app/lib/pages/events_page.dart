@@ -35,6 +35,9 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
   late final MyEventsStore _store;
   var _filter = EventFilter.current;
 
+  /// The list's pull-to-refresh, which the top bar's button runs.
+  final _refresh = GlobalKey<RefreshIndicatorState>();
+
   @override
   void initState() {
     super.initState();
@@ -69,7 +72,7 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const MainAppBar(),
+      appBar: MainAppBar(onRefresh: () => _refresh.currentState?.show()),
       body: Column(
         children: [
           FilterPills(
@@ -96,6 +99,7 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
                 final now = widget.now();
                 final events = state.data;
                 return _EventList(
+                  refreshKey: _refresh,
                   state: state,
                   items: events == null ? null : _filter.pick(events, now),
                   now: now,
@@ -117,6 +121,7 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
 /// The list under the pills, with its loading, error and empty states. Always
 /// scrollable, so pull-to-refresh works on an empty or failed list too.
 class _EventList extends StatelessWidget {
+  final Key refreshKey;
   final ListState<EventSummary> state;
 
   /// What to show; null until the first load succeeds.
@@ -126,6 +131,7 @@ class _EventList extends StatelessWidget {
   final Future<void> Function() onRefresh;
 
   const _EventList({
+    required this.refreshKey,
     required this.state,
     required this.items,
     required this.now,
@@ -153,6 +159,7 @@ class _EventList extends StatelessWidget {
         SectionPlaceholder.error(error, height: 96, onRetry: onRefresh),
     ];
     return RefreshIndicator(
+      key: refreshKey,
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),

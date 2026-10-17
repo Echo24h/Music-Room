@@ -10,8 +10,14 @@ import 'package:app/globals/app_router.dart';
 /// Each tab page puts it in its own Scaffold rather than MainShell owning one
 /// bar for all, so a page pushed inside a tab can have its own bar (with a
 /// back arrow) while the tabs stay.
+///
+/// A tab whose list can go stale passes [onRefresh] for a refresh button.
+/// Its list has pull-to-refresh too, but that is a touch gesture: a mouse
+/// (desktop, the noVNC phone) cannot pull.
 class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const MainAppBar({super.key});
+  final VoidCallback? onRefresh;
+
+  const MainAppBar({super.key, this.onRefresh});
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -24,6 +30,12 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
       titleSpacing: 8,
       title: const Align(alignment: Alignment.centerLeft, child: ProfileButton()),
       actions: [
+        if (onRefresh != null)
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Refresh',
+            onPressed: onRefresh,
+          ),
         IconButton(
           icon: const Icon(Icons.devices_rounded),
           tooltip: 'Delegation',

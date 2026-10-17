@@ -77,6 +77,12 @@ void main() {
     expect(find.widgetWithText(TextFormField, 'Zion'), findsOneWidget);
   });
 
+  testWidgets('offers to change the password', (tester) async {
+    await pumpPage(tester);
+
+    expect(find.widgetWithText(TextButton, 'Change password'), findsOneWidget);
+  });
+
   testWidgets('what the page loads and saves reaches the top bar', (tester) async {
     await pumpPage(tester);
     expect(currentUser.profile.value?.city, 'Zion');

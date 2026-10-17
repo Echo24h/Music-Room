@@ -125,6 +125,19 @@ void main() {
     expect(shown(tester), ['paused', 'live']);
   });
 
+  testWidgets('the top bar\'s Refresh reloads the list', (tester) async {
+    await pumpPage(tester);
+    expect(events.calls, 1);
+
+    events.events = [
+      ...all,
+      event('new', status: 'live', startsAt: at(15, 20), endsAt: at(15, 22)),
+    ];
+    await tap(tester, find.byTooltip('Refresh'));
+    expect(events.calls, 2);
+    expect(shown(tester), contains('new'));
+  });
+
   group('tapping an event opens its one screen, whatever its phase', () {
     testWidgets('current', (tester) async {
       await pumpPage(tester);

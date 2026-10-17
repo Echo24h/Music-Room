@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
@@ -18,6 +19,7 @@ import 'package:app/features/user/data/user_source.dart';
 import 'package:app/features/user/presentation/profile_error_messages.dart';
 import 'package:app/features/user/presentation/stores/current_user_store.dart';
 import 'package:app/features/user/presentation/stores/profile_store.dart';
+import 'package:app/globals/app_router.dart';
 
 /// The signed-in user's own profile: picture, details, and who may see each
 /// detail (subject V.1). Display name and email are shown but not editable:
@@ -281,6 +283,13 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
         _email,
         textAlign: TextAlign.center,
         style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+      ),
+      Center(
+        child: TextButton.icon(
+          onPressed: busy ? null : () => context.push(changePasswordRoute),
+          icon: const Icon(Icons.lock_reset),
+          label: const Text('Change password'),
+        ),
       ),
       FormGap.large,
       Text('About you', style: textTheme.titleMedium),

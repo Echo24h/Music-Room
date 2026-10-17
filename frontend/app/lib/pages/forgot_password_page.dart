@@ -17,8 +17,20 @@ import 'package:app/globals/app_router.dart';
 ///
 /// The first step always "succeeds": the server answers the same whether or
 /// not the address has an account, so the page can't tell and doesn't try.
+///
+/// With [email], the same page changes the password of the signed-in user
+/// (Profile, Change password). AuthService has no ChangePassword RPC, and the
+/// reset flow needs none: proving the inbox is enough, and it also gives an
+/// OAuth-only account, which has no current password to type, a first one.
+/// ResetPassword revokes every session, so the other devices are signed out;
+/// this one signs straight back in. A call that leaves with the old token in
+/// between and comes back rejected signs the user out: rare, and harmless,
+/// the new password is known.
 class ForgotPasswordPage extends StatefulWidget {
-  const ForgotPasswordPage({super.key});
+  /// The signed-in user's address; null on the signed-out reset page.
+  final String? email;
+
+  const ForgotPasswordPage({super.key, this.email});
 
   @override
   State<ForgotPasswordPage> createState() => _ForgotPasswordPageState();
@@ -33,6 +45,14 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
   final _confirm = TextEditingController();
 
   bool _codeSent = false;
+
+  bool get _changing => widget.email != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _email.text = widget.email ?? '';
+  }
 
   @override
   void dispose() {
@@ -68,7 +88,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
       return;
     }
     final store = context.read<SessionStore>();
-    await run(
+    final changed = await run(
       () => store.resetPassword(
         email: _email.text,
         code: _code.text,
@@ -76,27 +96,39 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
       ),
       message: (error) => authErrorMessage(error, AuthAction.resetPassword),
     );
+    // Signed out, the router moves on by itself once signed in. Changing,
+    // the user was signed in all along: nothing moves unless the page does.
+    if (changed && _changing && mounted) {
+      showInfo('Password changed.');
+      context.pop();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final email = _email.text.trim();
     return FormPage(
       formKey: _formKey,
+      appBar: _changing ? AppBar(title: const Text('Change password'), centerTitle: true) : null,
       children: [
         AppWordmark(
-          subtitle: _codeSent
-              ? 'If ${_email.text.trim()} has an account, a 6-digit code is on its way.'
-              : 'Enter your email and we will send you a code to reset your password.',
+          subtitle: switch ((_changing, _codeSent)) {
+            (true, false) => 'We will send a code to $email to set your new password.',
+            (true, true) => 'A 6-digit code is on its way to $email.',
+            (false, true) => 'If $email has an account, a 6-digit code is on its way.',
+            (false, false) => 'Enter your email and we will send you a code to reset your password.',
+          },
         ),
         FormGap.large,
         // Locked once the code is sent: the code is only valid for this address.
-        if (!_codeSent)
+        // Changing, it is the account's own and never asked.
+        if (!_codeSent && !_changing)
           EmailField(
             controller: _email,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _sendCode(),
           )
-        else ...[
+        else if (_codeSent) ...[
           AppTextField(
             controller: _code,
             label: 'Code',
@@ -138,8 +170,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
             child: const Text('Send a new code'),
           ),
         TextButton(
-          onPressed: busy ? null : () => context.go(loginRoute),
-          child: const Text('Back to sign in'),
+          onPressed: busy ? null : () => _changing ? context.pop() : context.go(loginRoute),
+          child: Text(_changing ? 'Cancel' : 'Back to sign in'),
         ),
       ],
     );

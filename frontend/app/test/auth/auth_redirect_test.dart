@@ -16,6 +16,7 @@ void main() {
       expect(authRedirect(const SignedOut(), homeRoute), loginRoute);
       expect(authRedirect(const SignedOut(), '/delegation'), loginRoute);
       expect(authRedirect(const SignedOut(), verifyEmailRoute), loginRoute);
+      expect(authRedirect(const SignedOut(), changePasswordRoute), loginRoute);
       expect(authRedirect(const SignedOut(), loginRoute), isNull);
     });
 
@@ -36,6 +37,7 @@ void main() {
       final session = signedIn(verified: true);
       expect(authRedirect(session, homeRoute), isNull);
       expect(authRedirect(session, '/delegation'), isNull);
+      expect(authRedirect(session, changePasswordRoute), isNull);
       expect(authRedirect(session, loginRoute), homeRoute);
       expect(authRedirect(session, verifyEmailRoute), homeRoute);
       expect(authRedirect(session, registerRoute), homeRoute);
