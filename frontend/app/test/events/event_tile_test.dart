@@ -80,7 +80,7 @@ void main() {
     });
   });
 
-  testWidgets("the leaf says the year when it is not this one", (tester) async {
+  testWidgets("the leaf says the year when it is not this one, before or after", (tester) async {
     Future<void> pumpRow(DateTime starts) => tester.pumpWidget(MaterialApp(
           home: Scaffold(
             body: EventTile(
@@ -99,6 +99,10 @@ void main() {
 
     await pumpRow(DateTime(2027, 1, 15, 20));
     expect(find.text("JAN '27"), findsOneWidget);
+
+    // A past year too: an event started last December that still runs.
+    await pumpRow(DateTime(2025, 12, 20, 20));
+    expect(find.text("DEC '25"), findsOneWidget);
 
     await pumpRow(DateTime(2026, 11, 2, 20));
     expect(find.text('NOV'), findsOneWidget);
