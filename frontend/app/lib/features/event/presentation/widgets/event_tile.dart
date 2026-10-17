@@ -90,7 +90,7 @@ class EventTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final private = event.visibility == EventVisibility.private;
     return ListTile(
-      leading: _DateLeaf(start: event.startsAt),
+      leading: _DateLeaf(start: event.startsAt, now: now),
       title: Text(event.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(when(event, now), maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: private ? const Icon(Icons.lock_outline, semanticLabel: 'Private') : null,
@@ -103,12 +103,14 @@ class EventTile extends StatelessWidget {
 }
 
 /// A 56 px calendar leaf: the start's month over its day, in soft colours (a
-/// list of them stays light; the subtitle says what is live). An event icon
-/// when there is no start.
+/// list of them stays light; the subtitle says what is live). The month says
+/// the year too ("JAN '27") when it is not this one. An event icon when there
+/// is no start.
 class _DateLeaf extends StatelessWidget {
   final DateTime? start;
+  final DateTime now;
 
-  const _DateLeaf({required this.start});
+  const _DateLeaf({required this.start, required this.now});
 
   @override
   Widget build(BuildContext context) {
@@ -127,7 +129,9 @@ class _DateLeaf extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  DateFormat('MMM').format(start).toUpperCase(),
+                  DateFormat(start.year == now.year ? 'MMM' : "MMM ''yy")
+                      .format(start)
+                      .toUpperCase(),
                   style: theme.textTheme.labelSmall?.copyWith(color: foreground),
                 ),
                 Text(

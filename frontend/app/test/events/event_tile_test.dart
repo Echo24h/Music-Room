@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/models/event/event_summary.dart';
@@ -77,5 +78,29 @@ void main() {
       expect(EventTile.slot(at(DateTime(2026, 12, 31, 21), const Duration(hours: 6)), now),
           '21:00 – 1 Jan 2027 03:00');
     });
+  });
+
+  testWidgets("the leaf says the year when it is not this one", (tester) async {
+    Future<void> pumpRow(DateTime starts) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: EventTile(
+              event: EventSummary(
+                publicId: 'y',
+                name: 'Y',
+                status: 'scheduled',
+                createdAt: now,
+                startsAt: starts,
+                endsAt: starts.add(const Duration(hours: 3)),
+              ),
+              now: now,
+            ),
+          ),
+        ));
+
+    await pumpRow(DateTime(2027, 1, 15, 20));
+    expect(find.text("JAN '27"), findsOneWidget);
+
+    await pumpRow(DateTime(2026, 11, 2, 20));
+    expect(find.text('NOV'), findsOneWidget);
   });
 }
