@@ -176,7 +176,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
         const SizedBox(height: 8),
         SegmentedButton<EventVisibility>(
           segments: [
-            for (final v in EventVisibility.values) ButtonSegment(value: v, label: Text(v.label)),
+            for (final v in EventVisibility.values) ButtonSegment(value: v, label: _Fit(v.label)),
           ],
           selected: {event.visibility},
           onSelectionChanged: manage
@@ -189,15 +189,18 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
         Text('Who can vote', style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
         SegmentedButton<VoteChoice>(
-          // Three labels on a phone: a check would wrap the last one.
-          showSelectedIcon: false,
+          // Three labels and a check on a phone: less padding, and a label that
+          // shrinks rather than wrap (_Fit).
+          style: SegmentedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+          ),
           segments: [
-            ButtonSegment(value: VoteChoice.everyone, label: Text(VoteChoice.everyone.label)),
-            ButtonSegment(value: VoteChoice.invited, label: Text(VoteChoice.invited.label)),
+            ButtonSegment(value: VoteChoice.everyone, label: _Fit(VoteChoice.everyone.label)),
+            ButtonSegment(value: VoteChoice.invited, label: _Fit(VoteChoice.invited.label)),
             // Its window is the event's own times: none, no window.
             ButtonSegment(
               value: VoteChoice.placeAndTime,
-              label: Text(VoteChoice.placeAndTime.label),
+              label: _Fit(VoteChoice.placeAndTime.label),
               enabled: window != null,
             ),
           ],
@@ -337,4 +340,15 @@ class _MemberTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A segment label on one line, a little smaller when it does not fit.
+class _Fit extends StatelessWidget {
+  final String text;
+
+  const _Fit(this.text);
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1));
 }

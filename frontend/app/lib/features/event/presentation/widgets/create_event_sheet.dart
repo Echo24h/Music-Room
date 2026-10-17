@@ -300,7 +300,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                 SegmentedButton<EventVisibility>(
                   segments: [
                     for (final v in EventVisibility.values)
-                      ButtonSegment(value: v, label: Text(v.label)),
+                      ButtonSegment(value: v, label: _Fit(v.label)),
                   ],
                   selected: {_visibility},
                   onSelectionChanged:
@@ -312,11 +312,14 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                 Text('Who can vote', style: theme.textTheme.titleSmall),
                 const SizedBox(height: 8),
                 SegmentedButton<VoteChoice>(
-                  // Three labels on a phone: a check would wrap the last one.
-                  showSelectedIcon: false,
+                  // Three labels and a check on a phone: less padding, and a label that
+                  // shrinks rather than wrap (_Fit).
+                  style: SegmentedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                  ),
                   segments: [
                     for (final v in VoteChoice.values)
-                      ButtonSegment(value: v, label: Text(v.label)),
+                      ButtonSegment(value: v, label: _Fit(v.label)),
                   ],
                   selected: {_vote},
                   onSelectionChanged: _busy
@@ -421,4 +424,15 @@ class _WhenRow extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A segment label on one line, a little smaller when it does not fit.
+class _Fit extends StatelessWidget {
+  final String text;
+
+  const _Fit(this.text);
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1));
 }
