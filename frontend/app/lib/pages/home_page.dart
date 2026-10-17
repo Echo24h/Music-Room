@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +14,7 @@ import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/pages/main_app_bar.dart';
+import 'package:app/pages/main_shell.dart';
 
 /// The first tab, where the app lands at launch and after signing in: the
 /// user's events, friends and recent playlists. Pull down to refresh.
@@ -41,10 +43,22 @@ class _HomePageState extends State<HomePage> {
       user.publicId,
       now: widget.now,
     )..start();
+    // Kept alive by the tabs: back on Home, what changed elsewhere (an event
+    // created, a playlist shared) shows. Null in tests without the shell.
+    _shownTab = context.read<ShownTab?>()?.index?..addListener(_onTabShown);
+  }
+
+  ValueListenable<int>? _shownTab;
+
+  void _onTabShown() {
+    if (_shownTab?.value == 0) {
+      _store.reload();
+    }
   }
 
   @override
   void dispose() {
+    _shownTab?.removeListener(_onTabShown);
     _store.stop();
     super.dispose();
   }

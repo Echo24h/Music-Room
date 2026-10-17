@@ -188,6 +188,22 @@ void main() {
       expect(playlists.calls.where((c) => c == 'library'), hasLength(1));
     });
 
+    testWidgets('back on Home, it reloads: what changed in another tab shows', (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+      Future<void> tapTab(String label) async {
+        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+        await tester.pumpAndSettle();
+      }
+
+      int homeLoads() => playlists.calls.where((c) => c == 'recentPlaylists').length;
+      final first = homeLoads();
+      await tapTab('Events');
+      expect(homeLoads(), first, reason: 'leaving Home loads nothing');
+      await tapTab('Home');
+      expect(homeLoads(), first + 1);
+    });
+
     testWidgets('the Events tab has two pills, Current selected', (tester) async {
       await pumpApp(tester);
       await signIn(tester);
