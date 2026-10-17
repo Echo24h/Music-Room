@@ -267,7 +267,7 @@ class _StartsBannerState extends State<_StartsBanner> {
         if (ends != null && !ends.isAfter(now)) {
           (background, foreground) = (scheme.errorContainer, scheme.onErrorContainer);
           // What happens next (EndOverdueEvents in the backend).
-          note = 'It goes on while music plays, and ends 15 min after it stops.';
+          note = 'It goes on while music plays, and ends as soon as it stops.';
         }
       case EventPhase.upcoming:
         // Every event has times (CreateEvent requires them).

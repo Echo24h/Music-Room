@@ -169,7 +169,7 @@ void main() {
           .color!;
       final scheme = Theme.of(tester.element(find.text('Past its end time'))).colorScheme;
       expect(bannerOf('Past its end time'), scheme.errorContainer);
-      expect(find.textContaining('ends 15 min after it stops'), findsOneWidget);
+      expect(find.textContaining('ends as soon as it stops'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       api.eventSummary = home.event('e1', status: 'live');

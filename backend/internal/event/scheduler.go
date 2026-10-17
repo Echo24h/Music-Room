@@ -56,12 +56,12 @@ func (s *Service) cancelAutoAdvance(eventID int64) {
 	}
 }
 
-// EndOverdueEvents termine les événements live ou paused dont l'heure de fin
-// prévue est passée et où rien ne joue -- ce que ferait EndEvent, sans
+// EndOverdueEvents termine les événements dont l'heure de fin prévue est
+// passée et où rien ne joue (lancés ou non) -- ce que ferait EndEvent, sans
 // attendre qu'un hôte appuie dessus -- et arrête leur minuteur. Une soirée
-// qui joue continue jusqu'à ce que l'hôte appuie sur End event. Sans ça, un événement que personne
-// ne termine reste "en cours" pour toujours dans les listes. Renvoie combien
-// ont été terminés.
+// qui joue continue jusqu'à ce que l'hôte appuie sur End event, ou que la
+// musique s'arrête. Sans ça, un événement que personne ne termine reste "en
+// cours" pour toujours dans les listes. Renvoie combien ont été terminés.
 func (s *Service) EndOverdueEvents(ctx context.Context) (int, error) {
 	ids, err := db.New(s.pool).EndOverdueEvents(ctx)
 	if err != nil {
@@ -106,7 +106,7 @@ func (s *Service) RunEventEnder(ctx context.Context, every time.Duration) {
 // backend les perd tous, et des morceaux peuvent jouer sans qu'aucun n'ait été
 // armé ici (le seed). Sans lui, l'événement resterait sur son morceau une fois
 // celui-ci fini (barre à 30/30) jusqu'à un Next manuel. Un morceau déjà
-// terminé passe au suivant tout de suite. Au démarrage, puis chaque minute
+// terminé passe au suivant tout de suite. Au démarrage, puis toutes les 10 s
 // (RunEventEnder). Renvoie le nombre de minuteurs armés.
 func (s *Service) RearmAutoAdvance(ctx context.Context) (int, error) {
 	rows, err := db.New(s.pool).ListPlayingEvents(ctx)
@@ -141,8 +141,8 @@ func (s *Service) autoAdvance(eventID int64) {
 	defer cancel()
 	if _, _, err := s.playNext(ctx, eventID, 0); err != nil {
 		// File vide (FailedPrecondition) : la radio s'est arrêtée proprement,
-		// c'est prévu. Le reste se voit dans les logs, et la vérification de
-		// chaque minute (RearmAutoAdvance) réessaiera.
+		// c'est prévu. Le reste se voit dans les logs, et la vérification
+		// suivante (RearmAutoAdvance, toutes les 10 s) réessaiera.
 		if status.Code(err) != codes.FailedPrecondition {
 			log.Printf("event: auto-advance of event %d failed: %v", eventID, err)
 		}

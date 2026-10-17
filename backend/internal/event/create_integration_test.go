@@ -102,10 +102,10 @@ func TestCreateEventStoresItsTimes(t *testing.T) {
 	}
 }
 
-// EndOverdueEvents: an event silent for 15 minutes past its planned end is
-// ended, started or not; one still within it, one with no planned end, one
-// past it whose music still plays, one that ended 5 minutes ago and one
-// whose music stopped just now are left alone.
+// EndOverdueEvents: an event past its planned end where nothing plays is
+// ended, started or not, and whether its music stopped long ago or just now;
+// one still within it, one with no planned end, and one past it whose music
+// still plays are left alone.
 func TestEndOverdueEvents(t *testing.T) {
 	ctx := context.Background()
 	queries := testQueries(t)
@@ -189,7 +189,7 @@ func TestEndOverdueEvents(t *testing.T) {
 	for id, want := range map[int64]db.EventStatus{
 		over: db.EventStatusEnded, neverStarted: db.EventStatusEnded,
 		running: db.EventStatusLive, undated: db.EventStatusLive, playing: db.EventStatusLive,
-		justOver: db.EventStatusLive, justStopped: db.EventStatusLive,
+		justOver: db.EventStatusEnded, justStopped: db.EventStatusEnded,
 	} {
 		if (want == db.EventStatusEnded) != slices.Contains(ended, id) {
 			t.Errorf("event %d: returned %v, want ended=%v", id, slices.Contains(ended, id), want == db.EventStatusEnded)

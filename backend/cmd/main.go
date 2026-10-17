@@ -235,13 +235,13 @@ func main() {
 	eventSvc := event.NewService(pool, eventRepo, deezerClient, fgaClient, liveUpdates)
 	// Events past their planned end are ended by the server, once now --
 	// before re-arming, so an event that is over is not restarted -- then
-	// every minute.
+	// every 10 s, so one past its end stops as soon as its music does.
 	if ended, err := eventSvc.EndOverdueEvents(ctx); err != nil {
 		log.Printf("event: could not end overdue events: %v", err)
 	} else {
 		log.Printf("event: ended %d event(s) past their planned end", ended)
 	}
-	go eventSvc.RunEventEnder(ctx, time.Minute)
+	go eventSvc.RunEventEnder(ctx, 10*time.Second)
 	// The sound comes from the host's phone: pause when they leave the page.
 	go eventSvc.RunSpeakerCheck(ctx, 2*time.Second)
 	// The auto-advance timers live in memory: arm again those a restart lost.
