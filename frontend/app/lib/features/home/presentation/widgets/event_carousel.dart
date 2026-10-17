@@ -102,57 +102,96 @@ class _EventCard extends StatelessWidget {
       EventPhase.upcoming => (scheme.secondary, scheme.primary),
       EventPhase.past => (scheme.outline, scheme.onSurfaceVariant),
     };
-    // White on every gradient: they are all mid-to-dark in both themes.
+    // White on every card: the gradients are mid-to-dark in both themes, and
+    // a cover gets a dark veil under the text.
     const onCard = Colors.white;
+    final cover = event.coverUrl;
+    final gradient = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [start, end],
+        ),
+      ),
+      // No song yet: a large faded note, so the card is not an empty block.
+      child: Align(
+        alignment: const Alignment(0.9, 0.2),
+        child:
+            Icon(Icons.music_note_rounded, size: 120, color: Colors.white.withValues(alpha: 0.14)),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Card(
         clipBehavior: Clip.antiAlias,
         margin: EdgeInsets.zero,
-        child: InkWell(
-          onTap: () async {
-            await context.push(eventPath(event.publicId));
-            onReturn?.call();
-          },
-          child: Ink(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [start, end],
-              ),
-            ),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    _PhaseChip(label: _label(phase)),
-                    const Spacer(),
-                    if (event.visibility == EventVisibility.private)
-                      const Icon(Icons.lock_outline,
-                          color: onCard, size: 20, semanticLabel: 'Private'),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // The song playing, or the next one: the event at a glance.
+            if (cover == null)
+              gradient
+            else
+              Image.network(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => gradient),
+            // The text stays readable on any picture.
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.15),
+                    Colors.black.withValues(alpha: cover == null ? 0.15 : 0.7),
                   ],
                 ),
-                const Spacer(),
-                Text(
-                  event.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.headlineSmall
-                      ?.copyWith(color: onCard, fontWeight: FontWeight.bold),
-                ),
-                if (event.description case final description?)
-                  Text(
-                    description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: onCard),
-                  ),
-              ],
+              ),
             ),
-          ),
+            Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: () async {
+                  await context.push(eventPath(event.publicId));
+                  onReturn?.call();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          _PhaseChip(label: _label(phase)),
+                          const Spacer(),
+                          if (event.viewerIsHost)
+                            const Icon(Icons.star_outline_rounded,
+                                color: onCard, size: 20, semanticLabel: 'You host it'),
+                          if (event.visibility == EventVisibility.private)
+                            const Icon(Icons.lock_outline,
+                                color: onCard, size: 20, semanticLabel: 'Private'),
+                        ],
+                      ),
+                      const Spacer(),
+                      Text(
+                        event.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.headlineSmall
+                            ?.copyWith(color: onCard, fontWeight: FontWeight.bold),
+                      ),
+                      if (event.description case final description?)
+                        Text(
+                          description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(color: onCard),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

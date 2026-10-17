@@ -31,6 +31,7 @@ extension MusicEventDTOMapping on MusicEventDTO {
             : null,
         viewerIsHost: viewerIsHost,
         viewerIsMember: viewerIsMember,
+        coverUrl: coverUrl.isEmpty ? null : coverUrl,
       );
 }
 

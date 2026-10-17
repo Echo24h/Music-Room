@@ -253,8 +253,8 @@ func (s *Service) GetMusicEvent(ctx context.Context, req *pb.GetMusicEventReques
 	return &pb.GetMusicEventResponse{Event: dto}, nil
 }
 
-// fillPlayback sets MusicEventDTO.playback for events a list or an info page
-// shows: one query for all of them.
+// fillPlayback sets MusicEventDTO.playback and cover_url for events a list
+// or an info page shows: one query each for all of them.
 func (s *Service) fillPlayback(ctx context.Context, events []*pb.MusicEventDTO) error {
 	ids := make([]int64, len(events))
 	for i, e := range events {
@@ -268,8 +268,17 @@ func (s *Service) fillPlayback(ctx context.Context, events []*pb.MusicEventDTO) 
 	for _, row := range rows {
 		byEvent[row.EventID] = row
 	}
+	covers, err := db.New(s.pool).GetEventCovers(ctx, ids)
+	if err != nil {
+		return databaseError(err)
+	}
+	coverOf := make(map[int64]string, len(covers))
+	for _, row := range covers {
+		coverOf[row.EventID] = row.CoverUrl
+	}
 	for _, e := range events {
 		e.Playback = playbackLabel(byEvent[e.GetId()])
+		e.CoverUrl = coverOf[e.GetId()]
 	}
 	return nil
 }

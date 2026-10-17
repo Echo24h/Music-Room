@@ -44,6 +44,10 @@ message MusicEventDTO {
   // Whether the caller hosts it or was invited to it: Home shows these. Set
   // by GetMusicEvents; false in other answers.
   bool viewer_is_member = 21;
+  // A picture for the event's card: the cover of the song playing, else of
+  // the next one. Empty when there is none. Set by GetMusicEvents and
+  // GetMusicEvent.
+  string cover_url = 22;
 }
 
 // A member of an event: the host, or a user invited to a private event so

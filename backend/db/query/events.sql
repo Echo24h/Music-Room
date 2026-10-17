@@ -505,6 +505,27 @@ WHERE NOT p.is_paused
 
 -- What each listed event's player is doing, for MusicEventDTO.playback: an
 -- event with no row here (never started) is idle, like one whose queue ran dry.
+-- A picture for each event's card: the cover of the song playing, else of
+-- the one that plays next (most votes first, as GetNextQueuedEntry); empty
+-- when neither has one.
+-- name: GetEventCovers :many
+SELECT e.id AS event_id,
+       COALESCE(
+           (SELECT s.cover_url
+            FROM event_playback_states p
+            JOIN event_queue_entries q ON q.id = p.current_entry_id
+            JOIN songs s ON s.id = q.song_id
+            WHERE p.event_id = e.id),
+           (SELECT s.cover_url
+            FROM event_queue_entries q
+            JOIN songs s ON s.id = q.song_id
+            WHERE q.event_id = e.id AND q.status = 'queued' AND s.cover_url IS NOT NULL
+            ORDER BY q.vote_count DESC, q.score_reached_at
+            LIMIT 1),
+           '')::text AS cover_url
+FROM events e
+WHERE e.id = ANY(sqlc.arg('event_ids')::BIGINT[]);
+
 -- name: GetEventPlaybackSummaries :many
 SELECT event_id, (current_entry_id IS NOT NULL)::boolean AS has_song, is_paused
 FROM event_playback_states

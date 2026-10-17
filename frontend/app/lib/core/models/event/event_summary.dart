@@ -41,6 +41,10 @@ class EventSummary {
   /// only these.
   final bool viewerIsMember;
 
+  /// The cover of the song playing, else of the next one: the Home card's
+  /// picture. Null when there is none.
+  final String? coverUrl;
+
   const EventSummary({
     required this.publicId,
     required this.name,
@@ -54,6 +58,7 @@ class EventSummary {
     this.venue,
     this.viewerIsHost = false,
     this.viewerIsMember = false,
+    this.coverUrl,
   });
 
 
@@ -93,11 +98,12 @@ class EventSummary {
       other.voteLicense == voteLicense &&
       other.venue == venue &&
       other.viewerIsHost == viewerIsHost &&
-      other.viewerIsMember == viewerIsMember;
+      other.viewerIsMember == viewerIsMember &&
+      other.coverUrl == coverUrl;
 
   @override
   int get hashCode => Object.hash(publicId, name, description, status, startsAt, endsAt,
-      createdAt, visibility, voteLicense, venue, viewerIsHost, viewerIsMember);
+      createdAt, visibility, voteLicense, venue, viewerIsHost, viewerIsMember, coverUrl);
 }
 
 /// Events in carousel order: [past] (oldest first), [current], [upcoming]
