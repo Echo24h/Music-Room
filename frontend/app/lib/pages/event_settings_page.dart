@@ -16,7 +16,7 @@ import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/stores/event_settings_store.dart';
 import 'package:app/features/event/presentation/widgets/venue_map.dart';
-import 'package:app/features/event/presentation/widgets/venue_picker_sheet.dart';
+import 'package:app/features/event/presentation/widgets/venue_editor.dart';
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/globals/app_router.dart';
 
@@ -52,6 +52,13 @@ class EventSettingsPage extends StatefulWidget {
 class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<EventSettingsPage> {
   late final EventSettingsStore _store;
   late final String _userPublicId;
+  late final PositionSource _positions = widget.positions ?? platformPositionSource();
+
+  /// Place & time picked, or its venue edited, and not saved yet: the venue
+  /// as it stands in the editor (null while its coordinates are not a
+  /// place). [_placing] false: nothing pending.
+  bool _placing = false;
+  EventVenue? _draft;
 
   @override
   void initState() {
@@ -94,22 +101,17 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     }
   }
 
-  /// The venue of a place-and-time event: picked on a map, then saved with
-  /// the event's own times as the window.
-  Future<void> _pickVenue(EventSummary event) async {
-    final venue = await showModalBottomSheet<EventVenue>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => VenuePickerSheet(
-        initial: event.venue,
-        positions: widget.positions ?? platformPositionSource(),
-        showMap: widget.showMap,
-      ),
-    );
-    if (venue != null) {
-      await run(() => _store.setPlaceAndTime(venue), message: _errorMessage);
+  /// Saves the venue in the editor, with the event's own times as the
+  /// window; the licence becomes Place & time if it was not.
+  Future<void> _savePlace(EventVenue venue) async {
+    if (await run(() => _store.setPlaceAndTime(venue), message: _errorMessage) && mounted) {
+      setState(() => _placing = false);
     }
+  }
+
+  void _setLicense(VoteLicense license) {
+    setState(() => _placing = false);
+    run(() => _store.setVoteLicense(license), message: _errorMessage);
   }
 
   Future<void> _end(String name) async {
@@ -163,7 +165,10 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     final theme = Theme.of(context);
     final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final manage = _store.canManage && !busy;
-    final vote = VoteChoice.fromWire(event.voteLicense);
+    final saved = VoteChoice.fromWire(event.voteLicense);
+    // Shown as chosen while its venue is being set, before it is saved.
+    final vote = _placing ? VoteChoice.placeAndTime : saved;
+    final venue = _placing ? _draft : event.venue;
     final window = voteWindowFor(event.startsAt, event.endsAt);
     final members = _store.members.value.data;
     return ListView(
@@ -207,11 +212,12 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
           selected: {vote},
           onSelectionChanged: manage
               ? (picked) => switch (picked.single) {
-                    VoteChoice.everyone => run(() => _store.setVoteLicense(VoteLicense.everyone),
-                        message: _errorMessage),
-                    VoteChoice.invited => run(() => _store.setVoteLicense(VoteLicense.invitedOnly),
-                        message: _errorMessage),
-                    VoteChoice.placeAndTime => _pickVenue(event),
+                    VoteChoice.everyone => _setLicense(VoteLicense.everyone),
+                    VoteChoice.invited => _setLicense(VoteLicense.invitedOnly),
+                    VoteChoice.placeAndTime => setState(() {
+                        _placing = true;
+                        _draft = event.venue ?? defaultVenue;
+                      }),
                   }
               : null,
         ),
@@ -220,33 +226,43 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
           switch (vote) {
             VoteChoice.everyone => VoteLicense.everyone.description,
             VoteChoice.invited => VoteLicense.invitedOnly.description,
-            VoteChoice.placeAndTime => placeAndTimeText(event.venue, event.startsAt, event.endsAt),
+            VoteChoice.placeAndTime => placeAndTimeText(venue, event.startsAt, event.endsAt),
           },
           style: hint,
         ),
-        // Where that is, on a map: still, and a tap changes it.
-        if (vote == VoteChoice.placeAndTime && event.venue != null && widget.showMap) ...[
+        // Where that is: the host edits it right here, and saves it; the
+        // others see it on a map.
+        if (vote == VoteChoice.placeAndTime && _store.canManage) ...[
+          const SizedBox(height: 12),
+          VenueEditor(
+            // A saved venue starts the editor over from it.
+            key: ValueKey(event.venue),
+            initial: event.venue ?? defaultVenue,
+            positions: _positions,
+            showMap: widget.showMap,
+            enabled: !busy,
+            onChanged: (edited) => setState(() {
+              _placing = true;
+              _draft = edited;
+            }),
+          ),
+          if (_placing) ...[
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: busy || _draft == null ? null : () => _savePlace(_draft!),
+              child: const Text('Save the place'),
+            ),
+          ],
+        ] else if (vote == VoteChoice.placeAndTime && event.venue != null && widget.showMap) ...[
           const SizedBox(height: 8),
           VenueMap(
-            // A new venue, a new map: its center is only read once.
             key: ValueKey(event.venue),
             point: LatLng(event.venue!.latitude, event.venue!.longitude),
             radiusMeters: event.venue!.radiusMeters,
             height: 160,
             interactive: false,
-            onTap: manage ? (_) => _pickVenue(event) : null,
           ),
-        ],
-        if (vote == VoteChoice.placeAndTime && _store.canManage)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: busy ? null : () => _pickVenue(event),
-              icon: const Icon(Icons.edit_location_alt_outlined),
-              label: const Text('Change the place'),
-            ),
-          )
-        else if (window == null) ...[
+        ] else if (window == null) ...[
           const SizedBox(height: 4),
           Text("Place & time needs the event's start and end times.", style: hint),
         ],

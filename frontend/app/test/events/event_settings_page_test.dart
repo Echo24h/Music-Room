@@ -214,24 +214,27 @@ void main() {
           venue: venue,
         );
 
-    testWidgets('the host places it, and the window is the event\'s hours', (tester) async {
+    testWidgets('the host places it on the page, saves, and the window is the event\'s hours',
+        (tester) async {
       api.eventSummary = timed();
       positions.position = (latitude: 46.5374, longitude: 6.589);
       await pumpPage(tester, [member('u-1', 'owner')]);
 
       await tester.tap(find.text('Place & time'));
       await tester.pumpAndSettle();
+      expect(api.placeAndTime, isNull, reason: 'nothing saved before Save');
       await tester.tap(find.text('Use my position'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('1 km'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save'));
+      await tester.tap(find.text('Save the place'));
       await tester.pumpAndSettle();
 
       final sent = api.placeAndTime!;
       expect(sent.venue, (latitude: 46.5374, longitude: 6.589, radiusMeters: 1000));
       expect(sent.window, (start: '18:00', end: '21:00', timezone: 'UTC'));
       expect(find.textContaining('within 1 km of the venue'), findsOneWidget);
+      expect(find.text('Save the place'), findsNothing, reason: 'saved');
     });
 
     testWidgets('coordinates can be typed, and nonsense is refused', (tester) async {
@@ -243,11 +246,16 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'Latitude'), '95');
       await tester.pump();
       expect(find.text('Latitude -90 to 90, longitude -180 to 180.'), findsOneWidget);
+      expect(
+          tester
+              .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save the place'))
+              .onPressed,
+          isNull);
 
       await tester.enterText(find.widgetWithText(TextField, 'Latitude'), '43.2965');
       await tester.enterText(find.widgetWithText(TextField, 'Longitude'), '5.3698');
       await tester.pump();
-      await tester.tap(find.text('Save'));
+      await tester.tap(find.text('Save the place'));
       await tester.pumpAndSettle();
 
       expect(api.placeAndTime!.venue.latitude, 43.2965);
@@ -263,10 +271,23 @@ void main() {
       await tester.tap(find.text('Use my position'));
       await tester.pumpAndSettle();
       expect(find.text('Your position is not available.'), findsOneWidget);
-      await tester.tap(find.text('Save'));
+      await tester.tap(find.text('Save the place'));
       await tester.pumpAndSettle();
 
       expect(api.placeAndTime, isNotNull);
+    });
+
+    testWidgets('leaving Place & time before saving changes only the licence', (tester) async {
+      api.eventSummary = timed();
+      await pumpPage(tester, [member('u-1', 'owner')]);
+      await tester.tap(find.text('Place & time'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Invited').first);
+      await tester.pumpAndSettle();
+
+      expect(api.placeAndTime, isNull);
+      expect(api.calls, ['license invited_only']);
+      expect(find.text('Latitude'), findsNothing);
     });
 
     testWidgets('an event with no times cannot use it', (tester) async {
@@ -275,7 +296,7 @@ void main() {
       expect(find.text("Place & time needs the event's start and end times."), findsOneWidget);
       await tester.tap(find.text('Place & time'));
       await tester.pumpAndSettle();
-      expect(find.text('Where votes count from'), findsNothing);
+      expect(find.text('Latitude'), findsNothing);
     });
   });
 }

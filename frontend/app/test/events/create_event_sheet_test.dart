@@ -63,14 +63,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Place & time asks where, and the event is created there', (tester) async {
+  testWidgets('Place & time asks where on the same page, and the event is created there',
+      (tester) async {
     positions.position = (latitude: 46.5374, longitude: 6.589);
     await pumpSheet(tester);
 
     await tap(tester, find.text('Place & time'));
+    expect(find.text('New event'), findsOneWidget, reason: 'no other page');
     await tap(tester, find.text('Use my position'));
     await tap(tester, find.text('100 m'));
-    await tap(tester, find.text('Save'));
     expect(find.textContaining('within 100 m of the venue'), findsOneWidget);
 
     await tap(tester, find.text('Create'));
@@ -80,17 +81,29 @@ void main() {
     expect(sent!.endsAt.difference(sent!.startsAt), const Duration(hours: 3));
   });
 
-  testWidgets('closing the place picker keeps the licence as it was', (tester) async {
+  testWidgets('Place & time starts from a default venue; leaving it sends none', (tester) async {
     await pumpSheet(tester);
 
     await tap(tester, find.text('Place & time'));
-    expect(find.text('Where votes count from'), findsOneWidget);
-    Navigator.of(tester.element(find.text('Where votes count from'))).pop();
-    await tester.pumpAndSettle();
+    expect(find.text('Latitude'), findsOneWidget);
+    await tap(tester, find.text('Everyone'));
+    expect(find.text('Latitude'), findsNothing);
     await tap(tester, find.text('Create'));
 
     expect(sent!.venue, isNull);
     expect(sent!.voteLicense, VoteLicense.everyone);
+  });
+
+  testWidgets('nonsense coordinates hold the creation back', (tester) async {
+    await pumpSheet(tester);
+
+    await tap(tester, find.text('Place & time'));
+    await tester.enterText(find.widgetWithText(TextField, 'Latitude'), '95');
+    await tester.pump();
+    await tap(tester, find.text('Create'));
+
+    expect(sent, isNull);
+    expect(find.text('Fix the coordinates of the venue.'), findsOneWidget);
   });
 
   testWidgets('Invited sends the invited-only licence and no place', (tester) async {

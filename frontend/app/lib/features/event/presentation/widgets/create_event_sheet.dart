@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:latlong2/latlong.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
-import 'package:app/features/event/presentation/widgets/venue_map.dart';
-import 'package:app/features/event/presentation/widgets/venue_picker_sheet.dart';
+import 'package:app/features/event/presentation/widgets/venue_editor.dart';
 
 /// What creates the event: MyEventsStore.create, passed in so the sheet does
 /// not depend on the store.
@@ -84,6 +82,9 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
 
   /// Where votes count from, under [VoteChoice.placeAndTime].
   EventVenue? _venue;
+
+  /// Asked once, kept for the page's life: the editor's "Use my position".
+  late final PositionSource _positions = widget.positions ?? platformPositionSource();
 
   late DateTime _start;
   late DateTime _end;
@@ -163,27 +164,6 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
     return null;
   }
 
-  /// Where votes count from: Place & time is chosen once a venue is.
-  Future<void> _pickVenue() async {
-    final venue = await showModalBottomSheet<EventVenue>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => VenuePickerSheet(
-        initial: _venue,
-        positions: widget.positions ?? platformPositionSource(),
-        showMap: widget.showMap,
-      ),
-    );
-    if (venue != null && mounted) {
-      setState(() {
-        _venue = venue;
-        _vote = VoteChoice.placeAndTime;
-        _error = null;
-      });
-    }
-  }
-
   Future<void> _submit() async {
     final timesError = _checkTimes();
     final valid = _formKey.currentState!.validate();
@@ -192,7 +172,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
       return;
     }
     if (_vote == VoteChoice.placeAndTime && _venue == null) {
-      setState(() => _error = 'Pick where votes count from.');
+      setState(() => _error = 'Fix the coordinates of the venue.');
       return;
     }
     setState(() {
@@ -324,9 +304,13 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                   selected: {_vote},
                   onSelectionChanged: _busy
                       ? null
-                      : (picked) => picked.single == VoteChoice.placeAndTime
-                          ? _pickVenue()
-                          : setState(() => _vote = picked.single),
+                      : (picked) => setState(() {
+                            _vote = picked.single;
+                            _error = null;
+                            if (_vote == VoteChoice.placeAndTime) {
+                              _venue ??= defaultVenue;
+                            }
+                          }),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -337,25 +321,15 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                   },
                   style: hint,
                 ),
-                if (_vote == VoteChoice.placeAndTime && _venue != null) ...[
-                  if (widget.showMap) ...[
-                    const SizedBox(height: 8),
-                    VenueMap(
-                      key: ValueKey(_venue),
-                      point: LatLng(_venue!.latitude, _venue!.longitude),
-                      radiusMeters: _venue!.radiusMeters,
-                      height: 140,
-                      interactive: false,
-                      onTap: _busy ? null : (_) => _pickVenue(),
-                    ),
-                  ],
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _busy ? null : _pickVenue,
-                      icon: const Icon(Icons.edit_location_alt_outlined),
-                      label: const Text('Change the place'),
-                    ),
+                // Where votes count from, right here.
+                if (_vote == VoteChoice.placeAndTime) ...[
+                  const SizedBox(height: 12),
+                  VenueEditor(
+                    initial: _venue ?? defaultVenue,
+                    positions: _positions,
+                    showMap: widget.showMap,
+                    enabled: !_busy,
+                    onChanged: (venue) => setState(() => _venue = venue),
                   ),
                 ],
                 if (error != null) ...[
@@ -390,6 +364,14 @@ class _WhenRow extends StatelessWidget {
   final VoidCallback? onDate;
   final VoidCallback? onTime;
 
+  /// Smaller than the app's buttons: two rows of them, under the name.
+  static final _compact = OutlinedButton.styleFrom(
+    minimumSize: const Size(0, 36),
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    visualDensity: VisualDensity.compact,
+    textStyle: const TextStyle(fontSize: 13),
+  );
+
   const _WhenRow({
     required this.label,
     required this.keyPrefix,
@@ -409,16 +391,18 @@ class _WhenRow extends StatelessWidget {
         Expanded(
           child: OutlinedButton.icon(
             key: Key('$keyPrefix-date'),
+            style: _compact,
             onPressed: onDate,
-            icon: const Icon(Icons.calendar_today, size: 18),
+            icon: const Icon(Icons.calendar_today, size: 16),
             label: Text(DateFormat('EEE d MMM y').format(at)),
           ),
         ),
         const SizedBox(width: 8),
         OutlinedButton.icon(
           key: Key('$keyPrefix-time'),
+          style: _compact,
           onPressed: onTime,
-          icon: const Icon(Icons.schedule, size: 18),
+          icon: const Icon(Icons.schedule, size: 16),
           label: Text(DateFormat('HH:mm').format(at)),
         ),
       ],
