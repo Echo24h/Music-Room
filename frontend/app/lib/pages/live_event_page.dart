@@ -255,6 +255,7 @@ class _StartsBannerState extends State<_StartsBanner> {
     // Blue while it is to come or on time; the warning colour once it runs
     // past its end; grey once over.
     var (background, foreground) = (scheme.primaryContainer, scheme.onPrimaryContainer);
+    String? note;
     switch (event.phaseAt(now)) {
       case EventPhase.current:
         title = switch (ends) {
@@ -265,6 +266,8 @@ class _StartsBannerState extends State<_StartsBanner> {
         };
         if (ends != null && !ends.isAfter(now)) {
           (background, foreground) = (scheme.errorContainer, scheme.onErrorContainer);
+          // What happens next (EndOverdueEvents in the backend).
+          note = 'It goes on while music plays, and ends 15 min after it stops.';
         }
       case EventPhase.upcoming:
         // Every event has times (CreateEvent requires them).
@@ -282,7 +285,7 @@ class _StartsBannerState extends State<_StartsBanner> {
         leading: Icon(Icons.schedule, color: foreground),
         title: Text(title, style: TextStyle(color: foreground)),
         subtitle: Text(
-          EventTile.dates(event, now),
+          [EventTile.dates(event, now), if (note != null) note].join('\n'),
           style: TextStyle(color: foreground),
         ),
       ),
