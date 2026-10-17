@@ -9,6 +9,7 @@ import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/core/widgets/search_field.dart';
+import 'package:app/core/widgets/track_tile.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/event/presentation/widgets/event_player.dart';
 import 'package:app/globals/app_router.dart';
@@ -410,16 +411,10 @@ class VoteTile extends StatelessWidget {
     final theme = Theme.of(context);
     final voted = entry.viewerHasVoted;
     final votes = entry.voteCount;
-    return ListTile(
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: SizedBox.square(
-          dimension: 48,
-          child: PlaylistCover(url: entry.track.coverUrl, iconSize: 24),
-        ),
-      ),
-      title: Text(entry.track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(entry.track.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+    return TrackTile(
+      title: entry.track.title,
+      artist: entry.track.artist,
+      coverUrl: entry.track.coverUrl,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

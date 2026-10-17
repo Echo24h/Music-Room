@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/sources/source_state.dart';
-import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/core/widgets/search_field.dart';
+import 'package:app/core/widgets/track_tile.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
 import 'package:app/features/music/song/presentation/stores/song_search_store.dart';
 
@@ -297,16 +297,10 @@ class _ResultTile extends StatelessWidget {
       );
       trailing = label == null ? add : Row(mainAxisSize: MainAxisSize.min, children: [label, add]);
     }
-    return ListTile(
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: SizedBox.square(
-          dimension: 48,
-          child: PlaylistCover(url: track.coverUrl, iconSize: 24),
-        ),
-      ),
-      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+    return TrackTile(
+      title: track.title,
+      artist: track.artist,
+      coverUrl: track.coverUrl,
       trailing: trailing,
     );
   }

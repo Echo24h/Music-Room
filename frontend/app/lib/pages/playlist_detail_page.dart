@@ -10,6 +10,7 @@ import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
+import 'package:app/core/widgets/track_tile.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/presentation/widgets/event_info.dart';
@@ -412,23 +413,13 @@ class _SongTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final track = entry.track;
-    return ListTile(
-      // The song playing is highlighted.
+    return TrackTile(
+      title: track.title,
+      artist: track.artist,
+      duration: track.duration,
+      coverUrl: track.coverUrl,
       selected: sameSong(context.select<SongPlayer, EventTrack?>((p) => p.current), track),
       onTap: canPlay(track) ? onPlay : null,
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: SizedBox.square(
-          dimension: 48,
-          child: PlaylistCover(url: track.coverUrl, iconSize: 24),
-        ),
-      ),
-      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${track.artist} · ${_clock(track.duration)}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
       trailing: canEdit
           ? ReorderableDragStartListener(
               index: index,
@@ -462,9 +453,3 @@ class _RemoveBackground extends StatelessWidget {
   }
 }
 
-
-/// m:ss.
-String _clock(Duration d) {
-  final seconds = d.inSeconds;
-  return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-}
