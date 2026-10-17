@@ -7,6 +7,7 @@ import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
+import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -238,7 +239,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
           final playlist = details.data;
           if (playlist == null) {
             return details.hasError
-                ? _LoadFailed(onRetry: _store.refresh)
+                ? LoadFailedView(
+                    message: "Couldn't load this playlist.",
+                    onRetry: _store.refresh,
+                  )
                 : const Center(child: CircularProgressIndicator());
           }
           return _songList(playlist, _store.songs.value.data ?? const [], _store.canEdit.value);
@@ -469,25 +473,6 @@ class _RemoveBackground extends StatelessWidget {
   }
 }
 
-class _LoadFailed extends StatelessWidget {
-  final Future<void> Function() onRetry;
-
-  const _LoadFailed({required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text("Couldn't load this playlist."),
-          const SizedBox(height: 8),
-          TextButton(onPressed: onRetry, child: const Text('Retry')),
-        ],
-      ),
-    );
-  }
-}
 
 /// m:ss.
 String _clock(Duration d) {

@@ -11,6 +11,7 @@ import 'package:app/core/validation/validators.dart';
 import 'package:app/core/widgets/app_text_field.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/form_page.dart';
+import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/loading_button.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -248,9 +249,11 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
             if (profile != null)
               ..._form(profile)
             else if (state.error != null)
-              _LoadFailed(
+              LoadFailedView(
                 message: profileErrorMessage(state.error!, ProfileAction.load),
                 onRetry: _store.reload,
+                retryLabel: 'Try again',
+                buttonType: RetryButtonType.outlined,
               )
             else
               const Center(child: CircularProgressIndicator()),
@@ -491,20 +494,3 @@ class _VisibilityRow extends StatelessWidget {
   }
 }
 
-class _LoadFailed extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-
-  const _LoadFailed({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(message, textAlign: TextAlign.center),
-        FormGap.field,
-        OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
-      ],
-    );
-  }
-}

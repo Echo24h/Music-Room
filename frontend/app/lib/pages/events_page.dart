@@ -10,7 +10,7 @@ import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/stores/my_events_store.dart';
 import 'package:app/features/event/presentation/widgets/create_event_sheet.dart';
 import 'package:app/features/event/presentation/widgets/event_tile.dart';
-import 'package:app/features/home/presentation/widgets/home_section.dart';
+import 'package:app/core/widgets/section_placeholder.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/pages/main_app_bar.dart';
 import 'package:app/pages/main_shell.dart';

@@ -10,6 +10,7 @@ import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -115,24 +116,14 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
   }
 
   Future<void> _end(String name) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('End $name?'),
-        content: const Text('The music stops for everyone and it leaves the lists. '
-            'This cannot be undone.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('End'),
-          ),
-        ],
-      ),
+    final sure = await showConfirmDialog(
+      context,
+      title: 'End $name?',
+      content: 'The music stops for everyone and it leaves the lists. '
+          'This cannot be undone.',
+      confirmLabel: 'End',
     );
-    if ((sure ?? false) && await run(_store.end, message: _errorMessage) && mounted) {
+    if (sure && await run(_store.end, message: _errorMessage) && mounted) {
       // Opened from its page, which closes too; reached directly (a link),
       // the events list is what is left.
       context.canPop() ? context.pop(true) : context.go(eventsRoute);

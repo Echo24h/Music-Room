@@ -11,7 +11,7 @@ import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/search_field.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
-import 'package:app/features/home/presentation/widgets/home_section.dart';
+import 'package:app/core/widgets/section_placeholder.dart';
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/features/user/presentation/stores/friends_store.dart';
 import 'package:app/globals/app_router.dart';

@@ -9,6 +9,7 @@ import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_audio_output.dart';
@@ -232,7 +233,11 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
         // player's buttons.
         if (!playback.hasData) {
           return playback.hasError
-              ? _LoadFailed(onRetry: _store.refresh)
+              ? LoadFailedView(
+                  message: 'This event could not be loaded.',
+                  onRetry: _store.refresh,
+                  buttonType: RetryButtonType.tonal,
+                )
               : const Center(child: CircularProgressIndicator());
         }
         return VoteView(
@@ -329,22 +334,3 @@ class _StartsBannerState extends State<_StartsBanner> {
   }
 }
 
-class _LoadFailed extends StatelessWidget {
-  final Future<void> Function() onRetry;
-
-  const _LoadFailed({required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('This event could not be loaded.'),
-          const SizedBox(height: 12),
-          FilledButton.tonal(onPressed: onRetry, child: const Text('Retry')),
-        ],
-      ),
-    );
-  }
-}

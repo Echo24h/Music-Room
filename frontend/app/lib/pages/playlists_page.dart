@@ -7,7 +7,7 @@ import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/filter_pills.dart';
 import 'package:app/core/widgets/search_field.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
-import 'package:app/features/home/presentation/widgets/home_section.dart';
+import 'package:app/core/widgets/section_placeholder.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/playlist/presentation/stores/library_store.dart';
 import 'package:app/features/music/playlist/presentation/widgets/create_playlist_sheet.dart';

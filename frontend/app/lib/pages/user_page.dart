@@ -7,6 +7,8 @@ import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/user/relationship.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/confirm_dialog.dart';
+import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/user/data/user_source.dart';
@@ -76,11 +78,12 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
   }
 
   Future<void> _removeFriend(String name) async {
-    final sure = await _confirm(
+    final sure = await showConfirmDialog(
+      context,
       title: 'Remove $name as a friend?',
-      body: 'They will no longer see what you share with friends, and any control over '
+      content: 'They will no longer see what you share with friends, and any control over '
           'music you gave each other is taken back.',
-      action: 'Remove',
+      confirmLabel: 'Remove',
     );
     if (sure) {
       await _do(_Action.remove, _store.removeFriend);
@@ -89,48 +92,19 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
 
   Future<void> _block(String? name) async {
     final who = name ?? 'this user';
-    final sure = await _confirm(
+    final sure = await showConfirmDialog(
+      context,
       title: 'Block $who?',
-      body: 'You will stop being friends, any pending friend request is cancelled, and any '
+      content: 'You will stop being friends, any pending friend request is cancelled, and any '
           'control over music you gave each other is taken back. Neither of you will see '
           'the other\'s profile, and they cannot send you requests or invitations.',
-      action: 'Block',
+      confirmLabel: 'Block',
     );
     if (sure) {
       await _do(_Action.block, _store.block);
     }
   }
 
-  /// The "are you sure?" step: true only on an explicit yes.
-  Future<bool> _confirm({
-    required String title,
-    required String body,
-    required String action,
-  }) async {
-    final scheme = Theme.of(context).colorScheme;
-    final answer = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: scheme.error,
-              foregroundColor: scheme.onError,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(action),
-          ),
-        ],
-      ),
-    );
-    return answer ?? false;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -145,7 +119,11 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
         return Scaffold(
           appBar: AppBar(title: Text(name ?? 'Profile')),
           body: switch (relationship) {
-            null when relationshipState.hasError => _LoadFailed(onRetry: _store.refresh),
+            null when relationshipState.hasError => LoadFailedView(
+              message: 'This profile could not be loaded.',
+              onRetry: _store.refresh,
+              buttonType: RetryButtonType.tonal,
+            ),
             null => const Center(child: CircularProgressIndicator()),
             final relationship => RefreshIndicator(
                 onRefresh: _store.refresh,
@@ -466,22 +444,3 @@ class _Note extends StatelessWidget {
       );
 }
 
-class _LoadFailed extends StatelessWidget {
-  final Future<void> Function() onRetry;
-
-  const _LoadFailed({required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('This profile could not be loaded.'),
-          const SizedBox(height: 12),
-          FilledButton.tonal(onPressed: onRetry, child: const Text('Retry')),
-        ],
-      ),
-    );
-  }
-}

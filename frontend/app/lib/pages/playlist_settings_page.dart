@@ -8,6 +8,7 @@ import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -91,23 +92,13 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
   }
 
   Future<void> _delete(String name) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete $name?'),
-        content: const Text('It disappears for everyone in it. This cannot be undone.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final sure = await showConfirmDialog(
+      context,
+      title: 'Delete $name?',
+      content: 'It disappears for everyone in it. This cannot be undone.',
+      confirmLabel: 'Delete',
     );
-    if ((sure ?? false) && await run(_store.delete, message: _errorMessage) && mounted) {
+    if (sure && await run(_store.delete, message: _errorMessage) && mounted) {
       // Opened from its page, which closes too; reached directly (a link),
       // the playlists list is what is left.
       context.canPop() ? context.pop(true) : context.go(playlistsRoute);
