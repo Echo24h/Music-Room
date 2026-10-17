@@ -7,6 +7,7 @@ import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
+import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/core/widgets/user_avatar.dart';
@@ -182,26 +183,14 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     }
   }
 
-  Future<bool> _confirmDuplicate(EventTrack track) async {
+  Future<bool> _confirmDuplicate(EventTrack track) {
     // On the root navigator (showDialog's default), so above the sheet.
-    final again = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(track.title),
-        content: const Text('Song already present in the playlist. Add it still?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Add it'),
-          ),
-        ],
-      ),
+    return showConfirmDialog(
+      context,
+      title: track.title,
+      content: 'Song already present in the playlist. Add it still?',
+      confirmLabel: 'Add it',
     );
-    return again ?? false;
   }
 
   @override

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
+import 'package:app/core/widgets/loading_button.dart';
 
 /// What creates the playlist: LibraryStore.create, passed in so the sheet
 /// does not depend on the store.
@@ -156,14 +157,11 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
                 ),
               ],
               const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _busy ? null : _submit,
-                child: _busy
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Create'),
+              LoadingButton(
+                label: 'Create',
+                busy: _busy,
+                onPressed: _submit,
+                height: 48,
               ),
             ],
           ),

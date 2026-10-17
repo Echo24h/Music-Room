@@ -10,6 +10,7 @@ import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
+import 'package:app/core/widgets/text_input_dialog.dart';
 import 'package:app/core/widgets/user_tile.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
@@ -61,9 +62,11 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
   }
 
   Future<void> _rename(String current) async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => _RenameDialog(initial: current),
+    final name = await showTextInputDialog(
+      context,
+      title: 'Rename playlist',
+      initial: current,
+      confirmLabel: 'Rename',
     );
     if (name != null && name.trim().isNotEmpty && name.trim() != current) {
       await run(() => _store.rename(name), message: _errorMessage);
@@ -245,43 +248,3 @@ String _errorMessage(AppError error) => switch (error) {
       NetworkError() => 'Cannot reach the server. Check your connection.',
       _ => 'Something went wrong. Please try again.',
     };
-
-class _RenameDialog extends StatefulWidget {
-  final String initial;
-
-  const _RenameDialog({required this.initial});
-
-  @override
-  State<_RenameDialog> createState() => _RenameDialogState();
-}
-
-class _RenameDialogState extends State<_RenameDialog> {
-  late final _name = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Rename playlist'),
-      content: TextField(
-        controller: _name,
-        autofocus: true,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(labelText: 'Name'),
-        onSubmitted: (value) => Navigator.of(context).pop(value),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(_name.text),
-          child: const Text('Rename'),
-        ),
-      ],
-    );
-  }
-}

@@ -5,6 +5,7 @@ import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/widgets/loading_button.dart';
 import 'package:app/features/event/presentation/widgets/venue_editor.dart';
 
 /// What creates the event: MyEventsStore.create, passed in so the sheet does
@@ -337,14 +338,11 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                   Text(error, style: errorStyle),
                 ],
                 const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _busy ? null : _submit,
-                  child: _busy
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Create'),
+                LoadingButton(
+                  label: 'Create',
+                  busy: _busy,
+                  onPressed: _submit,
+                  height: 48,
                 ),
               ],
             ),
