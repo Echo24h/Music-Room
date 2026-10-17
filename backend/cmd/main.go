@@ -242,6 +242,8 @@ func main() {
 		log.Printf("event: ended %d event(s) past their planned end", ended)
 	}
 	go eventSvc.RunEventEnder(ctx, time.Minute)
+	// The sound comes from the host's phone: pause when they leave the page.
+	go eventSvc.RunSpeakerCheck(ctx, 2*time.Second)
 	// The auto-advance timers live in memory: arm again those a restart lost.
 	if rearmed, err := eventSvc.RearmAutoAdvance(ctx); err != nil {
 		log.Printf("event: could not re-arm the auto-advance timers: %v", err)
