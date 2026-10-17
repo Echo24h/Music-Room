@@ -211,6 +211,11 @@ services:
     image: music-room-phone
     container_name: music-room-phone
     profiles: ["phone"]
+    # A container runs in UTC; a real phone shows its own zone. The demo is
+    # shown at 42: Paris time, so times read as on the evaluator's phone.
+    # PHONE_TZ=America/New_York make phone for another one.
+    environment:
+      TZ: ${PHONE_TZ:-Europe/Paris}
     ports:
       - "6080:6080"
       - "6090:6090" # its sound (frontend/phone/sound.js)
