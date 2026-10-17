@@ -320,9 +320,11 @@ class _NowPlayingBanner extends StatelessWidget {
                 PlaybackBar(playback: playback, now: now),
               if (!playsHere) ...[
                 const SizedBox(height: 6),
-                hostLine(host == null
-                    ? "Playing on the host's device"
-                    : "Playing on ${host.displayName}'s device"),
+                // A paused song stays where it was: the bar does not move.
+                hostLine(
+                  '${playback.isPaused ? 'Paused' : 'Playing'} on '
+                  "${host == null ? 'the host' : host.displayName}'s device",
+                ),
               ],
             ],
           ],

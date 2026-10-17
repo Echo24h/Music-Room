@@ -168,6 +168,20 @@ void main() {
     });
   });
 
+  testWidgets('a paused song says so, where it plays', (tester) async {
+    api.current = EventPlayback(
+      currentEntryId: 1,
+      track: track('Midnight City'),
+      isPaused: true,
+      position: const Duration(seconds: 14),
+      updatedAt: updatedAt,
+    );
+    await pumpPage(tester);
+
+    expect(find.text("Paused on Hostie's device"), findsOneWidget);
+    expect(find.text('0:14'), findsOneWidget, reason: 'it stays where it stopped');
+  });
+
   testWidgets('without the guest list, the host is just "the host"', (tester) async {
     api.people = const [];
     api.current = EventPlayback.idle(updatedAt);
