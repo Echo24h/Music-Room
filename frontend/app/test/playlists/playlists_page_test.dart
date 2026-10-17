@@ -29,7 +29,8 @@ void main() {
 
   final library = [
     libraryPlaylist('mine', editors: 3, songs: 24),
-    libraryPlaylist('shared', relation: PlaylistRelation.shared, owner: 'trinity'),
+    libraryPlaylist('shared',
+        relation: PlaylistRelation.shared, owner: 'trinity', visibility: PlaylistVisibility.private),
     libraryPlaylist('shared-friend',
         relation: PlaylistRelation.shared, owner: 'morpheus', ownerIsFriend: true),
     libraryPlaylist('friend',
@@ -111,8 +112,9 @@ void main() {
     expect(find.text('Mine · 3 editors · 24 songs'), findsOneWidget);
     expect(find.text('Shared by trinity · 1 editor · 0 songs'), findsOneWidget);
     expect(find.text("morpheus's playlist · 1 editor · 1 song"), findsOneWidget);
-    // A star on the one they own, as on the events list.
+    // A star on the one they own, a lock on the private one, as on the events.
     expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     expect(find.byType(TextField), findsNothing); // the search is Public's
   });
 

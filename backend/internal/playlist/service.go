@@ -765,7 +765,7 @@ func (s *Service) ListLibraryPlaylists(ctx context.Context, req *pb.ListLibraryP
 			PublicId: row.PublicID.String(), Name: row.Name, SongCount: row.SongCount,
 			EditorCount: row.EditorCount, OwnerPublicId: row.OwnerPublicID.String(),
 			OwnerDisplayName: row.OwnerDisplayName, FirstSongCoverUrl: row.FirstSongCoverUrl,
-			Relation: relation, OwnerIsFriend: row.OwnerIsFriend,
+			Relation: relation, OwnerIsFriend: row.OwnerIsFriend, Visibility: string(row.Visibility),
 		})
 	}
 	return &pb.ListLibraryPlaylistsResponse{Playlists: playlists}, nil
@@ -854,7 +854,8 @@ func (s *Service) SearchPublicPlaylists(ctx context.Context, req *pb.SearchPubli
 			PublicId: row.PublicID.String(), Name: row.Name, SongCount: row.SongCount,
 			EditorCount: row.EditorCount, OwnerPublicId: row.OwnerPublicID.String(),
 			OwnerDisplayName: row.OwnerDisplayName, FirstSongCoverUrl: row.FirstSongCoverUrl,
-			Relation: rel, OwnerIsFriend: row.OwnerIsFriend,
+			// The search lists public playlists only.
+			Relation: rel, OwnerIsFriend: row.OwnerIsFriend, Visibility: "public",
 		}
 	}
 	return &pb.SearchPublicPlaylistsResponse{Playlists: playlists, NextPageToken: next}, nil

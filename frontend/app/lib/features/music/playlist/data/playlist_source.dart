@@ -128,6 +128,7 @@ class PlaylistGrpcSource extends GrpcSource<void, PlaylistServiceClient>
             songCount: playlist.songCount,
             coverUrl: playlist.coverUrl,
             viewerIsOwner: playlist.relation == PlaylistRelation.mine,
+            isPrivate: playlist.visibility == PlaylistVisibility.private,
           ),
       ];
 

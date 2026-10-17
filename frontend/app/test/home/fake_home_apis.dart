@@ -155,6 +155,7 @@ LibraryPlaylist libraryPlaylist(
   bool ownerIsFriend = false,
   int editors = 1,
   int songs = 0,
+  PlaylistVisibility visibility = PlaylistVisibility.public,
 }) =>
     LibraryPlaylist(
       publicId: id,
@@ -165,6 +166,7 @@ LibraryPlaylist libraryPlaylist(
       ownerName: owner,
       relation: relation,
       ownerIsFriend: ownerIsFriend,
+      visibility: visibility,
     );
 
 final epoch = DateTime.utc(2026, 1, 1);

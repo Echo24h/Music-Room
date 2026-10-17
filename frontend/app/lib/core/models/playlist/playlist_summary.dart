@@ -11,12 +11,16 @@ class PlaylistSummary {
   /// Whether the signed-in user owns it: Home marks it with a star.
   final bool viewerIsOwner;
 
+  /// Private: Home marks it with a lock.
+  final bool isPrivate;
+
   const PlaylistSummary({
     required this.publicId,
     required this.name,
     required this.songCount,
     this.coverUrl,
     this.viewerIsOwner = false,
+    this.isPrivate = false,
   });
 
   @override
@@ -26,8 +30,9 @@ class PlaylistSummary {
       other.name == name &&
       other.coverUrl == coverUrl &&
       other.songCount == songCount &&
-      other.viewerIsOwner == viewerIsOwner;
+      other.viewerIsOwner == viewerIsOwner &&
+      other.isPrivate == isPrivate;
 
   @override
-  int get hashCode => Object.hash(publicId, name, coverUrl, songCount, viewerIsOwner);
+  int get hashCode => Object.hash(publicId, name, coverUrl, songCount, viewerIsOwner, isPrivate);
 }

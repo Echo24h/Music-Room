@@ -42,7 +42,11 @@ class _PlaylistCard extends StatelessWidget {
     return Semantics(
       button: true,
       // The card reads as one button: the star is said in its label.
-      label: playlist.viewerIsOwner ? '${playlist.name}, yours' : playlist.name,
+      label: [
+        playlist.name,
+        if (playlist.viewerIsOwner) 'yours',
+        if (playlist.isPrivate) 'private',
+      ].join(', '),
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -60,21 +64,29 @@ class _PlaylistCard extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       PlaylistCover(url: playlist.coverUrl),
-                      // Yours, as on the events: a star, on a dark disc to
-                      // read on any cover.
-                      if (playlist.viewerIsOwner)
+                      // Yours and private, as on the events: a star and a
+                      // lock, on a dark pill to read on any cover.
+                      if (playlist.viewerIsOwner || playlist.isPrivate)
                         Positioned(
                           top: 8,
                           right: 8,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.35),
-                              shape: BoxShape.circle,
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Padding(
-                              padding: EdgeInsets.all(4),
-                              child:
-                                  Icon(Icons.star_outline_rounded, color: Colors.white, size: 18),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (playlist.viewerIsOwner)
+                                    const Icon(Icons.star_outline_rounded,
+                                        color: Colors.white, size: 18),
+                                  if (playlist.isPrivate)
+                                    const Icon(Icons.lock_outline, color: Colors.white, size: 18),
+                                ],
+                              ),
                             ),
                           ),
                         ),

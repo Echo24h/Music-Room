@@ -62,6 +62,7 @@ extension PlaylistListItemDTOMapping on PlaylistListItemDTO {
         relation: PlaylistRelation.values
             .firstWhere((r) => r.name == relation, orElse: () => PlaylistRelation.public),
         ownerIsFriend: ownerIsFriend,
+        visibility: PlaylistVisibility.fromWire(visibility),
       );
 }
 

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:app/core/models/playlist/playlist_settings.dart';
+
 /// How the signed-in user relates to a playlist, as the Playlists tab labels
 /// it. Exactly one per playlist, decided by the server in this order of
 /// precedence: a playlist you own is [mine] even if a friend edits it with
@@ -41,6 +43,9 @@ class LibraryPlaylist {
   /// Shared, and its owner is still a friend.
   final bool ownerIsFriend;
 
+  /// Who can find it: the row marks a private one with a lock.
+  final PlaylistVisibility visibility;
+
   const LibraryPlaylist({
     required this.publicId,
     required this.name,
@@ -51,6 +56,7 @@ class LibraryPlaylist {
     required this.relation,
     this.ownerIsFriend = false,
     this.coverUrl,
+    this.visibility = PlaylistVisibility.public,
   });
 
   /// "Mine", "Shared by neo", "neo's playlist" or "Public · by neo".
@@ -79,11 +85,12 @@ class LibraryPlaylist {
       other.ownerPublicId == ownerPublicId &&
       other.ownerName == ownerName &&
       other.relation == relation &&
-      other.ownerIsFriend == ownerIsFriend;
+      other.ownerIsFriend == ownerIsFriend &&
+      other.visibility == visibility;
 
   @override
   int get hashCode => Object.hash(publicId, name, coverUrl, songCount, editorCount, ownerPublicId,
-      ownerName, relation, ownerIsFriend);
+      ownerName, relation, ownerIsFriend, visibility);
 }
 
 /// The pills of the Playlists tab: the user's [library] (theirs, shared with

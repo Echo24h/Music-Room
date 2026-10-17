@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:app/core/models/playlist/library_playlist.dart';
+import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/globals/app_router.dart';
 
 /// One row of the Playlists tab: the cover, the name, and how the user
 /// relates to it with its editor and song counts; a star marks one the user
-/// owns, as on the events list. Opens the playlist, and calls [onReturn] once
+/// owns and a lock a private one, as on the events list. Opens the playlist, and calls [onReturn] once
 /// the user is back from it: its songs and cover may have changed there.
 class LibraryPlaylistTile extends StatelessWidget {
   final LibraryPlaylist playlist;
@@ -19,6 +20,8 @@ class LibraryPlaylistTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mine = playlist.relation == PlaylistRelation.mine;
+    final private = playlist.visibility == PlaylistVisibility.private;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       leading: ClipRRect(
@@ -30,9 +33,15 @@ class LibraryPlaylistTile extends StatelessWidget {
       ),
       title: Text(playlist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(playlist.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: playlist.relation == PlaylistRelation.mine
-          ? const Icon(Icons.star_outline_rounded, semanticLabel: 'You own it')
-          : null,
+      trailing: !mine && !private
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (mine) const Icon(Icons.star_outline_rounded, semanticLabel: 'You own it'),
+                if (private) const Icon(Icons.lock_outline, semanticLabel: 'Private'),
+              ],
+            ),
       onTap: () async {
         await context.push(playlistPath(playlist.publicId));
         onReturn?.call();
