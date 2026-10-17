@@ -37,6 +37,9 @@ func (s *Service) WatchEvent(req *pb.WatchEventRequest, stream pb.EventService_W
 	// d'OpenFGA (jusqu'à son TTL), et rien d'autre ne le reposerait.
 	recheck := time.NewTicker(accessRecheck)
 	defer recheck.Stop()
+	// What was last sent: the recheck sends again when it changes (a vote
+	// window opening or closing, with nothing published).
+	var sentCanVote bool
 
 	for first := true; ; first = false {
 		// À l'ouverture, l'intercepteur vient de répondre.
@@ -52,6 +55,7 @@ func (s *Service) WatchEvent(req *pb.WatchEventRequest, stream pb.EventService_W
 		if err := stream.Send(state); err != nil {
 			return err
 		}
+		sentCanVote = state.GetViewerCanVote()
 	wait:
 		for {
 			select {
@@ -60,6 +64,9 @@ func (s *Service) WatchEvent(req *pb.WatchEventRequest, stream pb.EventService_W
 			case <-recheck.C:
 				if err := s.requireView(ctx, req); err != nil {
 					return err
+				}
+				if s.canVote(ctx, req) != sentCanVote {
+					break wait
 				}
 			case <-ctx.Done():
 				return nil
@@ -113,7 +120,35 @@ func (s *Service) readLiveEvent(ctx context.Context, req *pb.WatchEventRequest) 
 	return &pb.WatchEventResponse{
 		Event: event.GetEvent(), Playback: playback.GetPlayback(),
 		ViewerCanControl: playback.GetViewerCanControl(), Queue: queue,
+		ViewerCanVote: event.GetEvent().GetStatus() != "ended" && s.canVote(ctx, req),
 	}, nil
+}
+
+// canVote pose la question de l'intercepteur avant CastVote et SuggestSong
+// (event#can_vote, avec l'heure pour la fenêtre de vote d'une licence
+// location_time), pour que l'app n'affiche pas des boutons qui seraient
+// refusés. Le rayon autour du lieu, lui, ne se vérifie qu'au vote, avec la
+// position. Une erreur d'OpenFGA répond "non" : ce n'est qu'un affichage, et
+// l'intercepteur garde les écritures.
+func (s *Service) canVote(ctx context.Context, req *pb.WatchEventRequest) bool {
+	publicID, err := authz.NormalizePublicID(req.GetEventPublicId())
+	if err != nil || s.authz == nil {
+		return false
+	}
+	check := authz.CheckRequest{
+		Subject:    authz.UserRef(req.GetViewerPublicId()),
+		Permission: authz.PermEventVote,
+		Object:     authz.Object(authz.TypeEvent, publicID),
+	}
+	if authz.NeedsRequestTime(authz.TypeEvent, authz.PermEventVote) {
+		check.Context = map[string]any{"current_time": authz.RequestTime(time.Now())}
+	}
+	allowed, err := s.authz.Check(ctx, check)
+	if err != nil {
+		log.Printf("event: watch can_vote: %v", err)
+		return false
+	}
+	return allowed
 }
 
 // canView pose la question de l'intercepteur (event#can_view) pour un flux

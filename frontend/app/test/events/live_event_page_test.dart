@@ -590,6 +590,24 @@ void main() {
     expect(find.text('Waiting for Hostie to press play'), findsOneWidget);
   });
 
+  testWidgets('without the right to vote, the ballots are greyed out and there is no +',
+      (tester) async {
+    api.canVote = false;
+    api.eventSummary = EventSummary(
+      publicId: 'e1',
+      name: 'Event e1',
+      status: 'live',
+      createdAt: updatedAt,
+      voteLicense: 'invited_only',
+    );
+    await pumpPage(tester);
+
+    expect(find.text('Only invited people can vote and suggest songs.'), findsOneWidget);
+    expect(tester.widget<IconButton>(ballotOf('Song q1')).onPressed, isNull);
+    expect(find.byTooltip('Suggest a song'), findsNothing);
+    expect(find.text('4'), findsOneWidget, reason: 'the votes still show');
+  });
+
   testWidgets('once ended, the page is read-only, even for the host', (tester) async {
     api.canControl = true;
     api.eventSummary = home.event('e1', status: 'ended');

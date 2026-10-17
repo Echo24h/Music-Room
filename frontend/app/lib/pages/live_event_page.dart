@@ -124,6 +124,22 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
   /// it like any other change.
   bool get _ended => _store.event.value.data?.status == 'ended';
 
+  /// Why the user may not vote or suggest, or null when they may (the
+  /// server's event#can_vote, LiveEventStore.canVote).
+  String? get _cannotVote {
+    if (_ended) {
+      return 'This event has ended.';
+    }
+    if (_store.canVote.value) {
+      return null;
+    }
+    return switch (_store.event.value.data?.voteLicense) {
+      'invited_only' => 'Only invited people can vote and suggest songs.',
+      'location_time' => 'Only people at the venue, during its hours, can vote and suggest songs.',
+      _ => "You can't vote or suggest songs in this event.",
+    };
+  }
+
   PlayerActions? get _controls {
     if (!_store.canControl.value || _ended) {
       return null;
@@ -162,8 +178,8 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
         ],
       ),
       floatingActionButton: ListenableBuilder(
-        listenable: Listenable.merge([_store.playback, _store.event]),
-        builder: (context, _) => _store.playback.value.hasData && !_ended
+        listenable: Listenable.merge([_store.playback, _store.event, _store.canVote]),
+        builder: (context, _) => _store.playback.value.hasData && _cannotVote == null
             ? FloatingActionButton(
                 tooltip: 'Suggest a song',
                 onPressed: _openSuggest,
@@ -208,7 +224,8 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
 
   Widget _content() {
     return ListenableBuilder(
-      listenable: Listenable.merge([_store.canControl, _store.playback, _store.event]),
+      listenable:
+          Listenable.merge([_store.canControl, _store.playback, _store.event, _store.canVote]),
       builder: (context, _) {
         final playback = _store.playback.value;
         // Until the first answer, it is not known whether this user gets the
@@ -227,6 +244,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           onRefresh: _store.refresh,
           onSuggest: _openSuggest,
           controls: _controls,
+          cannotVote: _cannotVote,
           host: _store.host,
           now: widget.now,
         );

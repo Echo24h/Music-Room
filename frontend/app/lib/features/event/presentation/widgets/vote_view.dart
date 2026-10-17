@@ -58,6 +58,10 @@ class VoteView extends StatefulWidget {
   /// press play"). Null inside: not read yet, so "the host".
   final ValueListenable<EventMember?>? host;
 
+  /// Why the user may not vote or suggest, said above the songs; null when
+  /// they may. Then the ballots are greyed out.
+  final String? cannotVote;
+
   /// A parameter for tests: the progress bar runs on it.
   final DateTime Function() now;
 
@@ -71,6 +75,7 @@ class VoteView extends StatefulWidget {
     required this.onSuggest,
     this.controls,
     this.host,
+    this.cannotVote,
     this.now = DateTime.now,
   });
 
@@ -123,6 +128,19 @@ class _VoteViewState extends State<VoteView> {
                     onChanged: (text) => setState(() => _query = text.trim().toLowerCase()),
                   ),
                 ),
+                if (widget.cannotVote case final reason?)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: Text(
+                        reason,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ),
                 ValueListenableBuilder<ListState<QueueEntry>>(
                   valueListenable: widget.queue,
                   builder: (context, state, _) => _songs(context, state),
@@ -162,12 +180,14 @@ class _VoteViewState extends State<VoteView> {
             children: [
               Text(
                 entries.isEmpty
-                    ? 'Nothing queued yet. Add a song with +.'
+                    ? widget.cannotVote == null
+                        ? 'Nothing queued yet. Add a song with +.'
+                        : 'Nothing queued yet.'
                     : 'No song matches "$typed".',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
-              if (entries.isNotEmpty) ...[
+              if (entries.isNotEmpty && widget.cannotVote == null) ...[
                 const SizedBox(height: 8),
                 TextButton(
                   onPressed: () => widget.onSuggest(typed),
@@ -185,6 +205,7 @@ class _VoteViewState extends State<VoteView> {
         // Keyed by song: the list reorders as the votes come in.
         key: ValueKey(shown[i].publicId),
         entry: shown[i],
+        canVote: widget.cannotVote == null,
         onVote: widget.busy || shown[i].viewerHasVoted ? null : () => widget.onVote(shown[i]),
       ),
     );
@@ -376,12 +397,13 @@ class _FrostedSearch extends StatelessWidget {
 
 /// One song in the queue: cover, title, artist, its votes and the ballot
 /// button. [onVote] null disables the button: already voted (there is no
-/// un-vote), or a vote in flight.
+/// un-vote), or a vote in flight; without [canVote] it is greyed out too.
 class VoteTile extends StatelessWidget {
   final QueueEntry entry;
   final VoidCallback? onVote;
+  final bool canVote;
 
-  const VoteTile({super.key, required this.entry, required this.onVote});
+  const VoteTile({super.key, required this.entry, required this.onVote, this.canVote = true});
 
   @override
   Widget build(BuildContext context) {
@@ -409,7 +431,7 @@ class VoteTile extends StatelessWidget {
             semanticsLabel: votes == 1 ? '1 vote' : '$votes votes',
           ),
           IconButton(
-            onPressed: onVote,
+            onPressed: canVote ? onVote : null,
             // Voted is final, so the button is disabled then, but it keeps
             // the colour that says "yours".
             disabledColor: voted ? theme.colorScheme.primary : null,

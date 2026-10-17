@@ -472,6 +472,11 @@ message WatchEventResponse {
   EventPlaybackDTO playback = 2;
   bool viewer_can_control = 3;
   repeated EventQueueEntryDTO queue = 4; // ranked, as ListEventQueue.
+  // Whether the caller may vote and suggest songs (event#can_vote: the
+  // licence, and for location_time the vote window; the venue radius is
+  // only checked on the vote itself, with the caller's position). The app
+  // shows the ballots and the + only then.
+  bool viewer_can_vote = 5;
 }
 
 // Response for GetEventPlayback.

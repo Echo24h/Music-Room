@@ -48,6 +48,10 @@ class FakeLiveEventApi implements LiveEventApi {
   EventSummary eventSummary = home.event('e1');
   EventPlayback current = EventPlayback.idle(DateTime(2026, 10, 3, 21));
   bool canControl = false;
+
+  /// What the server says of event#can_vote: on by default, the case most
+  /// tests are about.
+  bool canVote = true;
   List<QueueEntry> queued = const [];
 
   /// What playNext answers with; the current playback if null.
@@ -91,7 +95,7 @@ class FakeLiveEventApi implements LiveEventApi {
   }
 
   LiveEventView _view() =>
-      (event: eventSummary, playback: current, canControl: canControl, queue: queued);
+      (event: eventSummary, playback: current, canControl: canControl, queue: queued, canVote: canVote);
 
   /// While set, queue reads wait for it, then answer with the queue as it
   /// was when they were asked: a slow read.

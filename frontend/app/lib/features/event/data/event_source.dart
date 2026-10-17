@@ -44,6 +44,8 @@ typedef LiveEventView = ({
   EventPlayback playback,
   bool canControl,
   List<QueueEntry> queue,
+  // May vote and suggest (event#can_vote): the ballots and the + show then.
+  bool canVote,
 });
 
 /// What the live event screen needs from EventService: the event, what it is
@@ -222,6 +224,7 @@ class EventGrpcSource extends GrpcSource<void, EventServiceClient>
                 playback: response.playback.toPlayback(),
                 canControl: response.viewerCanControl,
                 queue: [for (final entry in response.queue) entry.toQueueEntry()],
+                canVote: response.viewerCanVote,
               ));
 
   @override

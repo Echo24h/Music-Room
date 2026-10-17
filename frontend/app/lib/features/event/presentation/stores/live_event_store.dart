@@ -38,6 +38,11 @@ class LiveEventStore {
   /// and, today, their app is the one that plays the sound.
   final ValueNotifier<bool> canControl = ValueNotifier(false);
 
+  /// Whether the signed-in user may vote and suggest songs (the licence,
+  /// and for a place-and-time event its hours): the page shows the ballots
+  /// and the + only then. The venue radius is checked on the vote itself.
+  final ValueNotifier<bool> canVote = ValueNotifier(false);
+
   /// Who hosts it, for "Waiting for Sarah to press play"; null until read,
   /// or when the read failed (the page then just says "the host").
   final ValueNotifier<EventMember?> host = ValueNotifier(null);
@@ -74,6 +79,7 @@ class LiveEventStore {
       onState: (state) {
         _set(event, ItemState.success(state.event));
         _set(canControl, state.canControl);
+        _set(canVote, state.canVote);
         _showPlayback(state.playback);
         _showQueue(state.queue);
       },
@@ -117,6 +123,7 @@ class LiveEventStore {
     playback.dispose();
     queue.dispose();
     canControl.dispose();
+    canVote.dispose();
     host.dispose();
   }
 
