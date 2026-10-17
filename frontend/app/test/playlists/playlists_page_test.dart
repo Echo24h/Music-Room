@@ -109,9 +109,11 @@ void main() {
     expect(selected(tester, 'Library'), isTrue);
     expect(shown(tester), ['mine', 'shared', 'shared-friend', 'friend']);
     expect(find.text('Playlist mine'), findsOneWidget);
-    expect(find.text('Mine · 3 editors · 24 songs'), findsOneWidget);
-    expect(find.text('Shared by trinity · 1 editor · 0 songs'), findsOneWidget);
-    expect(find.text("morpheus's playlist · 1 editor · 1 song"), findsOneWidget);
+    // Whose it is, the star says (and the playlist's page): the row, how
+    // many edit it and how long it is.
+    expect(find.text('3 editors · 24 songs'), findsOneWidget);
+    expect(find.text('1 editor · 1 song'), findsOneWidget);
+    expect(find.textContaining('Shared by'), findsNothing);
     // A star on the one they own, a lock on the private one, as on the events.
     expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
@@ -150,7 +152,7 @@ void main() {
 
     await tap(tester, pill('Public'));
     expect(shown(tester), ['pub0', 'pub1', 'pub2']);
-    expect(find.text('Public · by smith · 1 editor · 0 songs'), findsNWidgets(3));
+    expect(find.text('1 editor · 0 songs'), findsNWidgets(3));
 
     await tester.enterText(find.byType(TextField), 'rock');
     await tester.pump(LibraryStore.searchDelay);
@@ -304,7 +306,10 @@ void main() {
       GoRouter.of(tester.element(find.text('opened /playlists/new-1'))).pop();
       await tester.pumpAndSettle();
       expect(shown(tester).first, 'new-1');
-      expect(find.text('Mine · 1 editor · 0 songs'), findsOneWidget);
+      // Theirs, so a star on the new row.
+      final row = find.widgetWithText(ListTile, 'Road trip');
+      expect(find.descendant(of: row, matching: find.byIcon(Icons.star_outline_rounded)),
+          findsOneWidget);
     });
 
     testWidgets('a refusal keeps the form open with the message and what was typed',

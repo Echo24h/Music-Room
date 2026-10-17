@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
+import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
+import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/presentation/widgets/event_info.dart';
 import 'package:app/features/music/player/song_player.dart';
@@ -43,11 +45,35 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     super.initState();
     // The router only lets a signed-in user reach this page.
     final user = (context.read<SessionStore>().state.value as SignedIn).user;
+    _me = user.publicId;
     _store = PlaylistEditorStore(
       context.read<PlaylistEditorApi>(),
       widget.publicId,
       user.publicId,
     )..start();
+    _loadOwner();
+  }
+
+  late final String _me;
+
+  /// Whose playlist it is, for the header: the owner in its member list.
+  /// Null until read, or when the read failed (the header then says nothing).
+  PlaylistMember? _owner;
+
+  Future<void> _loadOwner() async {
+    final api = context.read<PlaylistSettingsApi?>();
+    if (api == null) {
+      return;
+    }
+    try {
+      final members = await api.members(widget.publicId, _me);
+      final owner = members.where((m) => m.role == PlaylistRole.owner).firstOrNull;
+      if (mounted) {
+        setState(() => _owner = owner);
+      }
+    } on AppError {
+      // Not worth an error on the page: the header leaves the owner out.
+    }
   }
 
   @override
@@ -214,7 +240,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
         buildDefaultDragHandles: false,
         // Room under the last row for the + button.
         padding: const EdgeInsets.only(bottom: 88),
-        header: _Header(playlist: playlist, songs: songs, canEdit: canEdit),
+        header: _Header(
+          playlist: playlist,
+          songs: songs,
+          canEdit: canEdit,
+          owner: _owner,
+          isMe: _owner?.publicId == _me,
+        ),
         footer: songs.isEmpty
             ? Padding(
                 padding: const EdgeInsets.all(32),
@@ -259,7 +291,18 @@ class _Header extends StatelessWidget {
   final List<PlaylistEntry> songs;
   final bool canEdit;
 
-  const _Header({required this.playlist, required this.songs, required this.canEdit});
+  /// Whose it is: "By Alex Martin", with their face, opening their profile;
+  /// "By you" for the user's own. Nothing until known.
+  final PlaylistMember? owner;
+  final bool isMe;
+
+  const _Header({
+    required this.playlist,
+    required this.songs,
+    required this.canEdit,
+    required this.owner,
+    required this.isMe,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -290,6 +333,27 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(playlist.name, style: theme.textTheme.titleLarge),
+                if (owner case final owner?) ...[
+                  const SizedBox(height: 4),
+                  InkWell(
+                    onTap: isMe ? null : () => context.push(userPath(owner.publicId)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        UserAvatar(url: owner.avatarUrl, name: owner.displayName, radius: 9),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            isMe ? 'By you' : 'By ${owner.displayName}',
+                            style: muted,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 4),
                 Text('${playlist.visibility.label} · $editors', style: muted),
                 const SizedBox(height: 4),

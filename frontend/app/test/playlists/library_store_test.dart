@@ -160,7 +160,7 @@ void main() {
     ));
     expect(ids(store.library.value.data), ['new-1', 'm']);
     expect(created.relation, PlaylistRelation.mine);
-    expect(created.subtitle, 'Mine · 1 editor · 0 songs');
+    expect(created.subtitle, '1 editor · 0 songs');
     expect(created.ownerName, 'neo');
   });
 

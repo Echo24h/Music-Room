@@ -5,10 +5,7 @@ import 'package:app/core/models/playlist/library_playlist.dart';
 import '../home/fake_home_apis.dart';
 
 void main() {
-  final mine = libraryPlaylist('m');
   final shared = libraryPlaylist('s', relation: PlaylistRelation.shared, owner: 'trinity');
-  final sharedByFriend = libraryPlaylist('sf',
-      relation: PlaylistRelation.shared, owner: 'morpheus', ownerIsFriend: true);
   final friend = libraryPlaylist('f',
       relation: PlaylistRelation.friend, owner: 'morpheus', ownerIsFriend: true);
   test('the filter round-trips through the address; anything else is the Library', () {
@@ -21,17 +18,10 @@ void main() {
     expect(LibraryFilter.fromQuery(null), LibraryFilter.library);
   });
 
-  test("a friend's playlist you edit is labelled Shared", () {
-    expect(sharedByFriend.relationLabel, 'Shared by morpheus');
-  });
-
-  test('the subtitle names the relation, then editors and songs', () {
-    expect(mine.relationLabel, 'Mine');
-    expect(libraryPlaylist('a', editors: 1, songs: 1).subtitle, 'Mine · 1 editor · 1 song');
-    expect(libraryPlaylist('a', editors: 3, songs: 24).subtitle, 'Mine · 3 editors · 24 songs');
-    expect(shared.relationLabel, 'Shared by trinity');
-    expect(friend.relationLabel, "morpheus's playlist");
-    expect(libraryPlaylist('p', relation: PlaylistRelation.public, owner: 'smith').relationLabel,
-        'Public · by smith');
+  test('the subtitle says editors and songs: whose it is, the star and the page say', () {
+    expect(libraryPlaylist('a', editors: 1, songs: 1).subtitle, '1 editor · 1 song');
+    expect(libraryPlaylist('a', editors: 3, songs: 24).subtitle, '3 editors · 24 songs');
+    expect(shared.subtitle, friend.subtitle.replaceFirst('1 song', '0 songs'),
+        reason: 'no "Shared by" or "morpheus\'s playlist" any more');
   });
 }

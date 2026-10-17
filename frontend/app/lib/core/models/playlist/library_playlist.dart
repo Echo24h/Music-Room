@@ -59,17 +59,9 @@ class LibraryPlaylist {
     this.visibility = PlaylistVisibility.public,
   });
 
-  /// "Mine", "Shared by neo", "neo's playlist" or "Public · by neo".
-  String get relationLabel => switch (relation) {
-        PlaylistRelation.mine => 'Mine',
-        PlaylistRelation.shared => 'Shared by $ownerName',
-        PlaylistRelation.friend => "$ownerName's playlist",
-        PlaylistRelation.public => 'Public · by $ownerName',
-      };
-
-  /// The line under the name: "Mine · 3 editors · 24 songs".
+  /// The line under the name: "3 editors · 24 songs". Whose it is, the row
+  /// says with a star (yours), and the playlist's page with its owner.
   String get subtitle => [
-        relationLabel,
         editorCount == 1 ? '1 editor' : '$editorCount editors',
         songCount == 1 ? '1 song' : '$songCount songs',
       ].join(' · ');

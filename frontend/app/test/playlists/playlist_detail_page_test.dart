@@ -6,8 +6,10 @@ import 'package:provider/provider.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
+import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
+import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
@@ -22,11 +24,13 @@ import '../auth/fake_auth_api.dart';
 import '../mocks/mock_flutter_secure_storage.dart';
 import '../music/fake_song_search_api.dart';
 import 'fake_playlist_editor_api.dart';
+import 'fake_playlist_settings_api.dart';
 
 void main() {
   late FakePlaylistEditorApi api;
   late FakeSongSearchApi search;
   late SessionStore session;
+  late FakePlaylistSettingsApi settings;
 
   setUp(() async {
     FlutterSecureStoragePlatform.instance = FakeFlutterSecureStoragePlatform();
@@ -52,6 +56,9 @@ void main() {
         found(12, 'Harder', artist: 'Daft Punk'),
       ];
     api.catalogue = {for (final t in search.catalogue) t.deezerId: t};
+    settings = FakePlaylistSettingsApi(api, people: const [
+      PlaylistMember(publicId: 'u-7', displayName: 'Trinity', role: PlaylistRole.owner),
+    ]);
   });
 
   Future<void> pumpPage(WidgetTester tester) async {
@@ -63,6 +70,7 @@ void main() {
       providers: [
         Provider<SessionStore>.value(value: session),
         Provider<PlaylistEditorApi>.value(value: api),
+        Provider<PlaylistSettingsApi>.value(value: settings),
         Provider<SongSearchApi>.value(value: search),
         ChangeNotifierProvider<SongPlayer>(create: (_) => SongPlayer()),
       ],
@@ -134,6 +142,19 @@ void main() {
     expect(find.byTooltip('Add songs'), findsOneWidget);
     expect(find.byIcon(Icons.drag_handle), findsNWidgets(3));
     expect(find.byType(Dismissible), findsNWidgets(3));
+  });
+
+  testWidgets('the header says whose it is, with their face; "By you" for yours', (tester) async {
+    await pumpPage(tester);
+    expect(find.text('By Trinity'), findsOneWidget);
+    expect(find.byType(UserAvatar), findsOneWidget);
+
+    settings.people = const [
+      PlaylistMember(publicId: 'u-1', displayName: 'Neo', role: PlaylistRole.owner),
+    ];
+    await tester.pumpWidget(const SizedBox());
+    await pumpPage(tester);
+    expect(find.text('By you'), findsOneWidget);
   });
 
   testWidgets("the header shows the first song's art, as the lists do", (tester) async {
