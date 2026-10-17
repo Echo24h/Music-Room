@@ -531,19 +531,23 @@ SELECT event_id, (current_entry_id IS NOT NULL)::boolean AS has_song, is_paused
 FROM event_playback_states
 WHERE event_id = ANY(sqlc.arg('event_ids')::BIGINT[]);
 
--- Ends, at once, every live or paused event whose planned end has passed: what
--- EndEvent does for one, run by the server on its own (RunEventEnder, every
--- minute) so an event nobody ended does not stay "current" forever. Events
--- with no ends_at are left alone. Returns their ids, to stop their timers.
--- A party that still plays goes on until the host presses End event: only
--- the events where nothing plays (no song, or a paused one) end on time.
+-- Ends, at once, every event past its planned end that has been silent for a
+-- while: what EndEvent does for one, run by the server on its own
+-- (RunEventEnder, every minute) so an event nobody ended does not stay
+-- "current" forever. Events with no ends_at are left alone.
+--
+-- A party that still plays goes on until the host presses End event. One
+-- that went quiet (a pause, the host away, the queue dry) gets 15 minutes
+-- from the later of its planned end and the moment the music stopped
+-- (event_playback_states.updated_at, set on every change): a short break
+-- does not end it for good. A scheduled event that never started ends the
+-- same way. Returns their ids, to stop their timers.
 -- name: EndOverdueEvents :many
 UPDATE events e
 SET status = 'ended',
     revision = revision + 1
-WHERE e.status IN ('live', 'paused')
+WHERE e.status IN ('scheduled', 'live', 'paused')
   AND e.ends_at IS NOT NULL
-  AND e.ends_at <= NOW()
   AND e.deleted_at IS NULL
   AND NOT EXISTS (
       SELECT 1 FROM event_playback_states p
@@ -551,4 +555,8 @@ WHERE e.status IN ('live', 'paused')
         AND p.current_entry_id IS NOT NULL
         AND NOT p.is_paused
   )
+  AND GREATEST(e.ends_at,
+               COALESCE((SELECT p.updated_at FROM event_playback_states p
+                         WHERE p.event_id = e.id), e.ends_at))
+      <= NOW() - INTERVAL '15 minutes'
 RETURNING e.id;

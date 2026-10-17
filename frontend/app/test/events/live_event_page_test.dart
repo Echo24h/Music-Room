@@ -162,6 +162,13 @@ void main() {
       );
       await pumpPage(tester);
       expect(find.text('Past its end time'), findsOneWidget);
+      // The warning colour: it runs past its end.
+      Color bannerOf(String title) => tester
+          .widget<Material>(
+              find.ancestor(of: find.text(title), matching: find.byType(Material)).first)
+          .color!;
+      final scheme = Theme.of(tester.element(find.text('Past its end time'))).colorScheme;
+      expect(bannerOf('Past its end time'), scheme.errorContainer);
 
       await tester.pumpWidget(const SizedBox());
       api.eventSummary = home.event('e1', status: 'live');
@@ -541,6 +548,25 @@ void main() {
     expect(find.text('One More Time'), findsOneWidget, reason: 'in the queue');
     expect(find.text('Nothing is playing yet'), findsOneWidget);
     expect(find.text('Waiting for Hostie to press play'), findsOneWidget);
+  });
+
+  testWidgets('once ended, the page is read-only, even for the host', (tester) async {
+    api.canControl = true;
+    api.eventSummary = home.event('e1', status: 'ended');
+    await pumpPage(tester);
+
+    expect(find.text('This event has ended'), findsOneWidget);
+    final scheme = Theme.of(tester.element(find.text('This event has ended'))).colorScheme;
+    final banner = tester.widget<Material>(find
+        .ancestor(of: find.text('This event has ended'), matching: find.byType(Material))
+        .first);
+    expect(banner.color, scheme.surfaceContainerHighest, reason: 'grey once over');
+    expect(find.byTooltip('Pause'), findsNothing);
+    expect(find.byTooltip('Next'), findsNothing);
+    expect(find.byTooltip('Suggest a song'), findsNothing);
+    // The queue as it was, its ballots disabled.
+    expect(find.text('Song q1'), findsOneWidget);
+    expect(tester.widget<IconButton>(ballotOf('Song q1')).onPressed, isNull);
   });
 
   testWidgets('the person in control gets the same page, with the buttons in the banner',

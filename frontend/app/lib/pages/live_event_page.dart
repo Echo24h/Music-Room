@@ -101,8 +101,13 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
   /// The player's buttons, for the person in control (who is the speaker,
   /// LiveEventStore._showPlayback); null for everyone else. One command at a
   /// time.
+  /// Ended (by the host, or by the server once it went quiet past its end):
+  /// the page stays, read-only, with its banner saying so. The stream says
+  /// it like any other change.
+  bool get _ended => _store.event.value.data?.status == 'ended';
+
   PlayerActions? get _controls {
-    if (!_store.canControl.value) {
+    if (!_store.canControl.value || _ended) {
       return null;
     }
     return PlayerActions(
@@ -138,9 +143,9 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           ),
         ],
       ),
-      floatingActionButton: ValueListenableBuilder(
-        valueListenable: _store.playback,
-        builder: (context, playback, _) => playback.hasData
+      floatingActionButton: ListenableBuilder(
+        listenable: Listenable.merge([_store.playback, _store.event]),
+        builder: (context, _) => _store.playback.value.hasData && !_ended
             ? FloatingActionButton(
                 tooltip: 'Suggest a song',
                 onPressed: _openSuggest,
@@ -185,7 +190,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
 
   Widget _content() {
     return ListenableBuilder(
-      listenable: Listenable.merge([_store.canControl, _store.playback]),
+      listenable: Listenable.merge([_store.canControl, _store.playback, _store.event]),
       builder: (context, _) {
         final playback = _store.playback.value;
         // Until the first answer, it is not known whether this user gets the
@@ -198,7 +203,8 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
         return VoteView(
           playback: _store.playback,
           queue: _store.queue,
-          busy: busy,
+          // No more votes once it has ended: the ballots stay, disabled.
+          busy: busy || _ended,
           onVote: _vote,
           onRefresh: _store.refresh,
           onSuggest: _openSuggest,
@@ -244,7 +250,11 @@ class _StartsBannerState extends State<_StartsBanner> {
     final now = widget.now();
     final starts = event.startsAt;
     final ends = event.endsAt;
+    final scheme = Theme.of(context).colorScheme;
     final String title;
+    // Blue while it is to come or on time; the warning colour once it runs
+    // past its end; grey once over.
+    var (background, foreground) = (scheme.primaryContainer, scheme.onPrimaryContainer);
     switch (event.phaseAt(now)) {
       case EventPhase.current:
         title = switch (ends) {
@@ -253,6 +263,9 @@ class _StartsBannerState extends State<_StartsBanner> {
           _ when !ends.isAfter(now) => 'Past its end time',
           _ => 'Ends in ${formatCountdown(ends.difference(now))}',
         };
+        if (ends != null && !ends.isAfter(now)) {
+          (background, foreground) = (scheme.errorContainer, scheme.onErrorContainer);
+        }
       case EventPhase.upcoming:
         // Every event has times (CreateEvent requires them).
         if (starts == null) {
@@ -261,16 +274,16 @@ class _StartsBannerState extends State<_StartsBanner> {
         title = 'Starts in ${formatCountdown(starts.difference(now))}';
       case EventPhase.past:
         title = 'This event has ended';
+        (background, foreground) = (scheme.surfaceContainerHighest, scheme.onSurfaceVariant);
     }
-    final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: scheme.primaryContainer,
+      color: background,
       child: ListTile(
-        leading: Icon(Icons.schedule, color: scheme.onPrimaryContainer),
-        title: Text(title, style: TextStyle(color: scheme.onPrimaryContainer)),
+        leading: Icon(Icons.schedule, color: foreground),
+        title: Text(title, style: TextStyle(color: foreground)),
         subtitle: Text(
           EventTile.dates(event, now),
-          style: TextStyle(color: scheme.onPrimaryContainer),
+          style: TextStyle(color: foreground),
         ),
       ),
     );

@@ -76,10 +76,10 @@ func (w *World) buildEvents() {
 			vis: "public", license: "location_time", status: "ended", starts: rel(-45*day - 5*hour), ends: rel(-45 * day),
 			venue: true, created: 60 * day, guests: pick(w, circle, 8), played: 12, queued: 2,
 			playback: "done", voteDensity: 5, group: groupAlex, note: "Location + time licence at 42 Paris; votes carry coordinates"},
-		{host: uAlex, name: "Garden Party", desc: "Status was never switched to ended: the dates say it is over.",
-			vis: "public", license: "everyone", status: "scheduled", starts: rel(-5*day - 4*hour), ends: rel(-5 * day),
+		{host: uAlex, name: "Garden Party", desc: "Sun, lemonade and a long queue.",
+			vis: "public", license: "everyone", status: "ended", starts: rel(-5*day - 4*hour), ends: rel(-5 * day),
 			created: 15 * day, guests: pick(w, circle, 5), played: 6, playback: "done", voteDensity: 3,
-			group: groupAlex, note: "status still `scheduled`, but its dates are past: opens as a recap"},
+			group: groupAlex, note: "Ended: the server ends an event left quiet past its end"},
 
 		// --- Alex, current: 5 -------------------------------------------------
 		{host: uAlex, name: "Friday Warm-up — Live", desc: "Vote for what plays next!",

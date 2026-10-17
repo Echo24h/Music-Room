@@ -102,9 +102,10 @@ func TestCreateEventStoresItsTimes(t *testing.T) {
 	}
 }
 
-// EndOverdueEvents: a live event past its planned end is ended; one still
-// within it, one with no planned end, and one past it whose music still
-// plays are left alone.
+// EndOverdueEvents: an event silent for 15 minutes past its planned end is
+// ended, started or not; one still within it, one with no planned end, one
+// past it whose music still plays, one that ended 5 minutes ago and one
+// whose music stopped just now are left alone.
 func TestEndOverdueEvents(t *testing.T) {
 	ctx := context.Background()
 	queries := testQueries(t)
@@ -117,7 +118,7 @@ func TestEndOverdueEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	live := func(name string, starts, ends time.Time) int64 {
+	create := func(name string, starts, ends time.Time, start bool) int64 {
 		t.Helper()
 		params := db.CreateEventSimpleParams{
 			HostID: host.ID, Name: name,
@@ -131,10 +132,16 @@ func TestEndOverdueEvents(t *testing.T) {
 		if err != nil {
 			t.Fatalf("insert: %v", err)
 		}
-		if _, err := queries.StartEvent(ctx, created.ID); err != nil {
-			t.Fatalf("start: %v", err)
+		if start {
+			if _, err := queries.StartEvent(ctx, created.ID); err != nil {
+				t.Fatalf("start: %v", err)
+			}
 		}
 		return created.ID
+	}
+	live := func(name string, starts, ends time.Time) int64 {
+		t.Helper()
+		return create(name, starts, ends, true)
 	}
 	now := time.Now()
 	over := live("Over", now.Add(-3*time.Hour), now.Add(-time.Hour))
@@ -162,18 +169,31 @@ func TestEndOverdueEvents(t *testing.T) {
 		t.Fatalf("play: %v", err)
 	}
 
+	neverStarted := create("Never started", now.Add(-3*time.Hour), now.Add(-time.Hour), false)
+	justOver := live("Just over", now.Add(-3*time.Hour), now.Add(-5*time.Minute))
+	// Its planned end is long past, but its music stopped a moment ago.
+	justStopped := live("Just stopped", now.Add(-3*time.Hour), now.Add(-time.Hour))
+	if err := queries.CreateEventPlaybackState(ctx, justStopped); err != nil {
+		t.Fatalf("playback state: %v", err)
+	}
+	if _, err := queries.SetEventPlaybackState(ctx, db.SetEventPlaybackStateParams{
+		EventID: justStopped, IsPaused: true,
+	}); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+
 	ended, err := queries.EndOverdueEvents(ctx)
 	if err != nil {
 		t.Fatalf("EndOverdueEvents: %v", err)
 	}
-	if !slices.Contains(ended, over) || slices.Contains(ended, running) ||
-		slices.Contains(ended, undated) || slices.Contains(ended, playing) {
-		t.Fatalf("ended %v, want %d and not %d / %d / %d", ended, over, running, undated, playing)
-	}
 	for id, want := range map[int64]db.EventStatus{
-		over: db.EventStatusEnded, running: db.EventStatusLive, undated: db.EventStatusLive,
-		playing: db.EventStatusLive,
+		over: db.EventStatusEnded, neverStarted: db.EventStatusEnded,
+		running: db.EventStatusLive, undated: db.EventStatusLive, playing: db.EventStatusLive,
+		justOver: db.EventStatusLive, justStopped: db.EventStatusLive,
 	} {
+		if (want == db.EventStatusEnded) != slices.Contains(ended, id) {
+			t.Errorf("event %d: returned %v, want ended=%v", id, slices.Contains(ended, id), want == db.EventStatusEnded)
+		}
 		got, err := queries.GetEventByID(ctx, id)
 		if err != nil {
 			t.Fatalf("get %d: %v", id, err)
