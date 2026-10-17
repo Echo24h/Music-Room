@@ -107,4 +107,32 @@ void main() {
     await pumpRow(DateTime(2026, 11, 2, 20));
     expect(find.text('NOV'), findsOneWidget);
   });
+
+  group('dates, for the banner', () {
+    EventSummary at(DateTime starts, Duration length) => EventSummary(
+          publicId: 'd',
+          name: 'D',
+          status: 'scheduled',
+          createdAt: now,
+          startsAt: starts,
+          endsAt: starts.add(length),
+        );
+
+    test('this year: the day, no year', () {
+      expect(EventTile.dates(at(DateTime(2026, 10, 16, 20), const Duration(hours: 3)), now),
+          'Fri 16 Oct · 20:00 – 23:00');
+      expect(EventTile.dates(at(DateTime(2026, 10, 16, 23), const Duration(hours: 3)), now),
+          '16 Oct 23:00 – 17 Oct 02:00');
+    });
+
+    test('another year, after or before: the year too', () {
+      expect(EventTile.dates(at(DateTime(2027, 1, 15, 20), const Duration(hours: 3)), now),
+          'Fri 15 Jan 2027 · 20:00 – 23:00');
+      expect(EventTile.dates(at(DateTime(2025, 12, 20, 20), const Duration(hours: 3)), now),
+          'Sat 20 Dec 2025 · 20:00 – 23:00');
+      // Only the date in another year says it.
+      expect(EventTile.dates(at(DateTime(2026, 12, 31, 21), const Duration(hours: 6)), now),
+          '31 Dec 21:00 – 1 Jan 2027 03:00');
+    });
+  });
 }

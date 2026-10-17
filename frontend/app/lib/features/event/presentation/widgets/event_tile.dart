@@ -22,24 +22,27 @@ class EventTile extends StatelessWidget {
 
   /// When [event] runs, in the user's time zone:
   ///  - "Sat 15 Oct · 20:00 – 23:00" within a day;
-  ///  - "15 Oct 20:00 – 16 Oct 02:00" across midnight.
+  ///  - "15 Oct 20:00 – 16 Oct 02:00" across midnight;
+  ///  - with the year ("Fri 15 Jan 2027 · …", "31 Dec 2026 21:00 – 1 Jan 2027
+  ///    03:00") on a date that is not in [now]'s year, past or future.
   /// Every event has times (CreateEvent requires them): empty otherwise.
-  static String dates(EventSummary event) {
+  static String dates(EventSummary event, DateTime now) {
     final starts = event.startsAt;
     final ends = event.endsAt;
     if (starts == null) {
       return '';
     }
-    final day = DateFormat('EEE d MMM');
+    String withYear(String pattern, DateTime date) =>
+        DateFormat(date.year == now.year ? pattern : '$pattern y').format(date);
     final time = DateFormat('HH:mm');
     if (ends == null) {
-      return '${day.format(starts)} · ${time.format(starts)}';
+      return '${withYear('EEE d MMM', starts)} · ${time.format(starts)}';
     }
     if (DateUtils.isSameDay(starts, ends)) {
-      return '${day.format(starts)} · ${time.format(starts)} – ${time.format(ends)}';
+      return '${withYear('EEE d MMM', starts)} · ${time.format(starts)} – ${time.format(ends)}';
     }
-    final full = DateFormat('d MMM HH:mm');
-    return '${full.format(starts)} – ${full.format(ends)}';
+    return '${withYear('d MMM', starts)} ${time.format(starts)} – '
+        '${withYear('d MMM', ends)} ${time.format(ends)}';
   }
 
   /// When an event that has not started runs, for its row: the start day is

@@ -353,7 +353,7 @@ class _StartsBannerState extends State<_StartsBanner> {
         leading: Icon(Icons.schedule, color: scheme.onPrimaryContainer),
         title: Text(title, style: TextStyle(color: scheme.onPrimaryContainer)),
         subtitle: Text(
-          EventTile.dates(event),
+          EventTile.dates(event, now),
           style: TextStyle(color: scheme.onPrimaryContainer),
         ),
       ),
