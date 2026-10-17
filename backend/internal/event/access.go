@@ -41,13 +41,12 @@ import (
 // Coordonnées absentes (0,0) : refusé. Sous cette licence, ne pas dire où on
 // est n'est pas la même chose qu'être au bon endroit.
 func requireVoteResiduals(event db.Event, lat, lon float64) error {
-	// docs/permissions.md §11 : on ne suggère et on ne vote que dans un
-	// événement `scheduled` ou `live` -- jamais `paused` (la radio est à
-	// l'arrêt, suggérer pendant ce temps serait invisible pour tout le
-	// monde) ni `ended` (terminal). Pas un tuple et ça ne le sera pas (le
-	// statut change à chaque pause, ce serait une écriture de tuple par
-	// action de lecture) : c'est le seul endroit qui le vérifie.
-	if event.Status != db.EventStatusScheduled && event.Status != db.EventStatusLive {
+	// docs/permissions.md §11 : on suggère et on vote tant que l'événement
+	// n'est pas `ended` (terminal) -- avant le début comme pendant une pause,
+	// pour préparer la suite. Pas un tuple et ça ne le sera pas (le statut
+	// change à chaque pause, ce serait une écriture de tuple par action de
+	// lecture) : c'est le seul endroit qui le vérifie.
+	if event.Status == db.EventStatusEnded {
 		return status.Error(codes.FailedPrecondition, "this event is not open for suggestions or votes")
 	}
 	if event.VoteLicense != db.VoteLicenseLocationTime {

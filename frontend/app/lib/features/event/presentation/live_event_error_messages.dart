@@ -26,6 +26,8 @@ String voteErrorMessage(AppError error) {
         UnauthorizedError() => "You can't vote in this event.",
         // Gone from the queue: it started playing (LiveEventStore.vote).
         NotFoundError() => 'That song has already left the queue.',
+        // The only status that refuses votes (requireVoteResiduals).
+        PreconditionFailedError() => 'This event has ended.',
         NetworkError() => 'Cannot reach the server. Check your connection.',
         _ => 'Something went wrong. Please try again.',
       };
@@ -40,6 +42,7 @@ String suggestErrorMessage(AppError error) {
         ConflictError() => 'That song is already in the queue.',
         // Suggesting follows the vote licence (docs/permissions.md §11).
         UnauthorizedError() => "You can't suggest songs in this event.",
+        PreconditionFailedError() => 'This event has ended.',
         NetworkError() => 'Cannot reach the server. Check your connection.',
         _ => 'Something went wrong. Please try again.',
       };

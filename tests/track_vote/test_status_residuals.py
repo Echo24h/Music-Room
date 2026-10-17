@@ -2,14 +2,14 @@
 graphe ne peut pas porter (events.status change à chaque pause, ce serait
 une écriture de tuple par action de lecture) --
 
-  - can_vote / can_suggest_song : events.status IN ('scheduled', 'live')
+  - can_vote / can_suggest_song : events.status IN ('scheduled', 'live', 'paused')
   - can_control_playback : events.status = 'live' OR 'paused'
 
 Chacun avait un placeholder (internal/event/access.go) ou n'était vérifié
 nulle part (internal/event/playback.go) avant docs/todo.md §3."""
 
 
-def test_cannot_suggest_or_vote_while_paused(
+def test_can_suggest_and_vote_while_paused(
     make_user, make_song, create_event, start_event, pause_event, suggest, vote
 ):
     host = make_user()
@@ -25,11 +25,12 @@ def test_cannot_suggest_or_vote_while_paused(
     assert status == 200
     assert body["event"]["status"] == "paused"
 
+    # A pause is a good time to line up what comes next.
     status, _ = suggest(event_id, host, make_song())
-    assert status == 400  # FailedPrecondition
+    assert status == 200
 
     status, _ = vote(event_id, entry_id, host)
-    assert status == 400
+    assert status == 200
 
 
 def test_cannot_suggest_or_vote_in_an_ended_event(make_user, make_song, create_event, start_event, end_event, suggest):

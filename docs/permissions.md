@@ -303,7 +303,7 @@ functions, so the distance test stays in the Go handler and runs after `Check()`
 
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
-| `event#can_vote` / `#can_suggest_song` | `events.vote_license`, `event_members` | `events.status IN ('scheduled','live')`; entry `status = 'queued'`. |
+| `event#can_vote` / `#can_suggest_song` | `events.vote_license`, `event_members` | `events.status <> 'ended'` (scheduled, live or paused); entry `status = 'queued'`. |
 | `event#can_vote_window` (condition) | `vote_window_start/_end/_timezone` | **Venue radius**: distance from `(venue_latitude, venue_longitude)` ≤ `venue_radius_meters`, using coordinates the client sends with the vote and which are persisted on `event_queue_votes` as the audit trail. |
 | — | `event_queue_votes` unique `(queue_entry_id, user_id)` | One vote per user per entry, `ON CONFLICT DO NOTHING`. Votes are final; there is no unvote (§10.2). |
 
