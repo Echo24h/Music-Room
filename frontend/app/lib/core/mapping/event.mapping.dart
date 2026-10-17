@@ -29,6 +29,7 @@ extension MusicEventDTOMapping on MusicEventDTO {
                 radiusMeters: venueRadiusMeters,
               )
             : null,
+        viewerIsHost: viewerIsHost,
       );
 }
 

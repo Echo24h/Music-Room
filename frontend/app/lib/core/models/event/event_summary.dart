@@ -34,6 +34,9 @@ class EventSummary {
   /// Where votes count from, for a place-and-time event; null otherwise.
   final EventVenue? venue;
 
+  /// Whether the signed-in user hosts it: the list marks it.
+  final bool viewerIsHost;
+
   const EventSummary({
     required this.publicId,
     required this.name,
@@ -45,6 +48,7 @@ class EventSummary {
     this.visibility = EventVisibility.public,
     this.voteLicense = 'everyone',
     this.venue,
+    this.viewerIsHost = false,
   });
 
 
@@ -82,11 +86,12 @@ class EventSummary {
       other.createdAt == createdAt &&
       other.visibility == visibility &&
       other.voteLicense == voteLicense &&
-      other.venue == venue;
+      other.venue == venue &&
+      other.viewerIsHost == viewerIsHost;
 
   @override
   int get hashCode => Object.hash(publicId, name, description, status, startsAt, endsAt,
-      createdAt, visibility, voteLicense, venue);
+      createdAt, visibility, voteLicense, venue, viewerIsHost);
 }
 
 /// Events in carousel order: [past] (oldest first), [current], [upcoming]

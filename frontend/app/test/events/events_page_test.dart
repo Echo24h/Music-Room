@@ -30,7 +30,7 @@ void main() {
 
   final all = [
     event('live', status: 'live', startsAt: at(15, 19), endsAt: at(15, 23)),
-    event('paused', status: 'paused', visibility: EventVisibility.private),
+    event('paused', status: 'paused', visibility: EventVisibility.private, host: true),
     event('later', startsAt: at(20, 18), endsAt: at(21, 2)),
     event('next', startsAt: at(16, 20), endsAt: at(16, 23)),
     event('past', startsAt: at(14, 20), endsAt: at(14, 23)),
@@ -95,6 +95,7 @@ void main() {
     expect(find.text('Now'), findsOneWidget); // no end time
     expect(find.textContaining('Paused'), findsNothing);
     expect(find.byIcon(Icons.lock_outline), findsOneWidget); // on the private one only
+    expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget); // on the one they host
 
     await tap(tester, find.text('Upcoming'));
     expect(shown(tester), ['next', 'later']);

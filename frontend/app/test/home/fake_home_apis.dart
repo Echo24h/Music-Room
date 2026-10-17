@@ -176,6 +176,7 @@ EventSummary event(
   DateTime? endsAt,
   DateTime? createdAt,
   EventVisibility visibility = EventVisibility.public,
+  bool host = false,
 }) =>
     EventSummary(
       publicId: id,
@@ -185,4 +186,5 @@ EventSummary event(
       endsAt: endsAt,
       createdAt: createdAt ?? epoch,
       visibility: visibility,
+      viewerIsHost: host,
     );

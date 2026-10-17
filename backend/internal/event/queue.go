@@ -246,6 +246,7 @@ func (s *Service) GetMusicEvent(ctx context.Context, req *pb.GetMusicEventReques
 		return nil, databaseError(err)
 	}
 	dto := eventDTO(found)
+	dto.ViewerIsHost = found.HostID == req.GetViewerId()
 	if err := s.fillPlayback(ctx, []*pb.MusicEventDTO{dto}); err != nil {
 		return nil, err
 	}
@@ -429,6 +430,7 @@ func (s *Service) GetMusicEvents(ctx context.Context, req *pb.GetMusicEventsRequ
 	events := make([]*pb.MusicEventDTO, len(found))
 	for i, e := range found {
 		events[i] = eventDTO(e)
+		events[i].ViewerIsHost = e.HostID == req.GetUserId()
 	}
 	if err := s.fillPlayback(ctx, events); err != nil {
 		return nil, err

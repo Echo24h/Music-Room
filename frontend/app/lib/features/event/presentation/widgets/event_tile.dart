@@ -7,8 +7,8 @@ import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/globals/app_router.dart';
 
 /// One row of the Events tab: a calendar leaf with the start day, the name,
-/// and when it runs ("Until 23:00", "20:00 – 23:00 · in 2 h"). A lock marks a
-/// private one. Tapping opens the event's screen ([eventPath]), and
+/// and when it runs ("Until 23:00", "20:00 – 23:00 · in 2 h"). A star marks
+/// one the user hosts, a lock a private one. Tapping opens the event's screen ([eventPath]), and
 /// [onReturn] runs once back: what happened there (a pause, the last song)
 /// changes what the row says.
 class EventTile extends StatelessWidget {
@@ -96,7 +96,16 @@ class EventTile extends StatelessWidget {
       leading: _DateLeaf(start: event.startsAt, now: now),
       title: Text(event.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(when(event, now), maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: private ? const Icon(Icons.lock_outline, semanticLabel: 'Private') : null,
+      trailing: !private && !event.viewerIsHost
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (event.viewerIsHost)
+                  const Icon(Icons.star_outline_rounded, semanticLabel: 'You host it'),
+                if (private) const Icon(Icons.lock_outline, semanticLabel: 'Private'),
+              ],
+            ),
       onTap: () async {
         await context.push(eventPath(event.publicId));
         onReturn?.call();

@@ -38,6 +38,9 @@ message MusicEventDTO {
   double venue_latitude = 17;
   double venue_longitude = 18;
   int32 venue_radius_meters = 19;
+  // Whether the caller hosts it. Set by GetMusicEvents and GetMusicEvent;
+  // false in other answers.
+  bool viewer_is_host = 20;
 }
 
 // A member of an event: the host, or a user invited to a private event so
