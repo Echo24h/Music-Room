@@ -59,13 +59,21 @@ class _HomePageState extends State<HomePage> {
           padding: const EdgeInsets.only(bottom: 24),
           children: [
             HomeSection(
-              title: 'Events',
+              title: 'Your events',
               onSeeAll: () => context.go(eventsRoute),
               child: ValueListenableBuilder(
                 valueListenable: _store.events,
                 builder: (context, state, _) {
                   const height = EventCarousel.height;
                   final timeline = state.data;
+                  if (timeline != null &&
+                      timeline.current.isEmpty &&
+                      timeline.upcoming.isEmpty) {
+                    return const SectionPlaceholder.message(
+                      'No events yet. Find one in Events, or create your own.',
+                      height: height,
+                    );
+                  }
                   if (timeline != null) {
                     return EventCarousel(
                       timeline: timeline,

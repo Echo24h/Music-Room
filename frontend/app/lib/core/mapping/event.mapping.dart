@@ -30,6 +30,7 @@ extension MusicEventDTOMapping on MusicEventDTO {
               )
             : null,
         viewerIsHost: viewerIsHost,
+        viewerIsMember: viewerIsMember,
       );
 }
 

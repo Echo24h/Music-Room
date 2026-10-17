@@ -37,6 +37,10 @@ class EventSummary {
   /// Whether the signed-in user hosts it: the list marks it.
   final bool viewerIsHost;
 
+  /// Whether the signed-in user hosts it or was invited to it: Home shows
+  /// only these.
+  final bool viewerIsMember;
+
   const EventSummary({
     required this.publicId,
     required this.name,
@@ -49,6 +53,7 @@ class EventSummary {
     this.voteLicense = 'everyone',
     this.venue,
     this.viewerIsHost = false,
+    this.viewerIsMember = false,
   });
 
 
@@ -87,11 +92,12 @@ class EventSummary {
       other.visibility == visibility &&
       other.voteLicense == voteLicense &&
       other.venue == venue &&
-      other.viewerIsHost == viewerIsHost;
+      other.viewerIsHost == viewerIsHost &&
+      other.viewerIsMember == viewerIsMember;
 
   @override
   int get hashCode => Object.hash(publicId, name, description, status, startsAt, endsAt,
-      createdAt, visibility, voteLicense, venue, viewerIsHost);
+      createdAt, visibility, voteLicense, venue, viewerIsHost, viewerIsMember);
 }
 
 /// Events in carousel order: [past] (oldest first), [current], [upcoming]

@@ -7,10 +7,11 @@ import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/features/event/presentation/widgets/event_tile.dart';
 import 'package:app/globals/app_router.dart';
 
-/// The Home events carousel. It opens on what is happening now; swiping right
-/// goes back through past events, swiping left forward through upcoming ones.
+/// The Home events carousel, of the user's events (hosted or invited to). It
+/// opens on what is happening now; swiping left goes forward through upcoming
+/// ones.
 ///
-/// With nothing happening, the middle card says so, so the directions mean
+/// With nothing happening, the first card says so, so the direction means
 /// the same thing either way. The neighbouring cards peek in at the edges to
 /// show there is more to swipe.
 class EventCarousel extends StatefulWidget {
@@ -215,7 +216,7 @@ class _NothingLiveCard extends StatelessWidget {
                 Text('Nothing live right now', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 4),
                 Text(
-                  'Swipe for past and upcoming events',
+                  'Swipe for upcoming events',
                   style: theme.textTheme.bodySmall
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),

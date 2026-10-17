@@ -134,6 +134,23 @@ void main() {
       expect(page(tester), 0);
     });
 
+    testWidgets("only your events: someone else's public one is left out", (tester) async {
+      events.events = [event('mine', status: 'live'), event('theirs', status: 'live', member: false)];
+      await pumpHome(tester);
+
+      expect(find.text('Your events'), findsOneWidget);
+      expect(find.text('Event mine'), findsOneWidget);
+      expect(find.text('Event theirs'), findsNothing);
+    });
+
+    testWidgets('with no event of yours, one line says where to find some', (tester) async {
+      events.events = [event('theirs', status: 'live', member: false)];
+      await pumpHome(tester);
+
+      expect(find.text('No events yet. Find one in Events, or create your own.'), findsOneWidget);
+      expect(find.byType(PageView), findsNothing);
+    });
+
     testWidgets('tapping an event opens its screen, as the Events tab does',
         (tester) async {
       await pumpHome(tester);

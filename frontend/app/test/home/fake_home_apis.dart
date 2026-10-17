@@ -177,6 +177,8 @@ EventSummary event(
   DateTime? createdAt,
   EventVisibility visibility = EventVisibility.public,
   bool host = false,
+  // Yours by default: Home shows only the events the user is in.
+  bool member = true,
 }) =>
     EventSummary(
       publicId: id,
@@ -187,4 +189,5 @@ EventSummary event(
       createdAt: createdAt ?? epoch,
       visibility: visibility,
       viewerIsHost: host,
+      viewerIsMember: member || host,
     );

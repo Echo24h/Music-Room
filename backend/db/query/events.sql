@@ -38,6 +38,12 @@ SELECT EXISTS(
     WHERE event_id = sqlc.arg('event_id') AND user_id = sqlc.arg('user_id')
 );
 
+-- Which of these events the user is a member of (host or invited), for
+-- MusicEventDTO.viewer_is_member.
+-- name: ListUserEventMemberships :many
+SELECT event_id FROM event_members
+WHERE user_id = sqlc.arg('user_id') AND event_id = ANY(sqlc.arg('event_ids')::bigint[]);
+
 -- Invited users, direct: the subject only ever describes "invited users",
 -- never a pending/accept step, so this adds the membership row outright.
 -- name: AddEventMember :exec

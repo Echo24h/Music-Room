@@ -427,10 +427,25 @@ func (s *Service) GetMusicEvents(ctx context.Context, req *pb.GetMusicEventsRequ
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	eventIDs := make([]int64, len(found))
+	for i, e := range found {
+		eventIDs[i] = e.ID
+	}
+	memberOf, err := db.New(s.pool).ListUserEventMemberships(ctx, db.ListUserEventMembershipsParams{
+		UserID: req.GetUserId(), EventIds: eventIDs,
+	})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	member := make(map[int64]bool, len(memberOf))
+	for _, id := range memberOf {
+		member[id] = true
+	}
 	events := make([]*pb.MusicEventDTO, len(found))
 	for i, e := range found {
 		events[i] = eventDTO(e)
 		events[i].ViewerIsHost = e.HostID == req.GetUserId()
+		events[i].ViewerIsMember = events[i].ViewerIsHost || member[e.ID]
 	}
 	if err := s.fillPlayback(ctx, events); err != nil {
 		return nil, err

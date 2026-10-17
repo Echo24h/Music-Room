@@ -41,6 +41,9 @@ message MusicEventDTO {
   // Whether the caller hosts it. Set by GetMusicEvents and GetMusicEvent;
   // false in other answers.
   bool viewer_is_host = 20;
+  // Whether the caller hosts it or was invited to it: Home shows these. Set
+  // by GetMusicEvents; false in other answers.
+  bool viewer_is_member = 21;
 }
 
 // A member of an event: the host, or a user invited to a private event so

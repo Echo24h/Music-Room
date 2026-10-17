@@ -62,7 +62,9 @@ class HomeStore {
     _set(events, ItemState.loading(events.value.data));
     try {
       final found = await _events.myEvents(_userPublicId);
-      _set(events, ItemState.success(EventTimeline.from(found, _now())));
+      // Yours: hosted or invited to. The Events tab lists the public ones too.
+      final yours = found.where((e) => e.viewerIsMember);
+      _set(events, ItemState.success(EventTimeline.from(yours, _now())));
     } on AppError catch (error) {
       _set(events, ItemState.error(error, events.value.data));
     }
