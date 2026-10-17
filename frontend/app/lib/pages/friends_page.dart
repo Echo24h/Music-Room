@@ -9,9 +9,10 @@ import 'package:app/core/models/user/user_summary.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/search_field.dart';
+import 'package:app/core/widgets/section_header.dart';
+import 'package:app/core/widgets/section_placeholder.dart';
 import 'package:app/core/widgets/user_tile.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
-import 'package:app/core/widgets/section_placeholder.dart';
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/features/user/presentation/stores/friends_store.dart';
 import 'package:app/globals/app_router.dart';
@@ -193,7 +194,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
     final items = state.data;
     if (items != null && items.isNotEmpty) {
       return [
-        _SectionTitle('$title (${items.length})'),
+        SectionHeader(title: title, count: items.length),
         for (final item in items) row(item),
       ];
     }
@@ -209,7 +210,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle(friends == null ? 'Friends' : 'Friends (${friends.length})'),
+        SectionHeader(title: 'Friends', count: friends?.length),
         if (friends != null && friends.isNotEmpty)
           for (final friend in friends)
             UserTile(
@@ -239,19 +240,6 @@ String _errorMessage(AppError error) => switch (error) {
       _ => 'Something went wrong. Please try again.',
     };
 
-class _SectionTitle extends StatelessWidget {
-  final String text;
-
-  const _SectionTitle(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-    );
-  }
-}
 
 class _SectionError extends StatelessWidget {
   final String title;
@@ -265,7 +253,7 @@ class _SectionError extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle(title),
+        SectionHeader(title: title),
         SectionPlaceholder.error(error, height: 80, onRetry: onRetry),
       ],
     );

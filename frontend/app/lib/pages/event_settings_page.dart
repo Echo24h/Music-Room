@@ -11,6 +11,7 @@ import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
+import 'package:app/core/widgets/section_header.dart';
 import 'package:app/core/widgets/user_tile.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_source.dart';
@@ -261,21 +262,17 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
           Text('Only its host can change these.', style: hint),
         ],
         const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                members == null ? 'Invited people' : 'Invited people (${members.length})',
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            if (_store.canInvite)
-              TextButton.icon(
-                onPressed: busy ? null : _invite,
-                icon: const Icon(Icons.person_add_alt_1_outlined),
-                label: const Text('Invite'),
-              ),
-          ],
+        SectionHeader(
+          padding: EdgeInsets.zero,
+          title: 'Invited people',
+          count: members?.length,
+          trailing: _store.canInvite
+              ? TextButton.icon(
+                  onPressed: busy ? null : _invite,
+                  icon: const Icon(Icons.person_add_alt_1_outlined),
+                  label: const Text('Invite'),
+                )
+              : null,
         ),
         if (members == null)
           _store.members.value.hasError
