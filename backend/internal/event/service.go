@@ -31,6 +31,8 @@ type Service struct {
 	// hub réveille les WatchEvent ouverts : chaque écriture qui réussit
 	// publie l'événement qu'elle a changé, après son commit.
 	hub *realtime.Hub
+	// presence : qui a la page ouverte (presence.go).
+	presence *presence
 }
 
 // NewService : le pool pour les lectures et la lecture en cours, le repository
@@ -40,7 +42,7 @@ type Service struct {
 // playlist.Repository pour le même raisonnement) : seule GetMusicEvents s'en
 // sert, pour ListObjects.
 func NewService(pool *pgxpool.Pool, repo *Repository, deezer *music_provider.DeezerClient, authzClient *authz.Client, hub *realtime.Hub) *Service {
-	return &Service{pool: pool, repo: repo, deezer: deezer, sched: newScheduler(), authz: authzClient, hub: hub}
+	return &Service{pool: pool, repo: repo, deezer: deezer, sched: newScheduler(), authz: authzClient, hub: hub, presence: newPresence()}
 }
 
 // beginTx démarre une transaction et retourne un Queries qui y est lié.

@@ -481,6 +481,22 @@ WHERE NOT p.is_paused
   AND e.status = 'live'
   AND e.deleted_at IS NULL;
 
+-- The events whose song is playing, with their host (the speaker: today
+-- only the host plays the sound) and where the song is now, for
+-- PauseAbsentSpeakers.
+-- name: ListPlayingEventHosts :many
+SELECT p.event_id, e.host_id,
+       LEAST(s.duration_seconds::bigint * 1000,
+             p.position_ms + (EXTRACT(EPOCH FROM (NOW() - p.updated_at)) * 1000)::bigint)::int
+           AS position_ms
+FROM event_playback_states p
+JOIN events e ON e.id = p.event_id
+JOIN event_queue_entries q ON q.id = p.current_entry_id
+JOIN songs s ON s.id = q.song_id
+WHERE NOT p.is_paused
+  AND e.status = 'live'
+  AND e.deleted_at IS NULL;
+
 -- What each listed event's player is doing, for MusicEventDTO.playback: an
 -- event with no row here (never started) is idle, like one whose queue ran dry.
 -- name: GetEventPlaybackSummaries :many

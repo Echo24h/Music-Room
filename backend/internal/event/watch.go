@@ -28,6 +28,8 @@ func (s *Service) WatchEvent(req *pb.WatchEventRequest, stream pb.EventService_W
 	// réveillera quand même la boucle.
 	changed, stop := s.hub.Subscribe(realtime.Event(req.GetEventId()))
 	defer stop()
+	// L'hôte qui a la page ouverte est celui dont le téléphone joue (presence.go).
+	defer s.presence.watch(req.GetEventId(), req.GetViewerId())()
 
 	for first := true; ; first = false {
 		// À l'ouverture, l'intercepteur vient de répondre.
