@@ -45,6 +45,18 @@ void main() {
     expect(EventTile.when(festival, now), 'Until 18 Oct 02:00');
   });
 
+  test('an end in another year says the year too', () {
+    final long = EventSummary(
+      publicId: 'l',
+      name: 'L',
+      status: 'live',
+      createdAt: now,
+      startsAt: DateTime(2026, 10, 15, 12),
+      endsAt: DateTime(2027, 10, 17, 2),
+    );
+    expect(EventTile.when(long, now), 'Until 17 Oct 2027 02:00');
+  });
+
   group('an upcoming row says the hours: the leaf has the day', () {
     EventSummary at(DateTime starts, Duration length) => EventSummary(
           publicId: 'u',

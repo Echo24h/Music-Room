@@ -86,7 +86,12 @@ class EventTile extends StatelessWidget {
       return 'Now';
     }
     final within = ends.difference(now) < const Duration(days: 1);
-    return 'Until ${DateFormat(within ? 'HH:mm' : 'd MMM HH:mm').format(ends)}';
+    final pattern = within
+        ? 'HH:mm'
+        : ends.year == now.year
+            ? 'd MMM HH:mm'
+            : 'd MMM y HH:mm';
+    return 'Until ${DateFormat(pattern).format(ends)}';
   }
 
   @override
