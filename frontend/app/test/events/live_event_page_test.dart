@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
+import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -110,8 +111,9 @@ void main() {
     expect(find.text('0:15'), findsOneWidget); // 10 s + the 5 since the server's answer
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(find.byType(Slider), findsNothing);
-    // The sound is not here: the host's app plays it.
-    expect(find.text("Playing on the host's device"), findsOneWidget);
+    // The sound is not here: the host's app plays it, with their face.
+    expect(find.text("Playing on Hostie's device"), findsOneWidget);
+    expect(find.byType(UserAvatar), findsOneWidget);
 
     // The songs, each with its votes and a ballot button that says nothing.
     expect(find.text('Song q1'), findsOneWidget);
@@ -164,6 +166,15 @@ void main() {
       await pumpPage(tester);
       expect(find.text('Happening now'), findsOneWidget);
     });
+  });
+
+  testWidgets('without the guest list, the host is just "the host"', (tester) async {
+    api.people = const [];
+    api.current = EventPlayback.idle(updatedAt);
+    await pumpPage(tester);
+
+    expect(find.text('Waiting for the host to press play'), findsOneWidget);
+    expect(find.byType(UserAvatar), findsNothing);
   });
 
   testWidgets("the banner's bar follows the song; with nothing playing it says so", (tester) async {
@@ -470,7 +481,7 @@ void main() {
     expect(find.byType(SuggestSongSheet), findsNothing);
     expect(find.text('One More Time'), findsOneWidget, reason: 'in the queue');
     expect(find.text('Nothing is playing yet'), findsOneWidget);
-    expect(find.text('Waiting for the host to press play'), findsOneWidget);
+    expect(find.text('Waiting for Hostie to press play'), findsOneWidget);
   });
 
   testWidgets('the person in control gets the same page, with the buttons in the banner',
@@ -492,7 +503,7 @@ void main() {
     expect(ballotOf('Song q1'), findsOneWidget);
     expect(find.byTooltip('Suggest a song'), findsOneWidget);
     // This app is the speaker: nothing to explain.
-    expect(find.text("Playing on the host's device"), findsNothing);
+    expect(find.textContaining("'s device"), findsNothing);
   });
 
   testWidgets('with nothing playing, the host presses play from the banner', (tester) async {

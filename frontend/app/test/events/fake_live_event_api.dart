@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
+import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/features/event/data/event_audio_output.dart';
@@ -39,6 +40,11 @@ QueueEntry entry(String id,
 /// on each [push]: someone else's change reaches the screen only when a test
 /// pushes it. [endWatches] drops every open stream (a server restart).
 class FakeLiveEventApi implements LiveEventApi {
+  /// What [members] answers: the host only, by default.
+  List<EventMember> people = const [
+    EventMember(displayName: 'Hostie', role: 'owner', publicId: 'u-9'),
+  ];
+
   EventSummary eventSummary = home.event('e1');
   EventPlayback current = EventPlayback.idle(DateTime(2026, 10, 3, 21));
   bool canControl = false;
@@ -95,6 +101,9 @@ class FakeLiveEventApi implements LiveEventApi {
       throw failure!;
     }
   }
+
+  @override
+  Future<List<EventMember>> members(String eventPublicId, String viewerPublicId) async => people;
 
   @override
   Future<EventSummary> event(String eventPublicId, String viewerPublicId) async {

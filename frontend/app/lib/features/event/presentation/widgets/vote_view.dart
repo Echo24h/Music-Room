@@ -3,10 +3,12 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/core/widgets/search_field.dart';
+import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/event/presentation/widgets/event_player.dart';
 
 /// The page of a live event, the same for everyone: what plays, then the
@@ -50,6 +52,10 @@ class VoteView extends StatefulWidget {
   /// does not think the app is broken.
   final PlayerActions? controls;
 
+  /// Who hosts it: a guest sees their face and name ("Waiting for Sarah to
+  /// press play"). Null inside: not read yet, so "the host".
+  final ValueListenable<EventMember?>? host;
+
   /// A parameter for tests: the progress bar runs on it.
   final DateTime Function() now;
 
@@ -62,6 +68,7 @@ class VoteView extends StatefulWidget {
     required this.onRefresh,
     required this.onSuggest,
     this.controls,
+    this.host,
     this.now = DateTime.now,
   });
 
@@ -91,10 +98,14 @@ class _VoteViewState extends State<VoteView> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        ValueListenableBuilder(
-          valueListenable: widget.playback,
-          builder: (context, state, _) =>
-              _NowPlayingBanner(playback: state.data, controls: widget.controls, now: widget.now),
+        ListenableBuilder(
+          listenable: Listenable.merge([widget.playback, widget.host]),
+          builder: (context, _) => _NowPlayingBanner(
+            playback: widget.playback.value.data,
+            controls: widget.controls,
+            host: widget.host?.value,
+            now: widget.now,
+          ),
         ),
         Expanded(
           child: RefreshIndicator(
@@ -194,9 +205,15 @@ class PlayerActions {
 class _NowPlayingBanner extends StatelessWidget {
   final EventPlayback? playback;
   final PlayerActions? controls;
+  final EventMember? host;
   final DateTime Function() now;
 
-  const _NowPlayingBanner({required this.playback, required this.controls, required this.now});
+  const _NowPlayingBanner({
+    required this.playback,
+    required this.controls,
+    required this.host,
+    required this.now,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -206,6 +223,26 @@ class _NowPlayingBanner extends StatelessWidget {
     final controls = this.controls;
     final playsHere = controls != null;
     final muted = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final host = this.host;
+    final hostName = host?.displayName ?? 'the host';
+    // The host's face, small, beside what is said about them; a speaker icon
+    // until they are known.
+    Widget hostLine(String text) => Row(
+          children: [
+            host == null
+                ? Icon(Icons.volume_up_outlined, size: 16, color: muted?.color)
+                : UserAvatar(url: host.avatarUrl, name: host.displayName, radius: 9),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                text,
+                style: theme.textTheme.bodySmall?.copyWith(color: muted?.color),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        );
     return Material(
       color: theme.colorScheme.surfaceContainer,
       child: Padding(
@@ -241,16 +278,16 @@ class _NowPlayingBanner extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      Text(
-                        // Nothing starts on its own: the host's play does.
-                        track?.artist ??
-                            (playsHere
-                                ? 'Press play to start the most-voted song'
-                                : 'Waiting for the host to press play'),
-                        style: muted,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      // Nothing starts on its own: the host's play does.
+                      if (track == null && !playsHere)
+                        hostLine('Waiting for $hostName to press play')
+                      else
+                        Text(
+                          track?.artist ?? 'Press play to start the most-voted song',
+                          style: muted,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                     ],
                   ),
                 ),
@@ -283,14 +320,9 @@ class _NowPlayingBanner extends StatelessWidget {
                 PlaybackBar(playback: playback, now: now),
               if (!playsHere) ...[
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(Icons.volume_up_outlined, size: 16, color: muted?.color),
-                    const SizedBox(width: 6),
-                    Text("Playing on the host's device",
-                        style: theme.textTheme.bodySmall?.copyWith(color: muted?.color)),
-                  ],
-                ),
+                hostLine(host == null
+                    ? "Playing on the host's device"
+                    : "Playing on ${host.displayName}'s device"),
               ],
             ],
           ],

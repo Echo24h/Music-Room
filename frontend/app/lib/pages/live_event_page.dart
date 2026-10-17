@@ -185,6 +185,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           onRefresh: _store.refresh,
           onSuggest: _openSuggest,
           controls: _controls,
+          host: _store.host,
           now: widget.now,
         );
       },

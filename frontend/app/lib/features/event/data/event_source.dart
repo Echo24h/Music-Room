@@ -71,6 +71,9 @@ abstract interface class LiveEventApi {
   /// The songs waiting, in play order.
   Future<List<QueueEntry>> queue(String eventPublicId, String viewerPublicId);
 
+  /// The host and the invited people: the page shows who the host is.
+  Future<List<EventMember>> members(String eventPublicId, String viewerPublicId);
+
   /// Ends the current song and plays the most-voted one. Throws
   /// [PreconditionFailedError] when the queue is empty.
   Future<({EventPlayback playback, List<QueueEntry> queue})> playNext(

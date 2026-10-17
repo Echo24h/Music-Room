@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
+import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/sources/live_stream.dart';
@@ -36,6 +37,10 @@ class LiveEventStore {
   /// Whether the signed-in user may press the buttons: they see the player
   /// and, today, their app is the one that plays the sound.
   final ValueNotifier<bool> canControl = ValueNotifier(false);
+
+  /// Who hosts it, for "Waiting for Sarah to press play"; null until read,
+  /// or when the read failed (the page then just says "the host").
+  final ValueNotifier<EventMember?> host = ValueNotifier(null);
 
   /// The speaker, created the first time there is something to play and the
   /// user is in control.
@@ -91,7 +96,17 @@ class LiveEventStore {
     _set(event, ItemState.loading(event.value.data));
     _set(playback, ItemState.loading(playback.value.data));
     _set(queue, ListState.loading(queue.value.data));
+    unawaited(_loadHost());
     return _live.start();
+  }
+
+  Future<void> _loadHost() async {
+    try {
+      final members = await _api.members(_eventPublicId, _userPublicId);
+      _set(host, members.where((m) => m.isHost).firstOrNull);
+    } on AppError {
+      // Not worth an error on the page: it says "the host" instead.
+    }
   }
 
   void stop() {
@@ -102,6 +117,7 @@ class LiveEventStore {
     playback.dispose();
     queue.dispose();
     canControl.dispose();
+    host.dispose();
   }
 
   /// Reads what is playing and the queue again, and opens the stream again
