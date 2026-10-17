@@ -54,6 +54,12 @@ mkdir -p /tmp/music-room
 [ -f /tmp/music-room/position ] || printf off > /tmp/music-room/position
 python3 /opt/phone/position.py 6100 /tmp/music-room/position &
 
+# No photos on a virtual phone: docker-compose.yaml mounts
+# frontend/phone/pictures as ~/Pictures. A bookmark puts it in the file
+# dialog's sidebar, which opens on an empty "Recent" otherwise.
+mkdir -p "$HOME/.config/gtk-3.0"
+printf 'file://%s/Pictures Pictures\n' "$HOME" > "$HOME/.config/gtk-3.0/bookmarks"
+
 # The keyring --unlock creates is "login", but libsecret stores in the
 # collection aliased "default", and with no alias set it asks, in a dialog on
 # the phone's screen, for a password for a new one. The alias file names it.

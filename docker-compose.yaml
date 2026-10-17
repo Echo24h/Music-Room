@@ -216,6 +216,10 @@ services:
     # PHONE_TZ=America/New_York make phone for another one.
     environment:
       TZ: ${PHONE_TZ:-Europe/Paris}
+    # No photos on a virtual phone: this folder is its Pictures, for the
+    # profile picture's "Choose from library". Drop your own in it; read-only.
+    volumes:
+      - ./frontend/phone/pictures:/root/Pictures:ro
     ports:
       - "6080:6080"
       - "6090:6090" # its sound (frontend/phone/sound.js)
