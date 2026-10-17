@@ -28,6 +28,7 @@ import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
 
 import 'auth/fake_auth_api.dart';
+import 'auth/fake_linked_accounts_api.dart';
 import 'device/fake_device_api.dart';
 import 'events/fake_event_info_api.dart';
 import 'events/fake_live_event_api.dart';
@@ -45,6 +46,20 @@ void main() {
   late FakeUserApi users;
   late SessionStore store;
   late FakePlaylistApi playlists;
+  late FakeLinkedAccountsApi linkedAccounts;
+
+  /// The login window behind Profile, Linked accounts: Google only, and it
+  /// always comes back with a code.
+  final linkFlow = OAuthBrowserFlow(
+    const OAuthConfig(
+      clientIds: {OAuthProvider.google: 'google-id'},
+      redirectUri: 'http://localhost:8081/oauth/callback',
+      callbackScheme: 'musicroom',
+      platformSupported: true,
+    ),
+    authenticate: ({required url, required callbackUrlScheme, options}) async =>
+        'musicroom://oauth?code=link-code&state=${Uri.parse(url).queryParameters['state']}',
+  );
 
   // Nothing here uses the network (the fakes replace it), only its
   // SessionCredentials.
@@ -68,6 +83,7 @@ void main() {
     FlutterSecureStoragePlatform.instance = FakeFlutterSecureStoragePlatform();
     api = FakeAuthApi();
     users = FakeUserApi(api.calls);
+    linkedAccounts = FakeLinkedAccountsApi();
     appNetwork.credentials.clear();
     store = SessionStore(
       SessionRepository(
@@ -110,6 +126,8 @@ void main() {
         playlistEditorApi: FakePlaylistEditorApi(),
         playlistSettingsApi: FakePlaylistSettingsApi(FakePlaylistEditorApi()),
         songSearchApi: FakeSongSearchApi(),
+        linkedAccountsApi: linkedAccounts,
+        oauthFlow: linkFlow,
         router: createAppRouter(store),
       ),
     );
@@ -243,6 +261,37 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byType(EventsPage), findsOneWidget);
+    });
+
+    testWidgets('the profile links a Google account, and unlinks it', (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+      await tester.tap(profileButton());
+      await tester.pumpAndSettle();
+
+      Finder inRow(String provider, String text) => find.descendant(
+            of: find.widgetWithText(ListTile, provider),
+            matching: find.text(text),
+          );
+      expect(inRow('Google', 'Not linked'), findsOneWidget);
+      // No client ID in this build: the row says so instead of a dead button.
+      expect(inRow('Facebook', 'Not available in this version of the app'), findsOneWidget);
+
+      await tester.ensureVisible(inRow('Google', 'Link'));
+      await tester.pumpAndSettle();
+      await tester.tap(inRow('Google', 'Link'));
+      await tester.pumpAndSettle();
+
+      expect(linkedAccounts.lastLink?.code, 'link-code');
+      expect(inRow('Google', 'google@example.test'), findsOneWidget);
+
+      await tester.tap(inRow('Google', 'Unlink'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Unlink')));
+      await tester.pumpAndSettle();
+
+      expect(linkedAccounts.linked, isEmpty);
+      expect(inRow('Google', 'Not linked'), findsOneWidget);
     });
 
     testWidgets('a picture changed since sign-in shows once the profile page has loaded it',

@@ -70,12 +70,10 @@ Frontend:
 - [ ] **Backend address configurable in the app** (settings field in `shared_preferences`, read
   before `AppNetwork.connect()`), not only `--dart-define`.
 - [ ] **Social sign-in**: register the three provider apps, fill client IDs / secrets.
-- [ ] **Link a network account** (subject: "once the user has an account […] link their network
-  account (Facebook or Google)"). Backend done (`LinkOAuthAccount` / `UnlinkOAuthAccount`,
-  `user_oauth_accounts`), app not: nothing calls them outside `lib/gen/`. Missing: an RPC or a
-  DTO field listing the linked providers (the screen cannot show linked / not linked without
-  it), then a profile / settings screen that runs the browser flow and calls `LinkOAuthAccount`,
-  with unlink and its errors (`AlreadyExists`, `FailedPrecondition` on the last sign-in method).
+- [x] **Link a network account** (subject: "once the user has an account […] link their network
+  account (Facebook or Google)"). Profile → Linked accounts: `ListOAuthAccounts` (new, with
+  `has_password`) + `LinkOAuthAccount` / `UnlinkOAuthAccount`, `LinkedAccountsStore`.
+  `docs/auth-client.md` "Linking a provider". Facebook lights up with its client ID like the rest.
 - [ ] **Show it on Android** (subject: "either for Android or iOS"). The `:6080` phone is the
   Linux build on a virtual screen, not an emulator: an evaluator who only sees it can say "a
   Linux app, not Android". Same Flutter code and gRPC layer, and `make apk`, `make emulator` and

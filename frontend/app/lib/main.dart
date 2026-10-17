@@ -39,18 +39,21 @@ Future<void> main() async {
   final eventApi = EventGrpcSource.from(appNetwork);
   final playlistApi = PlaylistGrpcSource.from(appNetwork);
   final songSearchApi = MusicProviderGrpcSource.from(appNetwork);
+  final authApi = AuthGrpcSource.from(appNetwork);
+  // Shared by sign-in (SessionStore) and linking (Profile, Linked accounts).
+  final oauthFlow = OAuthBrowserFlow(OAuthConfig.fromEnvironment());
 
   // 3. Restore the session before the router exists, so its first redirect
   //    already knows whether someone is signed in (no flash of the login page).
   final sessionStore = SessionStore(
     SessionRepository(
-      api: AuthGrpcSource.from(appNetwork),
+      api: authApi,
       storage: TokenStorageService(),
       credentials: appNetwork.credentials,
     ),
     appNetwork.credentials,
     users: userApi,
-    oauth: OAuthBrowserFlow(OAuthConfig.fromEnvironment()),
+    oauth: oauthFlow,
   );
   await sessionStore.start();
 
@@ -83,6 +86,8 @@ Future<void> main() async {
     playlistEditorApi: playlistApi,
     playlistSettingsApi: playlistApi,
     songSearchApi: songSearchApi,
+    linkedAccountsApi: authApi,
+    oauthFlow: oauthFlow,
     router: createAppRouter(sessionStore),
   ));
 }
@@ -103,6 +108,8 @@ class MyApp extends StatelessWidget {
   final PlaylistEditorApi playlistEditorApi;
   final PlaylistSettingsApi playlistSettingsApi;
   final SongSearchApi songSearchApi;
+  final LinkedAccountsApi linkedAccountsApi;
+  final OAuthBrowserFlow oauthFlow;
   final GoRouter router;
 
   const MyApp({
@@ -121,6 +128,8 @@ class MyApp extends StatelessWidget {
     required this.playlistEditorApi,
     required this.playlistSettingsApi,
     required this.songSearchApi,
+    required this.linkedAccountsApi,
+    required this.oauthFlow,
     required this.router,
   });
 
@@ -144,6 +153,8 @@ class MyApp extends StatelessWidget {
         Provider<PlaylistEditorApi>.value(value: playlistEditorApi),
         Provider<PlaylistSettingsApi>.value(value: playlistSettingsApi),
         Provider<SongSearchApi>.value(value: songSearchApi),
+        Provider<LinkedAccountsApi>.value(value: linkedAccountsApi),
+        Provider<OAuthBrowserFlow>.value(value: oauthFlow),
 
         // Later we will have to pass the State Class that can fetch friends for example.
         // For now I will just use FutureBuilder to test the frontend backend connection.

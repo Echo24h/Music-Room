@@ -258,6 +258,45 @@ func (r *Repository) LinkOAuthIdentity(ctx context.Context, userID int64, provid
 	return err
 }
 
+// LinkedIdentity : une identite provider deja rattachee, telle que l'ecran
+// "Comptes lies" la montre. Pas de provider_user_id : le client n'en a pas
+// l'usage, et c'est l'identifiant qui sert a se connecter.
+type LinkedIdentity struct {
+	Provider string
+	Email    string
+	LinkedAt time.Time
+}
+
+// ListOAuthIdentities : les identites liees au compte, plus le fait qu'il ait
+// un mot de passe -- les deux ensemble disent si Unlink accepterait de retirer
+// la derniere. Deux lectures hors transaction : un ecart entre elles ne fait
+// qu'afficher un bouton qu'Unlink refusera, puisqu'il repose la question sous
+// verrou.
+func (r *Repository) ListOAuthIdentities(ctx context.Context, userID int64) ([]LinkedIdentity, bool, error) {
+	hasPassword, err := r.q.UserHasPassword(ctx, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, false, ErrNotFound
+		}
+		return nil, false, err
+	}
+
+	rows, err := r.q.ListOAuthAccounts(ctx, userID)
+	if err != nil {
+		return nil, false, err
+	}
+
+	identities := make([]LinkedIdentity, 0, len(rows))
+	for _, row := range rows {
+		identities = append(identities, LinkedIdentity{
+			Provider: string(row.Provider),
+			Email:    row.ProviderEmail.String,
+			LinkedAt: row.LinkedAt.Time,
+		})
+	}
+	return identities, hasPassword, nil
+}
+
 // --- profile -----------------------------------------------------------------
 
 // UpdateProfile applies a partial profile update and re-syncs every visibility

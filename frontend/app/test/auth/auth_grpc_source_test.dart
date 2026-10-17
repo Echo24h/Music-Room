@@ -111,19 +111,56 @@ class FakeAuthService extends AuthServiceBase {
     return ResetPasswordResponse();
   }
 
+  /// The provider of the last link / unlink request, as sent on the wire.
+  String? linkedProvider;
+  String? unlinkedProvider;
+
   @override
   Future<LinkOAuthAccountResponse> linkOAuthAccount(
     ServiceCall call,
     LinkOAuthAccountRequest request,
-  ) async =>
-      throw const GrpcError.unimplemented();
+  ) async {
+    _record('linkOAuthAccount', call);
+    linkedProvider = request.provider;
+    if (request.code == 'taken') {
+      throw const GrpcError.alreadyExists('identity already linked to another account');
+    }
+    return LinkOAuthAccountResponse();
+  }
 
   @override
   Future<UnlinkOAuthAccountResponse> unlinkOAuthAccount(
     ServiceCall call,
     UnlinkOAuthAccountRequest request,
-  ) async =>
-      throw const GrpcError.unimplemented();
+  ) async {
+    _record('unlinkOAuthAccount', call);
+    unlinkedProvider = request.provider;
+    if (request.provider == 'google') {
+      throw const GrpcError.failedPrecondition('cannot remove the last login method');
+    }
+    return UnlinkOAuthAccountResponse();
+  }
+
+  @override
+  Future<ListOAuthAccountsResponse> listOAuthAccounts(
+    ServiceCall call,
+    ListOAuthAccountsRequest request,
+  ) async {
+    _record('listOAuthAccounts', call);
+    return ListOAuthAccountsResponse(
+      accounts: [
+        LinkedOAuthAccountDTO(
+          provider: 'google',
+          providerEmail: 'neo@example.test',
+          linkedAtUnix: Int64(1700000000),
+        ),
+        LinkedOAuthAccountDTO(provider: 'intra42', linkedAtUnix: Int64(1800000000)),
+        // A provider added on the server before this build knows it.
+        LinkedOAuthAccountDTO(provider: 'myspace', linkedAtUnix: Int64(1900000000)),
+      ],
+      hasPassword: false,
+    );
+  }
 }
 
 void main() {
@@ -268,6 +305,43 @@ void main() {
         throwsA(isA<ConflictError>()),
       );
       await expectLater(source.verifyEmail('000000'), throwsA(isA<InvalidInputError>()));
+    });
+
+    test('lists linked accounts, dropping providers this build does not know', () async {
+      final linked = await source.listOAuthAccounts();
+
+      expect(linked.hasPassword, isFalse);
+      expect(linked.accounts.map((a) => a.provider), [OAuthProvider.google, OAuthProvider.intra42]);
+      expect(linked.of(OAuthProvider.google)?.email, 'neo@example.test');
+      expect(linked.of(OAuthProvider.intra42)?.email, isNull); // '' on the wire
+      expect(
+        linked.of(OAuthProvider.google)?.linkedAt,
+        DateTime.fromMillisecondsSinceEpoch(1700000000 * 1000),
+      );
+    });
+
+    test('link and unlink send the wire name, and map their refusals', () async {
+      await source.linkOAuthAccount(
+        provider: OAuthProvider.intra42,
+        code: 'abc',
+        redirectUri: 'musicroom://oauth',
+      );
+      expect(service.linkedProvider, 'intra42');
+
+      await expectLater(
+        source.linkOAuthAccount(
+          provider: OAuthProvider.google,
+          code: 'taken',
+          redirectUri: 'musicroom://oauth',
+        ),
+        throwsA(isA<ConflictError>()),
+      );
+      await expectLater(
+        source.unlinkOAuthAccount(OAuthProvider.google),
+        throwsA(isA<PreconditionFailedError>()),
+      );
+      await source.unlinkOAuthAccount(OAuthProvider.intra42);
+      expect(service.unlinkedProvider, 'intra42');
     });
   });
 }

@@ -132,6 +132,16 @@ service AuthService {
       body: "*"
     };
   }
+  // Lists the OAuth providers linked to the session's account.
+  //
+  // Requires a session. Its own RPC rather than a field on UserDTO: UserDTO
+  // is a profile filtered per viewer (UserService.GetUser), and which
+  // identities sign into an account is nobody else's business at any
+  // visibility. has_password is here so the client knows, before trying,
+  // whether UnlinkOAuthAccount would refuse to remove the last provider.
+  rpc ListOAuthAccounts(ListOAuthAccountsRequest) returns (ListOAuthAccountsResponse) {
+    option (google.api.http) = {get: "/v1/auth/oauth/accounts"};
+  }
 }
 
 // Sign-up form for a new email/password account.
@@ -246,3 +256,19 @@ message UnlinkOAuthAccountRequest {
 
 // Empty.
 message UnlinkOAuthAccountResponse {}
+
+// Empty: the account is the session's.
+message ListOAuthAccountsRequest {}
+
+// The providers linked to the caller's account, oldest link first.
+message ListOAuthAccountsResponse {
+  repeated LinkedOAuthAccountDTO accounts = 1;
+  bool has_password = 2; // false for an account created by OAuthLogin that never set one.
+}
+
+// One provider identity linked to the caller's account.
+message LinkedOAuthAccountDTO {
+  string provider = 1; // google | facebook | intra42.
+  string provider_email = 2; // the address the provider reported; may be empty.
+  int64 linked_at_unix = 3; // unix seconds.
+}

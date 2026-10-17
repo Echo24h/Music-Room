@@ -49,3 +49,18 @@ WHERE user_id = $1;
 DELETE FROM user_oauth_accounts
 WHERE user_id = $1
   AND provider = $2;
+
+-- L'ecran "Comptes lies" du profil. Pas les tokens : le client n'en fait rien.
+-- name: ListOAuthAccounts :many
+SELECT provider, provider_email, linked_at
+FROM user_oauth_accounts
+WHERE user_id = $1
+ORDER BY linked_at;
+
+-- Meme question que LockUserForCredentialChange, sans le FOR UPDATE : ici on
+-- ne fait que l'afficher, et Unlink la repose sous verrou de toute facon.
+-- name: UserHasPassword :one
+SELECT (password_hash IS NOT NULL)::boolean AS has_password
+FROM users
+WHERE id = $1
+  AND status <> 'deleted';

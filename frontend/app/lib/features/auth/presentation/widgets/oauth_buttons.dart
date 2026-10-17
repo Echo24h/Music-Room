@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/theme/app_dimens.dart';
 
-/// One button per [OAuthProvider], used on sign-in (and later to link
-/// accounts from settings).
+/// One button per [OAuthProvider], used on sign-in. Linking from the profile
+/// is a list instead (LinkedAccountsSection), since each row has a state.
 ///
 /// Only providers in [available] are enabled; the others show
 /// [unavailableHint] so nobody wonders why a button does nothing. [onPressed]
@@ -54,8 +54,7 @@ class _OAuthButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
     return SizedBox(
       height: 48,
       child: OutlinedButton(
@@ -67,26 +66,39 @@ class _OAuthButton extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // No brand assets in the app: a letter badge stands in for the logo.
-            Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                provider.badge,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.onPrimaryContainer,
-                ),
-              ),
-            ),
+            OAuthProviderBadge(provider),
             const SizedBox(width: AppDimens.spacingS),
             Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// No brand assets in the app: a letter badge stands in for the logo.
+class OAuthProviderBadge extends StatelessWidget {
+  final OAuthProvider provider;
+
+  const OAuthProviderBadge(this.provider, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Container(
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        color: colorScheme.primaryContainer,
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        provider.badge,
+        style: theme.textTheme.labelMedium?.copyWith(
+          fontWeight: FontWeight.bold,
+          color: colorScheme.onPrimaryContainer,
         ),
       ),
     );

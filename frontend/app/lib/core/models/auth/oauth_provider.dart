@@ -55,4 +55,15 @@ enum OAuthProvider {
     required this.scope,
     this.extraParams = const {},
   });
+
+  /// The provider the server calls [wireName], or null for one this build
+  /// does not know (a provider added on the server before the app).
+  static OAuthProvider? fromWireName(String wireName) {
+    for (final provider in values) {
+      if (provider.wireName == wireName) {
+        return provider;
+      }
+    }
+    return null;
+  }
 }

@@ -199,6 +199,31 @@ cancel/error handling), `core/models/auth/oauth_provider.dart` (endpoints and
 scopes), `SessionStore.signInWithProvider`, `OAuthButtons`. A closed window or
 "Deny" is `OAuthCancelledError`, which the login page does not report.
 
+### Linking a provider to an existing account
+
+Profile → *Linked accounts* (subject: "link their network account"). Same
+browser half as sign-in, a different RPC at step 4:
+`LinkOAuthAccount(provider, code, redirect_uri)` instead of `OAuthLogin`. So
+it needs nothing more from the providers: the redirect URI is the same one,
+and a provider that can sign in can be linked.
+
+- `ListOAuthAccounts` fills the screen: the linked providers and
+  `has_password`. An AuthService RPC rather than a `UserDTO` field, because
+  `UserDTO` is the profile *as another user sees it* (GetUser), and which
+  identities open an account is no one else's business.
+- **Unlink** is refused (`FailedPrecondition`) when it would leave no way in:
+  no password and one provider. The app greys the button and points at
+  Change password, which gives an OAuth-only account its first password
+  (the reset flow proves the inbox, so no current password is asked).
+- **Link** is refused (`AlreadyExists`) when that identity already opens
+  another account. Merging the two is out of scope.
+- Signing in with a provider whose email matches an account links it too
+  (`OAuthLogin`), so a row can show up linked without ever tapping Link.
+
+Files: `features/auth/presentation/stores/linked_accounts_store.dart`,
+`features/auth/presentation/widgets/linked_accounts_section.dart`,
+`LinkedAccountsApi` in `features/auth/data/auth_source.dart`.
+
 ### Turning a provider on
 
 1. Register an app with the provider: Google Cloud Console (OAuth client of

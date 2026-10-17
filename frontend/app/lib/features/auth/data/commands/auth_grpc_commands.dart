@@ -78,3 +78,39 @@ class ResetPasswordCommand
   Future<ResetPasswordResponse> execute(AuthServiceClient client, ResetPasswordRequest request) =>
       client.resetPassword(request);
 }
+
+class LinkOAuthAccountCommand extends RpcCallCommand<LinkOAuthAccountRequest,
+    LinkOAuthAccountResponse, AuthServiceClient> {
+  const LinkOAuthAccountCommand(super.request);
+
+  @override
+  Future<LinkOAuthAccountResponse> execute(
+    AuthServiceClient client,
+    LinkOAuthAccountRequest request,
+  ) =>
+      client.linkOAuthAccount(request);
+}
+
+class UnlinkOAuthAccountCommand extends RpcCallCommand<UnlinkOAuthAccountRequest,
+    UnlinkOAuthAccountResponse, AuthServiceClient> {
+  const UnlinkOAuthAccountCommand(super.request);
+
+  @override
+  Future<UnlinkOAuthAccountResponse> execute(
+    AuthServiceClient client,
+    UnlinkOAuthAccountRequest request,
+  ) =>
+      client.unlinkOAuthAccount(request);
+}
+
+class ListOAuthAccountsCommand extends RpcCallCommand<ListOAuthAccountsRequest,
+    ListOAuthAccountsResponse, AuthServiceClient> {
+  const ListOAuthAccountsCommand(super.request);
+
+  @override
+  Future<ListOAuthAccountsResponse> execute(
+    AuthServiceClient client,
+    ListOAuthAccountsRequest request,
+  ) =>
+      client.listOAuthAccounts(request);
+}
