@@ -208,6 +208,11 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
       target: phone
+      args:
+        # "Continue with 42 / Google" (public IDs; the secrets stay with the
+        # backend). Read from the root .env, like the backend's APP_OAUTH_* values.
+        OAUTH_INTRA42_CLIENT_ID: ${APP_OAUTH_INTRA42_CLIENT_ID:-}
+        OAUTH_GOOGLE_CLIENT_ID: ${APP_OAUTH_GOOGLE_CLIENT_ID:-}
     image: music-room-phone
     container_name: music-room-phone
     profiles: ["phone"]

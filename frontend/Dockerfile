@@ -95,6 +95,8 @@ RUN yes | sdkmanager "platforms;android-37.0" "platforms;android-35" "build-tool
 WORKDIR /src/frontend/app
 # Dependencies first: this layer stays cached until pubspec.lock changes.
 COPY frontend/app/pubspec.yaml frontend/app/pubspec.lock ./
+# The patched desktop_webview_window (a path override): pub resolves it here.
+COPY frontend/app/third_party ./third_party
 RUN flutter pub get
 COPY frontend/app ./
 COPY --from=gen / lib/gen/
@@ -142,6 +144,8 @@ RUN flutter config --enable-linux-desktop >/dev/null
 
 WORKDIR /src/frontend/app
 COPY frontend/app/pubspec.yaml frontend/app/pubspec.lock ./
+# The patched desktop_webview_window (a path override): pub resolves it here.
+COPY frontend/app/third_party ./third_party
 RUN flutter pub get
 COPY frontend/app ./
 COPY --from=gen / lib/gen/
@@ -151,10 +155,20 @@ COPY --from=gen / lib/gen/
 ARG BACKEND_HOST=backend
 ARG BACKEND_PORT=50051
 ARG BACKEND_HTTP_PORT=8081
+# "Continue with 42 / Google": the apps' public client IDs, which
+# docker-compose.yaml takes from APP_OAUTH_*_CLIENT_ID in the root .env (the
+# secrets stay with the backend). Empty leaves that button off. The redirect URI keeps its
+# default, http://localhost:8081/oauth/callback: the login window stops there
+# without loading it (OAuthConfig.catchesRedirect), so `localhost` not being
+# the backend in this container does not matter.
+ARG OAUTH_INTRA42_CLIENT_ID=
+ARG OAUTH_GOOGLE_CLIENT_ID=
 RUN flutter build linux --release \
         --dart-define=BACKEND_HOST=${BACKEND_HOST} \
         --dart-define=BACKEND_PORT=${BACKEND_PORT} \
-        --dart-define=BACKEND_HTTP_PORT=${BACKEND_HTTP_PORT} && \
+        --dart-define=BACKEND_HTTP_PORT=${BACKEND_HTTP_PORT} \
+        --dart-define=OAUTH_INTRA42_CLIENT_ID=${OAUTH_INTRA42_CLIENT_ID} \
+        --dart-define=OAUTH_GOOGLE_CLIENT_ID=${OAUTH_GOOGLE_CLIENT_ID} && \
     # build/linux/<x64|arm64>/: one path for the next stage, whatever the arch.
     mv build/linux/*/release/bundle /bundle
 
@@ -165,13 +179,15 @@ RUN flutter build linux --release \
 # Sound: the app plays through libmpv into a PulseAudio null sink, whose raw
 # PCM websockify serves on :6090, since noVNC carries no audio; sound.js plays
 # it in the page, with a Mute button over the screen.
+# The 42 login window is WebKitGTK: glib-networking is its TLS (a recommends,
+# which --no-install-recommends skips: every https page would fail).
 # Ubuntu 24.04, the Flutter image's own base, so the bundle finds the
 # libraries it was linked against.
 FROM ubuntu:24.04 AS phone
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         xvfb x11vnc novnc websockify matchbox-window-manager \
         dbus dbus-x11 gnome-keyring \
-        libgtk-3-0t64 libsecret-1-0 libjsoncpp25 libwebkit2gtk-4.1-0 \
+        libgtk-3-0t64 libsecret-1-0 libjsoncpp25 libwebkit2gtk-4.1-0 glib-networking \
         libgl1-mesa-dri libglx-mesa0 libegl1 \
         libmpv2 pulseaudio \
         fonts-roboto fonts-noto-color-emoji ca-certificates && \

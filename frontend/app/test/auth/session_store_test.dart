@@ -172,7 +172,7 @@ void main() {
 
     test('runs the login window, then exchanges its code on the server', () async {
       final store = newStore(
-        oauth: flow(({required url, required callbackUrlScheme}) async =>
+        oauth: flow(({required url, required callbackUrlScheme, options}) async =>
             'musicroom://oauth?code=c0de&state=${Uri.parse(url).queryParameters['state']}'),
       );
       await store.start();
@@ -191,7 +191,7 @@ void main() {
 
     test('a closed login window leaves the user signed out, server untouched', () async {
       final store = newStore(
-        oauth: flow(({required url, required callbackUrlScheme}) =>
+        oauth: flow(({required url, required callbackUrlScheme, options}) =>
             throw PlatformException(code: 'CANCELED')),
       );
       await store.start();

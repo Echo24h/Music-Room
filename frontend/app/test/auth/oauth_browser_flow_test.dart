@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/features/auth/data/oauth_browser_flow.dart';
@@ -13,12 +14,14 @@ OAuthConfig config({
     OAuthProvider.intra42: 'u-s4t2ud-42id',
   },
   bool platformSupported = true,
+  bool catchesRedirect = false,
 }) =>
     OAuthConfig(
       clientIds: ids,
       redirectUri: _redirect,
       callbackScheme: 'musicroom',
       platformSupported: platformSupported,
+      catchesRedirect: catchesRedirect,
     );
 
 /// A login window that records what it was opened with and "redirects" to
@@ -27,12 +30,18 @@ class FakeBrowser {
   final String Function(Uri opened) reply;
   Uri? opened;
   String? scheme;
+  FlutterWebAuth2Options? options;
 
   FakeBrowser(this.reply);
 
-  Future<String> call({required String url, required String callbackUrlScheme}) async {
+  Future<String> call({
+    required String url,
+    required String callbackUrlScheme,
+    FlutterWebAuth2Options? options,
+  }) async {
     opened = Uri.parse(url);
     scheme = callbackUrlScheme;
+    this.options = options;
     return reply(opened!);
   }
 
@@ -124,7 +133,7 @@ void main() {
     test('closing the window is a cancellation, not a failure', () async {
       final flow = OAuthBrowserFlow(
         config(),
-        authenticate: ({required url, required callbackUrlScheme}) =>
+        authenticate: ({required url, required callbackUrlScheme, options}) =>
             throw PlatformException(code: 'CANCELED'),
       );
 
@@ -156,11 +165,34 @@ void main() {
     test('a platform failure is a failure', () async {
       final flow = OAuthBrowserFlow(
         config(),
-        authenticate: ({required url, required callbackUrlScheme}) =>
+        authenticate: ({required url, required callbackUrlScheme, options}) =>
             throw PlatformException(code: 'error'),
       );
 
       await expectLater(flow.authorize(OAuthProvider.google), throwsA(isA<OAuthFailedError>()));
+    });
+
+    test('the app\'s own window (Linux) stops at the redirect URI itself', () async {
+      final browser = FakeBrowser((opened) =>
+          '$_redirect?code=42-code&state=${opened.queryParameters['state']}');
+      final flow =
+          OAuthBrowserFlow(config(catchesRedirect: true), authenticate: browser.call);
+
+      final auth = await flow.authorize(OAuthProvider.intra42);
+
+      expect(browser.scheme, 'http');
+      expect(browser.options?.httpsHost, 'localhost');
+      expect(browser.options?.httpsPath, '/oauth/callback');
+      expect(auth.code, '42-code');
+      expect(auth.redirectUri, _redirect);
+    });
+
+    test('there too, a redirect with someone else\'s state is refused', () async {
+      final browser = FakeBrowser((_) => '$_redirect?code=stolen&state=attacker');
+      final flow =
+          OAuthBrowserFlow(config(catchesRedirect: true), authenticate: browser.call);
+
+      await expectLater(flow.authorize(OAuthProvider.intra42), throwsA(isA<OAuthFailedError>()));
     });
 
     test('an unconfigured provider never opens a window', () async {

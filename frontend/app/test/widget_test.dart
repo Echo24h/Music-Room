@@ -368,7 +368,7 @@ void main() {
         );
 
     testWidgets('only providers with a client ID are enabled; the others say why', (tester) async {
-      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme}) async => ''));
+      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme, options}) async => ''));
       await store.start();
       await pumpApp(tester);
 
@@ -380,7 +380,7 @@ void main() {
 
     testWidgets('Continue with Google opens the login window and signs in', (tester) async {
       Uri? opened;
-      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme}) async {
+      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme, options}) async {
         opened = Uri.parse(url);
         return 'musicroom://oauth?code=g-code&state=${opened!.queryParameters['state']}';
       }));
@@ -395,7 +395,7 @@ void main() {
     });
 
     testWidgets('closing the login window stays on the page, with no error', (tester) async {
-      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme}) =>
+      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme, options}) =>
           throw PlatformException(code: 'CANCELED')));
       await store.start();
       await pumpApp(tester);
@@ -409,7 +409,7 @@ void main() {
 
     testWidgets('a server refusal after the window is reported', (tester) async {
       api.failures['oauthLogin'] = const UnauthorizedError('oauth login failed');
-      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme}) async =>
+      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme, options}) async =>
           'musicroom://oauth?code=x&state=${Uri.parse(url).queryParameters['state']}'));
       await store.start();
       await pumpApp(tester);

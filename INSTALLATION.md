@@ -38,6 +38,8 @@ Pourquoi pas un émulateur Android : sans `/dev/kvm`, l'émulateur x86_64 refuse
 | `make loadtest-demo` | 100 bots votent dans « Friday Warm-up — Live » pendant qu'Alex regarde l'événement sur le téléphone. Le tableau de bord k6 est sur http://localhost:5665 |
 | `make docker-api-test` | La suite de tests de l'API (Python), dans un conteneur |
 | `make loadtest` | Mesure de la charge supportée (V.7), voir [docs/load-testing.md](docs/load-testing.md) |
+
+**Connexion avec un compte 42 ou Google.** Les boutons « Continue with 42 » et « Continue with Google » ne s'activent qu'avec les identifiants des apps dans le `.env` à la racine (`APP_OAUTH_INTRA42_CLIENT_ID`/`_SECRET` et `APP_OAUTH_GOOGLE_CLIENT_ID`/`_SECRET`, voir `.env.example`). Tant que l'app Google est en mode « Testing », seuls les comptes Google ajoutés comme testeurs peuvent se connecter. Ce fichier n'est pas dans git : il faut l'apporter sur la machine d'évaluation avant `make eval`. Le téléphone lit les ID au moment de sa construction : après avoir rempli `.env`, lancer `make phone-build` puis `make phone`. La page de connexion du fournisseur s'ouvre dans une fenêtre du téléphone, et la croix en haut de cette fenêtre annule la connexion.
 | `make seed-reset SEED_ARGS="-loadtest 200"` | Remet les données de démo à zéro. Les événements « en cours » sont datés par rapport au moment du seed, donc à relancer le jour même |
 | `make apk` | L'APK Android, pour un vrai téléphone, vers `dist/music-room.apk` (voir plus bas) |
 
