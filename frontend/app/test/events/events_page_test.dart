@@ -100,7 +100,7 @@ void main() {
     expect(shown(tester), ['next', 'later']);
     // The leaf has the day: the row says the hours, and how soon.
     expect(find.text('20:00 – 23:00 · in 23 h'), findsOneWidget);
-    expect(find.text('18:00 – 02:00'), findsOneWidget);
+    expect(find.text('18:00 – 21 Oct 02:00'), findsOneWidget);
     expect(events.calls, 1, reason: 'a pill does not reload');
   });
 
@@ -236,7 +236,7 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, find.text('Upcoming'));
       expect(shown(tester), ['new-1', 'next', 'later']);
-      expect(find.text('21:00 – 00:00 · in 30 min'), findsOneWidget);
+      expect(find.text('21:00 – 16 Oct 00:00 · in 30 min'), findsOneWidget);
     });
 
     testWidgets('a refusal keeps the form open with the message and what was typed',

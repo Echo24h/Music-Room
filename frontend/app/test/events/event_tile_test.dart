@@ -61,14 +61,21 @@ void main() {
           '02:00 – 04:00 · in 6 h');
     });
 
-    test('later, the hours only; across midnight too', () {
-      expect(EventTile.slot(at(DateTime(2026, 10, 19, 23), const Duration(hours: 3)), now),
-          '23:00 – 02:00');
+    test('later, the hours only', () {
+      expect(EventTile.slot(at(DateTime(2026, 10, 19, 20), const Duration(hours: 3)), now),
+          '20:00 – 23:00');
     });
 
-    test('a day or more: the start and how many days', () {
-      expect(EventTile.slot(at(DateTime(2026, 10, 23, 21), const Duration(days: 5)), now),
-          '21:00 · 5 days');
+    test('an end on another day says that day: across midnight, or days later', () {
+      expect(EventTile.slot(at(DateTime(2026, 10, 19, 23), const Duration(hours: 3)), now),
+          '23:00 – 20 Oct 02:00');
+      expect(EventTile.slot(at(DateTime(2026, 11, 2, 21), const Duration(days: 5)), now),
+          '21:00 – 7 Nov 21:00');
+    });
+
+    test('an end in another year says the year', () {
+      expect(EventTile.slot(at(DateTime(2026, 12, 31, 21), const Duration(hours: 6)), now),
+          '21:00 – 1 Jan 2027 03:00');
     });
   });
 }

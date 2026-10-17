@@ -42,10 +42,11 @@ class EventTile extends StatelessWidget {
     return '${full.format(starts)} – ${full.format(ends)}';
   }
 
-  /// When an event that has not started runs, for its row: the day is on
-  /// the leaf beside it, so only the hours --
-  ///  - "20:00 – 23:00", also across midnight ("23:00 – 02:00");
-  ///  - "21:00 · 5 days" for one that lasts a day or more;
+  /// When an event that has not started runs, for its row: the start day is
+  /// on the leaf beside it, so --
+  ///  - "20:00 – 23:00" when it ends the same day;
+  ///  - "23:00 – 11 Nov 02:00" when it ends another day, that day too (and
+  ///    its year, when not the start's);
   ///  - with " · in 20 min" / " · in 3 h" when it starts within a day.
   static String slot(EventSummary event, DateTime now) {
     final starts = event.startsAt;
@@ -54,13 +55,13 @@ class EventTile extends StatelessWidget {
       return '';
     }
     final time = DateFormat('HH:mm');
-    final length = ends?.difference(starts);
-    final hours = switch (length) {
-      null => time.format(starts),
-      final l when l >= const Duration(days: 1) =>
-        '${time.format(starts)} · ${l.inDays} ${l.inDays == 1 ? 'day' : 'days'}',
-      _ => '${time.format(starts)} – ${time.format(ends!)}',
+    final end = switch (ends) {
+      null => null,
+      _ when DateUtils.isSameDay(starts, ends) => time.format(ends),
+      _ when ends.year == starts.year => DateFormat('d MMM HH:mm').format(ends),
+      _ => DateFormat('d MMM y HH:mm').format(ends),
     };
+    final hours = end == null ? time.format(starts) : '${time.format(starts)} – $end';
     final left = starts.difference(now);
     if (left <= Duration.zero || left >= const Duration(days: 1)) {
       return hours;
