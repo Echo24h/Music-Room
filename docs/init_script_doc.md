@@ -271,7 +271,7 @@ Open one at `/playlists/<id>`. *Edit* is who may change the songs; *Rev.* is the
 
 | Name | Id | Owner | Visibility | Edit | Songs | Members | Rev. | Cover | Notes |
 | --- | --- | --- | --- | --- | ---: | --- | ---: | --- | --- |
-| Rooftop Sessions Pool | `5eed0002-0000-4000-8000-00000000000d` | Sarah Chen | private | invited_only | 30 | Alex Martin (admin), Liam O'Connor (editor) | 41 | yes | Alex is admin |
+| Rooftop Sessions Pool | `5eed0002-0000-4000-8000-00000000000d` | Sarah Chen | private | invited_only | 30 | Alex Martin (editor), Liam O'Connor (editor) | 41 | yes | Alex is invited |
 | Piano & Rain | `5eed0002-0000-4000-8000-00000000000e` | Emma Rossi | private | invited_only | 16 | Alex Martin (editor) | 18 | yes | Alex is editor |
 | Campfire Songs | `5eed0002-0000-4000-8000-00000000000f` | Liam O'Connor | public | invited_only | 10 | Alex Martin (editor), Sarah Chen (editor) | 12 | no | Alex is editor |
 | Pop Radar | `5eed0002-0000-4000-8000-000000000010` | Gabrielle Moreau | private | everyone | 10 | Alex Martin (editor) | 10 | yes | Alex is editor |
@@ -345,7 +345,7 @@ Open one at `/events/<id>` (upcoming), `/events/<id>/live` or `/events/<id>/reca
 | 42 Paris Piscine Closing Party | `5eed0003-0000-4000-8000-000000000004` | Alex Martin | ended 45 days ago | ended | public | location_time | 8 | 12 (0) / 2 | 59 | idle | Location + time licence at 42 Paris; votes carry coordinates |
 | Garden Party | `5eed0003-0000-4000-8000-000000000005` | Alex Martin | ended 5 days ago | scheduled | public | everyone | 5 | 6 (0) / 0 | 25 | idle | status still `scheduled`, but its dates are past: opens as a recap |
 | Friday Warm-up — Live | `5eed0003-0000-4000-8000-000000000006` | Alex Martin | started 1 h 0 min ago, ends in 3 h | live | public | everyone | 19 | 15 (0) / 20 | 223 | playing | Live, a song playing, 20 in the queue; Alex already voted for 4 |
-| Late Night Session | `5eed0003-0000-4000-8000-000000000007` | Alex Martin | started 2 h ago, ends in 2 h | paused | private | invited_only | 8 | 5 (0) / 8 | 43 | paused | Paused 14 s into a song; Sarah is admin |
+| Late Night Session | `5eed0003-0000-4000-8000-000000000007` | Alex Martin | started 2 h ago, ends in 2 h | paused | private | invited_only | 8 | 5 (0) / 8 | 43 | paused | Paused 14 s into a song |
 | Open Mic Warm-up | `5eed0003-0000-4000-8000-000000000008` | Alex Martin | started 20 min ago, ends in 3 h | scheduled | public | everyone | 3 | 0 (0) / 6 | 15 | idle | `scheduled` but under way: opens live, “Nothing is playing yet” |
 | 42 Paris Hackathon Radio | `5eed0003-0000-4000-8000-000000000009` | Alex Martin | started 3 h ago, ends in 5 h | live | public | location_time | 10 | 7 (0) / 12 | 74 | playing | Location + time licence: votes from the app are refused (it sends no position) |
 | Summer Festival 2026 — 3 Days | `5eed0003-0000-4000-8000-00000000000a` | Alex Martin | started 30 h ago, ends in 2 days | live | public | everyone | 40 | 120 (6) / 30 | 1490 | playing | Spans 3 days; Sarah drives Alex's Living Room Soundbar (delegated control) |
@@ -362,7 +362,7 @@ Open one at `/events/<id>` (upcoming), `/events/<id>/live` or `/events/<id>/reca
 
 | Name | Id | Host | When | Status | Visibility | Votes from | Guests | Queue | Votes | Playback | Notes |
 | --- | --- | --- | --- | --- | --- | --- | ---: | --- | ---: | --- | --- |
-| Rooftop Sessions #13 — Live | `5eed0003-0000-4000-8000-000000000013` | Sarah Chen | started 1 h 30 min ago, ends in 3 h | live | public | invited_only | 12 | 20 (0) / 15 | 201 | playing | Alex is admin: may control playback of someone else's event |
+| Rooftop Sessions #13 — Live | `5eed0003-0000-4000-8000-000000000013` | Sarah Chen | started 1 h 30 min ago, ends in 3 h | live | public | invited_only | 12 | 20 (0) / 15 | 201 | playing | Alex is invited to someone else's live event |
 | Campfire Night | `5eed0003-0000-4000-8000-000000000014` | Liam O'Connor | started 40 min ago, ends in 3 h | live | public | everyone | 4 | 4 (0) / 9 | 29 | playing | Alex is a guest: the vote-only view |
 | Piano Recital Afterparty | `5eed0003-0000-4000-8000-000000000015` | Emma Rossi | started 1 h 0 min ago, ends in 2 h | paused | private | invited_only | 4 | 3 (0) / 6 | 13 | paused | Paused; Alex is editor |
 | Jazz Brunch Live | `5eed0003-0000-4000-8000-000000000016` | Sarah Chen | in 2 days, lasts 3 h | scheduled | public | everyone | 2 | 0 (0) / 5 | 5 | idle | Upcoming; Alex is a guest |

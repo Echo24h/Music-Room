@@ -36,7 +36,7 @@ type evSpec struct {
 	source       string        // source playlist name, "" for none
 	created      time.Duration // how long ago
 	guests       []int
-	roles        map[int]string // guest -> admin/editor (viewer otherwise)
+	roles        map[int]string // guest -> editor (viewer otherwise); no admins in the app yet
 	played       int
 	skipped      int
 	queued       int
@@ -89,9 +89,9 @@ func (w *World) buildEvents() {
 			group: groupAlex, note: "Live, a song playing, 20 in the queue; Alex already voted for 4"},
 		{host: uAlex, name: "Late Night Session", desc: "Invite only. Lights low.",
 			vis: "private", license: "invited_only", status: "paused", starts: rel(-2 * hour), ends: rel(2 * hour),
-			created: 3 * day, guests: []int{uSarah, uEmma, f[3], f[4], f[5], f[6], f[7], f[8]}, roles: map[int]string{uSarah: "admin"},
+			created: 3 * day, guests: []int{uSarah, uEmma, f[3], f[4], f[5], f[6], f[7], f[8]},
 			played: 5, queued: 8, playback: "paused", alexVotes: 2, voteDensity: 3,
-			group: groupAlex, note: "Paused 14 s into a song; Sarah is admin"},
+			group: groupAlex, note: "Paused 14 s into a song"},
 		{host: uAlex, name: "Open Mic Warm-up", desc: "Doors open, music soon.",
 			vis: "public", license: "everyone", status: "scheduled", starts: rel(-20 * minute), ends: rel(2*hour + 40*minute),
 			created: 2 * day, guests: []int{uLiam, f[9], f[10]}, queued: 6, playback: "idle", voteDensity: 2,
@@ -123,7 +123,7 @@ func (w *World) buildEvents() {
 			group: groupAlex, note: "Next week, five days long; queue seeded from the Road Trip 2026 playlist"},
 		{host: uAlex, name: "New Year's Eve 2027", desc: "The big one. Dress code: sequins.",
 			vis: "private", license: "invited_only", status: "scheduled", starts: rel(90 * day), ends: rel(90*day + 8*hour),
-			created: 14 * day, guests: pick(w, dedupe(append(append([]int{}, circle...), crowd...)), 45), roles: map[int]string{uSarah: "admin", uLiam: "editor"},
+			created: 14 * day, guests: pick(w, dedupe(append(append([]int{}, circle...), crowd...)), 45), roles: map[int]string{uLiam: "editor"},
 			queued: 10, playback: "idle", voteDensity: 2,
 			group: groupAlex, note: "45 guests: the avatar row shows “+N”"},
 		{host: uAlex, name: "Quiet Listening Club", desc: "",
@@ -148,9 +148,9 @@ func (w *World) buildEvents() {
 		// --- others, Alex is a member: 10 -------------------------------------
 		{host: uSarah, name: "Rooftop Sessions #13 — Live", desc: "Round thirteen. Alex co-hosts.",
 			vis: "public", license: "invited_only", status: "live", starts: rel(-90 * minute), ends: rel(150 * minute),
-			created: 9 * day, guests: append([]int{uAlex, uLiam, uEmma}, pick(w, f, 9)...), roles: map[int]string{uAlex: "admin"},
+			created: 9 * day, guests: append([]int{uAlex, uLiam, uEmma}, pick(w, f, 9)...),
 			played: 20, queued: 15, playback: "playing", alexVotes: 3, voteDensity: 6,
-			group: groupNotAlex, note: "Alex is admin: may control playback of someone else's event"},
+			group: groupNotAlex, note: "Alex is invited to someone else's live event"},
 		{host: uLiam, name: "Campfire Night", desc: "Guitars out.",
 			vis: "public", license: "everyone", status: "live", starts: rel(-40 * minute), ends: rel(3 * hour),
 			created: 4 * day, guests: []int{uAlex, uSarah, uEmma, f[0]}, played: 4, queued: 9, playback: "playing",

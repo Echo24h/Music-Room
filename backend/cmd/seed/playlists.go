@@ -25,7 +25,7 @@ type plSpec struct {
 	genres       []int64
 	songs        []int // explicit songs, used instead of genres when set
 	size         int
-	admins       []int
+	// No admins: the app has owner and invited only (no admin role yet).
 	editors      []int
 	viewers      []int
 	contributors []int // non-members who edit an open (everyone) public playlist
@@ -104,8 +104,8 @@ func (w *World) buildPlaylists() {
 		// --- shared with Alex: 6 ----------------------------------------------
 		{owner: uSarah, name: "Rooftop Sessions Pool", desc: "Candidates for the next rooftop. Alex co-runs it.",
 			vis: "private", license: "invited_only", age: 180 * day, cover: true, genres: []int64{129, 106, 165}, size: 30,
-			admins: []int{uAlex}, editors: []int{uLiam}, removes: 3, moves: 5, dupSong: none,
-			group: groupShared, note: "Alex is admin"},
+			editors: []int{uAlex, uLiam}, removes: 3, moves: 5, dupSong: none,
+			group: groupShared, note: "Alex is invited"},
 		{owner: uEmma, name: "Piano & Rain", desc: "",
 			vis: "private", license: "invited_only", age: 140 * day, cover: true, genres: []int64{98, 173}, size: 16,
 			editors: []int{uAlex}, moves: 2, dupSong: none,
@@ -245,7 +245,7 @@ func (w *World) buildPlaylist(s plSpec) *Playlist {
 	for _, group := range []struct {
 		role  string
 		users []int
-	}{{"admin", s.admins}, {"editor", s.editors}, {"viewer", s.viewers}} {
+	}{{"editor", s.editors}, {"viewer", s.viewers}} {
 		for _, u := range group.users {
 			if u == s.owner {
 				continue
@@ -255,10 +255,9 @@ func (w *World) buildPlaylist(s plSpec) *Playlist {
 		}
 	}
 
-	// Who may write: the owner, admins and editors always; on an open licence
+	// Who may write: the owner and editors always; on an open licence
 	// also the contributors (anyone who can see the playlist may edit it).
 	actors := []int{s.owner}
-	actors = append(actors, s.admins...)
 	actors = append(actors, s.editors...)
 	if s.license == "everyone" {
 		actors = append(actors, s.contributors...)
