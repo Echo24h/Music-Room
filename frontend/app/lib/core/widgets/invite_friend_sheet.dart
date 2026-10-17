@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/models/user/friend_summary.dart';
-import 'package:app/core/widgets/user_avatar.dart';
+import 'package:app/core/widgets/user_tile.dart';
 
 /// The friends who can be invited to a playlist or an event; picking one
 /// closes the sheet with them (showModalBottomSheet's result).
@@ -32,9 +32,9 @@ class InviteFriendSheet extends StatelessWidget {
                 shrinkWrap: true,
                 children: [
                   for (final friend in friends)
-                    ListTile(
-                      leading: UserAvatar(url: friend.avatarUrl, name: friend.displayName),
-                      title: Text(friend.displayName),
+                    UserTile(
+                      avatarUrl: friend.avatarUrl,
+                      name: friend.displayName,
                       onTap: () => Navigator.of(context).pop(friend),
                     ),
                 ],

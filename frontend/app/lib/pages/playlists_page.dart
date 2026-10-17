@@ -3,11 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/models/playlist/library_playlist.dart';
-import 'package:app/core/sources/source_state.dart';
+import 'package:app/core/widgets/async_list_view.dart';
 import 'package:app/core/widgets/filter_pills.dart';
 import 'package:app/core/widgets/search_field.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
-import 'package:app/core/widgets/section_placeholder.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/playlist/presentation/stores/library_store.dart';
 import 'package:app/features/music/playlist/presentation/widgets/create_playlist_sheet.dart';
@@ -154,12 +153,13 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
     return ValueListenableBuilder(
       valueListenable: _store.library,
       builder: (context, state, _) {
-        return _PlaylistList(
+        return AsyncListView<LibraryPlaylist>(
           state: state,
           items: state.data,
-          empty: 'Your playlists, the ones shared with you and your friends\' show up here.',
+          emptyMessage: 'Your playlists, the ones shared with you and your friends\' show up here.',
           onRefresh: _store.reloadLibrary,
-          onRetry: _store.reloadLibrary,
+          itemBuilder: (context, playlist, _) =>
+              LibraryPlaylistTile(playlist: playlist, onReturn: _store.reloadLibrary),
         );
       },
     );
@@ -170,10 +170,10 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
       valueListenable: _store.publicResults,
       builder: (context, state, _) {
         final query = _store.resultsQuery;
-        return _PlaylistList(
+        return AsyncListView<LibraryPlaylist>(
           state: state,
           items: state.data,
-          empty: switch ((query.isEmpty, _store.myTaste)) {
+          emptyMessage: switch ((query.isEmpty, _store.myTaste)) {
             (true, false) => 'No public playlists yet.',
             (false, false) => 'No public playlist matches “$query”.',
             // Also what someone sees who picked no genres: say where to.
@@ -184,90 +184,11 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
           onRefresh: _store.reloadPublic,
           onRetry: _store.retryPublic,
           onNearEnd: _store.loadMorePublic,
+          itemBuilder: (context, playlist, _) =>
+              LibraryPlaylistTile(playlist: playlist, onReturn: _store.reloadPublic),
         );
       },
     );
   }
 }
 
-/// The list under the pills, with its loading, error and empty states. Always
-/// scrollable, so pull-to-refresh works on an empty or failed list too.
-class _PlaylistList extends StatelessWidget {
-  final ListState<LibraryPlaylist> state;
-
-  /// What to show; null until the first load succeeds.
-  final List<LibraryPlaylist>? items;
-  final String empty;
-  final Future<void> Function() onRefresh;
-  final Future<void> Function() onRetry;
-
-  /// Called as the last rows are built, to fetch the next page.
-  final Future<void> Function()? onNearEnd;
-
-  const _PlaylistList({
-    required this.state,
-    required this.items,
-    required this.empty,
-    required this.onRefresh,
-    required this.onRetry,
-    this.onNearEnd,
-  });
-
-  static const _placeholderHeight = 240.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final items = this.items;
-    final error = state.error;
-    final List<Widget> fallback;
-    if (items == null) {
-      fallback = [
-        if (error != null)
-          SectionPlaceholder.error(error, height: _placeholderHeight, onRetry: onRetry)
-        else
-          const SectionPlaceholder.loading(height: _placeholderHeight),
-      ];
-    } else if (items.isEmpty && error == null) {
-      fallback = [SectionPlaceholder.message(empty, height: _placeholderHeight)];
-    } else {
-      fallback = const [];
-    }
-
-    // After the rows: a spinner while the next page loads, or the error of
-    // the last request with its retry (the rows above are still valid).
-    final footer = <Widget>[
-      if (items != null && state.isFetchingMore)
-        const SectionPlaceholder.loading(height: 72)
-      else if (items != null && error != null)
-        SectionPlaceholder.error(error, height: 96, onRetry: onRetry),
-    ];
-    final rows = items ?? const <LibraryPlaylist>[];
-
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 24),
-        itemCount: fallback.length + rows.length + footer.length,
-        itemBuilder: (context, i) {
-          if (i < fallback.length) {
-            return fallback[i];
-          }
-          final row = i - fallback.length;
-          if (row < rows.length) {
-            // Building one of the last rows means the user is near the end.
-            // After the frame: the store's state must not change mid-build.
-            final onNearEnd = this.onNearEnd;
-            if (onNearEnd != null && row >= rows.length - 5) {
-              WidgetsBinding.instance.addPostFrameCallback((_) => onNearEnd());
-            }
-            // Back from the playlist, read the list again: the counts and the
-            // cover shown here are from before what was done there.
-            return LibraryPlaylistTile(playlist: rows[row], onReturn: onRefresh);
-          }
-          return footer[row - rows.length];
-        },
-      ),
-    );
-  }
-}

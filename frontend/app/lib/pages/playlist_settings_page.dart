@@ -10,7 +10,7 @@ import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
-import 'package:app/core/widgets/user_avatar.dart';
+import 'package:app/core/widgets/user_tile.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/playlist/presentation/stores/playlist_settings_store.dart';
@@ -208,10 +208,20 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
                 )
         else
           for (final member in members)
-            _MemberTile(
-              member: member,
-              me: member.publicId == _userPublicId,
-              onOpen: () => context.push(userPath(member.publicId)),
+            UserTile(
+              contentPadding: EdgeInsets.zero,
+              avatarUrl: member.avatarUrl,
+              name: member.publicId == _userPublicId ? '${member.displayName} (you)' : member.displayName,
+              onTap: member.publicId == _userPublicId
+                  ? null
+                  : () => context.push(userPath(member.publicId)),
+              trailing: Text(
+                switch (member.role) {
+                  PlaylistRole.owner => 'Owner',
+                  _ => 'Invited',
+                },
+                style: hint,
+              ),
             ),
         if (role.canDelete) ...[
           const SizedBox(height: 32),
@@ -235,35 +245,6 @@ String _errorMessage(AppError error) => switch (error) {
       NetworkError() => 'Cannot reach the server. Check your connection.',
       _ => 'Something went wrong. Please try again.',
     };
-
-/// One invited person. The subject knows two kinds only -- the owner and
-/// the people invited -- so that is all the list says.
-class _MemberTile extends StatelessWidget {
-  final PlaylistMember member;
-  final bool me;
-  final VoidCallback onOpen;
-
-  const _MemberTile({required this.member, required this.me, required this.onOpen});
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: UserAvatar(url: member.avatarUrl, name: member.displayName),
-      title: Text(me ? '${member.displayName} (you)' : member.displayName,
-          maxLines: 1, overflow: TextOverflow.ellipsis),
-      onTap: me ? null : onOpen,
-      trailing: Text(
-        switch (member.role) {
-          PlaylistRole.owner => 'Owner',
-          _ => 'Invited',
-        },
-        style: muted,
-      ),
-    );
-  }
-}
 
 class _RenameDialog extends StatefulWidget {
   final String initial;

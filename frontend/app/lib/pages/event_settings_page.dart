@@ -5,14 +5,13 @@ import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
-import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
-import 'package:app/core/widgets/user_avatar.dart';
+import 'package:app/core/widgets/user_tile.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/stores/event_settings_store.dart';
@@ -290,11 +289,20 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
                 )
         else
           for (final member in members)
-            _MemberTile(
-              member: member,
-              me: member.publicId == _userPublicId,
-              onOpen:
-                  member.publicId == null ? null : () => context.push(userPath(member.publicId!)),
+            UserTile(
+              contentPadding: EdgeInsets.zero,
+              avatarUrl: member.avatarUrl,
+              name: member.publicId == _userPublicId ? '${member.displayName} (you)' : member.displayName,
+              onTap: member.publicId == _userPublicId || member.publicId == null
+                  ? null
+                  : () => context.push(userPath(member.publicId!)),
+              trailing: Text(
+                switch (member.role) {
+                  'owner' => 'Host',
+                  _ => 'Invited',
+                },
+                style: hint,
+              ),
             ),
         if (_store.canEnd && event.status != 'ended') ...[
           const SizedBox(height: 32),
@@ -318,35 +326,6 @@ String _errorMessage(AppError error) => switch (error) {
       NetworkError() => 'Cannot reach the server. Check your connection.',
       _ => 'Something went wrong. Please try again.',
     };
-
-/// One person in the event. As the subject does, two kinds only: the host,
-/// and the people invited; an admin says so.
-class _MemberTile extends StatelessWidget {
-  final EventMember member;
-  final bool me;
-  final VoidCallback? onOpen;
-
-  const _MemberTile({required this.member, required this.me, required this.onOpen});
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: UserAvatar(url: member.avatarUrl, name: member.displayName),
-      title: Text(me ? '${member.displayName} (you)' : member.displayName,
-          maxLines: 1, overflow: TextOverflow.ellipsis),
-      onTap: me ? null : onOpen,
-      trailing: Text(
-        switch (member.role) {
-          'owner' => 'Host',
-          _ => 'Invited',
-        },
-        style: muted,
-      ),
-    );
-  }
-}
 
 /// A segment label on one line, a little smaller when it does not fit.
 class _Fit extends StatelessWidget {

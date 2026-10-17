@@ -1,0 +1,80 @@
+import 'package:flutter/material.dart';
+
+import 'package:app/core/widgets/user_avatar.dart';
+
+/// A standard list tile or card representing a user.
+///
+/// If [actions] is provided, renders the actions on a line under the name
+/// to avoid cramped layout on narrow phone screens.
+class UserTile extends StatelessWidget {
+  final String name;
+  final String? avatarUrl;
+  final String? subtitle;
+  final Widget? trailing;
+  final Widget? actions;
+  final EdgeInsetsGeometry? contentPadding;
+  final VoidCallback? onTap;
+
+  const UserTile({
+    super.key,
+    required this.name,
+    this.avatarUrl,
+    this.subtitle,
+    this.trailing,
+    this.actions,
+    this.contentPadding,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = this.subtitle;
+    final actions = this.actions;
+    if (actions == null) {
+      return ListTile(
+        contentPadding: contentPadding,
+        leading: UserAvatar(url: avatarUrl, name: name),
+        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: subtitle == null ? null : Text(subtitle),
+        trailing: trailing,
+        onTap: onTap,
+      );
+    }
+
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: contentPadding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            UserAvatar(url: avatarUrl, name: name),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: theme.textTheme.bodyLarge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                  const SizedBox(height: 8),
+                  actions,
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

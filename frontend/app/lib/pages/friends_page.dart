@@ -9,7 +9,7 @@ import 'package:app/core/models/user/user_summary.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/search_field.dart';
-import 'package:app/core/widgets/user_avatar.dart';
+import 'package:app/core/widgets/user_tile.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/core/widgets/section_placeholder.dart';
 import 'package:app/features/user/data/user_source.dart';
@@ -130,7 +130,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
                 title: 'Requests',
                 state: incoming,
                 onRetry: _store.reloadIncoming,
-                row: (request) => _PersonTile(
+                row: (request) => UserTile(
                   name: request.user.displayName,
                   avatarUrl: request.user.avatarUrl,
                   subtitle: 'Wants to be your friend',
@@ -150,7 +150,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
                 title: 'Sent',
                 state: outgoing,
                 onRetry: _store.reloadOutgoing,
-                row: (request) => _PersonTile(
+                row: (request) => UserTile(
                   name: request.user.displayName,
                   avatarUrl: request.user.avatarUrl,
                   onTap: () => _open(request.user.publicId),
@@ -212,7 +212,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
         _SectionTitle(friends == null ? 'Friends' : 'Friends (${friends.length})'),
         if (friends != null && friends.isNotEmpty)
           for (final friend in friends)
-            _PersonTile(
+            UserTile(
               name: friend.displayName,
               avatarUrl: friend.avatarUrl,
               onTap: () => _open(friend.publicId),
@@ -268,75 +268,6 @@ class _SectionError extends StatelessWidget {
         _SectionTitle(title),
         SectionPlaceholder.error(error, height: 80, onRetry: onRetry),
       ],
-    );
-  }
-}
-
-/// One person in any of the lists: picture, name, and what can be done --
-/// [trailing] for something short beside the name, [actions] for buttons
-/// that need a line of their own under it.
-class _PersonTile extends StatelessWidget {
-  final String name;
-  final String? avatarUrl;
-  final String? subtitle;
-  final Widget? trailing;
-  final Widget? actions;
-  final VoidCallback onTap;
-
-  const _PersonTile({
-    required this.name,
-    required this.avatarUrl,
-    required this.onTap,
-    this.subtitle,
-    this.trailing,
-    this.actions,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final subtitle = this.subtitle;
-    final actions = this.actions;
-    if (actions == null) {
-      return ListTile(
-        leading: UserAvatar(url: avatarUrl, name: name),
-        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: subtitle == null ? null : Text(subtitle),
-        trailing: trailing,
-        onTap: onTap,
-      );
-    }
-    // Not a ListTile: its height is capped at two lines of text, and a row of
-    // buttons under them overflows it and paints over the name.
-    final theme = Theme.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            UserAvatar(url: avatarUrl, name: name),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name,
-                      style: theme.textTheme.bodyLarge,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
-                  if (subtitle != null)
-                    Text(subtitle,
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                  const SizedBox(height: 8),
-                  actions,
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -417,7 +348,7 @@ class _BlockedSection extends StatelessWidget {
         shape: const Border(),
         children: [
           for (final user in users)
-            _PersonTile(
+            UserTile(
               name: user.displayName,
               avatarUrl: user.avatarUrl,
               onTap: () => onOpen(user.publicId),
@@ -475,7 +406,7 @@ class _SearchResults extends StatelessWidget {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         for (final user in users)
-          _PersonTile(
+          UserTile(
             name: user.displayName,
             avatarUrl: user.avatarUrl,
             onTap: () => onOpen(user.publicId),
