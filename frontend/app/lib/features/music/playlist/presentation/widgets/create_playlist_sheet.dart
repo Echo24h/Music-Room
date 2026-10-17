@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/loading_button.dart';
 
 /// What creates the playlist: LibraryStore.create, passed in so the sheet
@@ -94,12 +95,8 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
       canPop: !_busy, // no closing while the request runs
       child: Padding(
         // Keeps the form above the on-screen keyboard.
-        padding: EdgeInsets.fromLTRB(
-          24,
-          0,
-          24,
-          24 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
+        padding: AppDimens.sheetPadding +
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: Form(
           key: _formKey,
           child: Column(

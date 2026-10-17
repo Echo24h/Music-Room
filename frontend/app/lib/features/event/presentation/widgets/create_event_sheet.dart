@@ -5,6 +5,7 @@ import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/loading_button.dart';
 import 'package:app/features/event/presentation/widgets/venue_editor.dart';
 
@@ -221,7 +222,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
         // Keeps the form above the on-screen keyboard.
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          padding: AppDimens.sheetPadding,
           child: Form(
             key: _formKey,
             child: Column(

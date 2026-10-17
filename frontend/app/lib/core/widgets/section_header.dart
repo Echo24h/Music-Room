@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:app/core/theme/app_dimens.dart';
+
 /// A standard section header displaying a title, an optional count badge
 /// (e.g. "Friends (5)"), and an optional trailing action widget (e.g. "Invite").
 class SectionHeader extends StatelessWidget {
@@ -15,7 +17,7 @@ class SectionHeader extends StatelessWidget {
     this.count,
     this.trailing,
     this.style,
-    this.padding = const EdgeInsets.fromLTRB(16, 20, 16, 4),
+    this.padding = AppDimens.sectionHeaderPadding,
   });
 
   @override

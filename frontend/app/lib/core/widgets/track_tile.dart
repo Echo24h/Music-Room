@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 
 /// Formats a track duration into mm:ss format (e.g., "3:45", "0:30").
@@ -33,8 +34,8 @@ class TrackTile extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.selected = false,
-    this.coverSize = 48.0,
-    this.borderRadius = const BorderRadius.all(Radius.circular(8)),
+    this.coverSize = AppDimens.trackCoverSize,
+    this.borderRadius = const BorderRadius.all(Radius.circular(AppDimens.radiusS)),
     this.contentPadding,
   });
 

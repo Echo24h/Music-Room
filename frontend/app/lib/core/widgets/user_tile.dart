@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 
 /// A standard list tile or card representing a user.
@@ -45,12 +46,16 @@ class UserTile extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: contentPadding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: contentPadding ??
+            const EdgeInsets.symmetric(
+              horizontal: AppDimens.spacingM,
+              vertical: AppDimens.spacingS,
+            ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             UserAvatar(url: avatarUrl, name: name),
-            const SizedBox(width: 16),
+            const SizedBox(width: AppDimens.spacingM),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

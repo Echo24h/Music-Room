@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:app/core/theme/app_dimens.dart';
+
 /// The primary action of a form. Shows a spinner and ignores taps while
 /// [busy], so a slow request can't be submitted twice.
 class LoadingButton extends StatelessWidget {
@@ -14,7 +16,7 @@ class LoadingButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.busy = false,
-    this.height = 52,
+    this.height = AppDimens.buttonHeightForm,
     this.style,
   });
 

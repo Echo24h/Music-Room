@@ -40,6 +40,37 @@ abstract final class AppDimens {
   static const double iconXL = 48.0;
 
   // ---------------------------------------------------------------------
+  // Semantic Layout Insets & Component Sizes
+  // ---------------------------------------------------------------------
+
+  /// Standard screen edge insets (horizontal: 16, bottom: 24).
+  static const EdgeInsets screenPadding =
+      EdgeInsets.fromLTRB(spacingM, 0, spacingM, spacingL);
+
+  /// Standard modal bottom sheet form insets (horizontal: 24, bottom: 24).
+  static const EdgeInsets sheetPadding =
+      EdgeInsets.fromLTRB(spacingL, 0, spacingL, spacingL);
+
+  /// Standard section header insets (horizontal: 16, top: 20, bottom: 4).
+  static const EdgeInsets sectionHeaderPadding =
+      EdgeInsets.fromLTRB(spacingM, 20.0, spacingM, spacingXXS);
+
+  /// Standard list tile horizontal padding (horizontal: 16).
+  static const EdgeInsets tilePadding =
+      EdgeInsets.symmetric(horizontal: spacingM);
+
+  /// Standard vertical list trailing padding to clear bottom navigation.
+  static const EdgeInsets listBottomPadding =
+      EdgeInsets.only(bottom: spacingL);
+
+  /// Standard track & cover art size (48x48).
+  static const double trackCoverSize = 48.0;
+
+  /// Standard button heights.
+  static const double buttonHeightStandard = 48.0;
+  static const double buttonHeightForm = 52.0;
+
+  // ---------------------------------------------------------------------
   // Responsive Layout Helpers
   // ---------------------------------------------------------------------
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/sources/source_state.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/section_placeholder.dart';
 
 /// A reusable list view driven by a [ListState] with pull-to-refresh,
@@ -27,7 +28,7 @@ class AsyncListView<T> extends StatelessWidget {
     this.onRetry,
     this.onNearEnd,
     this.placeholderHeight = 240.0,
-    this.padding = const EdgeInsets.only(bottom: 24),
+    this.padding = AppDimens.listBottomPadding,
     this.physics = const AlwaysScrollableScrollPhysics(),
   });
 
