@@ -22,13 +22,13 @@ class EventTile extends StatelessWidget {
 
   /// When [event] runs, in the user's time zone:
   ///  - "Sat 15 Oct · 20:00 – 23:00" within a day;
-  ///  - "15 Oct 20:00 – 16 Oct 02:00" across midnight;
-  ///  - "No date set" for an event created before the app sent times.
+  ///  - "15 Oct 20:00 – 16 Oct 02:00" across midnight.
+  /// Every event has times (CreateEvent requires them): empty otherwise.
   static String dates(EventSummary event) {
     final starts = event.startsAt;
     final ends = event.endsAt;
     if (starts == null) {
-      return 'No date set';
+      return '';
     }
     final day = DateFormat('EEE d MMM');
     final time = DateFormat('HH:mm');
@@ -51,7 +51,7 @@ class EventTile extends StatelessWidget {
     final starts = event.startsAt;
     final ends = event.endsAt;
     if (starts == null) {
-      return 'No date set';
+      return '';
     }
     final time = DateFormat('HH:mm');
     final length = ends?.difference(starts);

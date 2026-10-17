@@ -85,7 +85,7 @@ Sign in as these to see each part of the app. Password: `musicroom42`.
 
 ### Where to look, signed in as Alex
 
-- **Home**: the events carousel (5 past, 5 current, 6 upcoming, 2 without a date), 26 friends with "View all".
+- **Home**: the events carousel (5 past, 5 current, 8 upcoming), 26 friends with "View all".
 - **Friends** (`/friends`): 26 friends (27 friendships in the database: Suspended Sam is hidden), 4 incoming requests,
   3 sent, 2 blocked. Searching "dj" matches 29 people: "Showing the first 20".
 - **User pages** (`/users/<id>`): Noah (wants to be your friend, shares more with friends), Ghost Mode (nothing shared),
@@ -355,8 +355,8 @@ Open one at `/events/<id>` (upcoming), `/events/<id>/live` or `/events/<id>/reca
 | New Year's Eve 2027 | `5eed0003-0000-4000-8000-00000000000e` | Alex Martin | in 90 days, lasts 8 h | scheduled | private | invited_only | 45 | 0 (0) / 10 | 29 | idle | 45 guests: the avatar row shows “+N” |
 | Quiet Listening Club | `5eed0003-0000-4000-8000-00000000000f` | Alex Martin | in 3 days, lasts 2 h | scheduled | public | invited_only | 3 | 0 (0) / 2 | 1 | idle | No description |
 | The Absolutely Legendary End-of-Semester Party for Everyone Who Survived the Piscine | `5eed0003-0000-4000-8000-000000000010` | Alex Martin | in 14 days, lasts 6 h | scheduled | public | everyone | 10 | 0 (0) / 5 | 10 | idle | Very long name (84 characters) |
-| Someday: Vinyl Swap | `5eed0003-0000-4000-8000-000000000011` | Alex Martin | no date | scheduled | public | everyone | 2 | 0 (0) / 2 | 1 | idle | No date set |
-| Ideas for the next rooftop | `5eed0003-0000-4000-8000-000000000012` | Alex Martin | no date | scheduled | private | invited_only | 0 | 0 (0) / 0 | 0 | idle | No date, nobody invited: “No one invited yet.” |
+| Vinyl Swap | `5eed0003-0000-4000-8000-000000000011` | Alex Martin | in 25 days, lasts 4 h | scheduled | public | everyone | 2 | 0 (0) / 2 | 1 | idle | Weeks ahead |
+| Next Rooftop | `5eed0003-0000-4000-8000-000000000012` | Alex Martin | in 41 days, lasts 4 h | scheduled | private | invited_only | 0 | 0 (0) / 0 | 0 | idle | Nobody invited: “No one invited yet.” |
 
 ### Hosted by others, Alex is a member (10)
 
@@ -387,7 +387,7 @@ Open one at `/events/<id>` (upcoming), `/events/<id>/live` or `/events/<id>/reca
 | Lagos Nights | `5eed0003-0000-4000-8000-000000000024` | Brooke Johnson | ended 16 days ago | ended | public | everyone | 20 | 42 (2) / 0 | 307 | idle |  |
 | Classical Mornings | `5eed0003-0000-4000-8000-000000000025` | lucas13 | ended 50 days ago | ended | public | everyone | 6 | 9 (0) / 0 | 24 | idle |  |
 | Uni Radio Takeover | `5eed0003-0000-4000-8000-000000000026` | DJ Lil Sakura | ended 70 days ago | ended | public | location_time | 10 | 12 (0) / 0 | 49 | idle | Location + time licence |
-| Someday: Beach Bonfire | `5eed0003-0000-4000-8000-000000000027` | Yasmine Alaoui | no date | scheduled | public | everyone | 3 | 0 (0) / 3 | 4 | idle | No date set |
+| Beach Bonfire | `5eed0003-0000-4000-8000-000000000027` | Yasmine Alaoui | in 13 days, lasts 4 h | scheduled | public | everyone | 3 | 0 (0) / 3 | 4 | idle |  |
 | Cancelled Rave | `5eed0003-0000-4000-8000-000000000028` | oskar.kjaer | in 6 days, lasts 6 h | scheduled | public | everyone | 5 | 0 (0) / 2 | 0 | idle | Soft-deleted (deleted_at set): invisible everywhere |
 
 Event invitations: 96 accepted, 5 declined, 2 expired, 8 pending, 2 revoked. The location + time events are at 42 Paris (48.896607, 2.318501, 150 m), votes allowed 10:00–02:00 Europe/Paris.

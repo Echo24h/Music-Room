@@ -19,6 +19,8 @@ test_playback_delegation.py) : pas de fixture partagée entre répertoires de
 tests, donc une version minimale de create_event/suggest vit ici plutôt que
 d'importer tests/track_vote/conftest.py."""
 
+import time
+
 import pytest
 
 
@@ -114,6 +116,9 @@ def create_event(api, auth_headers, eventually):
 
     def _create(host_id, **overrides):
         payload = {"name": overrides.pop("name", "Test Event")}
+        # Required (CreateEvent): starting now, for three hours.
+        now = int(time.time())
+        payload.update(startsAt=str(now), endsAt=str(now + 3 * 3600))
         payload.update(overrides)
         status, body = api.post("/v1/events", json=payload, headers=auth_headers(host_id))
         if status == 200:

@@ -70,6 +70,12 @@ def make_persistent_user(conn, display_name):
     return user_id, public_id, token
 
 
+def event_times():
+    """CreateEvent requires both times: starting now, for three hours."""
+    now = int(time.time())
+    return {"startsAt": str(now), "endsAt": str(now + 3 * 3600)}
+
+
 def make_song(conn):
     """Même geste que tests/conftest.py:make_song : insère directement dans
     le cache Deezer local plutôt que d'appeler la vraie API Deezer."""
@@ -138,7 +144,7 @@ def main():
     )
     playlist_song_id = r.json()["songs"][0]["id"]
 
-    r = requests.post(f"{BASE_URL}/v1/events", json={"name": "Demo event"}, headers=auth, timeout=10)
+    r = requests.post(f"{BASE_URL}/v1/events", json={"name": "Demo event", **event_times()}, headers=auth, timeout=10)
     event_id = r.json()["event"]["publicId"]
     # Un deuxième event, séparé du premier : le scénario AlreadyExists
     # suggère un morceau dans "event_id" ci-dessus, ce qui le fait passer
@@ -146,7 +152,7 @@ def main():
     # §Radio). Sans un event à part, jamais suggéré, le scénario
     # FailedPrecondition (pause d'un event pas encore démarré) réussirait
     # au lieu d'échouer.
-    r = requests.post(f"{BASE_URL}/v1/events", json={"name": "Demo event (never started)"}, headers=auth, timeout=10)
+    r = requests.post(f"{BASE_URL}/v1/events", json={"name": "Demo event (never started)", **event_times()}, headers=auth, timeout=10)
     never_started_event_id = r.json()["event"]["publicId"]
 
     # (description, code gRPC attendu, appel)

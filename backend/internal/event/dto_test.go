@@ -35,7 +35,7 @@ func TestEventWindow(t *testing.T) {
 		startsAt, endsAt int64
 		wantErr          bool
 	}{
-		{"both unset", 0, 0, false},
+		{"both unset", 0, 0, true},
 		{"only the start", now.Unix() + hour, 0, true},
 		{"only the end", 0, now.Unix() + hour, true},
 		{"ends before it starts", now.Unix() + 2*hour, now.Unix() + hour, true},
@@ -56,12 +56,6 @@ func TestEventWindow(t *testing.T) {
 			}
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
-			}
-			if c.startsAt == 0 {
-				if starts.Valid || ends.Valid {
-					t.Errorf("unset times must stay NULL, got %+v %+v", starts, ends)
-				}
-				return
 			}
 			if starts.Time.Unix() != c.startsAt || ends.Time.Unix() != c.endsAt || !starts.Valid || !ends.Valid {
 				t.Errorf("got %+v %+v, want %d %d", starts, ends, c.startsAt, c.endsAt)

@@ -4,7 +4,7 @@ import (
 	"time"
 )
 
-// Events: every phase the app tells apart (past, current, upcoming, no date),
+// Events: every phase the app tells apart (past, current, upcoming),
 // every licence, every playback state, and queues with their whole vote
 // history.
 //
@@ -31,7 +31,7 @@ type evSpec struct {
 	name, desc   string
 	vis, license string
 	status       string
-	starts, ends *time.Duration // relative to now; nil for no date
+	starts, ends *time.Duration // relative to now; required, like CreateEvent
 	venue        bool
 	source       string        // source playlist name, "" for none
 	created      time.Duration // how long ago
@@ -135,13 +135,15 @@ func (w *World) buildEvents() {
 			starts: rel(14 * day), ends: rel(14*day + 6*hour), created: 3 * day, guests: pick(w, circle, 10),
 			queued: 5, playback: "idle", voteDensity: 2, group: groupAlex, note: "Very long name (84 characters)"},
 
-		// --- Alex, no date: 2 -------------------------------------------------
-		{host: uAlex, name: "Someday: Vinyl Swap", desc: "When we find a venue.",
-			vis: "public", license: "everyone", status: "scheduled", created: 50 * day, guests: []int{uLiam, f[18]},
-			queued: 2, playback: "idle", voteDensity: 1, group: groupAlex, note: "No date set"},
-		{host: uAlex, name: "Ideas for the next rooftop", desc: "Drafts.",
-			vis: "private", license: "invited_only", status: "scheduled", created: 8 * day, playback: "idle",
-			group: groupAlex, note: "No date, nobody invited: “No one invited yet.”"},
+		// --- Alex, far ahead: 2 ------------------------------------------------
+		{host: uAlex, name: "Vinyl Swap", desc: "Bring the records you no longer play.",
+			vis: "public", license: "everyone", status: "scheduled", starts: rel(24*day + 14*hour),
+			ends: rel(24*day + 18*hour), created: 50 * day, guests: []int{uLiam, f[18]},
+			queued: 2, playback: "idle", voteDensity: 1, group: groupAlex, note: "Weeks ahead"},
+		{host: uAlex, name: "Next Rooftop", desc: "Drafts.",
+			vis: "private", license: "invited_only", status: "scheduled", starts: rel(40*day + 19*hour),
+			ends: rel(40*day + 23*hour), created: 8 * day, playback: "idle",
+			group: groupAlex, note: "Nobody invited: “No one invited yet.”"},
 
 		// --- others, Alex is a member: 10 -------------------------------------
 		{host: uSarah, name: "Rooftop Sessions #13 — Live", desc: "Round thirteen. Alex co-hosts.",
@@ -223,9 +225,10 @@ func (w *World) buildEvents() {
 			vis: "public", license: "location_time", status: "ended", starts: rel(-70*day - 6*hour), ends: rel(-70 * day),
 			venue: true, created: 80 * day, guests: pick(w, crowd, 10), played: 12, playback: "done", voteDensity: 4,
 			group: groupOthersOnly, note: "Location + time licence"},
-		{host: strangers[10], name: "Someday: Beach Bonfire", desc: "Dates TBD.",
-			vis: "public", license: "everyone", status: "scheduled", created: 20 * day, guests: pick(w, crowd, 4),
-			queued: 3, playback: "idle", voteDensity: 1, group: groupOthersOnly, note: "No date set"},
+		{host: strangers[10], name: "Beach Bonfire", desc: "Driftwood and a speaker.",
+			vis: "public", license: "everyone", status: "scheduled", starts: rel(12*day + 20*hour),
+			ends: rel(13 * day), created: 20 * day, guests: pick(w, crowd, 4),
+			queued: 3, playback: "idle", voteDensity: 1, group: groupOthersOnly},
 		{host: strangers[11], name: "Cancelled Rave", desc: "Called off.",
 			vis: "public", license: "everyone", status: "scheduled", starts: rel(6 * day), ends: rel(6*day + 6*hour),
 			created: 30 * day, guests: pick(w, crowd, 5), queued: 2, playback: "idle", voteDensity: 1,

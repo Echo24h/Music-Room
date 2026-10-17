@@ -358,8 +358,8 @@ message CreateEventRequest {
   // view this playlist; its songs are copied into the queue.
   string source_playlist_public_id = 14;
 
-  // When the event is planned to run, unix seconds; 0 = not set. Set both or
-  // neither: ends_at must be after starts_at and not already past. A start in
+  // When the event is planned to run, unix seconds. Both are required:
+  // ends_at must be after starts_at and not already past. A start in
   // the past is accepted, so an event can start right away. Clients sort
   // events into past / now / upcoming with these (MusicEventDTO.starts_at).
   int64 starts_at = 15;

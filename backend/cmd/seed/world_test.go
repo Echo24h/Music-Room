@@ -140,7 +140,9 @@ func TestWorldKeepsTheDatabaseRules(t *testing.T) {
 			if e.Host == uAlex {
 				hosted++
 			}
-			if e.StartsAt != nil && !e.EndsAt.After(*e.StartsAt) {
+			if e.StartsAt == nil || e.EndsAt == nil {
+				t.Errorf("%s: no dates (CreateEvent requires them)", e.Name)
+			} else if !e.EndsAt.After(*e.StartsAt) {
 				t.Errorf("%s: ends before it starts", e.Name)
 			}
 			if (e.License == "location_time") != (e.Venue != nil) {

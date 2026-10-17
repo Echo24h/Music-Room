@@ -26,7 +26,7 @@ import 'package:app/features/music/song/data/song_search_source.dart';
 
 /// The screen of an event (`/events/:id`), before it starts as while it
 /// runs: guests vote and suggest songs ahead of time, and the host can press
-/// play whenever they like. Until the start, a banner says when it is.
+/// play whenever they like. A banner says when it starts, or when it ends.
 ///
 /// Members see the vote page ([VoteView]): what plays, and the queue with a
 /// ballot button on each song, plus a floating + that opens a Deezer search
@@ -295,8 +295,8 @@ class _UpNext extends StatelessWidget {
   }
 }
 
-/// When the event starts, while it has not; that it is over, once it is.
-/// Nothing while it runs. Ticks every minute so the countdown moves on.
+/// When the event starts, while it has not; when it ends, while it runs;
+/// that it is over, once it is. Ticks every minute so the countdown moves on.
 class _StartsBanner extends StatefulWidget {
   final EventSummary event;
   final DateTime Function() now;
@@ -327,14 +327,22 @@ class _StartsBannerState extends State<_StartsBanner> {
     final event = widget.event;
     final now = widget.now();
     final starts = event.startsAt;
+    final ends = event.endsAt;
     final String title;
     switch (event.phaseAt(now)) {
       case EventPhase.current:
-        return const SizedBox.shrink();
+        title = switch (ends) {
+          null => 'Happening now',
+          // Still playing: a party goes on until the host ends it.
+          _ when !ends.isAfter(now) => 'Past its end time',
+          _ => 'Ends in ${formatCountdown(ends.difference(now))}',
+        };
       case EventPhase.upcoming:
-        title = starts == null
-            ? 'Not started yet'
-            : 'Starts in ${formatCountdown(starts.difference(now))}';
+        // Every event has times (CreateEvent requires them).
+        if (starts == null) {
+          return const SizedBox.shrink();
+        }
+        title = 'Starts in ${formatCountdown(starts.difference(now))}';
       case EventPhase.past:
         title = 'This event has ended';
     }

@@ -100,8 +100,8 @@ func renderDoc(w *World) string {
 			djs++
 		}
 	}
-	p("- **Home**: the events carousel (%d past, %d current, %d upcoming, %d without a date), %d friends with \"View all\".\n",
-		hosted["past"], hosted["current"], hosted["upcoming"], hosted["no date"], shownFriends)
+	p("- **Home**: the events carousel (%d past, %d current, %d upcoming), %d friends with \"View all\".\n",
+		hosted["past"], hosted["current"], hosted["upcoming"], shownFriends)
 	p("- **Friends** (`/friends`): %d friends (%d friendships in the database: Suspended Sam is hidden), %d incoming requests,\n", shownFriends, alexFriends, in)
 	p("  %d sent, %d blocked. Searching \"dj\" matches %d people: \"Showing the first 20\".\n", out, 2, djs)
 	p("- **User pages** (`/users/<id>`): Noah (wants to be your friend, shares more with friends), Ghost Mode (nothing shared),\n")
@@ -429,8 +429,6 @@ func (w *World) phase(e *Event) string {
 		return "current"
 	case e.Status == "ended":
 		return "past"
-	case e.StartsAt == nil:
-		return "no date"
 	case !e.EndsAt.After(w.Now):
 		return "past"
 	case !e.StartsAt.After(w.Now):
@@ -440,9 +438,6 @@ func (w *World) phase(e *Event) string {
 }
 
 func (w *World) when(e *Event) string {
-	if e.StartsAt == nil {
-		return "no date"
-	}
 	switch w.phase(e) {
 	case "past":
 		return "ended " + span(w.Now.Sub(*e.EndsAt)) + " ago"

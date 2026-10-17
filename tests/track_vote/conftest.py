@@ -14,6 +14,8 @@ tests -- continuent de manipuler des ids entiers ; elle attend aussi que la
 tuple `host` fraîchement écrite (asynchrone, via l'outbox) soit visible
 avant de rendre la main, comme create_playlist pour les mêmes raisons."""
 
+import time
+
 import pytest
 
 
@@ -31,6 +33,9 @@ def create_event(api, auth_headers, eventually):
 
     def _create(host_id, **overrides):
         payload = {"name": overrides.pop("name", "Test Event")}
+        # Required (CreateEvent): starting now, for three hours.
+        now = int(time.time())
+        payload.update(startsAt=str(now), endsAt=str(now + 3 * 3600))
         payload.update(overrides)
         status, body = api.post("/v1/events", json=payload, headers=auth_headers(host_id))
         if status == 200:

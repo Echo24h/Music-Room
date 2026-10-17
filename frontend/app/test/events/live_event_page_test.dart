@@ -137,12 +137,32 @@ void main() {
       expect(api.votes, ['q1']);
     });
 
-    testWidgets('once it runs, the banner is gone', (tester) async {
+    testWidgets('while it runs, it says when it ends', (tester) async {
+      api.eventSummary = home.event(
+        'e1',
+        status: 'live',
+        startsAt: now.subtract(const Duration(hours: 1)),
+        endsAt: now.add(const Duration(hours: 2)),
+      );
+      await pumpPage(tester);
+      expect(find.text('Ends in 2 h'), findsOneWidget);
+      expect(find.textContaining('Starts in'), findsNothing);
+
+      // Still playing after its end: it goes on until the host ends it.
+      await tester.pumpWidget(const SizedBox());
+      api.eventSummary = home.event(
+        'e1',
+        status: 'live',
+        startsAt: now.subtract(const Duration(hours: 3)),
+        endsAt: now.subtract(const Duration(minutes: 5)),
+      );
+      await pumpPage(tester);
+      expect(find.text('Past its end time'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
       api.eventSummary = home.event('e1', status: 'live');
       await pumpPage(tester);
-
-      expect(find.textContaining('Starts in'), findsNothing);
-      expect(find.text('Not started yet'), findsNothing);
+      expect(find.text('Happening now'), findsOneWidget);
     });
   });
 

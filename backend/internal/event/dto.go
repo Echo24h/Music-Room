@@ -92,19 +92,17 @@ func parseVoteWindowTime(value string) (pgtype.Time, error) {
 }
 
 // eventWindow valide et convertit les horaires prévus d'un événement
-// (starts_at/ends_at, secondes unix, 0 = non fourni). Les deux ou aucun : un
-// seul ne permet pas de classer l'événement en passé / en cours / à venir.
+// (starts_at/ends_at, secondes unix). Les deux sont obligatoires : un
+// événement est une soirée qui a un moment, et l'app le classe en passé / en
+// cours / à venir avec.
 // La fin doit suivre le début -- vérifié ici plutôt que de laisser la
 // contrainte events_window_check remonter en Internal -- et ne pas être déjà
 // passée. Un début dans le passé est accepté, pour un événement qui commence
 // tout de suite.
 func eventWindow(startsAt, endsAt int64, now time.Time) (pgtype.Timestamptz, pgtype.Timestamptz, error) {
-	if startsAt == 0 && endsAt == 0 {
-		return pgtype.Timestamptz{}, pgtype.Timestamptz{}, nil
-	}
 	if startsAt == 0 || endsAt == 0 {
 		return pgtype.Timestamptz{}, pgtype.Timestamptz{},
-			status.Error(codes.InvalidArgument, "starts_at and ends_at must be set together")
+			status.Error(codes.InvalidArgument, "starts_at and ends_at are required")
 	}
 	if endsAt <= startsAt {
 		return pgtype.Timestamptz{}, pgtype.Timestamptz{},
