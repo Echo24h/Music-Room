@@ -41,7 +41,8 @@ class _PlaylistCard extends StatelessWidget {
     final songs = playlist.songCount == 1 ? '1 song' : '${playlist.songCount} songs';
     return Semantics(
       button: true,
-      label: playlist.name,
+      // The card reads as one button: the star is said in its label.
+      label: playlist.viewerIsOwner ? '${playlist.name}, yours' : playlist.name,
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -55,7 +56,30 @@ class _PlaylistCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 child: SizedBox.square(
                   dimension: RecentPlaylists._cover,
-                  child: PlaylistCover(url: playlist.coverUrl),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PlaylistCover(url: playlist.coverUrl),
+                      // Yours, as on the events: a star, on a dark disc to
+                      // read on any cover.
+                      if (playlist.viewerIsOwner)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.all(4),
+                              child:
+                                  Icon(Icons.star_outline_rounded, color: Colors.white, size: 18),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 8),

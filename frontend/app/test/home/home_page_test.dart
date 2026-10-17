@@ -220,6 +220,18 @@ void main() {
       await tapVisible(tester, find.text('Mix 0'));
       expect(find.text('opened /playlists/p-0'), findsOneWidget);
     });
+
+    testWidgets('a star marks the ones you own, as on the events', (tester) async {
+      playlists.playlists = const [
+        PlaylistSummary(publicId: 'mine', name: 'Mine', songCount: 3, viewerIsOwner: true),
+        PlaylistSummary(publicId: 'shared', name: 'Shared', songCount: 3),
+      ];
+      events.events = const [];
+      await pumpHome(tester);
+
+      expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
+      expect(find.bySemanticsLabel('Mine, yours'), findsOneWidget);
+    });
   });
 
   testWidgets('a section that fails offers a retry; the others still show', (tester) async {

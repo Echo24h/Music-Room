@@ -6,9 +6,9 @@ import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/globals/app_router.dart';
 
 /// One row of the Playlists tab: the cover, the name, and how the user
-/// relates to it with its editor and song counts. Opens the playlist, and
-/// calls [onReturn] once the user is back from it: its songs and cover may
-/// have changed there.
+/// relates to it with its editor and song counts; a star marks one the user
+/// owns, as on the events list. Opens the playlist, and calls [onReturn] once
+/// the user is back from it: its songs and cover may have changed there.
 class LibraryPlaylistTile extends StatelessWidget {
   final LibraryPlaylist playlist;
   final VoidCallback? onReturn;
@@ -30,6 +30,9 @@ class LibraryPlaylistTile extends StatelessWidget {
       ),
       title: Text(playlist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(playlist.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: playlist.relation == PlaylistRelation.mine
+          ? const Icon(Icons.star_outline_rounded, semanticLabel: 'You own it')
+          : null,
       onTap: () async {
         await context.push(playlistPath(playlist.publicId));
         onReturn?.call();

@@ -111,6 +111,8 @@ void main() {
     expect(find.text('Mine · 3 editors · 24 songs'), findsOneWidget);
     expect(find.text('Shared by trinity · 1 editor · 0 songs'), findsOneWidget);
     expect(find.text("morpheus's playlist · 1 editor · 1 song"), findsOneWidget);
+    // A star on the one they own, as on the events list.
+    expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
     expect(find.byType(TextField), findsNothing); // the search is Public's
   });
 
