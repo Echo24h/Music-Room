@@ -218,6 +218,16 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	}); err != nil {
 		return nil, databaseError(err)
 	}
+	// Play on a paused SESSION (PauseEvent, or the seed) resumes it too: the
+	// app has one play button, and the song would otherwise stay paused for
+	// everyone (playbackStateDTO derives "paused" from the status).
+	if !req.GetIsPaused() && event.Status == db.EventStatusPaused {
+		resumed, err := queries.MarkEventLive(ctx, req.GetEventId())
+		if err != nil {
+			return nil, databaseError(err)
+		}
+		event = resumed
+	}
 
 	row, err := queries.GetEventPlaybackState(ctx, req.GetEventId())
 	if err != nil {
