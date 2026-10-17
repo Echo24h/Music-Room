@@ -35,8 +35,10 @@ class EventSettingsStore {
   String get myRole =>
       members.value.data?.where((m) => m.publicId == _userPublicId).firstOrNull?.role ?? '';
 
-  /// Who can find it, who can vote (event#can_change_settings).
-  bool get canManage => myRole == 'owner' || myRole == 'admin';
+  /// Who can find it, who can vote. The host only: the app shows host and
+  /// invited, nothing in between, so an admin (which the app never sets) is
+  /// treated as invited.
+  bool get canManage => myRole == 'owner';
 
   bool get canInvite => canManage || myRole == 'editor';
 

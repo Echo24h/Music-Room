@@ -19,8 +19,10 @@ enum PlaylistRole {
   static PlaylistRole fromWire(String value) =>
       values.firstWhere((r) => r.wire == value, orElse: () => viewer);
 
-  /// Rename, visibility, licence, members' roles.
-  bool get canManage => this == owner || this == admin;
+  /// Rename, visibility, licence. The owner only: the app shows owner and
+  /// invited, nothing in between, so an admin (which the app never sets) is
+  /// treated as invited.
+  bool get canManage => this == owner;
 
   bool get canInvite => this != viewer;
 

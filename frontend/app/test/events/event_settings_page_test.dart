@@ -141,9 +141,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.calls, isEmpty);
-    expect(find.text('Only its host and admins can change these.'), findsOneWidget);
+    expect(find.text('Only its host can change these.'), findsOneWidget);
     expect(find.text('Invite'), findsNothing);
     expect(find.text('End event'), findsNothing);
+  });
+
+  testWidgets('an admin (set by no screen) is invited like the others: only the host changes',
+      (tester) async {
+    await pumpPage(tester, [member('u-9', 'owner'), member('u-1', 'admin')]);
+
+    await tester.tap(find.text('Private'));
+    await tester.pumpAndSettle();
+
+    expect(api.calls, isEmpty);
+    expect(find.text('Only its host can change these.'), findsOneWidget);
+    expect(find.text('Invited · can manage'), findsNothing);
   });
 
   testWidgets('invite lists the friends not in it yet, and adds the one picked', (tester) async {

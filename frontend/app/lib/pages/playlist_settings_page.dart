@@ -20,9 +20,9 @@ import 'package:app/globals/app_router.dart';
 /// its name, who can see it, who can edit its songs, and its people.
 ///
 /// Everyone who can open the playlist sees all of it; the controls follow
-/// the signed-in user's role (PlaylistRole): the owner and admins change the
-/// settings and the members' roles, editors may invite too, only the owner
-/// deletes. The server checks each change again.
+/// the signed-in user's role (PlaylistRole): the owner changes the settings
+/// and deletes, the people invited may invite too. The server checks each
+/// change again.
 ///
 /// Pops with true once the playlist is deleted, so its page closes as well.
 class PlaylistSettingsPage extends StatefulWidget {
@@ -186,7 +186,7 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
         Text(playlist.editLicense.description, style: hint),
         if (!role.canManage) ...[
           const SizedBox(height: 4),
-          Text('Only its owner and admins can change these.', style: hint),
+          Text('Only its owner can change these.', style: hint),
         ],
         const SizedBox(height: 24),
         Row(
@@ -246,8 +246,7 @@ String _errorMessage(AppError error) => switch (error) {
     };
 
 /// One invited person. The subject knows two kinds only -- the owner and
-/// the people invited -- so that is all the list says; an admin (an invited
-/// person who may also change these settings) says so.
+/// the people invited -- so that is all the list says.
 class _MemberTile extends StatelessWidget {
   final PlaylistMember member;
   final bool me;
@@ -267,7 +266,6 @@ class _MemberTile extends StatelessWidget {
       trailing: Text(
         switch (member.role) {
           PlaylistRole.owner => 'Owner',
-          PlaylistRole.admin => 'Invited · can manage',
           _ => 'Invited',
         },
         style: muted,

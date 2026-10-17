@@ -10,7 +10,7 @@ import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/user/data/user_source.dart';
 
 /// A playlist's settings page: its name, who can see and edit it, and its
-/// people, as they are now and as its owner and admins change them.
+/// people, as they are now and as its owner changes them.
 ///
 /// Page-level (built and stopped by PlaylistSettingsPage). Each change is
 /// sent, then what it changed is read back: the server decides who may do

@@ -23,9 +23,9 @@ import 'package:app/globals/app_router.dart';
 /// An event's settings (`/events/:id/settings`), opened from its page: who
 /// can find it, who can vote, and its people (subject V.2.1).
 ///
-/// Everyone who can open the event sees all of it; the host and admins
-/// change the settings, invited people may invite too, only the host
-/// ends it. The server checks each change again.
+/// Everyone who can open the event sees all of it; the host changes the
+/// settings and ends it, invited people may invite too. The server checks
+/// each change again.
 ///
 /// Pops with true once the event is ended, so its page closes as well.
 class EventSettingsPage extends StatefulWidget {
@@ -268,7 +268,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
         ],
         if (!_store.canManage) ...[
           const SizedBox(height: 4),
-          Text('Only its host and admins can change these.', style: hint),
+          Text('Only its host can change these.', style: hint),
         ],
         const SizedBox(height: 24),
         Row(
@@ -349,7 +349,6 @@ class _MemberTile extends StatelessWidget {
       trailing: Text(
         switch (member.role) {
           'owner' => 'Host',
-          'admin' => 'Invited · can manage',
           _ => 'Invited',
         },
         style: muted,

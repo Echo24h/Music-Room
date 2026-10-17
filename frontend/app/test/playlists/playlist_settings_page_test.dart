@@ -129,8 +129,8 @@ void main() {
 
     expect(find.text('Invited people (3)'), findsOneWidget);
     expect(find.text('Owner'), findsOneWidget);
-    expect(find.text('Invited'), findsOneWidget);
-    expect(find.text('Invited · can manage'), findsOneWidget);
+    // An admin (set by no screen) reads as invited, like everyone else.
+    expect(find.text('Invited'), findsNWidgets(2));
   });
 
   testWidgets('a viewer sees everything but changes nothing', (tester) async {
@@ -140,7 +140,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(settings.calls, isEmpty);
-    expect(find.text('Only its owner and admins can change these.'), findsOneWidget);
+    expect(find.text('Only its owner can change these.'), findsOneWidget);
     expect(find.text('Invite'), findsNothing);
     expect(find.text('Delete playlist'), findsNothing);
   });
