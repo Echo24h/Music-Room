@@ -1,12 +1,7 @@
 # Music Room — What is left to do
 
 Gap list against the subject (`en.subject.pdf`), checked against the code. Done items are
-removed (see git history). Bonuses (§11) are only assessed if §0–§10 are perfect.
-
-Order: §4 → §6 → §10 (app) → §9 → bonuses.
-
-§0 Hygiene, §1 User and §5 Realtime: done. Realtime is gRPC server streams
-(`WatchPlaylist`, `WatchEvent`) woken by `internal/realtime`; `/ws` is gone.
+removed (see git history).
 
 ## Housekeeping
 
@@ -83,12 +78,6 @@ Frontend:
   with unlink and its errors (`AlreadyExists`, `FailedPrecondition` on the last sign-in method).
 - [ ] **Client metadata** (`x-platform`, `x-device-model`, `x-app-version`) via a second client
   interceptor.
-- [ ] **Profile**: field visibility, avatar.
-- [ ] **Friends**: cancel a sent request.
-- [ ] **Track Vote**: create form with `location_time` (the settings page sets it after
-  creation) and playlist seeding.
-- [ ] **Delegation**: see §4 frontend.
-- [ ] **Permissions page** (local-state toggles) wired to the real RPCs.
 - [ ] **Show it on Android** (subject: "either for Android or iOS"). The `:6080` phone is the
   Linux build on a virtual screen, not an emulator: an evaluator who only sees it can say "a
   Linux app, not Android". Same Flutter code and gRPC layer, and `make apk`, `make emulator` and
