@@ -21,12 +21,14 @@ type ActivityLogger interface {
 	CreateActivityLog(ctx context.Context, arg sqlc.CreateActivityLogParams) (sqlc.ActivityLog, error)
 }
 
-// activityHeaders are the request headers V.6 asks to be captured. Read
-// straight into the JSONB `metadata` column rather than into
-// platform_snapshot/app_version_snapshot: those two columns are derived from
-// device_id (db/query/activity_logs.sql), and resolving *which* of a caller's
-// devices made this particular call is a bigger feature (device identifiers
-// aren't sent per-request today) than this one asks for.
+// activityHeaders are the request headers V.6 asks to be captured, copied
+// into the JSONB `metadata` column on every call.
+//
+// They are the fallback, not the main record. An authenticated call is logged
+// against its session's device (identity.DeviceID, bound by RegisterDevice),
+// and CreateActivityLog snapshots platform and app_version from that row. The
+// headers are all a failed login, an expired token, or a call made before the
+// app registered its device has to say what it ran on.
 var activityHeaders = []string{"x-platform", "x-device-model", "x-app-version"}
 
 // requestMetadata collects activityHeaders present on the incoming call.
@@ -102,6 +104,9 @@ func (i *Interceptor) logActivity(ctx context.Context, method string, req any, i
 	}
 	if ok {
 		params.UserID = pgtype.Int8{Int64: identity.UserID, Valid: true}
+		if identity.DeviceID > 0 {
+			params.DeviceID = pgtype.Int8{Int64: identity.DeviceID, Valid: true}
+		}
 	}
 	if resourceType, resourceID := primaryResource(method, req); resourceID > 0 {
 		params.ResourceType = pgtype.Text{String: string(resourceType), Valid: true}

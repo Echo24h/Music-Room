@@ -26,7 +26,8 @@ all or nothing · **D6** delegates see the player move through `WatchEvent` (§5
 Backend:
 
 - [ ] **Speaker device**: add `speaker_device_id` (migration; not `controller_device_id`), set it
-  on the host's first play (request carries `device_public_id`), return it in `EventPlaybackDTO`.
+  on the host's first play from the session's device (`authn.Identity.DeviceID`, bound by
+  `RegisterDevice`; no `device_public_id` in the request), return it in `EventPlaybackDTO`.
   Check delegates against that device, not one named in the request.
 - [ ] **Move `canControlPlayback` to OpenFGA** (`internal/event/access.go`, still SQL): `Check`
   `event#control_playback`, else the speaker device's `can_skip` (Next) / `can_play_pause` /
@@ -39,10 +40,9 @@ Backend:
 
 Frontend:
 
-- [ ] **Device registration on first launch**: stable id in secure storage, `RegisterDevice`,
-  keep `device_public_id`, sent when the host presses play.
 - [ ] **Audio keyed on the speaker device** (`LiveEventStore._showPlayback`: today whoever is in
-  control plays the sound).
+  control plays the sound). This app's device is `DeviceStore.devicePublicId` (provided in
+  `main.dart`): compare it with the event's speaker.
 - [ ] **Grant / revoke screen** from the live event: friend + scope (this event / always), list
   and revoke licences (`ListDeviceControlLicenses`, `RevokeDeviceControl`).
 
@@ -76,8 +76,6 @@ Frontend:
   DTO field listing the linked providers (the screen cannot show linked / not linked without
   it), then a profile / settings screen that runs the browser flow and calls `LinkOAuthAccount`,
   with unlink and its errors (`AlreadyExists`, `FailedPrecondition` on the last sign-in method).
-- [ ] **Client metadata** (`x-platform`, `x-device-model`, `x-app-version`) via a second client
-  interceptor.
 - [ ] **Show it on Android** (subject: "either for Android or iOS"). The `:6080` phone is the
   Linux build on a virtual screen, not an emulator: an evaluator who only sees it can say "a
   Linux app, not Android". Same Flutter code and gRPC layer, and `make apk`, `make emulator` and

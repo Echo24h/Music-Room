@@ -20,6 +20,11 @@ class SecureTokenStorage {
   /// the token, so it is kept in the same place and cleared with it.
   static const _sessionUserKey = 'session_user';
 
+  /// This install's stable id (core/device/device_info.dart). Not part of the
+  /// session: it survives logout, so the same phone keeps one devices row and
+  /// the control licences granted on it.
+  static const _deviceIdentifierKey = 'device_identifier';
+
   Future<void> saveSessionToken(String token) async {
     await _storage.write(key: _sessionTokenKey, value: token);
   }
@@ -42,5 +47,13 @@ class SecureTokenStorage {
 
   Future<void> deleteSessionUser() async {
     await _storage.delete(key: _sessionUserKey);
+  }
+
+  Future<void> saveDeviceIdentifier(String identifier) async {
+    await _storage.write(key: _deviceIdentifierKey, value: identifier);
+  }
+
+  Future<String?> getDeviceIdentifier() async {
+    return await _storage.read(key: _deviceIdentifierKey);
   }
 }

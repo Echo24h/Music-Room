@@ -52,9 +52,16 @@ type TokenHasher interface {
 // porter ensemble est ce qui permet a l'intercepteur de remplir les champs
 // int64 des requetes sans une resolution supplementaire, et donc de garantir
 // que l'objet verifie et la ligne touchee sont le meme objet.
+//
+// SessionID et DeviceID viennent de la meme ligne, sans requete de plus :
+// RegisterDevice rattache l'appareil a la session courante, et les journaux
+// d'activite (V.6) lisent l'appareil d'ici. DeviceID vaut 0 tant que l'app ne
+// s'est pas enregistree.
 type Identity struct {
 	UserID       int64
 	UserPublicID string
+	SessionID    int64
+	DeviceID     int64
 }
 
 type Authenticator struct {
@@ -119,7 +126,12 @@ func (a *Authenticator) Authenticate(ctx context.Context, token string) (Identit
 		}
 	}
 
-	return Identity{UserID: details.UserID, UserPublicID: details.UserPublicID}, nil
+	return Identity{
+		UserID:       details.UserID,
+		UserPublicID: details.UserPublicID,
+		SessionID:    details.ID,
+		DeviceID:     details.DeviceID,
+	}, nil
 }
 
 // identityKey : cle privee du contexte. Type dedie, pas une string, pour qu'un

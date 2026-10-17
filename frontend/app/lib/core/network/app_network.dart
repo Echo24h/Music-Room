@@ -1,3 +1,4 @@
+import 'package:app/core/device/device_info.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/core/network/grpc.dart';
 import 'package:app/core/network/http.dart';
@@ -20,9 +21,13 @@ class AppNetwork {
   /// Asynchronously initializes network services and verifies server connection.
   ///
   /// Call this method when the application starts or comes into view.
-  static Future<AppNetwork> connect() async {
+  ///
+  /// [device] is what every call reports about this install (main.dart loads
+  /// it first, see [DeviceInfo.load]); without it, the model is left out.
+  static Future<AppNetwork> connect({DeviceInfo? device}) async {
     final credentials = SessionCredentials();
-    final grpcService = await GrpcServiceFactory.create(credentials);
+    final grpcService =
+        await GrpcServiceFactory.create(credentials, device ?? DeviceInfo.fallback());
     final httpService = await HttpServiceFactory.create();
     return AppNetwork._(grpcService, httpService, credentials);
   }

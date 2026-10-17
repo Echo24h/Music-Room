@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/device/device_info.dart';
 import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/network/app_network.dart';
 import 'package:app/features/auth/auth_repository.dart';
@@ -12,6 +13,7 @@ import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/device/presentation/stores/device_store.dart';
 import 'package:app/features/user/presentation/stores/current_user_store.dart';
 import 'package:app/features/user/presentation/widgets/profile_button.dart';
 import 'package:app/globals/app_router.dart';
@@ -26,6 +28,7 @@ import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
 
 import 'auth/fake_auth_api.dart';
+import 'device/fake_device_api.dart';
 import 'events/fake_event_info_api.dart';
 import 'events/fake_live_event_api.dart';
 import 'home/fake_home_apis.dart';
@@ -84,11 +87,19 @@ void main() {
     // Built here, not in setUp: some tests replace [store].
     final currentUser = CurrentUserStore(users, store)..start();
     addTearDown(currentUser.stop);
+    final device = DeviceStore(
+      FakeDeviceApi(),
+      store,
+      () async => 'install-1',
+      DeviceInfo.fallback(),
+    )..start();
+    addTearDown(device.stop);
     await tester.pumpWidget(
       MyApp(
         appNetwork: appNetwork,
         sessionStore: store,
         currentUserStore: currentUser,
+        deviceStore: device,
         userApi: users,
         socialApi: FakeSocialApi(),
         eventApi: FakeEventApi(),

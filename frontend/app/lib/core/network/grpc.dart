@@ -1,6 +1,8 @@
 import 'package:grpc/grpc.dart';
+import 'package:app/core/device/device_info.dart';
 import 'package:app/core/network/auth/auth_interceptor.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
+import 'package:app/core/network/client_metadata_interceptor.dart';
 import 'package:app/globals/app_constants.dart';
 import 'package:flutter/foundation.dart';
 
@@ -65,10 +67,14 @@ class GrpcServiceFactory implements RemoteServiceFactory<GrpcService> {
 
   /// Asynchronously creates a [ClientChannel], instantiates [GrpcService], and verifies connectivity.
   ///
-  /// Every call made through it carries the token held in [credentials].
-  static Future<GrpcService> create(SessionCredentials credentials) async {
+  /// Every call made through it carries the token held in [credentials], and
+  /// this install's platform and app version for the backend's activity logs.
+  static Future<GrpcService> create(SessionCredentials credentials, DeviceInfo device) async {
     final channel = _createChannel();
-    final service = GrpcService._(channel, [AuthInterceptor(credentials)]);
+    final service = GrpcService._(channel, [
+      ClientMetadataInterceptor(device),
+      AuthInterceptor(credentials),
+    ]);
     await service.canConnect();
     return service;
   }

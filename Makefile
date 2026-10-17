@@ -397,17 +397,20 @@ fga-model: openfga
 ## §Activity logging). N overrides the row count: make activity-logs N=50
 ##
 ## resource_type/resource_id are the object a Requirement resolved (never
-## the raw request body -- see the doc for why). platform_snapshot/
-## app_version_snapshot, not selected here, stay NULL: they are derived
-## from device_id, which the interceptor never resolves; metadata carries
-## the raw x-platform/x-device-model/x-app-version headers instead.
+## the raw request body -- see the doc for why). platform / model /
+## app_version are subject V.6's platform, device and application version:
+## model is the x-device-model header the call itself sent, so it is there on
+## every row, a failed login included. platform and app_version are the
+## snapshots copied from the session's device (bound by RegisterDevice), NULL
+## for a call with no session or made before the app registered -- metadata
+## still carries the raw headers for those.
 ##
 ## Not `N ?= 20`: N is also the load test's account count (N ?= 1000 below),
 ## and a global default here won the first-come `?=` and seeded every load test
 ## with 20 accounts. 20 only when N is not given on the command line.
 activity-logs:
 	docker compose exec postgres psql -U postgres -d music_room -c \
-		"SELECT created_at, action, user_id, resource_type, resource_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(if $(filter command line,$(origin N)),$(N),20);"
+		"SELECT created_at, action, user_id, device_id, platform_snapshot AS platform, metadata->>'x-device-model' AS model, app_version_snapshot AS app_version, resource_type, resource_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(if $(filter command line,$(origin N)),$(N),20);"
 
 # ==============================================================================
 # Demo data (backend/cmd/seed) -- docs/init_script_doc.md lists what it creates

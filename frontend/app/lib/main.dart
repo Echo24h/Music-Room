@@ -4,6 +4,10 @@ import 'package:app/features/auth/data/auth_source.dart';
 import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/core/device/device_info.dart';
+import 'package:app/core/storage/secure_token_storage.dart';
+import 'package:app/features/device/data/device_source.dart';
+import 'package:app/features/device/presentation/stores/device_store.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
@@ -26,8 +30,10 @@ Future<void> main() async {
   // Linux build is the demo phone (frontend/Dockerfile, target phone).
   JustAudioMediaKit.ensureInitialized(linux: true, windows: false);
 
-  // 2. Await network initialization
-  final appNetwork = await AppNetwork.connect();
+  // 2. Await network initialization. The device is read first: every call
+  //    reports its model (subject V.6), and the headers are fixed here.
+  final device = await DeviceInfo.load();
+  final appNetwork = await AppNetwork.connect(device: device);
 
   final userApi = UserGrpcSource.from(appNetwork);
   final eventApi = EventGrpcSource.from(appNetwork);
@@ -52,11 +58,21 @@ Future<void> main() async {
   //    Follows the session: loads on sign-in, clears on sign-out.
   final currentUserStore = CurrentUserStore(userApi, sessionStore)..start();
 
-  // 5. Pass instances into MyApp
+  // 5. This install's device: registered once per session, which binds the
+  //    session to it on the backend (activity logs, control delegation).
+  final deviceStore = DeviceStore(
+    DeviceGrpcSource.from(appNetwork),
+    sessionStore,
+    () => DeviceInfo.identifier(SecureTokenStorage()),
+    device,
+  )..start();
+
+  // 6. Pass instances into MyApp
   runApp(MyApp(
     appNetwork: appNetwork,
     sessionStore: sessionStore,
     currentUserStore: currentUserStore,
+    deviceStore: deviceStore,
     userApi: userApi,
     socialApi: userApi,
     eventApi: eventApi,
@@ -76,6 +92,7 @@ class MyApp extends StatelessWidget {
   final AppNetwork appNetwork;
   final SessionStore sessionStore;
   final CurrentUserStore currentUserStore;
+  final DeviceStore deviceStore;
   final UserApi userApi;
   final SocialApi socialApi;
   final EventApi eventApi;
@@ -93,6 +110,7 @@ class MyApp extends StatelessWidget {
     required this.appNetwork,
     required this.sessionStore,
     required this.currentUserStore,
+    required this.deviceStore,
     required this.userApi,
     required this.socialApi,
     required this.eventApi,
@@ -114,6 +132,7 @@ class MyApp extends StatelessWidget {
         Provider<AppNetwork>.value(value: appNetwork),
         Provider<SessionStore>.value(value: sessionStore),
         Provider<CurrentUserStore>.value(value: currentUserStore),
+        Provider<DeviceStore>.value(value: deviceStore),
         // Transports, not state: page-level stores (ProfileStore, HomeStore) take them.
         Provider<UserApi>.value(value: userApi),
         Provider<SocialApi>.value(value: socialApi),

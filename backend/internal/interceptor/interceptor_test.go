@@ -468,3 +468,66 @@ func TestClientStreamsAreDeniedExceptReflection(t *testing.T) {
 		t.Errorf("reflection must stay usable: %v", err)
 	}
 }
+
+// recordingActivityLog hands each logged row back over a channel, since
+// logActivity writes from its own goroutine.
+type recordingActivityLog struct {
+	rows chan sqlc.CreateActivityLogParams
+}
+
+func (r recordingActivityLog) CreateActivityLog(_ context.Context, params sqlc.CreateActivityLogParams) (sqlc.ActivityLog, error) {
+	r.rows <- params
+	return sqlc.ActivityLog{}, nil
+}
+
+func (r recordingActivityLog) next(t *testing.T) sqlc.CreateActivityLogParams {
+	t.Helper()
+	select {
+	case params := <-r.rows:
+		return params
+	case <-time.After(2 * time.Second):
+		t.Fatal("no activity log row written")
+		return sqlc.CreateActivityLogParams{}
+	}
+}
+
+// V.6: an authenticated call is logged against its session's device, which is
+// what fills platform_snapshot/app_version_snapshot. A call with no session, or
+// a session not yet bound to a device, logs device_id NULL -- never device 0.
+func TestActivityLogCarriesTheSessionDevice(t *testing.T) {
+	cases := []struct {
+		name       string
+		identity   authn.Identity
+		withToken  bool
+		wantDevice int64 // 0 = NULL
+	}{
+		{"bound session", authn.Identity{UserID: callerID, UserPublicID: callerPublicID, SessionID: 3, DeviceID: 9}, true, 9},
+		{"session before RegisterDevice", authn.Identity{UserID: callerID, UserPublicID: callerPublicID, SessionID: 3}, true, 0},
+		{"no session", authn.Identity{}, false, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			logger := recordingActivityLog{rows: make(chan sqlc.CreateActivityLogParams, 1)}
+			i := New(fakeAuth{identity: tc.identity}, &fakeChecker{allow: true}, fakeResolver{id: 42}, logger)
+
+			ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-platform", "android"))
+			if tc.withToken {
+				ctx = metadata.NewIncomingContext(context.Background(),
+					metadata.Pairs("authorization", "Bearer opaque-token", "x-platform", "android"))
+			}
+			handler := func(context.Context, any) (any, error) { return nil, nil }
+			_, _ = i.Unary()(ctx, &pb.GetFriendsRequest{},
+				&grpc.UnaryServerInfo{FullMethod: "/music_room.v1.UserService/GetFriends"}, handler)
+
+			row := logger.next(t)
+			if got := row.DeviceID; got.Valid != (tc.wantDevice != 0) || got.Int64 != tc.wantDevice {
+				t.Errorf("device_id = %+v, want %d (0 = NULL)", got, tc.wantDevice)
+			}
+			// The headers are recorded either way: they are all a call with
+			// no device has to say what it ran on.
+			if string(row.Metadata) != `{"x-platform":"android"}` {
+				t.Errorf("metadata = %s", row.Metadata)
+			}
+		})
+	}
+}

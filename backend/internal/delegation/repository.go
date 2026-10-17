@@ -7,6 +7,7 @@ import (
 	"example.com/music-app/internal/authz"
 	"example.com/music-app/internal/authz/outbox"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Repository holds the delegation mutations that owe permission tuples.
@@ -30,13 +31,20 @@ func NewRepository(db outbox.DB, ob *outbox.Outbox) *Repository {
 	return &Repository{db: db, outbox: ob}
 }
 
-// RegisterDevice upserts the device and gives it its owner tuple.
+// RegisterDevice upserts the device, gives it its owner tuple, and binds the
+// calling session to it.
 //
-// UpsertDevice is called on every login with a stable device_identifier, so this
+// The app calls this on every launch with a stable device_identifier, so it
 // runs constantly and almost always writes a tuple that already exists. That is
 // free (Apply treats a duplicate as success) and it is the system's only
 // self-repair path for a device whose tuple was lost.
-func (r *Repository) RegisterDevice(ctx context.Context, params sqlc.UpsertDeviceParams) (sqlc.Device, error) {
+//
+// The session binding is what makes the device known to every later request:
+// GetSessionByHash already reads user_sessions.device_id on each call, so the
+// activity log (V.6) and playback commands get the device without a header or
+// a lookup of their own. Same transaction as the upsert, so a session never
+// points at a device row that was rolled back.
+func (r *Repository) RegisterDevice(ctx context.Context, params sqlc.UpsertDeviceParams, sessionID int64) (sqlc.Device, error) {
 	return outbox.InTx(ctx, r.outbox, r.db,
 		func(ctx context.Context, tx pgx.Tx) (sqlc.Device, []authz.Change, error) {
 			queries := sqlc.New(tx)
@@ -48,6 +56,14 @@ func (r *Repository) RegisterDevice(ctx context.Context, params sqlc.UpsertDevic
 			device, err := queries.UpsertDevice(ctx, params)
 			if err != nil {
 				return sqlc.Device{}, nil, err
+			}
+			if sessionID > 0 {
+				err = queries.AttachSessionDevice(ctx, sqlc.AttachSessionDeviceParams{
+					DeviceID: pgtype.Int8{Int64: device.ID, Valid: true}, SessionID: sessionID, UserID: params.UserID,
+				})
+				if err != nil {
+					return sqlc.Device{}, nil, err
+				}
 			}
 
 			change := authz.NewDevice(device.PublicID.String(), ownerPublicID.String())

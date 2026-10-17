@@ -10,8 +10,10 @@ import (
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
+	"example.com/music-app/internal/auth/authn"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -39,10 +41,15 @@ func (s *Service) RegisterDevice(ctx context.Context, req *pb.RegisterDeviceRequ
 	if err != nil {
 		return nil, err
 	}
+	// La session de l'appel est rattachée à l'appareil : c'est ce qui donne aux
+	// journaux d'activité (V.6) l'appareil de chaque requête suivante.
+	identity, _ := authn.FromContext(ctx)
 	device, err := s.repo.RegisterDevice(ctx, db.UpsertDeviceParams{
 		UserID: req.GetUserId(), DeviceIdentifier: req.GetDeviceIdentifier(),
 		Name: req.GetName(), Platform: platform,
-	})
+		Model: optionalText(req.GetModel()), OsVersion: optionalText(req.GetOsVersion()),
+		AppVersion: optionalText(req.GetAppVersion()),
+	}, identity.SessionID)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -154,6 +161,11 @@ func licenseDTO(l db.DeviceControlLicense) *pb.DeviceControlLicenseDTO {
 		Id: l.ID, DeviceId: l.DeviceID, GranteeUserId: l.GranteeUserID,
 		GrantedById: l.GrantedByID, EventId: l.EventID.Int64, CreatedAt: l.CreatedAt.Time.Unix(),
 	}
+}
+
+// optionalText : une chaîne vide du proto devient NULL, pas "".
+func optionalText(value string) pgtype.Text {
+	return pgtype.Text{String: value, Valid: value != ""}
 }
 
 func validPlatform(value string) (db.DevicePlatform, error) {

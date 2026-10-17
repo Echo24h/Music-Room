@@ -73,6 +73,13 @@ plateforme déclarée sans le "réenregistrer". **Self-only** :
 `user_public_id` est à la fois le champ vérifié par l'intercepteur
 (`can_manage_devices: self`) et celui qui identifie l'appelant.
 
+Rattache aussi **la session appelante** à l'appareil (`user_sessions.device_id`).
+Chaque appel suivant fait avec ce token est donc journalisé (V.6) avec son
+`device_id`, et la plateforme et la version de l'app sont recopiées de l'appareil
+(`platform_snapshot`, `app_version_snapshot`), sans en-tête ni requête de plus.
+L'app l'appelle à chaque connexion et à chaque lancement, ce qui garde aussi
+`app_version` à jour après une mise à jour.
+
 **Request** (`RegisterDeviceRequest`)
 
 | Champ | Type | Description |
@@ -81,6 +88,9 @@ plateforme déclarée sans le "réenregistrer". **Self-only** :
 | `device_identifier` | `string` | Id stable choisi par le client (ex. un UUID généré et stocké localement à l'installation). |
 | `name` | `string` | |
 | `platform` | `string` (`ios`\|`android`\|`web`\|`desktop`) | |
+| `model` | `string` | Optionnel. |
+| `os_version` | `string` | Optionnel. |
+| `app_version` | `string` | Optionnel. Recopiée dans chaque ligne d'`activity_logs` de la session. |
 
 **Response** (`RegisterDeviceResponse`)
 
