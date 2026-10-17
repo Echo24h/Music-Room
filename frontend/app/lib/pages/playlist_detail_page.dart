@@ -51,7 +51,23 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       widget.publicId,
       user.publicId,
     )..start();
+    _store.details.addListener(_leaveIfGone);
     _loadOwner();
+  }
+
+  bool _left = false;
+
+  /// The server answers "not found" once the user may no longer see the
+  /// playlist: made private while they were on it, or deleted. The page
+  /// leaves, and says why.
+  void _leaveIfGone() {
+    if (_left || _store.details.value.error is! NotFoundError || !mounted) {
+      return;
+    }
+    _left = true;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text("You can't see this playlist any more.")));
+    context.canPop() ? context.pop() : context.go(playlistsRoute);
   }
 
   late final String _me;
@@ -78,6 +94,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
 
   @override
   void dispose() {
+    _store.details.removeListener(_leaveIfGone);
     _store.stop();
     super.dispose();
   }

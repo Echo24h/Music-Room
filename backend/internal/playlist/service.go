@@ -7,6 +7,7 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"time"
 
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
@@ -602,10 +603,18 @@ func (s *Service) WatchPlaylist(req *pb.WatchPlaylistRequest, stream pb.Playlist
 		PlaylistId: req.GetPlaylistId(), ViewerId: req.GetViewerId(),
 		PlaylistPublicId: req.GetPlaylistPublicId(), ViewerPublicId: req.GetViewerPublicId(),
 	}
+	// Toutes les accessRecheck aussi, sans changement publié : juste après un
+	// passage en privé, le Check peut encore répondre "oui" depuis le cache
+	// d'OpenFGA, et rien d'autre ne le reposerait.
+	recheck := time.NewTicker(accessRecheck)
+	defer recheck.Stop()
+
 	for first := true; ; first = false {
 		// À l'ouverture, l'intercepteur vient de répondre.
-		if !first && !s.canView(ctx, req.GetViewerPublicId(), req.GetPlaylistPublicId()) {
-			return status.Error(codes.NotFound, "playlist not found")
+		if !first {
+			if err := s.requireView(ctx, req); err != nil {
+				return err
+			}
 		}
 		state, err := s.GetPlaylist(ctx, read)
 		if err != nil {
@@ -616,21 +625,46 @@ func (s *Service) WatchPlaylist(req *pb.WatchPlaylistRequest, stream pb.Playlist
 		}); err != nil {
 			return err
 		}
-		select {
-		case <-changed:
-		case <-ctx.Done():
-			return nil
+	wait:
+		for {
+			select {
+			case <-changed:
+				break wait
+			case <-recheck.C:
+				if err := s.requireView(ctx, req); err != nil {
+					return err
+				}
+			case <-ctx.Done():
+				return nil
+			}
 		}
 	}
 }
 
+// accessRecheck : tous les combien un flux ouvert revérifie playlist#can_view
+// sans qu'aucun changement n'ait été publié (même valeur que WatchEvent).
+const accessRecheck = 5 * time.Second
+
+// requireView ferme le flux de qui ne peut plus voir la playlist (passée en
+// privé, supprimée) avec le NotFound de GetPlaylist. Une erreur d'OpenFGA
+// n'est pas un refus : Unavailable, et l'app se reconnecte simplement.
+func (s *Service) requireView(ctx context.Context, req *pb.WatchPlaylistRequest) error {
+	allowed, err := s.canView(ctx, req.GetViewerPublicId(), req.GetPlaylistPublicId())
+	if err != nil {
+		return status.Error(codes.Unavailable, "could not check access, retry")
+	}
+	if !allowed {
+		return status.Error(codes.NotFound, "playlist not found")
+	}
+	return nil
+}
+
 // canView pose la question de l'intercepteur (playlist#can_view) pour un flux
-// déjà ouvert. Une erreur d'OpenFGA répond "non" : le flux se ferme et l'app
-// se reconnecte, plutôt que de continuer à envoyer sans vérification.
-func (s *Service) canView(ctx context.Context, viewerPublicID, playlistPublicID string) bool {
+// déjà ouvert. Une erreur d'OpenFGA remonte (requireView).
+func (s *Service) canView(ctx context.Context, viewerPublicID, playlistPublicID string) (bool, error) {
 	publicID, err := authz.NormalizePublicID(playlistPublicID)
 	if err != nil || s.perms == nil {
-		return false
+		return false, nil
 	}
 	allowed, err := s.perms.Check(ctx, authz.CheckRequest{
 		Subject:    authz.UserRef(viewerPublicID),
@@ -639,9 +673,9 @@ func (s *Service) canView(ctx context.Context, viewerPublicID, playlistPublicID 
 	})
 	if err != nil {
 		log.Printf("playlist: watch can_view: %v", err)
-		return false
+		return false, err
 	}
-	return allowed
+	return allowed, nil
 }
 
 // canEditSongs répond à viewer_can_edit_songs avec la même question que

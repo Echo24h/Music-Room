@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"log"
+	"time"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"example.com/music-app/internal/authz"
@@ -31,10 +32,18 @@ func (s *Service) WatchEvent(req *pb.WatchEventRequest, stream pb.EventService_W
 	// L'hôte qui a la page ouverte est celui dont le téléphone joue (presence.go).
 	defer s.presence.watch(req.GetEventId(), req.GetViewerId())()
 
+	// Toutes les accessRecheck aussi, sans changement publié : juste après un
+	// passage en privé, le Check peut encore répondre "oui" depuis le cache
+	// d'OpenFGA (jusqu'à son TTL), et rien d'autre ne le reposerait.
+	recheck := time.NewTicker(accessRecheck)
+	defer recheck.Stop()
+
 	for first := true; ; first = false {
 		// À l'ouverture, l'intercepteur vient de répondre.
-		if !first && !s.canView(ctx, req.GetViewerPublicId(), req.GetEventPublicId()) {
-			return status.Error(codes.NotFound, "event not found")
+		if !first {
+			if err := s.requireView(ctx, req); err != nil {
+				return err
+			}
 		}
 		state, err := s.readLiveEvent(ctx, req)
 		if err != nil {
@@ -43,12 +52,41 @@ func (s *Service) WatchEvent(req *pb.WatchEventRequest, stream pb.EventService_W
 		if err := stream.Send(state); err != nil {
 			return err
 		}
-		select {
-		case <-changed:
-		case <-ctx.Done():
-			return nil
+	wait:
+		for {
+			select {
+			case <-changed:
+				break wait
+			case <-recheck.C:
+				if err := s.requireView(ctx, req); err != nil {
+					return err
+				}
+			case <-ctx.Done():
+				return nil
+			}
 		}
 	}
+}
+
+// accessRecheck : tous les combien un flux ouvert revérifie event#can_view
+// sans qu'aucun changement n'ait été publié. Avec le cache d'OpenFGA
+// (10 s de TTL, docker-compose.yaml), quelqu'un qui perd l'accès est coupé en
+// 5 à 15 s.
+const accessRecheck = 5 * time.Second
+
+// requireView ferme le flux de qui ne peut plus voir l'événement (passé en
+// privé, supprimé) avec le NotFound de GetMusicEvent : l'app quitte la page.
+// Une erreur d'OpenFGA n'est pas un refus : Unavailable, et l'app se
+// reconnecte simplement.
+func (s *Service) requireView(ctx context.Context, req *pb.WatchEventRequest) error {
+	allowed, err := s.canView(ctx, req.GetViewerPublicId(), req.GetEventPublicId())
+	if err != nil {
+		return status.Error(codes.Unavailable, "could not check access, retry")
+	}
+	if !allowed {
+		return status.Error(codes.NotFound, "event not found")
+	}
+	return nil
 }
 
 // readLiveEvent est GetMusicEvent + GetEventPlayback + ListEventQueue en une
@@ -79,12 +117,13 @@ func (s *Service) readLiveEvent(ctx context.Context, req *pb.WatchEventRequest) 
 }
 
 // canView pose la question de l'intercepteur (event#can_view) pour un flux
-// déjà ouvert. Une erreur d'OpenFGA répond "non" : le flux se ferme et l'app
-// se reconnecte, plutôt que de continuer à envoyer sans vérification.
-func (s *Service) canView(ctx context.Context, viewerPublicID, eventPublicID string) bool {
+// déjà ouvert. Une erreur d'OpenFGA remonte : le flux se ferme quand même,
+// plutôt que de continuer à envoyer sans vérification, mais l'app se
+// reconnecte au lieu de quitter la page (requireView).
+func (s *Service) canView(ctx context.Context, viewerPublicID, eventPublicID string) (bool, error) {
 	publicID, err := authz.NormalizePublicID(eventPublicID)
 	if err != nil || s.authz == nil {
-		return false
+		return false, nil
 	}
 	allowed, err := s.authz.Check(ctx, authz.CheckRequest{
 		Subject:    authz.UserRef(viewerPublicID),
@@ -93,7 +132,7 @@ func (s *Service) canView(ctx context.Context, viewerPublicID, eventPublicID str
 	})
 	if err != nil {
 		log.Printf("event: watch can_view: %v", err)
-		return false
+		return false, err
 	}
-	return allowed
+	return allowed, nil
 }

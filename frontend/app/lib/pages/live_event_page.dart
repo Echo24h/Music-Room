@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
@@ -76,10 +77,27 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
       positions: widget.positions,
       now: widget.now,
     )..start();
+    _store.event.addListener(_leaveIfGone);
+  }
+
+  bool _left = false;
+
+  /// The server answers "not found" once the user may no longer see the
+  /// event: made private while they were on it, or deleted. The page leaves,
+  /// and says why.
+  void _leaveIfGone() {
+    if (_left || _store.event.value.error is! NotFoundError || !mounted) {
+      return;
+    }
+    _left = true;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text("You can't see this event any more.")));
+    context.canPop() ? context.pop() : context.go(eventsRoute);
   }
 
   @override
   void dispose() {
+    _store.event.removeListener(_leaveIfGone);
     _store.stop();
     super.dispose();
   }

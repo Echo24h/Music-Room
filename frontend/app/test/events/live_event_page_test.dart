@@ -223,6 +223,45 @@ void main() {
     expect(find.text('profile u-9'), findsOneWidget);
   });
 
+  testWidgets('made private under them, the page leaves and says why', (tester) async {
+    final router = GoRouter(initialLocation: '/events', routes: [
+      GoRoute(
+        path: '/events',
+        builder: (context, state) => const Scaffold(body: Text('events list')),
+        routes: [
+          GoRoute(
+            path: ':id',
+            builder: (context, state) => LiveEventPage(
+              publicId: 'e1',
+              now: () => now,
+              audio: () => FakeAudioOutput(),
+            ),
+          ),
+        ],
+      ),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        Provider<SessionStore>.value(value: session),
+        Provider<LiveEventApi>.value(value: api),
+        Provider<SongSearchApi>.value(value: search),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    router.push('/events/e1');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Song q1'), findsOneWidget);
+
+    api.failWatches(const NotFoundError('event not found'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('events list'), findsOneWidget);
+    expect(find.text("You can't see this event any more."), findsOneWidget);
+  });
+
   testWidgets('without the guest list, the host is just "the host"', (tester) async {
     api.people = const [];
     api.current = EventPlayback.idle(updatedAt);

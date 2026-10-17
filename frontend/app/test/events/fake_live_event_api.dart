@@ -75,6 +75,15 @@ class FakeLiveEventApi implements LiveEventApi {
     }
   }
 
+  /// Ends every open stream with [error], as the server does when the viewer
+  /// loses access (NotFoundError).
+  void failWatches(AppError error) {
+    for (final watch in [..._open]) {
+      watch.addError(error);
+      watch.close();
+    }
+  }
+
   void endWatches() {
     for (final watch in [..._open]) {
       watch.close();
