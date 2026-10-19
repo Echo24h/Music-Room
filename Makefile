@@ -84,7 +84,7 @@ CODEGEN_TOOLS := buf sqlc protoc-gen-go protoc-gen-go-grpc protoc-gen-grpc-gatew
 all:
 	@missing=""; for t in $(CODEGEN_TOOLS); do command -v $$t >/dev/null || missing="$$missing $$t"; done; \
 	if [ -z "$$missing" ]; then \
-		$(MAKE) buf-rebuild sqlc-rebuild || exit 1; \
+		$(MAKE) buf-rebuild sqlc-rebuild generate-openapi || exit 1; \
 	else \
 		echo ""; \
 		echo "WARNING: host code generation skipped, missing:$$missing"; \
