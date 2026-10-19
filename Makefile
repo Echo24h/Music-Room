@@ -58,7 +58,7 @@ FGA_CLI_IMAGE := openfga/cli:v0.7.20
 # ==============================================================================
 
 .PHONY: all help clean fclean re backend frontend frontend-second frontend-linux emulator-setup tools doctor \
-		eval-check eval apk phone phone-2 phone-build phone-stop wait-backend seed-once \
+		eval-check eval apk android phone phone-2 phone-build phone-stop wait-backend seed-once \
         backend-build backend-test backend-test-coverage backend-lint tidy \
 	buf-dep buf-lint buf-format buf-generate buf-breaking buf-clean buf-rebuild \
 	sqlc-generate sqlc-clean sqlc-rebuild \
@@ -106,7 +106,8 @@ help:
 	@echo "  eval                  Stack + demo data + the phone (http://localhost:6080)"
 	@echo "  phone / phone-2       The app on a phone-sized screen in the browser (:6080 / :6081)"
 	@echo "  phone-build           Rebuild the phone image after a code change"
-	@echo "  phone-stop            Stop the phones"
+	@echo "  phone-stop            Stop the phones (and the Android emulator)"
+	@echo "  android               The Android app on an emulator (:6082), needs /dev/kvm"
 	@echo "  apk                   Android APK for a real phone -> dist/music-room.apk"
 	@echo "                        (APK_BACKEND_HOST=<this machine's LAN IP>, guessed by default)"
 	@echo "  docker-api-test       Python API suite in a container (PYTEST_ARGS=... to narrow)"
@@ -574,13 +575,43 @@ phone:
 phone-build:
 	docker compose --profile phone build phone
 
+## The real Android app on an emulator (http://localhost:6082): builds the APK,
+## boots the emulator, installs and opens the app. Needs /dev/kvm, which the
+## evaluation machines lack: for a Linux laptop, after `make` and `make seed`.
+APP_ID := com.example.app
+ANDROID_BOOT_TIMEOUT ?= 600
+android:
+	@# Only there: the Docker daemon, root, hands it to the container.
+	@[ -e /dev/kvm ] || { echo "/dev/kvm missing: the emulator cannot start" \
+		"(hardware virtualisation off in the BIOS, or not a Linux host)"; exit 1; }
+	$(MAKE) apk
+	docker compose --profile android up -d android
+	@printf 'Booting the emulator (1-3 min the first time)'; \
+	start=$$(date +%s); \
+	until docker compose exec -T android adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do \
+		if [ $$(( $$(date +%s) - start )) -gt $(ANDROID_BOOT_TIMEOUT) ]; then \
+			echo " gave up after $(ANDROID_BOOT_TIMEOUT) s: docker compose logs android"; exit 1; fi; \
+		if ! docker compose ps --status running --services | grep -qx android; then \
+			echo " the container stopped: docker compose logs android"; exit 1; fi; \
+		printf .; sleep 5; \
+	done; echo " booted."
+	@# Copied rather than mounted: BuildKit makes dist/ owner-only, and the
+	@# emulator runs as another user.
+	docker compose cp $(APK) android:/tmp/music-room.apk
+	docker compose exec -T android adb install -r /tmp/music-room.apk
+	docker compose exec -T android adb shell monkey -p $(APP_ID) \
+		-c android.intent.category.LAUNCHER 1 >/dev/null
+	@echo ""
+	@echo "Android ready: open http://localhost:6082 in a browser."
+	@echo "Sign in as alex@musicroom.test / musicroom42 (needs make seed first)."
+
 ## A second phone on :6081, to show two accounts collaborating.
 phone-2:
 	$(MAKE) phone PHONE_SERVICE=phone-2 PHONE_PROFILE=phone2 PHONE_WEB_PORT=6081
 
 ## Stop the phones, leaving the stack running.
 phone-stop:
-	docker compose --profile phone --profile phone2 stop phone phone-2
+	docker compose --profile phone --profile phone2 --profile android stop phone phone-2 android
 
 ## Evaluation day, one command: stack, demo data, phone.
 eval: all wait-backend seed-once phone
@@ -770,13 +801,13 @@ loadtest-demo:
 
 ## Stop and remove containers and build artifacts
 clean:
-	$(COMPOSE) down
+	$(COMPOSE) --profile android down
 	rm -rf $(BUILD_DIR) $(BACKEND_DIR)/coverage.out $(BACKEND_DIR)/coverage.html
 
 ## Full cleanup: remove containers, volumes, local images, orphans, and generated code.
 ## The phone image is named (image:), which --rmi local keeps: removed by hand.
 fclean: clean buf-clean sqlc-clean
-	$(COMPOSE) down -v --rmi local --remove-orphans
+	$(COMPOSE) --profile android down -v --rmi local --remove-orphans
 	docker image rm -f $(PHONE_IMAGE)
 	rm -rf $(OPENAPI_OUT)
 
