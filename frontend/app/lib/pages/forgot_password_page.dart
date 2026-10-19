@@ -78,6 +78,37 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     );
   }
 
+  List<Widget> _buildResetFields() => [
+        AppTextField(
+          controller: _code,
+          label: 'Code',
+          icon: Icons.pin_outlined,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          validator: Validators.digits(6, 'The code is 6 digits'),
+        ),
+        FormGap.field,
+        PasswordField(
+          controller: _password,
+          label: 'New password',
+          isNew: true,
+          textInputAction: TextInputAction.next,
+          validator: Validators.compose([
+            Validators.required('Choose a password'),
+            Validators.minLength(8, 'At least 8 characters'),
+          ]),
+        ),
+        FormGap.field,
+        PasswordField(
+          controller: _confirm,
+          label: 'Confirm new password',
+          isNew: true,
+          onSubmitted: (_) => _reset(),
+          validator: Validators.matches(_password, 'Passwords do not match'),
+        ),
+      ];
+
   @override
   Widget build(BuildContext context) {
     return FormPage(
@@ -96,36 +127,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _sendCode(),
           )
-        else ...[
-          AppTextField(
-            controller: _code,
-            label: 'Code',
-            icon: Icons.pin_outlined,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            validator: Validators.digits(6, 'The code is 6 digits'),
-          ),
-          FormGap.field,
-          PasswordField(
-            controller: _password,
-            label: 'New password',
-            isNew: true,
-            textInputAction: TextInputAction.next,
-            validator: Validators.compose([
-              Validators.required('Choose a password'),
-              Validators.minLength(8, 'At least 8 characters'),
-            ]),
-          ),
-          FormGap.field,
-          PasswordField(
-            controller: _confirm,
-            label: 'Confirm new password',
-            isNew: true,
-            onSubmitted: (_) => _reset(),
-            validator: Validators.matches(_password, 'Passwords do not match'),
-          ),
-        ],
+        else
+          ..._buildResetFields(),
         FormGap.section,
         LoadingButton(
           label: _codeSent ? 'Reset password' : 'Send code',

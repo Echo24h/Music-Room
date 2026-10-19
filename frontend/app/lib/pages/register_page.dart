@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +9,7 @@ import 'package:app/core/widgets/app_wordmark.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/form_page.dart';
 import 'package:app/core/widgets/loading_button.dart';
+import 'package:app/core/widgets/personal_details_fields.dart';
 import 'package:app/features/auth/presentation/auth_error_messages.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/globals/app_router.dart';
@@ -129,77 +129,14 @@ class _RegisterPageState extends State<RegisterPage> with BusyState<RegisterPage
         FormGap.section,
         Text('Optional', style: textTheme.titleSmall),
         FormGap.small,
-        Row(
-          children: [
-            Expanded(
-              child: AppTextField(
-                controller: _firstName,
-                label: 'First name',
-                textCapitalization: TextCapitalization.words,
-                autofillHints: const [AutofillHints.givenName],
-              ),
-            ),
-            FormGap.inline,
-            Expanded(
-              child: AppTextField(
-                controller: _lastName,
-                label: 'Last name',
-                textCapitalization: TextCapitalization.words,
-                autofillHints: const [AutofillHints.familyName],
-              ),
-            ),
-          ],
-        ),
-        FormGap.field,
-        DateField(value: _birthDate, label: 'Birth date'),
-        FormGap.field,
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 2,
-              child: AppTextField(
-                controller: _city,
-                label: 'City',
-                icon: Icons.location_city_outlined,
-                textCapitalization: TextCapitalization.words,
-                autofillHints: const [AutofillHints.addressCity],
-              ),
-            ),
-            FormGap.inline,
-            Expanded(
-              child: AppTextField(
-                controller: _country,
-                label: 'Country',
-                hint: 'FR',
-                maxLength: 2,
-                textCapitalization: TextCapitalization.characters,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
-                  UpperCaseFormatter(),
-                ],
-                validator: Validators.optional(Validators.countryCode('2 letters')),
-              ),
-            ),
-          ],
-        ),
-        FormGap.field,
-        AppTextField(
-          controller: _phone,
-          label: 'Phone',
-          icon: Icons.phone_outlined,
-          keyboardType: TextInputType.phone,
-          autofillHints: const [AutofillHints.telephoneNumber],
-          validator: Validators.optional(Validators.phone()),
-        ),
-        FormGap.field,
-        AppTextField(
-          controller: _bio,
-          label: 'Bio',
-          hint: 'A few words about you and your music',
-          keyboardType: TextInputType.multiline,
-          textInputAction: TextInputAction.newline,
-          maxLines: 3,
+        PersonalDetailsFields(
+          firstName: _firstName,
+          lastName: _lastName,
+          birthDate: _birthDate,
+          city: _city,
+          country: _country,
+          phone: _phone,
+          bio: _bio,
         ),
         FormGap.large,
         LoadingButton(label: 'Create account', busy: busy, onPressed: _submit),

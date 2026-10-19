@@ -8,12 +8,11 @@ import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/sources/source_state.dart';
 import 'package:app/core/theme/app_dimens.dart';
-import 'package:app/core/validation/validators.dart';
-import 'package:app/core/widgets/app_text_field.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/form_page.dart';
 import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/loading_button.dart';
+import 'package:app/core/widgets/personal_details_fields.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/user/data/user_source.dart';
@@ -289,110 +288,34 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
       FormGap.large,
       Text('About you', style: textTheme.titleMedium),
       FormGap.small,
-      Row(
-        children: [
-          Expanded(
-            child: AppTextField(
-              controller: _firstName,
-              label: 'First name',
-              textCapitalization: TextCapitalization.words,
-              autofillHints: const [AutofillHints.givenName],
-            ),
-          ),
-          FormGap.inline,
-          Expanded(
-            child: AppTextField(
-              controller: _lastName,
-              label: 'Last name',
-              textCapitalization: TextCapitalization.words,
-              autofillHints: const [AutofillHints.familyName],
-            ),
-          ),
-        ],
-      ),
-      FormGap.field,
-      DateField(value: _birthDate, label: 'Birth date'),
-      FormGap.field,
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 2,
-            child: AppTextField(
-              controller: _city,
-              label: 'City',
-              icon: Icons.location_city_outlined,
-              textCapitalization: TextCapitalization.words,
-              autofillHints: const [AutofillHints.addressCity],
-            ),
-          ),
-          FormGap.inline,
-          Expanded(
-            child: AppTextField(
-              controller: _country,
-              label: 'Country',
-              hint: 'FR',
-              maxLength: 2,
-              textCapitalization: TextCapitalization.characters,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
-                UpperCaseFormatter(),
-              ],
-              validator: Validators.optional(Validators.countryCode('2 letters')),
-            ),
-          ),
-        ],
-      ),
-      FormGap.field,
-      AppTextField(
-        controller: _phone,
-        label: 'Phone',
-        icon: Icons.phone_outlined,
-        keyboardType: TextInputType.phone,
-        autofillHints: const [AutofillHints.telephoneNumber],
-        validator: Validators.optional(Validators.phone()),
-      ),
-      FormGap.field,
-      AppTextField(
-        controller: _bio,
-        label: 'Bio',
-        hint: 'A few words about you and your music',
-        keyboardType: TextInputType.multiline,
-        textInputAction: TextInputAction.newline,
-        maxLines: 3,
+      PersonalDetailsFields(
+        firstName: _firstName,
+        lastName: _lastName,
+        birthDate: _birthDate,
+        city: _city,
+        country: _country,
+        phone: _phone,
+        bio: _bio,
       ),
       FormGap.section,
-      Text('Music preferences', style: textTheme.titleMedium),
-      FormGap.small,
-      Wrap(
-        spacing: AppDimens.spacingXS,
-        runSpacing: AppDimens.spacingXS,
-        children: [
-          for (final genre in musicGenres)
-            FilterChip(
-              label: Text(genre.genreName),
-              selected: _preferences.containsKey(genre.genreId),
-              onSelected: busy
-                  ? null
-                  : (selected) => setState(() {
-                        if (selected) {
-                          _preferences[genre.genreId] = genre;
-                        } else {
-                          _preferences.remove(genre.genreId);
-                        }
-                      }),
-            ),
-        ],
+      _GenrePreferencesSection(
+        preferences: _preferences,
+        busy: busy,
+        onSelected: (genre, selected) => setState(() {
+          if (selected) {
+            _preferences[genre.genreId] = genre;
+          } else {
+            _preferences.remove(genre.genreId);
+          }
+        }),
       ),
       FormGap.section,
-      Text('Who can see what', style: textTheme.titleMedium),
-      FormGap.small,
-      for (final field in ProfileField.values)
-        _VisibilityRow(
-          field: field,
-          value: _visibility[field] ?? profile.visibilityOf(field),
-          onChanged: busy ? null : (v) => setState(() => _visibility[field] = v),
-        ),
+      _VisibilitySection(
+        profile: profile,
+        visibility: _visibility,
+        busy: busy,
+        onChanged: (field, v) => setState(() => _visibility[field] = v),
+      ),
       FormGap.large,
       LoadingButton(
         label: 'Save changes',
@@ -400,6 +323,72 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
         onPressed: busy ? null : _save,
       ),
     ];
+  }
+}
+
+class _GenrePreferencesSection extends StatelessWidget {
+  final Map<int, MusicPreference> preferences;
+  final bool busy;
+  final void Function(MusicPreference genre, bool selected) onSelected;
+
+  const _GenrePreferencesSection({
+    required this.preferences,
+    required this.busy,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Music preferences', style: Theme.of(context).textTheme.titleMedium),
+        FormGap.small,
+        Wrap(
+          spacing: AppDimens.spacingXS,
+          runSpacing: AppDimens.spacingXS,
+          children: [
+            for (final genre in musicGenres)
+              FilterChip(
+                label: Text(genre.genreName),
+                selected: preferences.containsKey(genre.genreId),
+                onSelected: busy ? null : (selected) => onSelected(genre, selected),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _VisibilitySection extends StatelessWidget {
+  final UserProfile profile;
+  final Map<ProfileField, ProfileVisibility> visibility;
+  final bool busy;
+  final void Function(ProfileField field, ProfileVisibility value) onChanged;
+
+  const _VisibilitySection({
+    required this.profile,
+    required this.visibility,
+    required this.busy,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Who can see what', style: Theme.of(context).textTheme.titleMedium),
+        FormGap.small,
+        for (final field in ProfileField.values)
+          _VisibilityRow(
+            field: field,
+            value: visibility[field] ?? profile.visibilityOf(field),
+            onChanged: busy ? null : (v) => onChanged(field, v),
+          ),
+      ],
+    );
   }
 }
 
