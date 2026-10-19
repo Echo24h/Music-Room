@@ -21,30 +21,38 @@ func (w *World) buildGrants() {
 		}
 		panic("no device " + name)
 	}
+	// A licence is for one event, never for every one (00021): an event of
+	// the device's owner, -1 when they host none, and the grant is left out.
+	hostedBy := func(owner int) int {
+		for _, e := range w.Events {
+			if e.Host == owner {
+				return e.Idx
+			}
+		}
+		return -1
+	}
 	type g = Grant
 	grants := []Grant{
 		{Device: devAlexSoundbar, Grantee: uSarah, Event: summer, PlayPause: true, Skip: true, Seek: true, ChangeSong: true,
 			Note: "Scoped to Summer Festival: Sarah drives it now"},
-		{Device: devAlexSoundbar, Grantee: uSarah, Event: -1, PlayPause: true, Skip: true,
-			Note: "Standing grant, default actions (play/pause, skip)"},
-		{Device: devAlexPhone, Grantee: uLiam, Event: -1, PlayPause: true, Skip: true, Seek: true, ChangeSong: true, SetVolume: true,
+		{Device: devAlexPhone, Grantee: uLiam, Event: summer, PlayPause: true, Skip: true, Seek: true, ChangeSong: true, SetVolume: true,
 			ExpiresAt: ptr(w.in(7 * day)), Note: "All five actions, expires in 7 days"},
-		{Device: dev(uAlex, "MacBook Air"), Grantee: uEmma, Event: -1, PlayPause: true, Skip: true,
+		{Device: dev(uAlex, "MacBook Air"), Grantee: uEmma, Event: summer, PlayPause: true, Skip: true,
 			ExpiresAt: ptr(w.ago(10 * day)), Note: "Expired 10 days ago"},
-		{Device: devAlexSoundbar, Grantee: uGoogle, Event: -1, PlayPause: true, Skip: true, SetVolume: true,
+		{Device: devAlexSoundbar, Grantee: uGoogle, Event: summer, PlayPause: true, Skip: true, SetVolume: true,
 			RevokedAt: ptr(w.ago(20 * day)), Note: "Revoked 20 days ago"},
-		{Device: devSarahPhone, Grantee: uAlex, Event: -1, PlayPause: true, Skip: true, Seek: true, ChangeSong: true, SetVolume: true,
-			Note: "Sarah lets Alex drive her phone, everything allowed"},
+		{Device: devSarahPhone, Grantee: uAlex, Event: rooftop, PlayPause: true, Skip: true, Seek: true, ChangeSong: true, SetVolume: true,
+			Note: "Sarah lets Alex drive her phone at Rooftop Sessions, everything allowed"},
 		{Device: dev(uSarah, "Studio PC"), Grantee: uAlex, Event: rooftop, PlayPause: true, Skip: true, SetVolume: true,
 			Note: "Scoped to Rooftop Sessions #13"},
 		{Device: devLiamPhone, Grantee: uAlex, Event: campfire, PlayPause: true, Skip: true,
 			Note: "Scoped to Campfire Night"},
-		{Device: dev(uEmma, "Emma's iPad"), Grantee: uAlex, Event: -1, PlayPause: true, Skip: true,
+		{Device: dev(uEmma, "Emma's iPad"), Grantee: uAlex, Event: hostedBy(uEmma), PlayPause: true, Skip: true,
 			RevokedAt: ptr(w.ago(3 * day)), Note: "Revoked by Emma"},
-		{Device: dev(uIntra42, "42 iMac e1r2p3"), Grantee: uAlex, Event: -1, PlayPause: true, Skip: true, Seek: true,
+		{Device: dev(uIntra42, "42 iMac e1r2p3"), Grantee: uAlex, Event: hostedBy(uIntra42), PlayPause: true, Skip: true, Seek: true,
 			ExpiresAt: ptr(w.in(2 * day)), Note: "Expires in 2 days"},
-		{Device: dev(uSarah, "Chrome on Linux"), Grantee: uLiam, Event: -1, PlayPause: true, Skip: true},
-		{Device: dev(uEmma, "Galaxy S24"), Grantee: uSarah, Event: -1, PlayPause: true, Skip: true, Seek: true,
+		{Device: dev(uSarah, "Chrome on Linux"), Grantee: uLiam, Event: rooftop, PlayPause: true, Skip: true},
+		{Device: dev(uEmma, "Galaxy S24"), Grantee: uSarah, Event: hostedBy(uEmma), PlayPause: true, Skip: true, Seek: true,
 			ExpiresAt: ptr(w.in(30 * day))},
 	}
 	for i := range grants {
@@ -71,7 +79,7 @@ func (w *World) buildGrants() {
 		if friend < 0 {
 			continue
 		}
-		gr := g{Device: d.Idx, Grantee: friend, Event: -1, PlayPause: true, Skip: w.rng.IntN(2) == 0,
+		gr := g{Device: d.Idx, Grantee: friend, Event: hostedBy(d.Owner), PlayPause: true, Skip: w.rng.IntN(2) == 0,
 			Seek: w.rng.IntN(3) == 0, SetVolume: w.rng.IntN(3) == 0, CreatedAt: w.between(w.ago(90*day), w.ago(day))}
 		if len(grants)%3 == 0 {
 			gr.ExpiresAt = ptr(w.in(time.Duration(1+w.rng.IntN(20)) * day))
@@ -79,6 +87,9 @@ func (w *World) buildGrants() {
 		grants = append(grants, gr)
 	}
 	for i := range grants {
+		if grants[i].Event < 0 {
+			continue // its owner hosts no event to scope it to.
+		}
 		w.Grants = append(w.Grants, &grants[i])
 	}
 }

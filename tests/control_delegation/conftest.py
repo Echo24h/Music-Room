@@ -72,10 +72,16 @@ def list_my_devices(api, public_id_of, auth_headers):
 
 
 @pytest.fixture
-def grant_control(api, public_id_of, auth_headers, device_public_id_of, event_public_id_of):
-    def _grant(device_id, granter_id, grantee_id, event_id=None):
+def grant_control(api, public_id_of, auth_headers, device_public_id_of, event_public_id_of, create_event):
+    """Une licence vaut pour UN événement (00021) : sans event_id, un
+    événement neuf de celui qui accorde est créé pour l'occasion. standing=True
+    envoie le don sans événement, pour vérifier que le serveur le refuse."""
+    def _grant(device_id, granter_id, grantee_id, event_id=None, standing=False):
         payload = {"grantee_user_public_id": public_id_of(grantee_id)}
-        if event_id is not None:
+        if not standing:
+            if event_id is None:
+                _, body = create_event(granter_id, name="Licence scope")
+                event_id = int(body["event"]["id"])
             payload["event_public_id"] = event_public_id_of(event_id)
         return api.post(
             f"/v1/devices/{device_public_id_of(device_id)}/control-licenses",

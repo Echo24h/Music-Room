@@ -2,15 +2,10 @@
 
 -- The permission check that runs before every playback command a non-owner sends.
 --
--- A grant can be standing (event_id IS NULL, "you can drive my speaker") or scoped
--- to one event (event_id set, "...tonight only"). Both may exist at once, so this
--- matches either and ORDER BY event_id NULLS LAST + LIMIT 1 picks the event-scoped
--- one when there is one: the narrower, more deliberate grant wins.
---
--- Passing a NULL event_id is meaningful rather than a special case. Comparing
--- event_id = NULL yields NULL, never true, so the first branch drops out on its
--- own and only standing grants match -- which is exactly right for a command sent
--- outside any event.
+-- A grant is for one event ("you can drive my speaker tonight"), never for every
+-- event: GrantDeviceControl requires the event, and 00021 revoked the standing
+-- rows (event_id NULL) older versions wrote and forbids live ones. So this matches
+-- the event's own licence only.
 --
 -- Both liveness conditions are here rather than in Go: revoked_at IS NULL because
 -- revocation is a timestamp, not a delete (who could control what, and when, is
@@ -20,10 +15,9 @@
 SELECT * FROM device_control_licenses
 WHERE device_id = sqlc.arg('device_id')
   AND grantee_user_id = sqlc.arg('grantee_user_id')
-  AND (event_id = sqlc.narg('event_id') OR event_id IS NULL)
+  AND event_id = sqlc.arg('event_id')
   AND revoked_at IS NULL
   AND (expires_at IS NULL OR expires_at > NOW())
-ORDER BY event_id NULLS LAST
 LIMIT 1;
 
 -- name: GrantDeviceControl :one
@@ -110,8 +104,7 @@ WHERE s.event_id = sqlc.arg('event_id')
 RETURNING COALESCE(previous.speaker_device_id, 0)::bigint AS previous_device_id;
 
 -- The live licences given on device_id for this one event: what moves with
--- the event's speaker. Live as in ResolveDeviceControlLicense; standing grants
--- (event_id NULL) are the device's own and stay on it.
+-- the event's speaker. Live as in ResolveDeviceControlLicense.
 -- name: ListEventLicensesOnDevice :many
 SELECT * FROM device_control_licenses
 WHERE device_id = sqlc.arg('device_id')

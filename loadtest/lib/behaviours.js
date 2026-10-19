@@ -78,7 +78,7 @@ export function delegation() {
     api.listLicenses(u.token, circle.device);
     if (circle.spare >= 0) {
       if (spareLicense === null) {
-        const license = api.grantControl(u.token, circle.device, users[circle.spare].publicId);
+        const license = api.grantControl(u.token, circle.device, users[circle.spare].publicId, circle.event);
         spareLicense = license ? license.id : null;
       } else {
         api.revokeControl(u.token, circle.device, spareLicense);

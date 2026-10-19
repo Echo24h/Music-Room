@@ -97,6 +97,10 @@ func (s *Service) GrantDeviceControl(ctx context.Context, req *pb.GrantDeviceCon
 	if req.GetGranterUserId() == req.GetGranteeUserId() {
 		return nil, status.Error(codes.InvalidArgument, "cannot delegate control to yourself")
 	}
+	// Une licence vaut pour un événement, jamais pour tous (00021).
+	if req.GetEventId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "event_public_id is required: a licence is for one event")
+	}
 	// device#can_grant_control (le propriétaire) est déjà vérifié. L'amitié ne
 	// l'est pas et ne peut pas l'être : c'est une précondition d'ÉCRITURE, il
 	// n'y a rien à réévaluer au moment du Check -- ce qui est exactement

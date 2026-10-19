@@ -5,12 +5,6 @@ removed (see git history).
 
 ## 4. Control Delegation — the event player
 
-- [ ] **No standing grants**: a licence is for one event, never "in every event". Today the
-  server still accepts one (`GrantDeviceControl` without `event_public_id`), honours the existing
-  ones (`ResolveDeviceControlLicense` matches `event_id IS NULL`), and the seed writes some.
-  Require the event, ignore and revoke the standing rows, drop them from the seed, and adapt
-  `tests/control_delegation/test_standing_grant.py`.
-
 Optional, not needed by the subject:
 
 - [ ] **A delegate who leaves the event keeps their licence**: the app only offers control to the

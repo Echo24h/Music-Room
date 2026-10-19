@@ -171,12 +171,11 @@ func revokeChange(ctx context.Context, queries *sqlc.Queries, license sqlc.Devic
 // SetEventSpeaker makes deviceID the event's speaker, and moves the event's
 // licences from the speaker it replaces: each one is revoked there and given
 // again on deviceID, unless the friend already controls deviceID for this
-// event (an event licence, or a standing one). One transaction, so the
-// speaker and its licences never disagree.
+// event. One transaction, so the speaker and its licences never disagree.
 //
-// Revoking deletes all five of the friend's tuples on the old device, a
-// standing grant's too, as RevokeDeviceControl does: the row of a standing
-// grant stays, and so does ResolveDeviceControlLicense's answer from it.
+// Revoking deletes all five of the friend's tuples on the old device, as
+// RevokeDeviceControl does: those of their licences there for other events
+// too. They decide nothing, canControlPlayback reads the licence in SQL.
 func (r *Repository) SetEventSpeaker(ctx context.Context, eventID, deviceID, hostID int64) error {
 	_, err := outbox.InTx(ctx, r.outbox, r.db,
 		func(ctx context.Context, tx pgx.Tx) (struct{}, []authz.Change, error) {

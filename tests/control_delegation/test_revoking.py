@@ -3,7 +3,7 @@ délégation qu'il a accordée.
 
 Ce test vérifie la liste des délégations (avant/après) ; pour vérifier que
 révoquer coupe vraiment l'ACCÈS (et pas juste la ligne dans la liste), voir
-control_delegation/test_standing_grant.py::test_revoking_a_standing_grant_removes_playback_control.
+control_delegation/test_standing_grant.py::test_revoking_removes_playback_control.
 """
 
 

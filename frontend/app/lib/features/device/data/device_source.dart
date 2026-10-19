@@ -32,7 +32,7 @@ abstract interface class DelegationApi {
   /// [eventPublicId]'s music. The event's licences move to it.
   Future<void> setSpeaker(String eventPublicId, String devicePublicId);
 
-  /// The live licences on [devicePublicId], standing and per event.
+  /// The live licences on [devicePublicId], each for one event.
   Future<List<ControlLicense>> licenses(String devicePublicId);
 
   /// Lets [granteePublicId], who must be a friend, control the music on

@@ -107,10 +107,10 @@ type LoadCircle struct {
 	// The circle's own live event, hosted by the owner, where the delegates
 	// drive playback with the owner's device.
 	Event     string `json:"event"`
-	Delegates []int  `json:"delegates"` // hold a standing grant on Device
+	Delegates []int  `json:"delegates"` // hold a grant on Device for Event
 	// A friend of the owner without a grant: the one the owner grants and
 	// revokes in a loop (delegation.js), so grants churn without ever
-	// conflicting with the standing ones.
+	// conflicting with the delegates' ones.
 	Spare int `json:"spare"`
 }
 
@@ -238,9 +238,9 @@ func BuildLoad(now time.Time, cfg LoadConfig, demo *World) (*World, *LoadFixture
 	}
 
 	// --- delegation circles ------------------------------------------------------
-	// The owner's device, friendships with everyone in the circle, a standing
-	// grant to all but the last, and a live event of the owner's where the
-	// delegates use that device.
+	// The owner's device, friendships with everyone in the circle, a grant
+	// for the owner's live event to all but the last, where the delegates use
+	// that device.
 	for gi, g := range groups(cfg.DelegationSize) {
 		owner := g[0]
 		d := &Device{
@@ -258,7 +258,7 @@ func BuildLoad(now time.Time, cfg LoadConfig, demo *World) (*World, *LoadFixture
 				circle.Spare = u
 				continue
 			}
-			w.Grants = append(w.Grants, &Grant{Device: d.Idx, Grantee: u, Event: -1,
+			w.Grants = append(w.Grants, &Grant{Device: d.Idx, Grantee: u, Event: e.Idx,
 				PlayPause: true, Skip: true, Seek: true, ChangeSong: true, SetVolume: true, CreatedAt: w.ago(day)})
 			circle.Delegates = append(circle.Delegates, u)
 		}

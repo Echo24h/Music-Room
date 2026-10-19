@@ -121,9 +121,10 @@ export function removeSong(token, playlist, rowId) {
 
 // --- Control Delegation -------------------------------------------------------------
 
-// 409 when the same scope is already granted.
-export function grantControl(token, device, grantee) {
-  const res = call('POST', `/v1/devices/${device}/control-licenses`, { grantee_user_public_id: grantee },
+// For one event, which the server requires; 409 when it is already granted.
+export function grantControl(token, device, grantee, event) {
+  const res = call('POST', `/v1/devices/${device}/control-licenses`,
+    { grantee_user_public_id: grantee, event_public_id: event },
     token, 'GrantDeviceControl', 'write', [200, 409]);
   return json(res).license;
 }

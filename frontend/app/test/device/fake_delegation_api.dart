@@ -23,7 +23,8 @@ class FakeDelegationApi implements DelegationApi {
     }
   }
 
-  /// A licence made elsewhere, standing when [eventPublicId] is null.
+  /// A licence made elsewhere; one with no [eventPublicId] stands for an
+  /// old row from before every licence named an event.
   ControlLicense seed(String devicePublicId, String granteePublicId, {String? eventPublicId}) {
     final license = ControlLicense(
       id: _nextId++,

@@ -47,8 +47,8 @@ service DelegationService {
   // Delegates control of a device to a friend.
   //
   // Device owner only, and the grantee must be a friend (V.2.2: "give the
-  // music control to different friends"). Without `event_public_id` the grant
-  // is standing; with it, it only applies to that event.
+  // music control to different friends"). For one event, `event_public_id`,
+  // which is required: there is no licence for every event.
   rpc GrantDeviceControl(GrantDeviceControlRequest) returns (GrantDeviceControlResponse) {
     option (google.api.http) = {
       post: "/v1/devices/{device_public_id}/control-licenses"
@@ -124,7 +124,7 @@ message GrantDeviceControlRequest {
   string device_public_id = 5;
   string granter_user_public_id = 6; // the caller, who must own the device; may be omitted.
   string grantee_user_public_id = 7; // must be a friend of the granter, and not the granter.
-  string event_public_id = 8; // empty = standing grant.
+  string event_public_id = 8; // required: the licence applies to this event only.
 }
 
 // The new delegation.

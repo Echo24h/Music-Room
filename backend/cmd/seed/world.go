@@ -323,7 +323,7 @@ type Device struct {
 type Grant struct {
 	Device                                       int
 	Grantee                                      int
-	Event                                        int // -1 for a standing grant
+	Event                                        int // the event it is for: there is no grant for every event
 	PlayPause, Skip, Seek, ChangeSong, SetVolume bool
 	ExpiresAt                                    *time.Time
 	RevokedAt                                    *time.Time

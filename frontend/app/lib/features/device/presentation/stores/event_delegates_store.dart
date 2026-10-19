@@ -12,12 +12,9 @@ import 'package:app/features/user/data/user_source.dart';
 typedef EventDelegate = ({
   FriendSummary friend,
 
-  /// The licence to revoke to take control back; null when they have none.
+  /// This event's licence, to revoke to take control back; null when they
+  /// have none. There is no licence for every event (the server refuses one).
   int? licenseId,
-
-  /// The licence is a standing one ("in every event"), made outside this
-  /// sheet: switching it off takes back that one.
-  bool standing,
 });
 
 /// The switches on the event settings' invited people (subject V.2.2): which
@@ -84,16 +81,10 @@ class EventDelegatesStore {
   }
 
   EventDelegate _delegate(FriendSummary friend, List<ControlLicense> licenses) {
-    final theirs = licenses.where((l) => l.granteePublicId == friend.publicId);
-    // This event's licence first: switching off takes back the narrowest
-    // one, the kind this section gives.
-    final license = theirs.where((l) => l.eventPublicId == _eventPublicId).firstOrNull ??
-        theirs.where((l) => l.eventPublicId == null).firstOrNull;
-    return (
-      friend: friend,
-      licenseId: license?.id,
-      standing: license != null && license.eventPublicId == null,
-    );
+    final license = licenses
+        .where((l) => l.granteePublicId == friend.publicId && l.eventPublicId == _eventPublicId)
+        .firstOrNull;
+    return (friend: friend, licenseId: license?.id);
   }
 
   /// Gives [delegate] control for this event, or takes back the licence they

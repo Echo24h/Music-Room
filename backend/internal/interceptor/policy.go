@@ -598,7 +598,8 @@ var policies = map[string]Policy{
 			{Type: authz.TypeDevice, IDField: "device_public_id",
 				Permission: authz.PermDeviceGrantControl, Resolve: true},
 			{Type: authz.TypeUser, IDField: "grantee_user_public_id", Resolve: true, NotFound: true},
-			{Type: authz.TypeEvent, IDField: "event_public_id", Optional: true, Resolve: true, NotFound: true},
+			// Required: a licence is for one event, never for every one (00021).
+			{Type: authz.TypeEvent, IDField: "event_public_id", Resolve: true, NotFound: true},
 		},
 		// Friends-only is a write-time precondition with nothing for a Check to
 		// re-evaluate -- that is exactly why unfriending and blocking have to

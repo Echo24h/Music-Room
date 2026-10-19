@@ -12,10 +12,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 
 def test_concurrent_grants_for_the_same_scope_land_exactly_once(
-    make_user, make_friendship, register_device, grant_control
+    make_user, make_friendship, register_device, grant_control, create_event
 ):
     """8 requêtes GrantDeviceControl identiques (même device, même ami, même
-    portée permanente) partent en parallèle. Sans un verrouillage correct
+    événement) partent en parallèle. Sans un verrouillage correct
     côté serveur, une race sur l'index unique pourrait laisser passer plus
     d'une ligne active, ou faire remonter une erreur 500 brute au lieu d'un
     409 propre. Exactement une doit réussir, les 7 autres doivent échouer
@@ -26,8 +26,11 @@ def test_concurrent_grants_for_the_same_scope_land_exactly_once(
     _, body = register_device(owner)
     device_id = int(body["device"]["id"])
 
+    _, event_body = create_event(owner, name="Same scope")
+    event_id = int(event_body["event"]["id"])
+
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda _: grant_control(device_id, owner, friend), range(8)))
+        results = list(pool.map(lambda _: grant_control(device_id, owner, friend, event_id=event_id), range(8)))
 
     statuses = [status for status, _ in results]
     assert statuses.count(200) == 1, statuses
@@ -35,7 +38,7 @@ def test_concurrent_grants_for_the_same_scope_land_exactly_once(
 
 
 def test_concurrent_grants_for_different_grantees_all_land(
-    make_user, make_friendship, register_device, grant_control
+    make_user, make_friendship, register_device, grant_control, create_event
 ):
     """Variante avec des portées DIFFÉRENTES plutôt que la même : 8 amis
     distincts reçoivent chacun une délégation sur le même appareil, en
@@ -48,7 +51,10 @@ def test_concurrent_grants_for_different_grantees_all_land(
     _, body = register_device(owner)
     device_id = int(body["device"]["id"])
 
+    _, event_body = create_event(owner, name="One event, eight friends")
+    event_id = int(event_body["event"]["id"])
+
     with ThreadPoolExecutor(max_workers=len(friends)) as pool:
-        results = list(pool.map(lambda f: grant_control(device_id, owner, f), friends))
+        results = list(pool.map(lambda f: grant_control(device_id, owner, f, event_id=event_id), friends))
 
     assert all(status == 200 for status, _ in results), results

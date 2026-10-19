@@ -23,8 +23,8 @@ void main() {
 
   tearDown(() => store.stop());
 
-  List<(String, int?, bool)> shown() => [
-        for (final d in store.state.value.data!) (d.friend.publicId, d.licenseId, d.standing),
+  List<(String, int?)> shown() => [
+        for (final d in store.state.value.data!) (d.friend.publicId, d.licenseId),
       ];
 
   test('lists every friend, with the licence this event gives them on this device', () async {
@@ -34,7 +34,7 @@ void main() {
 
     await store.start();
 
-    expect(shown(), [('sarah', forThisEvent.id, false), ('noah', null, false)]);
+    expect(shown(), [('sarah', forThisEvent.id), ('noah', null)]);
     expect(delegation.calls, ['licenses phone']);
   });
 
@@ -55,12 +55,12 @@ void main() {
         ['before', 'grant phone sarah e1', 'grant phone noah e1']);
   });
 
-  test('a standing licence counts, and is marked so', () async {
-    final standing = delegation.seed('phone', 'noah');
+  test('a licence for no event (an old one) gives no control here', () async {
+    delegation.seed('phone', 'noah');
 
     await store.start();
 
-    expect(shown().last, ('noah', standing.id, true));
+    expect(shown().last, ('noah', null));
   });
 
   test("toggle grants for this event on this device, then takes it back", () async {
@@ -73,7 +73,7 @@ void main() {
 
     await store.toggle(store.state.value.data!.first);
     expect(delegation.calls, contains('revoke phone ${granted.$2}'));
-    expect(shown().first, ('sarah', null, false));
+    expect(shown().first, ('sarah', null));
   });
 
   test('a failed toggle throws and keeps the list as it was', () async {
@@ -81,7 +81,7 @@ void main() {
     delegation.failure = const ConflictError('already granted');
 
     await expectLater(store.toggle(store.state.value.data!.first), throwsA(isA<ConflictError>()));
-    expect(shown().first, ('sarah', null, false));
+    expect(shown().first, ('sarah', null));
   });
 
   test('a failed load is reported, and reload recovers', () async {

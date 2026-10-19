@@ -33,7 +33,9 @@ def test_requires_friendship(make_user, register_device, grant_control):
     assert status == 403
 
 
-def test_granting_the_same_scope_twice_conflicts(make_user, make_friendship, register_device, grant_control):
+def test_granting_the_same_scope_twice_conflicts(
+    make_user, make_friendship, register_device, grant_control, create_event
+):
     """L'index unique device_control_licenses_one_live_per_scope interdit
     deux délégations actives simultanées pour le même (appareil, ami,
     portée) : accorder deux fois la même délégation doit remonter comme un
@@ -44,11 +46,14 @@ def test_granting_the_same_scope_twice_conflicts(make_user, make_friendship, reg
     _, body = register_device(owner)
     device_id = int(body["device"]["id"])
 
-    status, _ = grant_control(device_id, owner, friend)
+    _, event_body = create_event(owner, name="Same scope")
+    event_id = int(event_body["event"]["id"])
+
+    status, _ = grant_control(device_id, owner, friend, event_id=event_id)
     assert status == 200
 
-    # Même appareil, même ami, même portée (permanente) : refusé.
-    status, _ = grant_control(device_id, owner, friend)
+    # Même appareil, même ami, même événement : refusé.
+    status, _ = grant_control(device_id, owner, friend, event_id=event_id)
     assert status == 409
 
 
