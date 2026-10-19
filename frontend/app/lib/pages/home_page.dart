@@ -126,7 +126,7 @@ class _HomePageState extends State<HomePage> with ReloadWhenShown<HomePage> {
                   const height = RecentPlaylists.height;
                   final playlists = state.data;
                   if (playlists != null && playlists.isNotEmpty) {
-                    return RecentPlaylists(playlists: playlists);
+                    return RecentPlaylists(playlists: playlists, onReturn: _store.reloadPlaylists);
                   }
                   if (playlists != null) {
                     return const SectionPlaceholder.message(
