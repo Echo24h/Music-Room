@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/user/relationship.dart';
 import 'package:app/core/models/user/user_profile.dart';
+import 'package:app/core/widgets/action_button.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/load_failed_view.dart';
@@ -186,16 +187,17 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
               onPressed: () => context.push(profileRoute),
             )
           else if (blocked)
-            _ActionButton(
+            ActionButton.tonal(
               icon: Icons.lock_open,
               label: 'Unblock',
               busy: _running == _Action.unblock,
               onPressed: busy ? null : () => _do(_Action.unblock, _store.unblock),
-              tonal: true,
             )
           else ...[
             if (!unavailable) ..._friendActions(status, name ?? 'them'),
-            _BlockButton(
+            ActionButton.danger(
+              icon: Icons.block,
+              label: 'Block',
               busy: _running == _Action.block,
               onPressed: busy ? null : () => _block(name),
             ),
@@ -220,7 +222,7 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
 
   List<Widget> _friendActions(FriendStatus status, String name) => switch (status) {
         FriendStatus.none => [
-            _ActionButton(
+            ActionButton(
               icon: Icons.person_add_alt_1,
               label: 'Add as friend',
               busy: _running == _Action.add,
@@ -229,30 +231,28 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
           ],
         FriendStatus.requestSent => [
             // No cancel for now (docs/todo.md §10): a request waits for an answer.
-            const _ActionButton(icon: Icons.schedule, label: 'Request sent', onPressed: null),
+            const ActionButton(icon: Icons.schedule, label: 'Request sent', onPressed: null),
           ],
         FriendStatus.requestReceived => [
-            _ActionButton(
+            ActionButton(
               icon: Icons.check,
               label: 'Accept',
               busy: _running == _Action.accept,
               onPressed: busy ? null : () => _do(_Action.accept, _store.acceptRequest),
             ),
-            _ActionButton(
+            ActionButton.tonal(
               icon: Icons.close,
               label: 'Decline',
               busy: _running == _Action.decline,
               onPressed: busy ? null : () => _do(_Action.decline, _store.declineRequest),
-              tonal: true,
             ),
           ],
         FriendStatus.friends => [
-            _ActionButton(
+            ActionButton.tonal(
               icon: Icons.person_remove_outlined,
               label: 'Remove friend',
               busy: _running == _Action.remove,
               onPressed: busy ? null : () => _removeFriend(name),
-              tonal: true,
             ),
           ],
         FriendStatus.self => const [],
@@ -311,60 +311,6 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _ActionButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool busy;
-  final VoidCallback? onPressed;
-
-  /// The quieter style, for the second choice or an undo.
-  final bool tonal;
-
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.busy = false,
-    this.tonal = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final iconWidget = busy
-        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-        : Icon(icon);
-    return tonal
-        ? FilledButton.tonalIcon(icon: iconWidget, label: Text(label), onPressed: onPressed)
-        : FilledButton.icon(icon: iconWidget, label: Text(label), onPressed: onPressed);
-  }
-}
-
-/// Outlined, in the error colour: always there, never the loudest button.
-class _BlockButton extends StatelessWidget {
-  final bool busy;
-  final VoidCallback? onPressed;
-
-  const _BlockButton({required this.busy, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    final error = Theme.of(context).colorScheme.error;
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: error,
-        side: BorderSide(color: error),
-      ),
-      icon: busy
-          ? SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2, color: error),
-            )
-          : const Icon(Icons.block),
-      label: const Text('Block'),
-      onPressed: onPressed,
-    );
-  }
-}
 
 /// What the server sent back: a field hidden from the viewer is null, the
 /// same as one never filled in.
