@@ -111,6 +111,23 @@ void main() {
       expect(page(tester), 1);
     });
 
+    testWidgets('back from an event that went private meanwhile: it is no longer shown',
+        (tester) async {
+      events.events = [event('live', status: 'live'), event('next', startsAt: hours(24))];
+      await pumpHome(tester);
+      await tapVisible(tester, find.text('Event live'));
+      expect(find.text('opened /events/live'), findsOneWidget);
+
+      // Made private while it was open: the page left, and the server no
+      // longer lists it.
+      events.events = [event('next', startsAt: hours(24))];
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Event live'), findsNothing);
+      expect(find.text('Event next'), findsOneWidget);
+    });
+
     testWidgets('a running card says until when, with no status; a private one has a lock',
         (tester) async {
       events.events = [
