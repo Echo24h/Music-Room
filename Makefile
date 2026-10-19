@@ -70,12 +70,15 @@ FGA_CLI_IMAGE := openfga/cli:v0.7.20
 		docker-backend-lint docker-generate openfga fga-validate fga-model \
 		activity-logs
 
+## The whole stack, both phones included (their services sit behind profiles).
+COMPOSE := docker compose --profile phone --profile phone2
+
 ## Tools the host-side generation (buf-rebuild, sqlc-rebuild) runs.
 CODEGEN_TOOLS := buf sqlc protoc-gen-go protoc-gen-go-grpc protoc-gen-grpc-gateway \
 	protoc-gen-openapiv2 protoc-gen-dart
 
 ## Default target: generate the code on the host, then build and start the
-## Docker containers. The backend image generates its own code
+## Docker containers, phones included (:6080 and :6081). The backend image generates its own code
 ## (backend/Dockerfile), so without the tools the stack still comes up; only
 ## the host copy (IDE, Flutter stubs, make backend) is skipped, loudly.
 all:
@@ -90,7 +93,8 @@ all:
 		echo "  or generate everything through Docker with 'make docker-generate'."; \
 		echo ""; \
 	fi
-	docker compose up --build -d
+	$(COMPOSE) up --build -d
+	@echo "Phones: http://localhost:6080 and http://localhost:6081"
 
 ## Help target to display available commands
 help:
@@ -118,7 +122,7 @@ help:
 	@echo "Development:"
 	@echo "  doctor                Check that every tool the install needs is reachable"
 	@echo "  tools                 Install the code generation tools (buf, sqlc, protoc plugins)"
-	@echo "  all                   Build and start Docker containers (default)"
+	@echo "  all                   Build and start Docker containers and both phones (default)"
 	@echo "  backend               Start postgres/redis containers and run Go backend"
 	@echo "  frontend              Run the Flutter app on an Android emulator (boots one if needed)"
 	@echo "  frontend-second       Same on a second emulator, to test two accounts at once"
@@ -774,12 +778,14 @@ loadtest-demo:
 
 ## Stop and remove containers and build artifacts
 clean:
-	docker compose down
+	$(COMPOSE) down
 	rm -rf $(BUILD_DIR) $(BACKEND_DIR)/coverage.out $(BACKEND_DIR)/coverage.html
 
-## Full cleanup: remove containers, volumes, local images, orphans, and generated code
+## Full cleanup: remove containers, volumes, local images, orphans, and generated code.
+## The phone image is named (image:), which --rmi local keeps: removed by hand.
 fclean: clean buf-clean sqlc-clean
-	docker compose down -v --rmi local --remove-orphans
+	$(COMPOSE) down -v --rmi local --remove-orphans
+	docker image rm -f $(PHONE_IMAGE)
 	rm -rf $(OPENAPI_OUT)
 
 ## Clean everything and restart Docker containers
