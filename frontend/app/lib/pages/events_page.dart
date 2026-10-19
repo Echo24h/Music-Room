@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/widgets/async_list_view.dart';
 import 'package:app/core/widgets/filter_pills.dart';
 import 'package:app/core/widgets/tab_action_button.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -10,7 +11,6 @@ import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/stores/my_events_store.dart';
 import 'package:app/features/event/presentation/widgets/create_event_sheet.dart';
 import 'package:app/features/event/presentation/widgets/event_tile.dart';
-import 'package:app/core/widgets/async_list_view.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/pages/main_app_bar.dart';
 import 'package:app/pages/main_shell.dart';
@@ -32,8 +32,16 @@ class EventsPage extends StatefulWidget {
 }
 
 class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage> {
+  // ---------------------------------------------------------------------------
+  // State Variables
+  // ---------------------------------------------------------------------------
+
   late final MyEventsStore _store;
   var _filter = EventFilter.current;
+
+  // ---------------------------------------------------------------------------
+  // Lifecycle & Navigation
+  // ---------------------------------------------------------------------------
 
   @override
   void initState() {
@@ -58,6 +66,10 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
     super.dispose();
   }
 
+  // ---------------------------------------------------------------------------
+  // Actions
+  // ---------------------------------------------------------------------------
+
   /// Opens the new event's screen once created.
   Future<void> _create() async {
     final created = await showCreateEventSheet(context, _store.create, now: widget.now);
@@ -66,43 +78,58 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Computed Views (Subviews)
+  // ---------------------------------------------------------------------------
+
+  /// Segmented filter pills switching between Current and Upcoming events.
+  Widget get _filterPills => FilterPills(
+        values: EventFilter.values,
+        selected: _filter,
+        label: (filter) => filter.label,
+        onTap: (filter) => setState(() => _filter = filter),
+      );
+
+  /// Primary action button invoking the modal to create a new event.
+  Widget get _createButton => TabActionButton(
+        label: 'Create event',
+        icon: Icons.add,
+        onPressed: _create,
+      );
+
+  /// Dynamic asynchronous list of events filtered by the current selection.
+  Widget get _eventsList => ValueListenableBuilder(
+        valueListenable: _store.events,
+        builder: (context, state, _) {
+          final now = widget.now();
+          final events = state.data;
+          return AsyncListView<EventSummary>(
+            state: state,
+            items: events == null ? null : _filter.pick(events, now),
+            emptyMessage: switch (_filter) {
+              EventFilter.current => 'Nothing is happening right now.',
+              EventFilter.upcoming => 'No upcoming events. Create one!',
+            },
+            onRefresh: _store.reload,
+            itemBuilder: (context, event, _) =>
+                EventTile(event: event, now: now, onReturn: _store.reload),
+          );
+        },
+      );
+
+  // ---------------------------------------------------------------------------
+  // Main Build
+  // ---------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const MainAppBar(),
       body: Column(
         children: [
-          FilterPills(
-            values: EventFilter.values,
-            selected: _filter,
-            label: (filter) => filter.label,
-            onTap: (filter) => setState(() => _filter = filter),
-          ),
-          TabActionButton(
-            label: 'Create event',
-            icon: Icons.add,
-            onPressed: _create,
-          ),
-          Expanded(
-            child: ValueListenableBuilder(
-              valueListenable: _store.events,
-              builder: (context, state, _) {
-                final now = widget.now();
-                final events = state.data;
-                return AsyncListView<EventSummary>(
-                  state: state,
-                  items: events == null ? null : _filter.pick(events, now),
-                  emptyMessage: switch (_filter) {
-                    EventFilter.current => 'Nothing is happening right now.',
-                    EventFilter.upcoming => 'No upcoming events. Create one!',
-                  },
-                  onRefresh: _store.reload,
-                  itemBuilder: (context, event, _) =>
-                      EventTile(event: event, now: now, onReturn: _store.reload),
-                );
-              },
-            ),
-          ),
+          _filterPills,
+          _createButton,
+          Expanded(child: _eventsList),
         ],
       ),
     );
