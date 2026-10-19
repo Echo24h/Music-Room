@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:app/core/theme/app_dimens.dart';
+
 /// The search box at the top of a list page (public playlists, people), with
 /// a clear button once something is typed.
 ///
@@ -14,6 +16,7 @@ class SearchField extends StatelessWidget {
   /// Opens the keyboard on the field as soon as it shows: for a sheet opened
   /// only to search.
   final bool autofocus;
+  final EdgeInsetsGeometry padding;
 
   const SearchField({
     super.key,
@@ -21,12 +24,18 @@ class SearchField extends StatelessWidget {
     required this.onChanged,
     required this.hintText,
     this.autofocus = false,
+    this.padding = const EdgeInsets.fromLTRB(
+      AppDimens.spacingM,
+      0,
+      AppDimens.spacingM,
+      AppDimens.spacingXS,
+    ),
   });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: padding,
       child: TextField(
         controller: controller,
         onChanged: onChanged,

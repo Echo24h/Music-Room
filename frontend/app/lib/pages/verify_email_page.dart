@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'package:app/core/validation/validators.dart';
 import 'package:app/core/widgets/app_text_field.dart';
+import 'package:app/core/widgets/app_wordmark.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/form_page.dart';
 import 'package:app/core/widgets/loading_button.dart';
@@ -70,20 +71,13 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> with BusyState<Verify
     return FormPage(
       formKey: _formKey,
       children: [
-        Icon(Icons.mark_email_read_outlined, size: 64, color: theme.colorScheme.primary),
-        FormGap.section,
-        Text(
-          'Verify your email',
-          style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          email.isEmpty
+        AppWordmark(
+          icon: Icon(Icons.mark_email_read_outlined, size: 64, color: theme.colorScheme.primary),
+          title: 'Verify your email',
+          subtitle: email.isEmpty
               ? 'Enter the 6-digit code we emailed you.'
               : 'Enter the 6-digit code we sent to $email.',
-          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          textAlign: TextAlign.center,
+          iconSpacing: 24,
         ),
         FormGap.large,
         AppTextField(

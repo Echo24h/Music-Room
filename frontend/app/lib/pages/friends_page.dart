@@ -7,11 +7,14 @@ import 'package:app/core/models/user/friend_request.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/user_summary.dart';
 import 'package:app/core/sources/source_state.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/inline_spinner.dart';
 import 'package:app/core/widgets/search_field.dart';
-import 'package:app/core/widgets/user_avatar.dart';
+import 'package:app/core/widgets/section_header.dart';
+import 'package:app/core/widgets/section_placeholder.dart';
+import 'package:app/core/widgets/user_tile.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
-import 'package:app/features/home/presentation/widgets/home_section.dart';
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/features/user/presentation/stores/friends_store.dart';
 import 'package:app/globals/app_router.dart';
@@ -49,8 +52,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    _store = FriendsStore(context.read<SocialApi>(), user.publicId)..start();
+    _store = FriendsStore(context.read<SocialApi>(), context.currentUserId)..start();
   }
 
   @override
@@ -86,7 +88,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
       appBar: AppBar(title: const Text('Friends')),
       body: Column(
         children: [
-          const SizedBox(height: 8),
+          const SizedBox(height: AppDimens.spacingXS),
           SearchField(
             controller: _search,
             onChanged: _onSearch,
@@ -124,62 +126,71 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
           onRefresh: _store.refresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: AppDimens.listBottomPadding,
             children: [
-              ..._optionalSection(
-                title: 'Requests',
-                state: incoming,
-                onRetry: _store.reloadIncoming,
-                row: (request) => _PersonTile(
-                  name: request.user.displayName,
-                  avatarUrl: request.user.avatarUrl,
-                  subtitle: 'Wants to be your friend',
-                  onTap: () => _open(request.user.publicId),
-                  // Under the name, not beside it: two buttons on the right
-                  // left the name a column one letter wide on a phone.
-                  actions: _RequestActions(
-                    busy: busy,
-                    running: _running,
-                    request: request,
-                    onAccept: () => _do('accept ${request.id}', () => _store.accept(request)),
-                    onDecline: () => _do('decline ${request.id}', () => _store.decline(request)),
-                  ),
-                ),
-              ),
-              ..._optionalSection(
-                title: 'Sent',
-                state: outgoing,
-                onRetry: _store.reloadOutgoing,
-                row: (request) => _PersonTile(
-                  name: request.user.displayName,
-                  avatarUrl: request.user.avatarUrl,
-                  onTap: () => _open(request.user.publicId),
-                  trailing: Text(
-                    'Request sent',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  ),
-                ),
-              ),
+              ..._requestsSection(incoming),
+              ..._sentSection(outgoing),
               _friendsSection(),
-              if (blocked.data?.isNotEmpty ?? false)
-                _BlockedSection(
-                  users: blocked.data!,
-                  busy: busy,
-                  running: _running,
-                  onOpen: _open,
-                  onUnblock: (user) => _do('unblock ${user.publicId}', () => _store.unblock(user)),
-                )
-              else if (blocked.hasError)
-                _SectionError(
-                  title: 'Blocked',
-                  error: blocked.error!,
-                  onRetry: _store.reloadBlocked,
-                ),
+              _blockedSection(blocked),
             ],
           ),
         );
       },
     );
+  }
+
+  List<Widget> _requestsSection(ListState<FriendRequest> state) => _optionalSection(
+        title: 'Requests',
+        state: state,
+        onRetry: _store.reloadIncoming,
+        row: (request) => UserTile(
+          name: request.user.displayName,
+          avatarUrl: request.user.avatarUrl,
+          subtitle: 'Wants to be your friend',
+          onTap: () => _open(request.user.publicId),
+          actions: _RequestActions(
+            busy: busy,
+            running: _running,
+            request: request,
+            onAccept: () => _do('accept ${request.id}', () => _store.accept(request)),
+            onDecline: () => _do('decline ${request.id}', () => _store.decline(request)),
+          ),
+        ),
+      );
+
+  List<Widget> _sentSection(ListState<FriendRequest> state) => _optionalSection(
+        title: 'Sent',
+        state: state,
+        onRetry: _store.reloadOutgoing,
+        row: (request) => UserTile(
+          name: request.user.displayName,
+          avatarUrl: request.user.avatarUrl,
+          onTap: () => _open(request.user.publicId),
+          trailing: Text(
+            'Request sent',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+        ),
+      );
+
+  Widget _blockedSection(ListState<UserSummary> state) {
+    if (state.data?.isNotEmpty ?? false) {
+      return _BlockedSection(
+        users: state.data!,
+        busy: busy,
+        running: _running,
+        onOpen: _open,
+        onUnblock: (user) => _do('unblock ${user.publicId}', () => _store.unblock(user)),
+      );
+    }
+    if (state.hasError) {
+      return _SectionError(
+        title: 'Blocked',
+        error: state.error!,
+        onRetry: _store.reloadBlocked,
+      );
+    }
+    return const SizedBox.shrink();
   }
 
   /// A section that is left out while it has nothing to show: still loading
@@ -193,7 +204,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
     final items = state.data;
     if (items != null && items.isNotEmpty) {
       return [
-        _SectionTitle('$title (${items.length})'),
+        SectionHeader(title: title, count: items.length),
         for (final item in items) row(item),
       ];
     }
@@ -209,10 +220,10 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle(friends == null ? 'Friends' : 'Friends (${friends.length})'),
+        SectionHeader(title: 'Friends', count: friends?.length),
         if (friends != null && friends.isNotEmpty)
           for (final friend in friends)
-            _PersonTile(
+            UserTile(
               name: friend.displayName,
               avatarUrl: friend.avatarUrl,
               onTap: () => _open(friend.publicId),
@@ -239,19 +250,6 @@ String _errorMessage(AppError error) => switch (error) {
       _ => 'Something went wrong. Please try again.',
     };
 
-class _SectionTitle extends StatelessWidget {
-  final String text;
-
-  const _SectionTitle(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-    );
-  }
-}
 
 class _SectionError extends StatelessWidget {
   final String title;
@@ -265,90 +263,9 @@ class _SectionError extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle(title),
+        SectionHeader(title: title),
         SectionPlaceholder.error(error, height: 80, onRetry: onRetry),
       ],
-    );
-  }
-}
-
-/// One person in any of the lists: picture, name, and what can be done --
-/// [trailing] for something short beside the name, [actions] for buttons
-/// that need a line of their own under it.
-class _PersonTile extends StatelessWidget {
-  final String name;
-  final String? avatarUrl;
-  final String? subtitle;
-  final Widget? trailing;
-  final Widget? actions;
-  final VoidCallback onTap;
-
-  const _PersonTile({
-    required this.name,
-    required this.avatarUrl,
-    required this.onTap,
-    this.subtitle,
-    this.trailing,
-    this.actions,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final subtitle = this.subtitle;
-    final actions = this.actions;
-    if (actions == null) {
-      return ListTile(
-        leading: UserAvatar(url: avatarUrl, name: name),
-        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: subtitle == null ? null : Text(subtitle),
-        trailing: trailing,
-        onTap: onTap,
-      );
-    }
-    // Not a ListTile: its height is capped at two lines of text, and a row of
-    // buttons under them overflows it and paints over the name.
-    final theme = Theme.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            UserAvatar(url: avatarUrl, name: name),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name,
-                      style: theme.textTheme.bodyLarge,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
-                  if (subtitle != null)
-                    Text(subtitle,
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                  const SizedBox(height: 8),
-                  actions,
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Spinner extends StatelessWidget {
-  const _Spinner();
-
-  @override
-  Widget build(BuildContext context) {
-    return const SizedBox.square(
-      dimension: 20,
-      child: CircularProgressIndicator(strokeWidth: 2),
     );
   }
 }
@@ -371,7 +288,7 @@ class _RequestActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (running == 'accept ${request.id}' || running == 'decline ${request.id}') {
-      return const _Spinner();
+      return const InlineSpinner();
     }
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -384,7 +301,7 @@ class _RequestActions extends StatelessWidget {
           style: FilledButton.styleFrom(minimumSize: const Size(64, 40)),
           child: const Text('Accept'),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppDimens.spacingXS),
         OutlinedButton(onPressed: busy ? null : onDecline, child: const Text('Decline')),
       ],
     );
@@ -410,21 +327,21 @@ class _BlockedSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: AppDimens.spacingS),
       child: ExpansionTile(
         title: Text('Blocked (${users.length})'),
         subtitle: const Text('They cannot see you or send you requests.'),
         shape: const Border(),
         children: [
           for (final user in users)
-            _PersonTile(
+            UserTile(
               name: user.displayName,
               avatarUrl: user.avatarUrl,
               onTap: () => onOpen(user.publicId),
               // Unblocking does not make anyone friends again, so it needs
               // no "are you sure?", the same as on the profile page.
               trailing: running == 'unblock ${user.publicId}'
-                  ? const _Spinner()
+                  ? const InlineSpinner()
                   : TextButton(
                       onPressed: busy ? null : () => onUnblock(user),
                       child: const Text('Unblock'),
@@ -475,7 +392,7 @@ class _SearchResults extends StatelessWidget {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         for (final user in users)
-          _PersonTile(
+          UserTile(
             name: user.displayName,
             avatarUrl: user.avatarUrl,
             onTap: () => onOpen(user.publicId),
@@ -483,7 +400,7 @@ class _SearchResults extends StatelessWidget {
         // The server sends no more than asked and has no paging.
         if (!state.hasReachedEnd)
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppDimens.spacingM),
             child: Text(
               'Showing the first ${users.length}. Keep typing to narrow it down.',
               textAlign: TextAlign.center,

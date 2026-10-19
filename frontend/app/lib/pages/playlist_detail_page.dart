@@ -7,8 +7,12 @@ import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
+import 'package:app/core/theme/app_dimens.dart';
+import 'package:app/core/widgets/confirm_dialog.dart';
+import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/core/widgets/snack.dart';
+import 'package:app/core/widgets/track_tile.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/presentation/widgets/event_info.dart';
@@ -46,12 +50,12 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    _me = user.publicId;
+    final myId = context.currentUserId;
+    _me = myId;
     _store = PlaylistEditorStore(
       context.read<PlaylistEditorApi>(),
       widget.publicId,
-      user.publicId,
+      myId,
     )..start();
     _store.details.addListener(_leaveIfGone);
     _loadOwner();
@@ -200,26 +204,16 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     }
   }
 
-  Future<bool> _confirmDuplicate(EventTrack track) async {
+  Future<bool> _confirmDuplicate(EventTrack track) {
     // On the root navigator (showDialog's default), so above the sheet.
-    final again = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(track.title),
-        content: const Text('Song already present in the playlist. Add it still?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Add it'),
-          ),
-        ],
-      ),
+    return showConfirmDialog(
+      context,
+      title: track.title,
+      content: 'Song already present in the playlist. Add it still?',
+      confirmLabel: 'Add it',
+      // Adding a song again harms nothing: not the red of a delete.
+      isDestructive: false,
     );
-    return again ?? false;
   }
 
   @override
@@ -257,7 +251,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
           final playlist = details.data;
           if (playlist == null) {
             return details.hasError
-                ? _LoadFailed(onRetry: _store.refresh)
+                ? LoadFailedView(
+                    message: "Couldn't load this playlist.",
+                    onRetry: _store.refresh,
+                  )
                 : const Center(child: CircularProgressIndicator());
           }
           return _songList(playlist, _store.songs.value.data ?? const [], _store.canEdit.value);
@@ -275,7 +272,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
         // would also make every row draggable for viewers.
         buildDefaultDragHandles: false,
         // Room under the last row for the + button.
-        padding: const EdgeInsets.only(bottom: 88),
+        padding: AppDimens.listWithFabBottomPadding,
         header: _Header(
           playlist: playlist,
           songs: songs,
@@ -285,7 +282,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
         ),
         footer: songs.isEmpty
             ? Padding(
-                padding: const EdgeInsets.all(32),
+                padding: const EdgeInsets.all(AppDimens.spacingXL),
                 child: Text(
                   canEdit ? 'No songs yet. Add one with +.' : 'No songs yet.',
                   textAlign: TextAlign.center,
@@ -340,22 +337,60 @@ class _Header extends StatelessWidget {
     required this.isMe,
   });
 
+  String get _editorsText => switch (playlist.editLicense) {
+        EditLicense.everyone => 'Anyone who can see it can edit',
+        EditLicense.invitedOnly => 'Only invited people can edit',
+      };
+
+  String get _statsText {
+    final length = songs.fold(Duration.zero, (sum, e) => sum + e.track.duration);
+    return songs.isEmpty
+        ? plural(0, 'song')
+        : '${plural(songs.length, 'song')} · ${formatListeningTime(length)}';
+  }
+
+  String get _permissionText => playlist.editLicense == EditLicense.invitedOnly
+      ? 'Only invited people can edit it. You can listen.'
+      : 'You can listen to this playlist but not edit it.';
+
+  Widget _buildOwner(BuildContext context, PlaylistMember owner, TextStyle? style) {
+    return InkWell(
+      onTap: isMe ? null : () => context.push(userPath(owner.publicId)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          UserAvatar(url: owner.avatarUrl, name: owner.displayName, radius: 9),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              isMe ? 'By you' : 'By ${owner.displayName}',
+              style: style,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final length = songs.fold(Duration.zero, (sum, e) => sum + e.track.duration);
-    final editors = switch (playlist.editLicense) {
-      EditLicense.everyone => 'Anyone who can see it can edit',
-      EditLicense.invitedOnly => 'Only invited people can edit',
-    };
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.spacingM,
+        AppDimens.spacingM,
+        AppDimens.spacingM,
+        AppDimens.spacingXS,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppDimens.radiusM),
             // The first song's art, as in the lists (Home, Playlists): the
             // same picture everywhere, and it follows a move to the top.
             child: SizedBox.square(
@@ -363,51 +398,24 @@ class _Header extends StatelessWidget {
               child: PlaylistCover(url: songs.firstOrNull?.track.coverUrl),
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: AppDimens.spacingM),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(playlist.name, style: theme.textTheme.titleLarge),
                 if (owner case final owner?) ...[
-                  const SizedBox(height: 4),
-                  InkWell(
-                    onTap: isMe ? null : () => context.push(userPath(owner.publicId)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        UserAvatar(url: owner.avatarUrl, name: owner.displayName, radius: 9),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            isMe ? 'By you' : 'By ${owner.displayName}',
-                            style: muted,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  const SizedBox(height: AppDimens.spacingXXS),
+                  _buildOwner(context, owner, muted),
                 ],
-                const SizedBox(height: 4),
-                Text('${playlist.visibility.label} · $editors', style: muted),
-                const SizedBox(height: 4),
-                Text(
-                  songs.isEmpty
-                      ? plural(0, 'song')
-                      : '${plural(songs.length, 'song')} · ${formatListeningTime(length)}',
-                  style: muted,
-                ),
+                const SizedBox(height: AppDimens.spacingXXS),
+                Text('${playlist.visibility.label} · $_editorsText', style: muted),
+                const SizedBox(height: AppDimens.spacingXXS),
+                Text(_statsText, style: muted),
                 if (!canEdit) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppDimens.spacingXS),
                   // Why there is no + and no drag handle.
-                  Text(
-                    playlist.editLicense == EditLicense.invitedOnly
-                        ? 'Only invited people can edit it. You can listen.'
-                        : 'You can listen to this playlist but not edit it.',
-                    style: muted,
-                  ),
+                  Text(_permissionText, style: muted),
                 ],
               ],
             ),
@@ -438,28 +446,18 @@ class _SongTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final track = entry.track;
-    return ListTile(
-      // The song playing is highlighted.
+    return TrackTile(
+      title: track.title,
+      artist: track.artist,
+      duration: track.duration,
+      coverUrl: track.coverUrl,
       selected: sameSong(context.select<SongPlayer, EventTrack?>((p) => p.current), track),
       onTap: canPlay(track) ? onPlay : null,
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: SizedBox.square(
-          dimension: 48,
-          child: PlaylistCover(url: track.coverUrl, iconSize: 24),
-        ),
-      ),
-      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${track.artist} · ${_clock(track.duration)}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
       trailing: canEdit
           ? ReorderableDragStartListener(
               index: index,
               child: const Padding(
-                padding: EdgeInsets.all(8),
+                padding: EdgeInsets.all(AppDimens.spacingXS),
                 child: Icon(Icons.drag_handle, semanticLabel: 'Move'),
               ),
             )
@@ -480,7 +478,7 @@ class _RemoveBackground extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerRight,
         child: Padding(
-          padding: const EdgeInsets.only(right: 24),
+          padding: const EdgeInsets.only(right: AppDimens.spacingL),
           child: Icon(Icons.delete_outline, color: scheme.onError),
         ),
       ),
@@ -488,28 +486,3 @@ class _RemoveBackground extends StatelessWidget {
   }
 }
 
-class _LoadFailed extends StatelessWidget {
-  final Future<void> Function() onRetry;
-
-  const _LoadFailed({required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text("Couldn't load this playlist."),
-          const SizedBox(height: 8),
-          TextButton(onPressed: onRetry, child: const Text('Retry')),
-        ],
-      ),
-    );
-  }
-}
-
-/// m:ss.
-String _clock(Duration d) {
-  final seconds = d.inSeconds;
-  return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-}

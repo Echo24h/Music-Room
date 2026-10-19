@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
@@ -9,22 +8,26 @@ import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/models/user/friend_summary.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/confirm_dialog.dart';
+import 'package:app/core/widgets/danger_action_button.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
-import 'package:app/core/widgets/user_avatar.dart';
+import 'package:app/core/widgets/settings_members_section.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/device/data/device_source.dart';
 import 'package:app/features/device/presentation/stores/device_store.dart';
 import 'package:app/features/device/presentation/widgets/music_control_section.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/stores/event_settings_store.dart';
-import 'package:app/features/event/presentation/widgets/venue_map.dart';
-import 'package:app/features/event/presentation/widgets/venue_editor.dart';
+import 'package:app/features/event/presentation/widgets/event_visibility_section.dart';
+import 'package:app/features/event/presentation/widgets/event_voting_section.dart';
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/globals/app_router.dart';
 
 /// An event's settings (`/events/:id/settings`), opened from its page: who
-/// can find it, who can vote, and its people (subject V.2.1).
+/// can find it, who can vote, and its people (subject V.2.1), with the
+/// host's music-control switches on their friends (V.2.2).
 ///
 /// Everyone who can open the event sees all of it; the host changes the
 /// settings and ends it, invited people may invite too. The server checks
@@ -53,6 +56,10 @@ class EventSettingsPage extends StatefulWidget {
 }
 
 class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<EventSettingsPage> {
+  // ---------------------------------------------------------------------------
+  // State Variables
+  // ---------------------------------------------------------------------------
+
   late final EventSettingsStore _store;
   late final String _userPublicId;
   late final PositionSource _positions = widget.positions ?? platformPositionSource();
@@ -63,11 +70,15 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
   bool _placing = false;
   EventVenue? _draft;
 
+  // ---------------------------------------------------------------------------
+  // Lifecycle
+  // ---------------------------------------------------------------------------
+
   @override
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    _userPublicId = (context.read<SessionStore>().state.value as SignedIn).user.publicId;
+    _userPublicId = context.currentUserId;
     _store = EventSettingsStore(
       context.read<EventInfoApi>(),
       context.read<EventSettingsApi>(),
@@ -83,6 +94,11 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     super.dispose();
   }
 
+  // ---------------------------------------------------------------------------
+  // Actions
+  // ---------------------------------------------------------------------------
+
+  /// Opens the friend invitation bottom sheet.
   Future<void> _invite() async {
     final List<FriendSummary> friends;
     try {
@@ -112,70 +128,90 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     }
   }
 
+  /// Updates the event voting license.
   void _setLicense(VoteLicense license) {
     setState(() => _placing = false);
     run(() => _store.setVoteLicense(license), message: _errorMessage);
   }
 
+  /// Prompts confirmation and permanently ends the event.
   Future<void> _end(String name) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('End $name?'),
-        content: const Text('The music stops for everyone and it leaves the lists. '
-            'This cannot be undone.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('End'),
-          ),
-        ],
-      ),
+    final sure = await showConfirmDialog(
+      context,
+      title: 'End $name?',
+      content: 'The music stops for everyone and it leaves the lists. '
+          'This cannot be undone.',
+      confirmLabel: 'End',
     );
-    if ((sure ?? false) && await run(_store.end, message: _errorMessage) && mounted) {
+    if (sure && await run(_store.end, message: _errorMessage) && mounted) {
       // Opened from its page, which closes too; reached directly (a link),
       // the events list is what is left.
       context.canPop() ? context.pop(true) : context.go(eventsRoute);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Event settings')),
-      body: ListenableBuilder(
-        listenable: Listenable.merge([_store.event, _store.members]),
-        builder: (context, _) {
-          final state = _store.event.value;
-          final event = state.data;
-          if (event == null) {
-            return state.hasError
-                ? Center(
-                    child: TextButton(onPressed: _store.refresh, child: const Text('Try again')),
-                  )
-                : const Center(child: CircularProgressIndicator());
-          }
-          return RefreshIndicator(onRefresh: _store.refresh, child: _settings(event));
-        },
-      ),
+  // ---------------------------------------------------------------------------
+  // Computed Views (Subviews)
+  // ---------------------------------------------------------------------------
+
+  /// Event title display.
+  Widget _header(EventSummary event) =>
+      Text(event.name, style: Theme.of(context).textTheme.titleLarge);
+
+  /// Discovery visibility section (Public / Private).
+  Widget _visibilitySection(EventSummary event) => EventVisibilitySection(
+        visibility: event.visibility,
+        enabled: _canManage,
+        onChanged: (v) => run(() => _store.setVisibility(v), message: _errorMessage),
+      );
+
+  /// Voting license and venue configuration section.
+  Widget _votingSection(EventSummary event) {
+    return EventVotingSection(
+      event: event,
+      canManage: _store.canManage,
+      busy: busy,
+      placing: _placing,
+      draft: _draft,
+      positions: _positions,
+      showMap: widget.showMap,
+      onVoteChanged: (choice) => switch (choice) {
+        VoteChoice.everyone => _setLicense(VoteLicense.everyone),
+        VoteChoice.invited => _setLicense(VoteLicense.invitedOnly),
+        VoteChoice.placeAndTime => setState(() {
+            _placing = true;
+            _draft = event.venue ?? defaultVenue;
+          }),
+      },
+      onDraftChanged: (edited) => setState(() {
+        _placing = true;
+        _draft = edited;
+      }),
+      onSavePlace: _savePlace,
     );
   }
 
-  Widget _memberTile(EventMember member, Widget? control) => _MemberTile(
-        member: member,
-        me: member.publicId == _userPublicId,
-        control: control,
-        onOpen: member.publicId == null ? null : () => context.push(userPath(member.publicId!)),
+  /// Invited members and host list section; for the host, a music-control
+  /// switch on each of their friends ([_musicControl]).
+  Widget _membersSection(EventSummary event) => SettingsMembersSection<EventMember>(
+        members: _store.members.value.data,
+        hasError: _store.members.value.hasError,
+        currentUserId: _userPublicId,
+        canInvite: _store.canInvite,
+        onInvite: busy ? null : _invite,
+        displayName: (m) => m.displayName,
+        avatarUrl: (m) => m.avatarUrl,
+        publicId: (m) => m.publicId,
+        roleLabel: (m) => m.role == 'owner' ? 'Host' : 'Invited',
+        list: _musicControl(event),
       );
 
   /// The invited people with a music-control switch on each of the host's
   /// friends (subject V.2.2), for the host while the event is on: null
   /// otherwise, and without what it needs (a registered device, the
   /// delegation and playback APIs), as in tests that leave them out.
-  Widget? _musicControl(EventSummary event, List<EventMember> members) {
+  Widget Function(List<EventMember>, Widget Function(EventMember, Widget?))? _musicControl(
+      EventSummary event) {
     final delegation = context.read<DelegationApi?>();
     final live = context.read<LiveEventApi?>();
     final device = context.read<DeviceStore?>();
@@ -183,171 +219,84 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
         delegation == null || live == null || device == null) {
       return null;
     }
-    return MusicControlSection(
-      delegation: delegation,
-      social: context.read<SocialApi>(),
-      live: live,
-      eventPublicId: widget.publicId,
-      userPublicId: _userPublicId,
-      thisDeviceId: device.deviceId.value,
-      members: members,
-      tile: _memberTile,
+    return (members, tile) => MusicControlSection(
+          delegation: delegation,
+          social: context.read<SocialApi>(),
+          live: live,
+          eventPublicId: widget.publicId,
+          userPublicId: _userPublicId,
+          thisDeviceId: device.deviceId.value,
+          members: members,
+          tile: tile,
+        );
+  }
+
+  /// Destructive action button to end the event.
+  Widget? _endButton(EventSummary event) {
+    if (!_store.canEnd || event.status == 'ended') {
+      return null;
+    }
+    return DangerActionButton(
+      icon: Icons.stop_circle_outlined,
+      label: 'End event',
+      onPressed: busy ? null : () => _end(event.name),
     );
   }
 
-  Widget _settings(EventSummary event) {
-    final theme = Theme.of(context);
-    final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final manage = _store.canManage && !busy;
-    final saved = VoteChoice.fromWire(event.voteLicense);
-    // Shown as chosen while its venue is being set, before it is saved.
-    final vote = _placing ? VoteChoice.placeAndTime : saved;
-    final venue = _placing ? _draft : event.venue;
-    final window = voteWindowFor(event.startsAt, event.endsAt);
-    final members = _store.members.value.data;
+  /// Scrollable list layout of all settings sections.
+  Widget _settingsList(EventSummary event) {
+    final endButton = _endButton(event);
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: AppDimens.settingsPagePadding,
       children: [
-        Text(event.name, style: theme.textTheme.titleLarge),
-        const SizedBox(height: 16),
-        Text('Who can find it', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        SegmentedButton<EventVisibility>(
-          segments: [
-            for (final v in EventVisibility.values) ButtonSegment(value: v, label: _Fit(v.label)),
-          ],
-          selected: {event.visibility},
-          onSelectionChanged: manage
-              ? (picked) => run(() => _store.setVisibility(picked.single), message: _errorMessage)
-              : null,
-        ),
-        const SizedBox(height: 4),
-        Text(event.visibility.description, style: hint),
-        const SizedBox(height: 16),
-        Text('Who can vote', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        SegmentedButton<VoteChoice>(
-          // Three labels and a check on a phone: less padding, and a label that
-          // shrinks rather than wrap (_Fit).
-          style: SegmentedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-          ),
-          segments: [
-            ButtonSegment(value: VoteChoice.everyone, label: _Fit(VoteChoice.everyone.label)),
-            ButtonSegment(value: VoteChoice.invited, label: _Fit(VoteChoice.invited.label)),
-            // Its window is the event's own times: none, no window.
-            ButtonSegment(
-              value: VoteChoice.placeAndTime,
-              label: _Fit(VoteChoice.placeAndTime.label),
-              enabled: window != null,
-            ),
-          ],
-          selected: {vote},
-          onSelectionChanged: manage
-              ? (picked) => switch (picked.single) {
-                    VoteChoice.everyone => _setLicense(VoteLicense.everyone),
-                    VoteChoice.invited => _setLicense(VoteLicense.invitedOnly),
-                    VoteChoice.placeAndTime => setState(() {
-                        _placing = true;
-                        _draft = event.venue ?? defaultVenue;
-                      }),
-                  }
-              : null,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          switch (vote) {
-            VoteChoice.everyone => VoteLicense.everyone.description,
-            VoteChoice.invited => VoteLicense.invitedOnly.description,
-            VoteChoice.placeAndTime => placeAndTimeText(venue, event.startsAt, event.endsAt),
-          },
-          style: hint,
-        ),
-        // Where that is: the host edits it right here, and saves it; the
-        // others see it on a map.
-        if (vote == VoteChoice.placeAndTime && _store.canManage) ...[
-          const SizedBox(height: 12),
-          VenueEditor(
-            // A saved venue starts the editor over from it.
-            key: ValueKey(event.venue),
-            initial: event.venue ?? defaultVenue,
-            positions: _positions,
-            showMap: widget.showMap,
-            enabled: !busy,
-            onChanged: (edited) => setState(() {
-              _placing = true;
-              _draft = edited;
-            }),
-          ),
-          if (_placing) ...[
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: busy || _draft == null ? null : () => _savePlace(_draft!),
-              child: const Text('Save the place'),
-            ),
-          ],
-        ] else if (vote == VoteChoice.placeAndTime && event.venue != null && widget.showMap) ...[
-          const SizedBox(height: 8),
-          VenueMap(
-            key: ValueKey(event.venue),
-            point: LatLng(event.venue!.latitude, event.venue!.longitude),
-            radiusMeters: event.venue!.radiusMeters,
-            height: 160,
-            interactive: false,
-          ),
-        ] else if (window == null) ...[
-          const SizedBox(height: 4),
-          Text("Place & time needs the event's start and end times.", style: hint),
-        ],
-        if (!_store.canManage) ...[
-          const SizedBox(height: 4),
-          Text('Only its host can change these.', style: hint),
-        ],
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                members == null ? 'Invited people' : 'Invited people (${members.length})',
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            if (_store.canInvite)
-              TextButton.icon(
-                onPressed: busy ? null : _invite,
-                icon: const Icon(Icons.person_add_alt_1_outlined),
-                label: const Text('Invite'),
-              ),
-          ],
-        ),
-        if (members == null)
-          _store.members.value.hasError
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('The invited people could not be loaded. Pull to retry.'),
-                )
-              : const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-        // The host's friends among them can be given the music's control.
-        else if (_musicControl(event, members) case final withControl?)
-          withControl
-        else
-          for (final member in members) _memberTile(member, null),
-        if (_store.canEnd && event.status != 'ended') ...[
-          const SizedBox(height: 32),
-          Center(
-            child: TextButton.icon(
-              onPressed: busy ? null : () => _end(event.name),
-              style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-              icon: const Icon(Icons.stop_circle_outlined),
-              label: const Text('End event'),
-            ),
-          ),
-        ],
+        _header(event),
+        const SizedBox(height: AppDimens.spacingM),
+        _visibilitySection(event),
+        const SizedBox(height: AppDimens.spacingM),
+        _votingSection(event),
+        const SizedBox(height: AppDimens.spacingL),
+        _membersSection(event),
+        if (endButton != null) endButton,
       ],
+    );
+  }
+
+  /// True when the user is host and no async action is running.
+  bool get _canManage => _store.canManage && !busy;
+
+  /// Main body handling loading, error, and loaded states.
+  Widget get _body {
+    final state = _store.event.value;
+    final event = state.data;
+    if (event == null) {
+      return state.hasError
+          ? Center(
+              child: TextButton(
+                onPressed: _store.refresh,
+                child: const Text('Try again'),
+              ),
+            )
+          : const Center(child: CircularProgressIndicator());
+    }
+    return RefreshIndicator(
+      onRefresh: _store.refresh,
+      child: _settingsList(event),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Main Build
+  // ---------------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Event settings')),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([_store.event, _store.members]),
+        builder: (context, _) => _body,
+      ),
     );
   }
 }
@@ -358,49 +307,3 @@ String _errorMessage(AppError error) => switch (error) {
       NetworkError() => 'Cannot reach the server. Check your connection.',
       _ => 'Something went wrong. Please try again.',
     };
-
-/// One person in the event. As the subject does, two kinds only: the host,
-/// and the people invited; an admin says so.
-/// One of the event's people: their role on the right, or under their name
-/// when [control] (the host's music-control switch) takes the right.
-class _MemberTile extends StatelessWidget {
-  final EventMember member;
-  final bool me;
-  final Widget? control;
-  final VoidCallback? onOpen;
-
-  const _MemberTile({required this.member, required this.me, this.control, required this.onOpen});
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    final role = Text(
-      switch (member.role) {
-        'owner' => 'Host',
-        _ => 'Invited',
-      },
-      style: muted,
-    );
-    final control = this.control;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: UserAvatar(url: member.avatarUrl, name: member.displayName),
-      title: Text(me ? '${member.displayName} (you)' : member.displayName,
-          maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: control == null ? null : role,
-      onTap: me ? null : onOpen,
-      trailing: control ?? role,
-    );
-  }
-}
-
-/// A segment label on one line, a little smaller when it does not fit.
-class _Fit extends StatelessWidget {
-  final String text;
-
-  const _Fit(this.text);
-
-  @override
-  Widget build(BuildContext context) =>
-      FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1));
-}

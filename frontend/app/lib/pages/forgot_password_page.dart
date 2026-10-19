@@ -38,15 +38,24 @@ class ForgotPasswordPage extends StatefulWidget {
 
 class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     with BusyState<ForgotPasswordPage> {
+  // ---------------------------------------------------------------------------
+  // State Variables & Controllers
+  // ---------------------------------------------------------------------------
+
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _code = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
 
+  /// True once the email has been submitted and the reset code is requested.
   bool _codeSent = false;
 
   bool get _changing => widget.email != null;
+
+  // ---------------------------------------------------------------------------
+  // Lifecycle
+  // ---------------------------------------------------------------------------
 
   @override
   void initState() {
@@ -62,6 +71,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     super.dispose();
   }
 
+  // ---------------------------------------------------------------------------
+  // Actions
+  // ---------------------------------------------------------------------------
+
+  /// Requests a password reset code sent to the specified email address.
   Future<void> _sendCode() async {
     // On a resend the form holds the (still empty) code fields instead; the
     // email was validated the first time.
@@ -83,6 +97,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     }
   }
 
+  /// Validates and submits the new password with the emailed reset code.
   Future<void> _reset() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
@@ -104,75 +119,103 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Computed Views (Subviews)
+  // ---------------------------------------------------------------------------
+
+  /// Header wordmark and dynamic instruction subtitle.
+  Widget get _header {
+    final email = _email.text.trim();
+    return AppWordmark(
+      subtitle: switch ((_changing, _codeSent)) {
+        (true, false) => 'We will send a code to $email to set your new password.',
+        (true, true) => 'A 6-digit code is on its way to $email.',
+        (false, true) => 'If $email has an account, a 6-digit code is on its way.',
+        (false, false) => 'Enter your email and we will send you a code to reset your password.',
+      },
+    );
+  }
+
+  /// Initial email input field shown in step 1.
+  Widget get _emailField => EmailField(
+        controller: _email,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _sendCode(),
+      );
+
+  /// Reset verification code and new password fields shown in step 2.
+  List<Widget> get _resetFields => [
+        AppTextField(
+          controller: _code,
+          label: 'Code',
+          icon: Icons.pin_outlined,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          validator: Validators.digits(6, 'The code is 6 digits'),
+        ),
+        FormGap.field,
+        PasswordField(
+          controller: _password,
+          label: 'New password',
+          isNew: true,
+          textInputAction: TextInputAction.next,
+          validator: Validators.compose([
+            Validators.required('Choose a password'),
+            Validators.minLength(8, 'At least 8 characters'),
+          ]),
+        ),
+        FormGap.field,
+        PasswordField(
+          controller: _confirm,
+          label: 'Confirm new password',
+          isNew: true,
+          onSubmitted: (_) => _reset(),
+          validator: Validators.matches(_password, 'Passwords do not match'),
+        ),
+      ];
+
+  /// Primary submit button for either requesting a code or resetting password.
+  Widget get _submitButton => LoadingButton(
+        label: _codeSent ? 'Reset password' : 'Send code',
+        busy: busy,
+        onPressed: _codeSent ? _reset : _sendCode,
+      );
+
+  /// Secondary action to resend the 6-digit reset code.
+  Widget get _resendCodeButton => TextButton(
+        onPressed: busy ? null : _sendCode,
+        child: const Text('Send a new code'),
+      );
+
+  /// Navigation link back to the login screen.
+  Widget get _backToSignInButton => TextButton(
+        onPressed: busy ? null : () => _changing ? context.pop() : context.go(loginRoute),
+        child: Text(_changing ? 'Cancel' : 'Back to sign in'),
+      );
+
+  // ---------------------------------------------------------------------------
+  // Main Build
+  // ---------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
-    final email = _email.text.trim();
     return FormPage(
       formKey: _formKey,
       appBar: _changing ? AppBar(title: const Text('Change password'), centerTitle: true) : null,
       children: [
-        AppWordmark(
-          subtitle: switch ((_changing, _codeSent)) {
-            (true, false) => 'We will send a code to $email to set your new password.',
-            (true, true) => 'A 6-digit code is on its way to $email.',
-            (false, true) => 'If $email has an account, a 6-digit code is on its way.',
-            (false, false) => 'Enter your email and we will send you a code to reset your password.',
-          },
-        ),
+        _header,
         FormGap.large,
         // Locked once the code is sent: the code is only valid for this address.
         // Changing, it is the account's own and never asked.
         if (!_codeSent && !_changing)
-          EmailField(
-            controller: _email,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _sendCode(),
-          )
-        else if (_codeSent) ...[
-          AppTextField(
-            controller: _code,
-            label: 'Code',
-            icon: Icons.pin_outlined,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            validator: Validators.digits(6, 'The code is 6 digits'),
-          ),
-          FormGap.field,
-          PasswordField(
-            controller: _password,
-            label: 'New password',
-            isNew: true,
-            textInputAction: TextInputAction.next,
-            validator: Validators.compose([
-              Validators.required('Choose a password'),
-              Validators.minLength(8, 'At least 8 characters'),
-            ]),
-          ),
-          FormGap.field,
-          PasswordField(
-            controller: _confirm,
-            label: 'Confirm new password',
-            isNew: true,
-            onSubmitted: (_) => _reset(),
-            validator: Validators.matches(_password, 'Passwords do not match'),
-          ),
-        ],
+          _emailField
+        else if (_codeSent)
+          ..._resetFields,
         FormGap.section,
-        LoadingButton(
-          label: _codeSent ? 'Reset password' : 'Send code',
-          busy: busy,
-          onPressed: _codeSent ? _reset : _sendCode,
-        ),
-        if (_codeSent)
-          TextButton(
-            onPressed: busy ? null : _sendCode,
-            child: const Text('Send a new code'),
-          ),
-        TextButton(
-          onPressed: busy ? null : () => _changing ? context.pop() : context.go(loginRoute),
-          child: Text(_changing ? 'Cancel' : 'Back to sign in'),
-        ),
+        _submitButton,
+        if (_codeSent) _resendCodeButton,
+        _backToSignInButton,
       ],
     );
   }

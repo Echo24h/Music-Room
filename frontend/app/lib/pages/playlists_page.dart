@@ -3,11 +3,12 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/models/playlist/library_playlist.dart';
-import 'package:app/core/sources/source_state.dart';
+import 'package:app/core/theme/app_dimens.dart';
+import 'package:app/core/widgets/async_list_view.dart';
 import 'package:app/core/widgets/filter_pills.dart';
 import 'package:app/core/widgets/search_field.dart';
+import 'package:app/core/widgets/tab_action_button.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
-import 'package:app/features/home/presentation/widgets/home_section.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/playlist/presentation/stores/library_store.dart';
 import 'package:app/features/music/playlist/presentation/widgets/create_playlist_sheet.dart';
@@ -45,7 +46,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach the tabs.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
+    final user = context.currentUser;
     _store = LibraryStore(context.read<PlaylistApi>(), user.publicId, user.displayName)..start();
     _onFilter();
     // Back on the tab, what changed elsewhere shows: a playlist deleted from
@@ -111,16 +112,10 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
             label: (filter) => filter.label,
             onTap: _select,
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: _create,
-                icon: const Icon(Icons.add),
-                label: const Text('Create playlist'),
-              ),
-            ),
+          TabActionButton(
+            label: 'Create playlist',
+            icon: Icons.add,
+            onPressed: _create,
           ),
           if (public) ...[
             SearchField(
@@ -128,28 +123,37 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
               onChanged: _store.search,
               hintText: 'Search public playlists',
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                // V.2.3: "people with the same musical tastes".
-                child: FilterChip(
-                  avatar: const Icon(Icons.auto_awesome, size: 18),
-                  // The icon stays: a check over it reads as a grey blot.
-                  showCheckmark: false,
-                  label: const Text('My taste'),
-                  tooltip: 'Only playlists by people who like a genre you like',
-                  selected: _store.myTaste,
-                  onSelected: (on) {
-                    setState(() {}); // the chip and the empty text follow
-                    _store.setMyTaste(on);
-                  },
-                ),
-              ),
-            ),
+            _tasteFilterChip(),
           ],
           Expanded(child: public ? _publicList() : _libraryList()),
         ],
+      ),
+    );
+  }
+
+  Widget _tasteFilterChip() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.spacingM,
+        0,
+        AppDimens.spacingM,
+        AppDimens.spacingXXS,
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        // V.2.3: "people with the same musical tastes".
+        child: FilterChip(
+          avatar: const Icon(Icons.auto_awesome, size: 18),
+          // The icon stays: a check over it reads as a grey blot.
+          showCheckmark: false,
+          label: const Text('My taste'),
+          tooltip: 'Only playlists by people who like a genre you like',
+          selected: _store.myTaste,
+          onSelected: (on) {
+            setState(() {}); // the chip and the empty text follow
+            _store.setMyTaste(on);
+          },
+        ),
       ),
     );
   }
@@ -158,13 +162,16 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
     return ValueListenableBuilder(
       valueListenable: _store.library,
       builder: (context, state, _) {
-        return _PlaylistList(
+        return AsyncListView<LibraryPlaylist>(
           refreshKey: _refresh,
           state: state,
           items: state.data,
-          empty: 'Your playlists, the ones shared with you and your friends\' show up here.',
+          emptyMessage: 'Your playlists, the ones shared with you and your friends\' show up here.',
           onRefresh: _store.reloadLibrary,
-          onRetry: _store.reloadLibrary,
+          // Back from the playlist, read the list again: the counts and the
+          // cover shown here are from before what was done there.
+          itemBuilder: (context, playlist, _) =>
+              LibraryPlaylistTile(playlist: playlist, onReturn: _store.reloadLibrary),
         );
       },
     );
@@ -175,108 +182,28 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
       valueListenable: _store.publicResults,
       builder: (context, state, _) {
         final query = _store.resultsQuery;
-        return _PlaylistList(
+        return AsyncListView<LibraryPlaylist>(
           refreshKey: _refresh,
           state: state,
           items: state.data,
-          empty: switch ((query.isEmpty, _store.myTaste)) {
-            (true, false) => 'No public playlists yet.',
-            (false, false) => 'No public playlist matches “$query”.',
-            // Also what someone sees who picked no genres: say where to.
-            (_, true) => 'No public playlist by someone with your taste'
-                '${query.isEmpty ? '' : ' matches “$query”'}. '
-                'Your music preferences, in your profile, decide what matches.',
-          },
+          emptyMessage: _emptyPublicMessage(query, _store.myTaste),
           onRefresh: _store.reloadPublic,
           onRetry: _store.retryPublic,
           onNearEnd: _store.loadMorePublic,
+          itemBuilder: (context, playlist, _) =>
+              LibraryPlaylistTile(playlist: playlist, onReturn: _store.reloadPublic),
         );
       },
     );
   }
-}
 
-/// The list under the pills, with its loading, error and empty states. Always
-/// scrollable, so pull-to-refresh works on an empty or failed list too.
-class _PlaylistList extends StatelessWidget {
-  final Key refreshKey;
-  final ListState<LibraryPlaylist> state;
-
-  /// What to show; null until the first load succeeds.
-  final List<LibraryPlaylist>? items;
-  final String empty;
-  final Future<void> Function() onRefresh;
-  final Future<void> Function() onRetry;
-
-  /// Called as the last rows are built, to fetch the next page.
-  final Future<void> Function()? onNearEnd;
-
-  const _PlaylistList({
-    required this.refreshKey,
-    required this.state,
-    required this.items,
-    required this.empty,
-    required this.onRefresh,
-    required this.onRetry,
-    this.onNearEnd,
-  });
-
-  static const _placeholderHeight = 240.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final items = this.items;
-    final error = state.error;
-    final List<Widget> fallback;
-    if (items == null) {
-      fallback = [
-        if (error != null)
-          SectionPlaceholder.error(error, height: _placeholderHeight, onRetry: onRetry)
-        else
-          const SectionPlaceholder.loading(height: _placeholderHeight),
-      ];
-    } else if (items.isEmpty && error == null) {
-      fallback = [SectionPlaceholder.message(empty, height: _placeholderHeight)];
-    } else {
-      fallback = const [];
-    }
-
-    // After the rows: a spinner while the next page loads, or the error of
-    // the last request with its retry (the rows above are still valid).
-    final footer = <Widget>[
-      if (items != null && state.isFetchingMore)
-        const SectionPlaceholder.loading(height: 72)
-      else if (items != null && error != null)
-        SectionPlaceholder.error(error, height: 96, onRetry: onRetry),
-    ];
-    final rows = items ?? const <LibraryPlaylist>[];
-
-    return RefreshIndicator(
-      key: refreshKey,
-      onRefresh: onRefresh,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 24),
-        itemCount: fallback.length + rows.length + footer.length,
-        itemBuilder: (context, i) {
-          if (i < fallback.length) {
-            return fallback[i];
-          }
-          final row = i - fallback.length;
-          if (row < rows.length) {
-            // Building one of the last rows means the user is near the end.
-            // After the frame: the store's state must not change mid-build.
-            final onNearEnd = this.onNearEnd;
-            if (onNearEnd != null && row >= rows.length - 5) {
-              WidgetsBinding.instance.addPostFrameCallback((_) => onNearEnd());
-            }
-            // Back from the playlist, read the list again: the counts and the
-            // cover shown here are from before what was done there.
-            return LibraryPlaylistTile(playlist: rows[row], onReturn: onRefresh);
-          }
-          return footer[row - rows.length];
-        },
-      ),
-    );
-  }
+  static String _emptyPublicMessage(String query, bool myTaste) =>
+      switch ((query.isEmpty, myTaste)) {
+        (true, false) => 'No public playlists yet.',
+        (false, false) => 'No public playlist matches “$query”.',
+        // Also what someone sees who picked no genres: say where to.
+        (_, true) => 'No public playlist by someone with your taste'
+            '${query.isEmpty ? '' : ' matches “$query”'}. '
+            'Your music preferences, in your profile, decide what matches.',
+      };
 }

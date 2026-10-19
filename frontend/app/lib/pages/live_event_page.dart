@@ -8,7 +8,9 @@ import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/snack.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -71,14 +73,13 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
     // One sound at a time: the event's speaker takes over from a playlist
     // song playing on this device. Nullable: tests provide no SongPlayer.
     context.read<SongPlayer?>()?.pause();
     _store = LiveEventStore(
       context.read<LiveEventApi>(),
       widget.publicId,
-      user.publicId,
+      context.currentUserId,
       audio: widget.audio,
       positions: widget.positions,
       now: widget.now,
@@ -170,6 +171,19 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
     }
   }
 
+  Widget _buildFab() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([_store.playback, _store.event, _store.canVote]),
+      builder: (context, _) => _store.playback.value.hasData && _cannotVote == null
+          ? FloatingActionButton(
+              tooltip: 'Suggest a song',
+              onPressed: _openSuggest,
+              child: const Icon(Icons.add),
+            )
+          : const SizedBox.shrink(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -187,44 +201,15 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           ),
         ],
       ),
-      floatingActionButton: ListenableBuilder(
-        listenable: Listenable.merge([_store.playback, _store.event, _store.canVote]),
-        builder: (context, _) => _store.playback.value.hasData && _cannotVote == null
-            ? FloatingActionButton(
-                tooltip: 'Suggest a song',
-                onPressed: _openSuggest,
-                child: const Icon(Icons.add),
-              )
-            : const SizedBox.shrink(),
-      ),
+      floatingActionButton: _buildFab(),
       body: Column(
         children: [
           ValueListenableBuilder(
             valueListenable: _store.event,
-            builder: (context, state, _) {
-              final event = state.data;
-              if (event == null) {
-                return const SizedBox.shrink();
-              }
-              final description = event.description;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _StartsBanner(event: event, now: widget.now),
-                  // What the host wrote about it, when they did.
-                  if (description != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                      child: Text(
-                        description,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-              );
-            },
+            builder: (context, state, _) => _LiveEventHeader(
+              event: state.data,
+              now: widget.now,
+            ),
           ),
           Expanded(child: _content()),
         ],
@@ -243,7 +228,11 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
         // player's buttons.
         if (!playback.hasData) {
           return playback.hasError
-              ? _LoadFailed(onRetry: _store.refresh)
+              ? LoadFailedView(
+                  message: 'This event could not be loaded.',
+                  onRetry: _store.refresh,
+                  buttonType: RetryButtonType.tonal,
+                )
               : const Center(child: CircularProgressIndicator());
         }
         return VoteView(
@@ -261,6 +250,47 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           now: widget.now,
         );
       },
+    );
+  }
+}
+
+class _LiveEventHeader extends StatelessWidget {
+  final EventSummary? event;
+  final DateTime Function() now;
+
+  const _LiveEventHeader({
+    required this.event,
+    required this.now,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final currentEvent = event;
+    if (currentEvent == null) {
+      return const SizedBox.shrink();
+    }
+    final description = currentEvent.description;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _StartsBanner(event: currentEvent, now: now),
+        // What the host wrote about it, when they did.
+        if (description != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.spacingM,
+              10,
+              AppDimens.spacingM,
+              0,
+            ),
+            child: Text(
+              description,
+              style: Theme.of(context).textTheme.bodyMedium,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -383,22 +413,3 @@ class _StartsBannerState extends State<_StartsBanner> {
   }
 }
 
-class _LoadFailed extends StatelessWidget {
-  final Future<void> Function() onRetry;
-
-  const _LoadFailed({required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('This event could not be loaded.'),
-          const SizedBox(height: 12),
-          FilledButton.tonal(onPressed: onRetry, child: const Text('Retry')),
-        ],
-      ),
-    );
-  }
-}

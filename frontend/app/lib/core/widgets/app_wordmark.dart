@@ -1,19 +1,42 @@
 import 'package:flutter/material.dart';
 
-/// The app's name over its icon tile. There are no logo assets yet, so the
-/// tile is the rounded primary-container square the first login page used.
+import 'package:app/core/theme/app_dimens.dart';
+
+/// The form header used across authentication screens (login, register,
+/// reset password, verify email): an icon or branded tile, a title, and an
+/// optional explanatory subtitle.
 class AppWordmark extends StatelessWidget {
-  /// Optional line under the name ("Create your account", ...).
+  /// The main heading text (defaults to 'music-room').
+  final String title;
+
+  /// Optional line under the title ("Create your account", instructions, etc.).
   final String? subtitle;
 
-  const AppWordmark({super.key, this.subtitle});
+  /// An optional custom icon widget (e.g. email verification icon).
+  /// If null, renders the branded tile with [iconData].
+  final Widget? icon;
+
+  /// An optional icon for the branded tile (defaults to [Icons.music_note_rounded]).
+  final IconData? iconData;
+
+  /// Spacing between the icon and the title.
+  final double iconSpacing;
+
+  const AppWordmark({
+    super.key,
+    this.title = 'music-room',
+    this.subtitle,
+    this.icon,
+    this.iconData,
+    this.iconSpacing = AppDimens.spacingM,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    return Column(
-      children: [
+
+    final Widget iconWidget = icon ??
         Container(
           width: 80,
           height: 80,
@@ -28,16 +51,24 @@ class AppWordmark extends StatelessWidget {
               ),
             ],
           ),
-          child: Icon(Icons.music_note_rounded, size: 44, color: colorScheme.onPrimaryContainer),
-        ),
-        const SizedBox(height: 16),
+          child: Icon(
+            iconData ?? Icons.music_note_rounded,
+            size: 44,
+            color: colorScheme.onPrimaryContainer,
+          ),
+        );
+
+    return Column(
+      children: [
+        iconWidget,
+        SizedBox(height: iconSpacing),
         Text(
-          'music-room',
+          title,
           style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
           textAlign: TextAlign.center,
         ),
         if (subtitle != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: AppDimens.spacingXS),
           Text(
             subtitle!,
             style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),

@@ -9,6 +9,8 @@ import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/user/data/user_source.dart';
 
+export 'package:app/features/auth/presentation/session_context.dart';
+
 /// Who is using the app. The router redirects on it (globals/app_router.dart).
 @immutable
 sealed class SessionState {
@@ -91,6 +93,10 @@ class SessionStore {
     _credentials.onRejected = null;
     state.dispose();
   }
+
+  /// The signed-in user; null when signed out. Pages behind the sign-in read
+  /// it through `context.currentUser` (session_context.dart).
+  AuthUser? get currentUser => _signedIn?.user;
 
   SignedIn? get _signedIn => switch (state.value) {
         final SignedIn s => s,

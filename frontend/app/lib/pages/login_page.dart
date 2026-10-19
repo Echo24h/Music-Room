@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/models/auth/oauth_provider.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/app_text_field.dart';
 import 'package:app/core/widgets/app_wordmark.dart';
 import 'package:app/core/widgets/busy_state.dart';
@@ -103,7 +104,9 @@ class _LoginPageState extends State<LoginPage> with BusyState<LoginPage> {
         FormGap.small,
         OutlinedButton(
           onPressed: busy ? null : () => context.go(registerRoute),
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(AppDimens.buttonHeightStandard),
+          ),
           child: const Text('Sign up'),
         ),
         FormGap.section,

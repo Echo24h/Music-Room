@@ -5,6 +5,8 @@ import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/theme/app_dimens.dart';
+import 'package:app/core/widgets/loading_button.dart';
 import 'package:app/features/event/presentation/widgets/venue_editor.dart';
 
 /// What creates the event: MyEventsStore.create, passed in so the sheet does
@@ -220,7 +222,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
         // Keeps the form above the on-screen keyboard.
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          padding: AppDimens.sheetPadding,
           child: Form(
             key: _formKey,
             child: Column(
@@ -228,7 +230,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text('New event', style: theme.textTheme.titleLarge),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppDimens.spacingM),
                 TextFormField(
                   controller: _name,
                   enabled: !_busy,
@@ -242,7 +244,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                   validator: (value) =>
                       (value ?? '').trim().isEmpty ? 'Give your event a name.' : null,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppDimens.spacingXS),
                 TextFormField(
                   controller: _description,
                   enabled: !_busy,
@@ -254,7 +256,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                     border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppDimens.spacingXS),
                 _WhenRow(
                   label: 'Starts',
                   keyPrefix: 'starts',
@@ -262,7 +264,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                   onDate: _busy ? null : () => _pickDate(_start, _setStart),
                   onTime: _busy ? null : () => _pickTime(_start, _setStart),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppDimens.spacingXS),
                 _WhenRow(
                   label: 'Ends',
                   keyPrefix: 'ends',
@@ -271,12 +273,12 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                   onTime: _busy ? null : () => _pickTime(_end, _setEnd),
                 ),
                 if (timesError != null) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppDimens.spacingXS),
                   Text(timesError, style: errorStyle),
                 ],
-                const SizedBox(height: 16),
+                const SizedBox(height: AppDimens.spacingM),
                 Text('Who can see it', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppDimens.spacingXS),
                 SegmentedButton<EventVisibility>(
                   segments: [
                     for (final v in EventVisibility.values)
@@ -286,16 +288,16 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                   onSelectionChanged:
                       _busy ? null : (picked) => setState(() => _visibility = picked.single),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppDimens.spacingXXS),
                 Text(_visibility.description, style: hint),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppDimens.spacingM),
                 Text('Who can vote', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppDimens.spacingXS),
                 SegmentedButton<VoteChoice>(
                   // Three labels and a check on a phone: less padding, and a label that
                   // shrinks rather than wrap (_Fit).
                   style: SegmentedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: AppDimens.spacingXXS),
                   ),
                   segments: [
                     for (final v in VoteChoice.values)
@@ -312,7 +314,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                             }
                           }),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppDimens.spacingXXS),
                 Text(
                   switch (_vote) {
                     VoteChoice.everyone => VoteLicense.everyone.description,
@@ -323,7 +325,7 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                 ),
                 // Where votes count from, right here.
                 if (_vote == VoteChoice.placeAndTime) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppDimens.spacingS),
                   VenueEditor(
                     initial: _venue ?? defaultVenue,
                     positions: _positions,
@@ -333,18 +335,15 @@ class _CreateEventSheetState extends State<CreateEventSheet> {
                   ),
                 ],
                 if (error != null) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppDimens.spacingM),
                   Text(error, style: errorStyle),
                 ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _busy ? null : _submit,
-                  child: _busy
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Create'),
+                const SizedBox(height: AppDimens.spacingL),
+                LoadingButton(
+                  label: 'Create',
+                  busy: _busy,
+                  onPressed: _submit,
+                  height: AppDimens.buttonHeightStandard,
                 ),
               ],
             ),
@@ -367,7 +366,7 @@ class _WhenRow extends StatelessWidget {
   /// Smaller than the app's buttons: two rows of them, under the name.
   static final _compact = OutlinedButton.styleFrom(
     minimumSize: const Size(0, 36),
-    padding: const EdgeInsets.symmetric(horizontal: 12),
+    padding: const EdgeInsets.symmetric(horizontal: AppDimens.spacingS),
     visualDensity: VisualDensity.compact,
     textStyle: const TextStyle(fontSize: 13),
   );
@@ -393,16 +392,16 @@ class _WhenRow extends StatelessWidget {
             key: Key('$keyPrefix-date'),
             style: _compact,
             onPressed: onDate,
-            icon: const Icon(Icons.calendar_today, size: 16),
+            icon: const Icon(Icons.calendar_today, size: AppDimens.iconS),
             label: Text(DateFormat('EEE d MMM y').format(at)),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppDimens.spacingXS),
         OutlinedButton.icon(
           key: Key('$keyPrefix-time'),
           style: _compact,
           onPressed: onTime,
-          icon: const Icon(Icons.schedule, size: 16),
+          icon: const Icon(Icons.schedule, size: AppDimens.iconS),
           label: Text(DateFormat('HH:mm').format(at)),
         ),
       ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
+import 'app_dimens.dart';
 import 'app_typography.dart';
 
 /// Configures light and dark [ThemeData] instances using Material 3 color schemes
@@ -40,23 +41,37 @@ abstract final class AppTheme {
         centerTitle: true,
       ),
 
+      // Global list tile styling
+      listTileTheme: const ListTileThemeData(
+        contentPadding: AppDimens.tilePadding,
+      ),
+
+      // Global bottom sheet styling
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colorScheme.surface,
+        showDragHandle: true,
+      ),
+
       // Global text field styling
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: colorScheme.surfaceContainerLow,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppDimens.spacingM,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppDimens.radiusL),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppDimens.radiusL),
           borderSide: BorderSide(
             color: colorScheme.outlineVariant.withValues(alpha: 0.3),
           ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppDimens.radiusL),
           borderSide: BorderSide(color: colorScheme.primary, width: 2),
         ),
       ),
@@ -66,7 +81,7 @@ abstract final class AppTheme {
         elevation: 0,
         color: colorScheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppDimens.radiusL),
           side: BorderSide(
             color: colorScheme.outlineVariant.withValues(alpha: 0.3),
           ),
@@ -77,9 +92,9 @@ abstract final class AppTheme {
       // Standardizes filled buttons globally
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
+          minimumSize: const Size.fromHeight(AppDimens.buttonHeightStandard),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppDimens.radiusL),
           ),
         ),
       ),

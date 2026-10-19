@@ -7,9 +7,13 @@ import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/models/user/friend_summary.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/confirm_dialog.dart';
+import 'package:app/core/widgets/danger_action_button.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
-import 'package:app/core/widgets/user_avatar.dart';
+import 'package:app/core/widgets/settings_members_section.dart';
+import 'package:app/core/widgets/text_input_dialog.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/playlist/presentation/stores/playlist_settings_store.dart';
@@ -43,7 +47,7 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    _userPublicId = (context.read<SessionStore>().state.value as SignedIn).user.publicId;
+    _userPublicId = context.currentUserId;
     _store = PlaylistSettingsStore(
       context.read<PlaylistEditorApi>(),
       context.read<PlaylistSettingsApi>(),
@@ -60,9 +64,11 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
   }
 
   Future<void> _rename(String current) async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => _RenameDialog(initial: current),
+    final name = await showTextInputDialog(
+      context,
+      title: 'Rename playlist',
+      initial: current,
+      confirmLabel: 'Rename',
     );
     if (name != null && name.trim().isNotEmpty && name.trim() != current) {
       await run(() => _store.rename(name), message: _errorMessage);
@@ -91,23 +97,13 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
   }
 
   Future<void> _delete(String name) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete $name?'),
-        content: const Text('It disappears for everyone in it. This cannot be undone.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final sure = await showConfirmDialog(
+      context,
+      title: 'Delete $name?',
+      content: 'It disappears for everyone in it. This cannot be undone.',
+      confirmLabel: 'Delete',
     );
-    if ((sure ?? false) && await run(_store.delete, message: _errorMessage) && mounted) {
+    if (sure && await run(_store.delete, message: _errorMessage) && mounted) {
       // Opened from its page, which closes too; reached directly (a link),
       // the playlists list is what is left.
       context.canPop() ? context.pop(true) : context.go(playlistsRoute);
@@ -146,7 +142,7 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
     final members = _store.members.value.data;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: AppDimens.settingsPagePadding,
       children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -155,84 +151,109 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
           trailing: role.canManage ? const Icon(Icons.edit_outlined) : null,
           onTap: manage ? () => _rename(playlist.name) : null,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppDimens.spacingXS),
+        _PlaylistVisibilitySection(
+          visibility: playlist.visibility,
+          enabled: manage,
+          onChanged: (v) => run(() => _store.setVisibility(v), message: _errorMessage),
+        ),
+        const SizedBox(height: AppDimens.spacingM),
+        _PlaylistEditLicenseSection(
+          editLicense: playlist.editLicense,
+          enabled: manage,
+          onChanged: (l) => run(() => _store.setEditLicense(l), message: _errorMessage),
+        ),
+        if (!role.canManage) ...[
+          const SizedBox(height: AppDimens.spacingXXS),
+          Text('Only its owner can change these.', style: hint),
+        ],
+        const SizedBox(height: AppDimens.spacingL),
+        SettingsMembersSection<PlaylistMember>(
+          members: members,
+          hasError: _store.members.value.hasError,
+          currentUserId: _userPublicId,
+          canInvite: role.canInvite,
+          onInvite: busy ? null : _invite,
+          displayName: (m) => m.displayName,
+          avatarUrl: (m) => m.avatarUrl,
+          publicId: (m) => m.publicId,
+          roleLabel: (m) => m.role == PlaylistRole.owner ? 'Owner' : 'Invited',
+        ),
+        if (role.canDelete)
+          DangerActionButton(
+            icon: Icons.delete_outline,
+            label: 'Delete playlist',
+            onPressed: busy ? null : () => _delete(playlist.name),
+          ),
+      ],
+    );
+  }
+}
+
+class _PlaylistVisibilitySection extends StatelessWidget {
+  final PlaylistVisibility visibility;
+  final bool enabled;
+  final ValueChanged<PlaylistVisibility> onChanged;
+
+  const _PlaylistVisibilitySection({
+    required this.visibility,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Text('Who can see it', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<PlaylistVisibility>(
           segments: [
             for (final v in PlaylistVisibility.values)
               ButtonSegment(value: v, label: Text(v.label)),
           ],
-          selected: {playlist.visibility},
-          onSelectionChanged: manage
-              ? (picked) => run(() => _store.setVisibility(picked.single), message: _errorMessage)
-              : null,
+          selected: {visibility},
+          onSelectionChanged: enabled ? (picked) => onChanged(picked.single) : null,
         ),
-        const SizedBox(height: 4),
-        Text(playlist.visibility.description, style: hint),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppDimens.spacingXXS),
+        Text(visibility.description, style: hint),
+      ],
+    );
+  }
+}
+
+class _PlaylistEditLicenseSection extends StatelessWidget {
+  final EditLicense editLicense;
+  final bool enabled;
+  final ValueChanged<EditLicense> onChanged;
+
+  const _PlaylistEditLicenseSection({
+    required this.editLicense,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Text('Who can edit songs', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<EditLicense>(
           segments: [
             for (final l in EditLicense.values) ButtonSegment(value: l, label: Text(l.label)),
           ],
-          selected: {playlist.editLicense},
-          onSelectionChanged: manage
-              ? (picked) => run(() => _store.setEditLicense(picked.single), message: _errorMessage)
-              : null,
+          selected: {editLicense},
+          onSelectionChanged: enabled ? (picked) => onChanged(picked.single) : null,
         ),
-        const SizedBox(height: 4),
-        Text(playlist.editLicense.description, style: hint),
-        if (!role.canManage) ...[
-          const SizedBox(height: 4),
-          Text('Only its owner can change these.', style: hint),
-        ],
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                members == null ? 'Invited people' : 'Invited people (${members.length})',
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            if (role.canInvite)
-              TextButton.icon(
-                onPressed: busy ? null : _invite,
-                icon: const Icon(Icons.person_add_alt_1_outlined),
-                label: const Text('Invite'),
-              ),
-          ],
-        ),
-        if (members == null)
-          _store.members.value.hasError
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('The invited people could not be loaded. Pull to retry.'),
-                )
-              : const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-        else
-          for (final member in members)
-            _MemberTile(
-              member: member,
-              me: member.publicId == _userPublicId,
-              onOpen: () => context.push(userPath(member.publicId)),
-            ),
-        if (role.canDelete) ...[
-          const SizedBox(height: 32),
-          Center(
-            child: TextButton.icon(
-              onPressed: busy ? null : () => _delete(playlist.name),
-              style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Delete playlist'),
-            ),
-          ),
-        ],
+        const SizedBox(height: AppDimens.spacingXXS),
+        Text(editLicense.description, style: hint),
       ],
     );
   }
@@ -244,72 +265,3 @@ String _errorMessage(AppError error) => switch (error) {
       NetworkError() => 'Cannot reach the server. Check your connection.',
       _ => 'Something went wrong. Please try again.',
     };
-
-/// One invited person. The subject knows two kinds only -- the owner and
-/// the people invited -- so that is all the list says.
-class _MemberTile extends StatelessWidget {
-  final PlaylistMember member;
-  final bool me;
-  final VoidCallback onOpen;
-
-  const _MemberTile({required this.member, required this.me, required this.onOpen});
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: UserAvatar(url: member.avatarUrl, name: member.displayName),
-      title: Text(me ? '${member.displayName} (you)' : member.displayName,
-          maxLines: 1, overflow: TextOverflow.ellipsis),
-      onTap: me ? null : onOpen,
-      trailing: Text(
-        switch (member.role) {
-          PlaylistRole.owner => 'Owner',
-          _ => 'Invited',
-        },
-        style: muted,
-      ),
-    );
-  }
-}
-
-class _RenameDialog extends StatefulWidget {
-  final String initial;
-
-  const _RenameDialog({required this.initial});
-
-  @override
-  State<_RenameDialog> createState() => _RenameDialogState();
-}
-
-class _RenameDialogState extends State<_RenameDialog> {
-  late final _name = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Rename playlist'),
-      content: TextField(
-        controller: _name,
-        autofocus: true,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(labelText: 'Name'),
-        onSubmitted: (value) => Navigator.of(context).pop(value),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(_name.text),
-          child: const Text('Rename'),
-        ),
-      ],
-    );
-  }
-}

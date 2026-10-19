@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
+import 'package:app/core/theme/app_dimens.dart';
+import 'package:app/core/widgets/loading_button.dart';
 
 /// What creates the playlist: LibraryStore.create, passed in so the sheet
 /// does not depend on the store.
@@ -93,12 +95,8 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
       canPop: !_busy, // no closing while the request runs
       child: Padding(
         // Keeps the form above the on-screen keyboard.
-        padding: EdgeInsets.fromLTRB(
-          24,
-          0,
-          24,
-          24 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
+        padding: AppDimens.sheetPadding +
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: Form(
           key: _formKey,
           child: Column(
@@ -106,7 +104,7 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('New playlist', style: theme.textTheme.titleLarge),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppDimens.spacingM),
               TextFormField(
                 controller: _name,
                 enabled: !_busy,
@@ -121,9 +119,9 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
                     (value ?? '').trim().isEmpty ? 'Give your playlist a name.' : null,
                 onFieldSubmitted: (_) => _submit(),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppDimens.spacingXS),
               Text('Who can see it', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppDimens.spacingXS),
               SegmentedButton<PlaylistVisibility>(
                 segments: [
                   for (final v in PlaylistVisibility.values)
@@ -133,11 +131,11 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
                 onSelectionChanged:
                     _busy ? null : (picked) => setState(() => _visibility = picked.single),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppDimens.spacingXXS),
               Text(_visibility.description, style: hint),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppDimens.spacingM),
               Text('Who can edit songs', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppDimens.spacingXS),
               SegmentedButton<EditLicense>(
                 segments: [
                   for (final l in EditLicense.values) ButtonSegment(value: l, label: Text(l.label)),
@@ -146,24 +144,21 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
                 onSelectionChanged:
                     _busy ? null : (picked) => setState(() => _editLicense = picked.single),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppDimens.spacingXXS),
               Text(_editLicense.description, style: hint),
               if (error != null) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: AppDimens.spacingM),
                 Text(
                   error,
                   style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
                 ),
               ],
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _busy ? null : _submit,
-                child: _busy
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Create'),
+              const SizedBox(height: AppDimens.spacingL),
+              LoadingButton(
+                label: 'Create',
+                busy: _busy,
+                onPressed: _submit,
+                height: AppDimens.buttonHeightStandard,
               ),
             ],
           ),

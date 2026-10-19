@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:app/core/models/event/event_playback.dart';
+import 'package:app/core/widgets/track_tile.dart';
 
 /// The seek bar, with the time played and the song's length under it.
 ///
@@ -97,8 +98,8 @@ class _PlaybackProgressState extends State<PlaybackProgress>
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(_clock(Duration(milliseconds: positionMs.round())), style: labelStyle),
-              Text(_clock(length), style: labelStyle),
+              Text(formatTrackDuration(Duration(milliseconds: positionMs.round())), style: labelStyle),
+              Text(formatTrackDuration(length), style: labelStyle),
             ],
           ),
         ),
@@ -138,7 +139,7 @@ class _PlaybackBarState extends State<PlaybackBar> with _FollowsPlayhead<Playbac
         theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return Row(
       children: [
-        Text(_clock(position), style: labelStyle),
+        Text(formatTrackDuration(position), style: labelStyle),
         const SizedBox(width: 8),
         Expanded(
           child: LinearProgressIndicator(
@@ -149,7 +150,7 @@ class _PlaybackBarState extends State<PlaybackBar> with _FollowsPlayhead<Playbac
           ),
         ),
         const SizedBox(width: 8),
-        Text(_clock(length), style: labelStyle),
+        Text(formatTrackDuration(length), style: labelStyle),
       ],
     );
   }
@@ -200,10 +201,4 @@ class PlaybackControls extends StatelessWidget {
       ],
     );
   }
-}
-
-/// m:ss.
-String _clock(Duration d) {
-  final seconds = d.inSeconds;
-  return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 }
