@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/models/playlist/playlist_summary.dart';
+import 'package:app/core/models/user/friend_summary.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/home/presentation/stores/home_store.dart';
@@ -66,81 +70,53 @@ class _HomePageState extends State<HomePage> with ReloadWhenShown<HomePage> {
       body: RefreshIndicator(
         onRefresh: _store.reload,
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: AppDimens.listBottomPadding,
           children: [
-            HomeSection(
+            AsyncHomeSection<EventTimeline>(
               title: 'Your events',
               onSeeAll: () => context.go(eventsRoute),
-              child: ValueListenableBuilder(
-                valueListenable: _store.events,
-                builder: (context, state, _) {
-                  const height = EventCarousel.height;
-                  final timeline = state.data;
-                  if (timeline != null &&
-                      timeline.current.isEmpty &&
-                      timeline.upcoming.isEmpty) {
-                    return const SectionPlaceholder.message(
-                      'No events yet. Find one in Events, or create your own.',
-                      height: height,
-                    );
-                  }
-                  if (timeline != null) {
-                    return EventCarousel(
-                      timeline: timeline,
-                      now: widget.now,
-                      onReturn: _store.reloadEvents,
-                    );
-                  }
-                  if (state.error case final error?) {
-                    return SectionPlaceholder.error(error,
-                        height: height, onRetry: _store.reloadEvents);
-                  }
-                  return const SectionPlaceholder.loading(height: height);
-                },
-              ),
+              listenable: _store.events,
+              height: EventCarousel.height,
+              onRetry: _store.reloadEvents,
+              builder: (context, timeline) {
+                if (timeline.current.isEmpty && timeline.upcoming.isEmpty) {
+                  return const SectionPlaceholder.message(
+                    'No events yet. Find one in Events, or create your own.',
+                    height: EventCarousel.height,
+                  );
+                }
+                return EventCarousel(
+                  timeline: timeline,
+                  now: widget.now,
+                  onReturn: _store.reloadEvents,
+                );
+              },
             ),
-            HomeSection(
+            AsyncHomeSection<List<FriendSummary>>(
               title: 'Friends',
-              child: ValueListenableBuilder(
-                valueListenable: _store.friends,
-                builder: (context, state, _) {
-                  const height = FriendsBar.height;
-                  final friends = state.data;
-                  if (friends != null) {
-                    return FriendsBar(friends: friends, onReturn: _store.reloadFriends);
-                  }
-                  if (state.error case final error?) {
-                    return SectionPlaceholder.error(error,
-                        height: height, onRetry: _store.reloadFriends);
-                  }
-                  return const SectionPlaceholder.loading(height: height);
-                },
+              listenable: _store.friends,
+              height: FriendsBar.height,
+              onRetry: _store.reloadFriends,
+              builder: (context, friends) => FriendsBar(
+                friends: friends,
+                onReturn: _store.reloadFriends,
               ),
             ),
-            HomeSection(
+            AsyncHomeSection<List<PlaylistSummary>>(
               title: 'Your playlists',
               onSeeAll: () => context.go(playlistsRoute),
-              child: ValueListenableBuilder(
-                valueListenable: _store.playlists,
-                builder: (context, state, _) {
-                  const height = RecentPlaylists.height;
-                  final playlists = state.data;
-                  if (playlists != null && playlists.isNotEmpty) {
-                    return RecentPlaylists(playlists: playlists);
-                  }
-                  if (playlists != null) {
-                    return const SectionPlaceholder.message(
-                      'Create a playlist in the Playlists tab.',
-                      height: 80,
-                    );
-                  }
-                  if (state.error case final error?) {
-                    return SectionPlaceholder.error(error,
-                        height: height, onRetry: _store.reloadPlaylists);
-                  }
-                  return const SectionPlaceholder.loading(height: height);
-                },
-              ),
+              listenable: _store.playlists,
+              height: RecentPlaylists.height,
+              onRetry: _store.reloadPlaylists,
+              builder: (context, playlists) {
+                if (playlists.isNotEmpty) {
+                  return RecentPlaylists(playlists: playlists);
+                }
+                return const SectionPlaceholder.message(
+                  'Create a playlist in the Playlists tab.',
+                  height: 80,
+                );
+              },
             ),
           ],
         ),

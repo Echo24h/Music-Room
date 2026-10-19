@@ -7,7 +7,9 @@ import 'package:app/core/models/user/friend_request.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/models/user/user_summary.dart';
 import 'package:app/core/sources/source_state.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/inline_spinner.dart';
 import 'package:app/core/widgets/search_field.dart';
 import 'package:app/core/widgets/section_header.dart';
 import 'package:app/core/widgets/section_placeholder.dart';
@@ -87,7 +89,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
       appBar: AppBar(title: const Text('Friends')),
       body: Column(
         children: [
-          const SizedBox(height: 8),
+          const SizedBox(height: AppDimens.spacingXS),
           SearchField(
             controller: _search,
             onChanged: _onSearch,
@@ -125,7 +127,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
           onRefresh: _store.refresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: AppDimens.listBottomPadding,
             children: [
               ..._optionalSection(
                 title: 'Requests',
@@ -260,18 +262,6 @@ class _SectionError extends StatelessWidget {
   }
 }
 
-class _Spinner extends StatelessWidget {
-  const _Spinner();
-
-  @override
-  Widget build(BuildContext context) {
-    return const SizedBox.square(
-      dimension: 20,
-      child: CircularProgressIndicator(strokeWidth: 2),
-    );
-  }
-}
-
 class _RequestActions extends StatelessWidget {
   final bool busy;
   final String? running;
@@ -290,7 +280,7 @@ class _RequestActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (running == 'accept ${request.id}' || running == 'decline ${request.id}') {
-      return const _Spinner();
+      return const InlineSpinner();
     }
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -303,7 +293,7 @@ class _RequestActions extends StatelessWidget {
           style: FilledButton.styleFrom(minimumSize: const Size(64, 40)),
           child: const Text('Accept'),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppDimens.spacingXS),
         OutlinedButton(onPressed: busy ? null : onDecline, child: const Text('Decline')),
       ],
     );
@@ -329,7 +319,7 @@ class _BlockedSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: AppDimens.spacingS),
       child: ExpansionTile(
         title: Text('Blocked (${users.length})'),
         subtitle: const Text('They cannot see you or send you requests.'),
@@ -343,7 +333,7 @@ class _BlockedSection extends StatelessWidget {
               // Unblocking does not make anyone friends again, so it needs
               // no "are you sure?", the same as on the profile page.
               trailing: running == 'unblock ${user.publicId}'
-                  ? const _Spinner()
+                  ? const InlineSpinner()
                   : TextButton(
                       onPressed: busy ? null : () => onUnblock(user),
                       child: const Text('Unblock'),
@@ -402,7 +392,7 @@ class _SearchResults extends StatelessWidget {
         // The server sends no more than asked and has no paging.
         if (!state.hasReachedEnd)
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppDimens.spacingM),
             child: Text(
               'Showing the first ${users.length}. Keep typing to narrow it down.',
               textAlign: TextAlign.center,
