@@ -14,6 +14,7 @@ import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/presentation/auth_error_messages.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/auth/presentation/widgets/oauth_buttons.dart';
+import 'package:app/features/auth/presentation/widgets/server_dialog.dart';
 import 'package:app/globals/app_router.dart';
 
 /// Email + password sign-in, with links to sign-up and password reset.
@@ -118,6 +119,9 @@ class _LoginPageState extends State<LoginPage> with BusyState<LoginPage> {
               store.oauthPlatformSupported ? '(not configured)' : '(not available here)',
           onPressed: busy ? null : _signInWith,
         ),
+        FormGap.section,
+        // Where the backend is: one APK, or one phone, reaches any machine.
+        const Center(child: ServerButton()),
       ],
     );
   }

@@ -1,4 +1,5 @@
 import 'package:app/core/network/app_network.dart';
+import 'package:app/core/network/backend_address.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/auth_source.dart';
 import 'package:app/features/auth/data/oauth_browser_flow.dart';
@@ -33,7 +34,10 @@ Future<void> main() async {
 
   // 2. Await network initialization. The device is read first: every call
   //    reports its model (subject V.6), and the headers are fixed here.
+  //    The backend's address first: the one saved on the sign-in page
+  //    ("Server") wins over the build's.
   final device = await DeviceInfo.load();
+  await BackendAddress.load();
   final appNetwork = await AppNetwork.connect(device: device);
 
   final userApi = UserGrpcSource.from(appNetwork);

@@ -3,6 +3,7 @@ import 'package:app/core/device/device_info.dart';
 import 'package:app/core/network/auth/auth_interceptor.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/core/network/client_metadata_interceptor.dart';
+import 'package:app/core/network/backend_address.dart';
 import 'package:app/globals/app_constants.dart';
 import 'package:flutter/foundation.dart';
 
@@ -79,10 +80,9 @@ class GrpcServiceFactory implements RemoteServiceFactory<GrpcService> {
     return service;
   }
 
-  /// Constructs the underlying [ClientChannel] using parameters configured in [AppConstants].
+  /// Constructs the underlying [ClientChannel] to [BackendAddress.current].
   static ClientChannel _createChannel() {
-    const host = AppConstants.backendHost;
-    const port = AppConstants.backendPort;
+    final BackendAddress(:host, :port) = BackendAddress.current;
     const secureCredentials = AppConstants.backendSecureCredentials;
 
     debugPrint('Try to connect to $host:$port');

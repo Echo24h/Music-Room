@@ -1,4 +1,5 @@
 import 'package:grpc/grpc.dart';
+import 'package:app/core/network/backend_address.dart';
 import 'package:app/globals/app_constants.dart';
 import 'package:flutter/foundation.dart';
 import 'package:app/gen/openapi_client/lib/api.dart';
@@ -31,8 +32,7 @@ class HttpServiceFactory implements RemoteServiceFactory<HttpService> {
 
   /// Constructs the underlying [ClientChannel] using parameters configured in [AppConstants].
   static ApiClient _createClient() {
-    final host = AppConstants.backendHost;
-    final port = AppConstants.backendPort;
+    final BackendAddress(:host, :port) = BackendAddress.current;
     final secureCredentials = AppConstants.backendSecureCredentials;
 
     final scheme = secureCredentials ? 'https' : 'http';

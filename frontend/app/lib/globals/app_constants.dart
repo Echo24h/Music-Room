@@ -1,3 +1,5 @@
+import 'package:app/core/network/backend_address.dart';
+
 /// Application-wide environment configuration constants.
 ///
 /// Values are resolved at compile time using environment variables specified via
@@ -34,9 +36,10 @@ class AppConstants {
 
   /// Where the backend serves stored images: `images.storage_key` is a path
   /// under it (backend/cmd/main.go, the `/media/` handler).
+  /// On [BackendAddress.current]: the address the user saved, if any.
   static String mediaUrl(String storageKey) =>
-      '${backendSecureCredentials ? 'https' : 'http'}://$backendHost:$backendHttpPort'
-      '/media/$storageKey';
+      '${backendSecureCredentials ? 'https' : 'http'}://${BackendAddress.current.host}:'
+      '${BackendAddress.current.httpPort}/media/$storageKey';
 
   /// The app version this build reports (x-app-version, RegisterDevice), so
   /// the backend's activity logs (V.6) say which version made each call.

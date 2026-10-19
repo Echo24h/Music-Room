@@ -48,7 +48,5 @@ Optional, not needed by the subject:
 
 ## 10. Mobile app
 
-- [ ] **Backend address configurable in the app** (settings field in `shared_preferences`, read
-  before `AppNetwork.connect()`), not only `--dart-define`.
 - [ ] **Social sign-in**: register the three provider apps, fill client IDs / secrets.
 
