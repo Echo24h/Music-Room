@@ -61,4 +61,5 @@ abstract final class FormGap {
   static const Widget field = SizedBox(height: AppDimens.spacingM);
   static const Widget section = SizedBox(height: AppDimens.spacingL);
   static const Widget large = SizedBox(height: AppDimens.spacingXL);
+  static const Widget inline = SizedBox(width: 12.0);
 }

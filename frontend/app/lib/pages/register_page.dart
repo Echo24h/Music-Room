@@ -139,7 +139,7 @@ class _RegisterPageState extends State<RegisterPage> with BusyState<RegisterPage
                 autofillHints: const [AutofillHints.givenName],
               ),
             ),
-            const SizedBox(width: 12),
+            FormGap.inline,
             Expanded(
               child: AppTextField(
                 controller: _lastName,
@@ -166,7 +166,7 @@ class _RegisterPageState extends State<RegisterPage> with BusyState<RegisterPage
                 autofillHints: const [AutofillHints.addressCity],
               ),
             ),
-            const SizedBox(width: 12),
+            FormGap.inline,
             Expanded(
               child: AppTextField(
                 controller: _country,
