@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/models/event/event_playback.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/features/event/presentation/widgets/event_player.dart';
 import 'package:app/features/music/player/song_player.dart';
@@ -77,19 +78,24 @@ class _SongPlayerView extends StatelessWidget {
     final muted = theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
+        padding: const EdgeInsets.fromLTRB(
+          AppDimens.spacingXL,
+          0,
+          AppDimens.spacingXL,
+          AppDimens.spacingL,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppDimens.radiusL),
               child: SizedBox.square(dimension: 240, child: PlaylistCover(url: track.coverUrl)),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppDimens.spacingL),
             Text(track.title, style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppDimens.spacingXXS),
             Text(track.artist, style: muted, textAlign: TextAlign.center),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppDimens.spacingM),
             // The playhead as of now; the bar moves it on by itself while the
             // song plays.
             PlaybackProgress(
@@ -101,7 +107,7 @@ class _SongPlayerView extends StatelessWidget {
               ),
               onSeek: player.seek,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppDimens.spacingXS),
             PlaybackControls(
               isPlaying: player.playing,
               onPrevious: player.previous,

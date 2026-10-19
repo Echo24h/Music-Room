@@ -104,7 +104,7 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('New playlist', style: theme.textTheme.titleLarge),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppDimens.spacingM),
               TextFormField(
                 controller: _name,
                 enabled: !_busy,
@@ -119,9 +119,9 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
                     (value ?? '').trim().isEmpty ? 'Give your playlist a name.' : null,
                 onFieldSubmitted: (_) => _submit(),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppDimens.spacingXS),
               Text('Who can see it', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppDimens.spacingXS),
               SegmentedButton<PlaylistVisibility>(
                 segments: [
                   for (final v in PlaylistVisibility.values)
@@ -131,11 +131,11 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
                 onSelectionChanged:
                     _busy ? null : (picked) => setState(() => _visibility = picked.single),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppDimens.spacingXXS),
               Text(_visibility.description, style: hint),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppDimens.spacingM),
               Text('Who can edit songs', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppDimens.spacingXS),
               SegmentedButton<EditLicense>(
                 segments: [
                   for (final l in EditLicense.values) ButtonSegment(value: l, label: Text(l.label)),
@@ -144,21 +144,21 @@ class _CreatePlaylistSheetState extends State<CreatePlaylistSheet> {
                 onSelectionChanged:
                     _busy ? null : (picked) => setState(() => _editLicense = picked.single),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppDimens.spacingXXS),
               Text(_editLicense.description, style: hint),
               if (error != null) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: AppDimens.spacingM),
                 Text(
                   error,
                   style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
                 ),
               ],
-              const SizedBox(height: 24),
+              const SizedBox(height: AppDimens.spacingL),
               LoadingButton(
                 label: 'Create',
                 busy: _busy,
                 onPressed: _submit,
-                height: 48,
+                height: AppDimens.buttonHeightStandard,
               ),
             ],
           ),

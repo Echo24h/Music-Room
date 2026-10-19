@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/sources/source_state.dart';
+import 'package:app/core/theme/app_dimens.dart';
+import 'package:app/core/widgets/inline_spinner.dart';
 import 'package:app/core/widgets/search_field.dart';
 import 'package:app/core/widgets/track_tile.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
@@ -171,7 +173,12 @@ class _SongSearchSheetState extends State<SongSearchSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.fromLTRB(
+                AppDimens.spacingM,
+                0,
+                AppDimens.spacingM,
+                AppDimens.spacingS,
+              ),
               child: Text(widget.title, style: theme.textTheme.titleLarge),
             ),
             SearchField(
@@ -182,7 +189,12 @@ class _SongSearchSheetState extends State<SongSearchSheet> {
             ),
             if (error != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimens.spacingM,
+                  0,
+                  AppDimens.spacingM,
+                  AppDimens.spacingXS,
+                ),
                 child: Text(error, style: TextStyle(color: theme.colorScheme.error)),
               ),
             Expanded(
@@ -193,7 +205,12 @@ class _SongSearchSheetState extends State<SongSearchSheet> {
             ),
             if (footnote != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimens.spacingM,
+                  AppDimens.spacingXS,
+                  AppDimens.spacingM,
+                  AppDimens.spacingM,
+                ),
                 child: Text(footnote, style: muted, textAlign: TextAlign.center),
               ),
           ],
@@ -214,7 +231,7 @@ class _SongSearchSheetState extends State<SongSearchSheet> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text('The search failed.'),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppDimens.spacingXS),
               TextButton(onPressed: _store.retry, child: const Text('Retry')),
             ],
           ),
@@ -279,15 +296,15 @@ class _ResultTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           label!,
-          const SizedBox(width: 8),
+          const SizedBox(width: AppDimens.spacingXS),
           Icon(Icons.check_circle, color: theme.colorScheme.primary),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppDimens.spacingS),
         ],
       );
     } else if (sending) {
       trailing = const Padding(
-        padding: EdgeInsets.all(12),
-        child: SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+        padding: EdgeInsets.all(AppDimens.spacingS),
+        child: InlineSpinner(size: 24),
       );
     } else {
       final add = IconButton(
@@ -314,7 +331,7 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(32),
+      padding: const EdgeInsets.all(AppDimens.spacingXL),
       child: Text(
         text,
         textAlign: TextAlign.center,
