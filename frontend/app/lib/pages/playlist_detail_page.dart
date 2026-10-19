@@ -8,6 +8,7 @@ import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
+import 'package:app/core/widgets/snack.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/presentation/widgets/event_info.dart';
@@ -81,8 +82,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     // question): a pop would close that, and leave the page open.
     final page = ModalRoute.of(context);
     Navigator.of(context).popUntil((route) => route == page);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text("You can't see this playlist any more.")));
+    showSnack(context, "You can't see this playlist any more.");
     context.canPop() ? context.pop() : context.go(playlistsRoute);
   }
 
@@ -120,12 +120,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     if (!mounted) {
       return;
     }
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(
-      content: Text(text),
-      backgroundColor: error ? Theme.of(context).colorScheme.error : null,
-    ));
+    showSnack(context, text, error: error, replace: true);
   }
 
   /// Runs a remove or a move. Not through BusyState: a swiped row has already

@@ -9,6 +9,7 @@ import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
+import 'package:app/core/widgets/snack.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/device/data/device_source.dart';
@@ -96,8 +97,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
       return;
     }
     _left = true;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text("You can't see this event any more.")));
+    showSnack(context, "You can't see this event any more.");
     context.canPop() ? context.pop() : context.go(eventsRoute);
   }
 
