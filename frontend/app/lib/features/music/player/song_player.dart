@@ -20,10 +20,23 @@ class SongPlayer extends ChangeNotifier {
 
   /// The songs of the playlist being played, the playable ones only.
   List<EventTrack> _queue = const [];
+
+  /// [_queue]'s rows, one key each (the playlist entry's id), so [follow]
+  /// finds them again after an edit, duplicates included.
+  List<int> _keys = const [];
+
+  /// [current]'s place in [_queue]; once [follow] removed it, the place just
+  /// before the song that came after it, so [next] goes on with that one.
   int _index = 0;
 
-  /// The song loaded, playing or paused; null before the first one.
-  EventTrack? get current => _queue.isEmpty ? null : _queue[_index];
+  /// Which playlist [_queue] is, for [follow]; null when the caller said none.
+  String? _source;
+
+  /// The song loaded, playing or paused; null before the first one. Kept
+  /// apart from [_queue]: removed from the playlist, it still plays to its end.
+  EventTrack? _current;
+  int? _currentKey;
+  EventTrack? get current => _current;
 
   bool get playing => _player.playing;
   Duration get position => _player.position;
@@ -42,23 +55,47 @@ class SongPlayer extends ChangeNotifier {
   }
 
   /// Plays [tracks] from [index]. Songs that cannot play are skipped: no
-  /// preview and no Deezer id to ask for one.
-  Future<void> playAll(List<EventTrack> tracks, int index) async {
-    final start = tracks[index];
-    _queue = tracks.where(canPlay).toList();
-    final at = _queue.indexOf(start);
+  /// preview and no Deezer id to ask for one. With [source] (the playlist's
+  /// id) and [keys] (one per track), [follow] keeps the queue up with edits.
+  Future<void> playAll(List<EventTrack> tracks, int index, {String? source, List<int>? keys}) async {
+    keys ??= [for (var i = 0; i < tracks.length; i++) i];
+    final start = keys[index];
+    _set(tracks, keys);
+    _source = source;
+    final at = _keys.indexOf(start);
     if (at < 0) return;
     await _load(at);
   }
 
+  /// The playlist [source] changed (someone added, removed or moved a song):
+  /// the songs after the current one follow it. The current one plays on,
+  /// even if it was removed. Ignored for any other playlist.
+  void follow(String source, List<EventTrack> tracks, List<int> keys) {
+    if (source != _source || _currentKey == null) return;
+    final oldKeys = _keys;
+    _set(tracks, keys);
+    _index = followedIndex(oldKeys, _index, _currentKey!, _keys);
+    notifyListeners();
+  }
+
+  /// The playable [tracks] and their [keys].
+  void _set(List<EventTrack> tracks, List<int> keys) {
+    final playable = [for (var i = 0; i < tracks.length; i++) if (canPlay(tracks[i])) i];
+    _queue = [for (final i in playable) tracks[i]];
+    _keys = [for (final i in playable) keys[i]];
+  }
+
   Future<void> _load(int index) async {
     _index = index;
+    _current = _queue[index];
+    _currentKey = _keys[index];
     notifyListeners();
     try {
       // Asked for here, when the song is about to play, not when the
       // playlist was opened: by the time a long playlist gets to a song, the
       // link it was listed with may have expired.
-      var track = current!;
+      var track = _current!;
+      final key = _currentKey;
       if (!previewUsable(track.previewUrl, DateTime.now()) && _refetch != null && track.deezerId != 0) {
         final fresh = (await _refetch(track.deezerId)).previewUrl;
         track = EventTrack(
@@ -71,8 +108,11 @@ class SongPlayer extends ChangeNotifier {
           duration: track.duration,
         );
         // Another song was picked while this one was being asked for.
-        if (_index != index) return;
-        _queue = [..._queue]..[index] = track;
+        if (_currentKey != key) return;
+        // Where it is now: an edit may have moved it ([follow]).
+        final at = _keys.indexOf(key!);
+        if (at >= 0) _queue = [..._queue]..[at] = track;
+        _current = track;
       }
       final url = track.previewUrl;
       if (url == null) return;
@@ -88,12 +128,15 @@ class SongPlayer extends ChangeNotifier {
   void toggle() => _player.playing ? _player.pause() : _player.play();
 
   /// The next song, the first one after the last.
-  Future<void> next() => _load((_index + 1) % _queue.length);
+  Future<void> next() async {
+    if (_queue.isEmpty) return;
+    await _load((_index + 1) % _queue.length);
+  }
 
   /// Back to the start of the song, or to the previous one (the last one
   /// before the first) when already near the start, as most players do.
   Future<void> previous() async {
-    if (_player.position < const Duration(seconds: 3)) {
+    if (_player.position < const Duration(seconds: 3) && _queue.isNotEmpty) {
       await _load((_index - 1 + _queue.length) % _queue.length);
     } else {
       await seek(Duration.zero);
@@ -113,6 +156,22 @@ class SongPlayer extends ChangeNotifier {
     _player.dispose();
     super.dispose();
   }
+}
+
+/// Where the queue stands once the playlist changed from [oldKeys] to
+/// [newKeys], the song [currentKey] playing at [index]: its new place, or if
+/// it was removed, the place just before the first song that came after it
+/// and is still there, so the next song is that one. -1 (the next song is the
+/// first) when none of them is left.
+int followedIndex(List<int> oldKeys, int index, int currentKey, List<int> newKeys) {
+  final at = newKeys.indexOf(currentKey);
+  if (at >= 0) return at;
+  for (var step = 1; step <= oldKeys.length; step++) {
+    final key = oldKeys[(index + step) % oldKeys.length];
+    final there = key == currentKey ? -1 : newKeys.indexOf(key);
+    if (there >= 0) return there - 1;
+  }
+  return -1;
 }
 
 /// Whether [track] can be played: it has a preview link, or a Deezer id to

@@ -52,7 +52,17 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       user.publicId,
     )..start();
     _store.details.addListener(_leaveIfGone);
+    _store.songs.addListener(_followInPlayer);
     _loadOwner();
+  }
+
+  /// Someone edited the playlist (WatchPlaylist): if it is the one playing,
+  /// the player's next songs follow.
+  void _followInPlayer() {
+    final songs = _store.songs.value.data;
+    if (songs == null || !mounted) return;
+    context.read<SongPlayer>().follow(
+        widget.publicId, [for (final e in songs) e.track], [for (final e in songs) e.id]);
   }
 
   bool _left = false;
@@ -95,6 +105,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   @override
   void dispose() {
     _store.details.removeListener(_leaveIfGone);
+    _store.songs.removeListener(_followInPlayer);
     _store.stop();
     super.dispose();
   }
@@ -282,7 +293,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
             entry: entry,
             index: i,
             canEdit: canEdit,
-            onPlay: () => context.read<SongPlayer>().playAll([for (final e in songs) e.track], i),
+            onPlay: () => context.read<SongPlayer>().playAll([for (final e in songs) e.track], i,
+                source: widget.publicId, keys: [for (final e in songs) e.id]),
           );
           if (!canEdit) {
             return KeyedSubtree(key: ValueKey(entry.id), child: tile);

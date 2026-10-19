@@ -26,4 +26,43 @@ void main() {
     expect(sameSong(a, b), isTrue);
     expect(sameSong(null, b), isFalse);
   });
+
+  group('followedIndex: the queue follows a playlist edited while it plays', () {
+    // Songs 10, 20, 30, 40; 20 plays (index 1).
+    const old = [10, 20, 30, 40];
+
+    test('a song added after it plays next', () {
+      expect(followedIndex(old, 1, 20, [10, 20, 50, 30, 40]), 1);
+    });
+
+    test('a song moved before it: it stays current, at its new place', () {
+      expect(followedIndex(old, 1, 20, [10, 40, 20, 30]), 2);
+    });
+
+    test('removed while playing: the next song is the one that came after it', () {
+      final at = followedIndex(old, 1, 20, [10, 30, 40]);
+      expect(at, 0);
+      expect([10, 30, 40][at + 1], 30);
+    });
+
+    test('removed with the song after it: the next one still there', () {
+      final at = followedIndex(old, 1, 20, [10, 40]);
+      expect([10, 40][at + 1], 40);
+    });
+
+    test('removed again before it ended: still the song after it', () {
+      // 20 was removed: index 0, so that 30 plays next. Then 30 goes too.
+      final at = followedIndex([10, 30, 40], 0, 20, [10, 40]);
+      expect([10, 40][at + 1], 40);
+    });
+
+    test('the last one removed: the next song is the first', () {
+      final at = followedIndex(old, 3, 40, [10, 20, 30]);
+      expect([10, 20, 30][(at + 1) % 3], 10);
+    });
+
+    test('everything replaced: the first new song', () {
+      expect(followedIndex(old, 1, 20, [60, 70]), -1);
+    });
+  });
 }
