@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/user/relationship.dart';
 import 'package:app/core/models/user/user_profile.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/action_button.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
@@ -177,8 +178,8 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
       const SizedBox(height: 20),
       Wrap(
         alignment: WrapAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
+        spacing: AppDimens.spacingXS,
+        runSpacing: AppDimens.spacingXS,
         children: [
           if (self)
             FilledButton.tonalIcon(
@@ -204,7 +205,7 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
           ],
         ],
       ),
-      const SizedBox(height: 24),
+      const SizedBox(height: AppDimens.spacingL),
       if (blocked)
         _Note('You blocked ${name ?? 'this user'}. Neither of you can see the other\'s profile, '
             'and they cannot send you friend requests or invitations. Unblocking does not make '
@@ -295,11 +296,11 @@ class _Header extends StatelessWidget {
             foregroundColor: scheme.onSurfaceVariant,
             child: const Icon(Icons.person_outline, size: 48),
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppDimens.spacingS),
         if (name != null)
           Text(name, style: theme.textTheme.headlineSmall, textAlign: TextAlign.center),
         if (caption != null) ...[
-          const SizedBox(height: 4),
+          const SizedBox(height: AppDimens.spacingXXS),
           Text(
             caption,
             style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
@@ -346,7 +347,7 @@ class _Details extends StatelessWidget {
       children: [
         if (bio != null) ...[
           Text(bio, style: theme.textTheme.bodyLarge),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppDimens.spacingS),
         ],
         for (final (icon, label, value) in rows)
           ListTile(
@@ -356,12 +357,12 @@ class _Details extends StatelessWidget {
             subtitle: Text(label),
           ),
         if (profile.musicPreferences.isNotEmpty) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppDimens.spacingS),
           Text('Music preferences', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppDimens.spacingXS),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: AppDimens.spacingXS,
+            runSpacing: AppDimens.spacingXS,
             children: [
               for (final pref in profile.musicPreferences) Chip(label: Text(pref.genreName)),
             ],
@@ -382,7 +383,7 @@ class _Note extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: AppDimens.spacingXS),
         child: Text(
           text,
           style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),

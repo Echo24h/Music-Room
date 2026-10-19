@@ -7,6 +7,7 @@ import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/models/user/friend_summary.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/danger_action_button.dart';
@@ -144,7 +145,7 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
     final members = _store.members.value.data;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: AppDimens.settingsPagePadding,
       children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -153,9 +154,9 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
           trailing: role.canManage ? const Icon(Icons.edit_outlined) : null,
           onTap: manage ? () => _rename(playlist.name) : null,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppDimens.spacingXS),
         Text('Who can see it', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<PlaylistVisibility>(
           segments: [
             for (final v in PlaylistVisibility.values)
@@ -166,11 +167,11 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
               ? (picked) => run(() => _store.setVisibility(picked.single), message: _errorMessage)
               : null,
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: AppDimens.spacingXXS),
         Text(playlist.visibility.description, style: hint),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppDimens.spacingM),
         Text('Who can edit songs', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<EditLicense>(
           segments: [
             for (final l in EditLicense.values) ButtonSegment(value: l, label: Text(l.label)),
@@ -180,13 +181,13 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
               ? (picked) => run(() => _store.setEditLicense(picked.single), message: _errorMessage)
               : null,
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: AppDimens.spacingXXS),
         Text(playlist.editLicense.description, style: hint),
         if (!role.canManage) ...[
-          const SizedBox(height: 4),
+          const SizedBox(height: AppDimens.spacingXXS),
           Text('Only its owner can change these.', style: hint),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: AppDimens.spacingL),
         SectionHeader(
           padding: EdgeInsets.zero,
           title: 'Invited people',

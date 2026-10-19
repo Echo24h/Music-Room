@@ -8,6 +8,7 @@ import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/models/user/friend_summary.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/danger_action_button.dart';
@@ -167,12 +168,12 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     final members = _store.members.value.data;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: AppDimens.settingsPagePadding,
       children: [
         Text(event.name, style: theme.textTheme.titleLarge),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppDimens.spacingM),
         Text('Who can find it', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<EventVisibility>(
           segments: [
             for (final v in EventVisibility.values) ButtonSegment(value: v, label: _Fit(v.label)),
@@ -182,11 +183,11 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
               ? (picked) => run(() => _store.setVisibility(picked.single), message: _errorMessage)
               : null,
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: AppDimens.spacingXXS),
         Text(event.visibility.description, style: hint),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppDimens.spacingM),
         Text('Who can vote', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<VoteChoice>(
           // Three labels and a check on a phone: less padding, and a label that
           // shrinks rather than wrap (_Fit).
@@ -215,7 +216,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
                   }
               : null,
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: AppDimens.spacingXXS),
         Text(
           switch (vote) {
             VoteChoice.everyone => VoteLicense.everyone.description,
@@ -227,7 +228,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
         // Where that is: the host edits it right here, and saves it; the
         // others see it on a map.
         if (vote == VoteChoice.placeAndTime && _store.canManage) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppDimens.spacingS),
           VenueEditor(
             // A saved venue starts the editor over from it.
             key: ValueKey(event.venue),
@@ -241,14 +242,14 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
             }),
           ),
           if (_placing) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: AppDimens.spacingS),
             FilledButton(
               onPressed: busy || _draft == null ? null : () => _savePlace(_draft!),
               child: const Text('Save the place'),
             ),
           ],
         ] else if (vote == VoteChoice.placeAndTime && event.venue != null && widget.showMap) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: AppDimens.spacingXS),
           VenueMap(
             key: ValueKey(event.venue),
             point: LatLng(event.venue!.latitude, event.venue!.longitude),
@@ -257,14 +258,14 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
             interactive: false,
           ),
         ] else if (window == null) ...[
-          const SizedBox(height: 4),
+          const SizedBox(height: AppDimens.spacingXXS),
           Text("Place & time needs the event's start and end times.", style: hint),
         ],
         if (!_store.canManage) ...[
-          const SizedBox(height: 4),
+          const SizedBox(height: AppDimens.spacingXXS),
           Text('Only its host can change these.', style: hint),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: AppDimens.spacingL),
         SectionHeader(
           padding: EdgeInsets.zero,
           title: 'Invited people',

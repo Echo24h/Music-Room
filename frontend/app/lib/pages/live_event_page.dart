@@ -8,6 +8,7 @@ import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/globals/app_router.dart';
@@ -205,7 +206,12 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
                   // What the host wrote about it, when they did.
                   if (description != null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppDimens.spacingM,
+                        10,
+                        AppDimens.spacingM,
+                        0,
+                      ),
                       child: Text(
                         description,
                         style: Theme.of(context).textTheme.bodyMedium,

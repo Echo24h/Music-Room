@@ -63,6 +63,10 @@ abstract final class AppDimens {
   static const EdgeInsets listBottomPadding =
       EdgeInsets.only(bottom: spacingL);
 
+  /// Standard settings page scroll padding (horizontal: 16, top: 8, bottom: 32).
+  static const EdgeInsets settingsPagePadding =
+      EdgeInsets.fromLTRB(spacingM, spacingXS, spacingM, spacingXL);
+
   /// Clearance height needed for lists with a floating action button (FAB).
   static const double fabClearance = 88.0;
 
