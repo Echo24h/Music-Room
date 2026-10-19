@@ -5,31 +5,11 @@ removed (see git history).
 
 ## 4. Control Delegation — the event player
 
-Scope: the shared player exists only inside an event. Local playlist playback (`SongPlayer`,
-mini player bar) is client-only and out of the delegation model. The server holds the playback
-state, one app (the speaker) plays the sound, every other app is a remote.
-
-Decisions: **D1** one speaker device per event, set when the host first presses play, then chosen by the host (`SetEventSpeaker`, the event's licences follow it) ·
-**D2** Previous = `SEEK` to 0 · **D3** the radio starts only when the host presses play ·
-**D4** `SetEventPlayback` gets an `action` (`PAUSE` / `RESUME` / `SEEK`) · **D5** a licence is
-all or nothing · **D6** delegates see the player move through `WatchEvent` (§5, done) ·
-**D7** no volume RPC.
-
-The subject requirement is met (V.2.2: a licence per device, given to friends): the host
-delegates from the event player ("Delegate controls", one switch per friend, this event only), a
-delegate's licence is checked against the event's speaker device, and only that device plays the
-sound. `tests/control_delegation` and the event player tests cover it.
-
-- [x] **Speaker device**: `event_playback_states.speaker_device_id` (00020), claimed by the host's
-  first play from the session's device (`claimSpeaker`, `internal/event/access.go`), returned in
-  `EventPlaybackDTO.speaker_device_id`. `canControlPlayback` checks delegates against it;
-  `device_public_id` in the playback requests is ignored.
-- [x] **`viewer_can_control` for delegates**, in GetEventPlayback and every WatchEvent push. An
-  event-scoped grant or revoke wakes that event's streams (`delegation.Service.publishEvent`).
-- [x] **Audio keyed on the speaker device** (`LiveEventStore._isSpeaker`, `DeviceStore.deviceId`):
-  a delegate's phone is a remote, and its banner says where the music plays.
-- [x] **Grant / revoke screen** in the event player, for the host (`EventDelegatesStore`,
-  `showDelegateControlsSheet`). The top-bar Delegation button and its empty page are gone.
+- [ ] **No standing grants**: a licence is for one event, never "in every event". Today the
+  server still accepts one (`GrantDeviceControl` without `event_public_id`), honours the existing
+  ones (`ResolveDeviceControlLicense` matches `event_id IS NULL`), and the seed writes some.
+  Require the event, ignore and revoke the standing rows, drop them from the seed, and adapt
+  `tests/control_delegation/test_standing_grant.py`.
 
 Optional, not needed by the subject:
 
@@ -46,8 +26,6 @@ Optional, not needed by the subject:
 - [ ] **Grants write every capability** (D5): `GrantDeviceControl` sets `can_play_pause`,
   `can_skip`, `can_seek` explicitly. Today the SQL lookup ignores the capability columns, so a
   licence is all or nothing already.
-- [ ] **Standing grants in the app** ("in every event"): the API has them; the sheet only shows
-  one made elsewhere, and revoking one wakes no stream.
 
 ## 6. Securing
 
@@ -73,13 +51,4 @@ Optional, not needed by the subject:
 - [ ] **Backend address configurable in the app** (settings field in `shared_preferences`, read
   before `AppNetwork.connect()`), not only `--dart-define`.
 - [ ] **Social sign-in**: register the three provider apps, fill client IDs / secrets.
-- [x] **Link a network account** (subject: "once the user has an account […] link their network
-  account (Facebook or Google)"). Profile → Linked accounts: `ListOAuthAccounts` (new, with
-  `has_password`) + `LinkOAuthAccount` / `UnlinkOAuthAccount`, `LinkedAccountsStore`.
-  `docs/auth-client.md` "Linking a provider". Facebook lights up with its client ID like the rest.
-- [ ] **Show it on Android** (subject: "either for Android or iOS"). The `:6080` phone is the
-  Linux build on a virtual screen, not an emulator: an evaluator who only sees it can say "a
-  Linux app, not Android". Same Flutter code and gRPC layer, and `make apk`, `make emulator` and
-  the manifest (`musicroom://oauth`) exist — demo once on a real Android phone, or on the
-  emulator where KVM is available. `make apk` now builds arm64 + x86_64: install it on a real
-  phone before the evaluation.
+
