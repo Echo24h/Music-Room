@@ -130,7 +130,12 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
             final relationship => RefreshIndicator(
                 onRefresh: _store.refresh,
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimens.spacingM,
+                    AppDimens.spacingL,
+                    AppDimens.spacingM,
+                    AppDimens.spacingXL,
+                  ),
                   children: _content(
                     relationship: relationship,
                     profile: profile,
@@ -146,6 +151,55 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
     );
   }
 
+  String? _captionFor(FriendStatus status, bool blocked, bool unavailable) =>
+      switch (status) {
+        _ when blocked => 'Blocked',
+        _ when unavailable => 'This profile isn\'t available',
+        FriendStatus.self => 'This is you',
+        FriendStatus.friends => 'Friends',
+        FriendStatus.requestSent => 'Friend request sent',
+        FriendStatus.requestReceived => 'Wants to be your friend',
+        FriendStatus.none => null,
+      };
+
+  Widget _actionButtons({
+    required bool self,
+    required bool blocked,
+    required bool unavailable,
+    required FriendStatus status,
+    required String name,
+  }) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: AppDimens.spacingXS,
+      runSpacing: AppDimens.spacingXS,
+      children: [
+        if (self)
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit profile'),
+            onPressed: () => context.push(profileRoute),
+          )
+        else if (blocked)
+          ActionButton.tonal(
+            icon: Icons.lock_open,
+            label: 'Unblock',
+            busy: _running == _Action.unblock,
+            onPressed: busy ? null : () => _do(_Action.unblock, _store.unblock),
+          )
+        else ...[
+          if (!unavailable) ..._friendActions(status, name),
+          ActionButton.danger(
+            icon: Icons.block,
+            label: 'Block',
+            busy: _running == _Action.block,
+            onPressed: busy ? null : () => _block(name),
+          ),
+        ],
+      ],
+    );
+  }
+
   List<Widget> _content({
     required Relationship relationship,
     required UserProfile? profile,
@@ -157,16 +211,8 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
     final unavailable = !blocked && profile == null && profileError is NotFoundError;
     final status = relationship.status;
     final self = status == FriendStatus.self;
-
-    final String? caption = switch (status) {
-      _ when blocked => 'Blocked',
-      _ when unavailable => 'This profile isn\'t available',
-      FriendStatus.self => 'This is you',
-      FriendStatus.friends => 'Friends',
-      FriendStatus.requestSent => 'Friend request sent',
-      FriendStatus.requestReceived => 'Wants to be your friend',
-      FriendStatus.none => null,
-    };
+    final caption = _captionFor(status, blocked, unavailable);
+    final targetName = name ?? 'this user';
 
     return [
       _Header(
@@ -176,38 +222,16 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
         caption: caption,
       ),
       const SizedBox(height: 20),
-      Wrap(
-        alignment: WrapAlignment.center,
-        spacing: AppDimens.spacingXS,
-        runSpacing: AppDimens.spacingXS,
-        children: [
-          if (self)
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Edit profile'),
-              onPressed: () => context.push(profileRoute),
-            )
-          else if (blocked)
-            ActionButton.tonal(
-              icon: Icons.lock_open,
-              label: 'Unblock',
-              busy: _running == _Action.unblock,
-              onPressed: busy ? null : () => _do(_Action.unblock, _store.unblock),
-            )
-          else ...[
-            if (!unavailable) ..._friendActions(status, name ?? 'them'),
-            ActionButton.danger(
-              icon: Icons.block,
-              label: 'Block',
-              busy: _running == _Action.block,
-              onPressed: busy ? null : () => _block(name),
-            ),
-          ],
-        ],
+      _actionButtons(
+        self: self,
+        blocked: blocked,
+        unavailable: unavailable,
+        status: status,
+        name: targetName,
       ),
       const SizedBox(height: AppDimens.spacingL),
       if (blocked)
-        _Note('You blocked ${name ?? 'this user'}. Neither of you can see the other\'s profile, '
+        _Note('You blocked $targetName. Neither of you can see the other\'s profile, '
             'and they cannot send you friend requests or invitations. Unblocking does not make '
             'you friends again.')
       else if (unavailable)
@@ -322,22 +346,24 @@ class _Details extends StatelessWidget {
 
   const _Details({required this.profile, required this.self, required this.friends});
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bio = profile.bio;
-    final birthDate = profile.birthDate;
+  List<(IconData, String, String)> get _rows {
     final fullName = [profile.firstName, profile.lastName].whereType<String>().join(' ');
     final location = [profile.city, profile.countryCode].whereType<String>().join(', ');
-    final rows = [
+    final birthDate = profile.birthDate;
+    return [
       if (fullName.isNotEmpty) (Icons.badge_outlined, 'Name', fullName),
       if (location.isNotEmpty) (Icons.place_outlined, 'Location', location),
       if (birthDate != null)
         (Icons.cake_outlined, 'Birthday', DateFormat.yMMMMd().format(birthDate)),
       if (profile.phoneNumber case final phone?) (Icons.phone_outlined, 'Phone', phone),
     ];
-    // Only a guess at what is missing: the scope says friends-only, not
-    // whether the field is filled in.
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bio = profile.bio;
+    final rows = _rows;
     final sharesMore = !self &&
         !friends &&
         profile.visibility.values.any((scope) => scope == ProfileVisibility.friends);

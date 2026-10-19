@@ -316,15 +316,48 @@ class _Header extends StatelessWidget {
     required this.isMe,
   });
 
+  String get _editorsText => switch (playlist.editLicense) {
+        EditLicense.everyone => 'Anyone who can see it can edit',
+        EditLicense.invitedOnly => 'Only invited people can edit',
+      };
+
+  String get _statsText {
+    final length = songs.fold(Duration.zero, (sum, e) => sum + e.track.duration);
+    return songs.isEmpty
+        ? plural(0, 'song')
+        : '${plural(songs.length, 'song')} · ${formatListeningTime(length)}';
+  }
+
+  String get _permissionText => playlist.editLicense == EditLicense.invitedOnly
+      ? 'Only invited people can edit it. You can listen.'
+      : 'You can listen to this playlist but not edit it.';
+
+  Widget _buildOwner(BuildContext context, PlaylistMember owner, TextStyle? style) {
+    return InkWell(
+      onTap: isMe ? null : () => context.push(userPath(owner.publicId)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          UserAvatar(url: owner.avatarUrl, name: owner.displayName, radius: 9),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              isMe ? 'By you' : 'By ${owner.displayName}',
+              style: style,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final length = songs.fold(Duration.zero, (sum, e) => sum + e.track.duration);
-    final editors = switch (playlist.editLicense) {
-      EditLicense.everyone => 'Anyone who can see it can edit',
-      EditLicense.invitedOnly => 'Only invited people can edit',
-    };
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDimens.spacingM,
@@ -352,43 +385,16 @@ class _Header extends StatelessWidget {
                 Text(playlist.name, style: theme.textTheme.titleLarge),
                 if (owner case final owner?) ...[
                   const SizedBox(height: AppDimens.spacingXXS),
-                  InkWell(
-                    onTap: isMe ? null : () => context.push(userPath(owner.publicId)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        UserAvatar(url: owner.avatarUrl, name: owner.displayName, radius: 9),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            isMe ? 'By you' : 'By ${owner.displayName}',
-                            style: muted,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  _buildOwner(context, owner, muted),
                 ],
                 const SizedBox(height: AppDimens.spacingXXS),
-                Text('${playlist.visibility.label} · $editors', style: muted),
+                Text('${playlist.visibility.label} · $_editorsText', style: muted),
                 const SizedBox(height: AppDimens.spacingXXS),
-                Text(
-                  songs.isEmpty
-                      ? plural(0, 'song')
-                      : '${plural(songs.length, 'song')} · ${formatListeningTime(length)}',
-                  style: muted,
-                ),
+                Text(_statsText, style: muted),
                 if (!canEdit) ...[
                   const SizedBox(height: AppDimens.spacingXS),
                   // Why there is no + and no drag handle.
-                  Text(
-                    playlist.editLicense == EditLicense.invitedOnly
-                        ? 'Only invited people can edit it. You can listen.'
-                        : 'You can listen to this playlist but not edit it.',
-                    style: muted,
-                  ),
+                  Text(_permissionText, style: muted),
                 ],
               ],
             ),

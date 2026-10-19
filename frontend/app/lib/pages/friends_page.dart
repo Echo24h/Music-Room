@@ -129,60 +129,69 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: AppDimens.listBottomPadding,
             children: [
-              ..._optionalSection(
-                title: 'Requests',
-                state: incoming,
-                onRetry: _store.reloadIncoming,
-                row: (request) => UserTile(
-                  name: request.user.displayName,
-                  avatarUrl: request.user.avatarUrl,
-                  subtitle: 'Wants to be your friend',
-                  onTap: () => _open(request.user.publicId),
-                  // Under the name, not beside it: two buttons on the right
-                  // left the name a column one letter wide on a phone.
-                  actions: _RequestActions(
-                    busy: busy,
-                    running: _running,
-                    request: request,
-                    onAccept: () => _do('accept ${request.id}', () => _store.accept(request)),
-                    onDecline: () => _do('decline ${request.id}', () => _store.decline(request)),
-                  ),
-                ),
-              ),
-              ..._optionalSection(
-                title: 'Sent',
-                state: outgoing,
-                onRetry: _store.reloadOutgoing,
-                row: (request) => UserTile(
-                  name: request.user.displayName,
-                  avatarUrl: request.user.avatarUrl,
-                  onTap: () => _open(request.user.publicId),
-                  trailing: Text(
-                    'Request sent',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  ),
-                ),
-              ),
+              ..._requestsSection(incoming),
+              ..._sentSection(outgoing),
               _friendsSection(),
-              if (blocked.data?.isNotEmpty ?? false)
-                _BlockedSection(
-                  users: blocked.data!,
-                  busy: busy,
-                  running: _running,
-                  onOpen: _open,
-                  onUnblock: (user) => _do('unblock ${user.publicId}', () => _store.unblock(user)),
-                )
-              else if (blocked.hasError)
-                _SectionError(
-                  title: 'Blocked',
-                  error: blocked.error!,
-                  onRetry: _store.reloadBlocked,
-                ),
+              _blockedSection(blocked),
             ],
           ),
         );
       },
     );
+  }
+
+  List<Widget> _requestsSection(ListState<FriendRequest> state) => _optionalSection(
+        title: 'Requests',
+        state: state,
+        onRetry: _store.reloadIncoming,
+        row: (request) => UserTile(
+          name: request.user.displayName,
+          avatarUrl: request.user.avatarUrl,
+          subtitle: 'Wants to be your friend',
+          onTap: () => _open(request.user.publicId),
+          actions: _RequestActions(
+            busy: busy,
+            running: _running,
+            request: request,
+            onAccept: () => _do('accept ${request.id}', () => _store.accept(request)),
+            onDecline: () => _do('decline ${request.id}', () => _store.decline(request)),
+          ),
+        ),
+      );
+
+  List<Widget> _sentSection(ListState<FriendRequest> state) => _optionalSection(
+        title: 'Sent',
+        state: state,
+        onRetry: _store.reloadOutgoing,
+        row: (request) => UserTile(
+          name: request.user.displayName,
+          avatarUrl: request.user.avatarUrl,
+          onTap: () => _open(request.user.publicId),
+          trailing: Text(
+            'Request sent',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+        ),
+      );
+
+  Widget _blockedSection(ListState<UserSummary> state) {
+    if (state.data?.isNotEmpty ?? false) {
+      return _BlockedSection(
+        users: state.data!,
+        busy: busy,
+        running: _running,
+        onOpen: _open,
+        onUnblock: (user) => _do('unblock ${user.publicId}', () => _store.unblock(user)),
+      );
+    }
+    if (state.hasError) {
+      return _SectionError(
+        title: 'Blocked',
+        error: state.error!,
+        onRetry: _store.reloadBlocked,
+      );
+    }
+    return const SizedBox.shrink();
   }
 
   /// A section that is left out while it has nothing to show: still loading
