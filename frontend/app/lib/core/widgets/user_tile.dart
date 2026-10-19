@@ -42,6 +42,10 @@ class UserTile extends StatelessWidget {
       );
     }
 
+    // Not a ListTile: its height is capped at two lines of text, and a row of
+    // buttons under them overflows it and paints over the name. Under the
+    // name, not beside it: two buttons on the right left the name a column
+    // one letter wide on a phone.
     final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,

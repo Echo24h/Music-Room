@@ -168,6 +168,8 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
           items: state.data,
           emptyMessage: 'Your playlists, the ones shared with you and your friends\' show up here.',
           onRefresh: _store.reloadLibrary,
+          // Back from the playlist, read the list again: the counts and the
+          // cover shown here are from before what was done there.
           itemBuilder: (context, playlist, _) =>
               LibraryPlaylistTile(playlist: playlist, onReturn: _store.reloadLibrary),
         );

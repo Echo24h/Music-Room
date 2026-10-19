@@ -25,15 +25,23 @@ import 'package:app/features/event/presentation/widgets/event_voting_section.dar
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/globals/app_router.dart';
 
-/// Event settings screen (`/events/:id/settings`) for managing discovery,
-/// voting rules, member invitations, and ending the event.
+/// An event's settings (`/events/:id/settings`), opened from its page: who
+/// can find it, who can vote, and its people (subject V.2.1), with the
+/// host's music-control switches on their friends (V.2.2).
+///
+/// Everyone who can open the event sees all of it; the host changes the
+/// settings and ends it, invited people may invite too. The server checks
+/// each change again.
+///
+/// Pops with true once the event is ended, so its page closes as well.
 class EventSettingsPage extends StatefulWidget {
   final String publicId;
 
-  /// Optional position source for location testing.
+  /// A parameter for tests: where the phone is, for "Use my position".
+  /// Defaults to [platformPositionSource].
   final PositionSource? positions;
 
-  /// Whether to render map tiles (disabled in offline tests).
+  /// A parameter for tests, which have no network for the map's tiles.
   final bool showMap;
 
   const EventSettingsPage({
@@ -56,7 +64,9 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
   late final String _userPublicId;
   late final PositionSource _positions = widget.positions ?? platformPositionSource();
 
-  /// True when editing or placing a venue before saving.
+  /// Place & time picked, or its venue edited, and not saved yet: the venue
+  /// as it stands in the editor (null while its coordinates are not a
+  /// place). [_placing] false: nothing pending.
   bool _placing = false;
   EventVenue? _draft;
 
@@ -67,6 +77,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
   @override
   void initState() {
     super.initState();
+    // The router only lets a signed-in user reach this page.
     _userPublicId = context.currentUserId;
     _store = EventSettingsStore(
       context.read<EventInfoApi>(),
@@ -109,7 +120,8 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     }
   }
 
-  /// Saves the pending venue and switches to Place & Time voting.
+  /// Saves the venue in the editor, with the event's own times as the
+  /// window; the licence becomes Place & time if it was not.
   Future<void> _savePlace(EventVenue venue) async {
     if (await run(() => _store.setPlaceAndTime(venue), message: _errorMessage) && mounted) {
       setState(() => _placing = false);
@@ -132,6 +144,8 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
       confirmLabel: 'End',
     );
     if (sure && await run(_store.end, message: _errorMessage) && mounted) {
+      // Opened from its page, which closes too; reached directly (a link),
+      // the events list is what is left.
       context.canPop() ? context.pop(true) : context.go(eventsRoute);
     }
   }
@@ -153,18 +167,9 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
 
   /// Voting license and venue configuration section.
   Widget _votingSection(EventSummary event) {
-    final saved = VoteChoice.fromWire(event.voteLicense);
-    final vote = _placing ? VoteChoice.placeAndTime : saved;
-    final venue = _placing ? _draft : event.venue;
-    final window = voteWindowFor(event.startsAt, event.endsAt);
-
     return EventVotingSection(
       event: event,
-      vote: vote,
-      venue: venue,
-      window: window,
       canManage: _store.canManage,
-      enabled: _canManage,
       busy: busy,
       placing: _placing,
       draft: _draft,

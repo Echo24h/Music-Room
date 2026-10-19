@@ -13,13 +13,14 @@ export 'package:app/features/event/presentation/widgets/venue_editor.dart' show 
 
 /// Section in EventSettingsPage allowing configuration of who is allowed to vote
 /// on the queue (Everyone, Invited Only, or Place & Time).
+///
+/// [placing]: Place & time picked, or its venue edited, and not saved yet;
+/// [draft] is the venue in the editor then (null while its coordinates are
+/// not a place). What it shows follows from those and [event]: the choice,
+/// the venue, and whether Place & time is possible at all (the event's times).
 class EventVotingSection extends StatelessWidget {
   final EventSummary event;
-  final VoteChoice vote;
-  final EventVenue? venue;
-  final Object? window;
   final bool canManage;
-  final bool enabled;
   final bool busy;
   final bool placing;
   final EventVenue? draft;
@@ -32,11 +33,7 @@ class EventVotingSection extends StatelessWidget {
   const EventVotingSection({
     super.key,
     required this.event,
-    required this.vote,
-    required this.venue,
-    required this.window,
     required this.canManage,
-    required this.enabled,
     required this.busy,
     required this.placing,
     required this.draft,
@@ -51,6 +48,11 @@ class EventVotingSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    // Shown as chosen while its venue is being set, before it is saved.
+    final vote = placing ? VoteChoice.placeAndTime : VoteChoice.fromWire(event.voteLicense);
+    final venue = placing ? draft : event.venue;
+    // Its window is the event's own times: none, no Place & time.
+    final hasWindow = voteWindowFor(event.startsAt, event.endsAt) != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -59,10 +61,12 @@ class EventVotingSection extends StatelessWidget {
           event: event,
           vote: vote,
           venue: venue,
-          window: window,
-          enabled: enabled,
+          hasWindow: hasWindow,
+          enabled: canManage && !busy,
           onVoteChanged: onVoteChanged,
         ),
+        // Where that is: the host edits it right here, and saves it; the
+        // others see it on a map.
         if (vote == VoteChoice.placeAndTime && canManage) ...[
           _VenueEditorSubSection(
             event: event,
@@ -76,7 +80,7 @@ class EventVotingSection extends StatelessWidget {
           ),
         ] else if (vote == VoteChoice.placeAndTime && event.venue != null && showMap) ...[
           _VenueMapPreviewSubSection(venue: event.venue!),
-        ] else if (window == null) ...[
+        ] else if (!hasWindow) ...[
           const SizedBox(height: AppDimens.spacingXXS),
           Text("Place & time needs the event's start and end times.", style: hint),
         ],
@@ -94,7 +98,7 @@ class _VoteLicenseSelector extends StatelessWidget {
   final EventSummary event;
   final VoteChoice vote;
   final EventVenue? venue;
-  final Object? window;
+  final bool hasWindow;
   final bool enabled;
   final ValueChanged<VoteChoice> onVoteChanged;
 
@@ -102,7 +106,7 @@ class _VoteLicenseSelector extends StatelessWidget {
     required this.event,
     required this.vote,
     required this.venue,
-    required this.window,
+    required this.hasWindow,
     required this.enabled,
     required this.onVoteChanged,
   });
@@ -118,6 +122,8 @@ class _VoteLicenseSelector extends StatelessWidget {
         Text('Who can vote', style: theme.textTheme.titleSmall),
         const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<VoteChoice>(
+          // Three labels and a check on a phone: less padding, and a label
+          // that shrinks rather than wrap (FittedSegmentLabel).
           style: SegmentedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 4),
           ),
@@ -133,7 +139,7 @@ class _VoteLicenseSelector extends StatelessWidget {
             ButtonSegment(
               value: VoteChoice.placeAndTime,
               label: FittedSegmentLabel(VoteChoice.placeAndTime.label),
-              enabled: window != null,
+              enabled: hasWindow,
             ),
           ],
           selected: {vote},
@@ -182,6 +188,7 @@ class _VenueEditorSubSection extends StatelessWidget {
       children: [
         const SizedBox(height: AppDimens.spacingS),
         VenueEditor(
+          // A saved venue starts the editor over from it.
           key: ValueKey(event.venue),
           initial: event.venue ?? defaultVenue,
           positions: positions,

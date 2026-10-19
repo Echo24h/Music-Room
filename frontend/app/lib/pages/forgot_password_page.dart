@@ -12,9 +12,20 @@ import 'package:app/features/auth/presentation/auth_error_messages.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/globals/app_router.dart';
 
-/// Password reset and password change page.
+/// Password reset in two steps on one page: ask for a code by email, then
+/// enter it with a new password. Success signs in, and the router moves on.
 ///
-/// When [email] is provided, operates in change-password mode for the signed-in user.
+/// The first step always "succeeds": the server answers the same whether or
+/// not the address has an account, so the page can't tell and doesn't try.
+///
+/// With [email], the same page changes the password of the signed-in user
+/// (Profile, Change password). AuthService has no ChangePassword RPC, and the
+/// reset flow needs none: proving the inbox is enough, and it also gives an
+/// OAuth-only account, which has no current password to type, a first one.
+/// ResetPassword revokes every session, so the other devices are signed out;
+/// this one signs straight back in. A call that leaves with the old token in
+/// between and comes back rejected signs the user out: rare, and harmless,
+/// the new password is known.
 class ForgotPasswordPage extends StatefulWidget {
   /// The signed-in user's address; null on the signed-out reset page.
   final String? email;
@@ -66,7 +77,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
 
   /// Requests a password reset code sent to the specified email address.
   Future<void> _sendCode() async {
-    // On a resend the form holds the code fields instead; the email was validated first.
+    // On a resend the form holds the (still empty) code fields instead; the
+    // email was validated the first time.
     if (!_codeSent && !(_formKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -99,6 +111,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
       ),
       message: (error) => authErrorMessage(error, AuthAction.resetPassword),
     );
+    // Signed out, the router moves on by itself once signed in. Changing,
+    // the user was signed in all along: nothing moves unless the page does.
     if (changed && _changing && mounted) {
       showInfo('Password changed.');
       context.pop();
@@ -192,6 +206,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
       children: [
         _header,
         FormGap.large,
+        // Locked once the code is sent: the code is only valid for this address.
+        // Changing, it is the account's own and never asked.
         if (!_codeSent && !_changing)
           _emailField
         else if (_codeSent)
