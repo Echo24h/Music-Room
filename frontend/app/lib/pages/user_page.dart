@@ -226,7 +226,8 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
         blocked: blocked,
         unavailable: unavailable,
         status: status,
-        name: targetName,
+        // "Remove them as a friend?" when the name is hidden or not loaded.
+        name: name ?? 'them',
       ),
       const SizedBox(height: AppDimens.spacingL),
       if (blocked)

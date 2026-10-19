@@ -28,7 +28,7 @@ class SearchField extends StatelessWidget {
       AppDimens.spacingM,
       0,
       AppDimens.spacingM,
-      AppDimens.spacingS,
+      AppDimens.spacingXS,
     ),
   });
 

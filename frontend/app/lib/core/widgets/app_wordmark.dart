@@ -68,7 +68,7 @@ class AppWordmark extends StatelessWidget {
           textAlign: TextAlign.center,
         ),
         if (subtitle != null) ...[
-          const SizedBox(height: AppDimens.spacingS),
+          const SizedBox(height: AppDimens.spacingXS),
           Text(
             subtitle!,
             style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
