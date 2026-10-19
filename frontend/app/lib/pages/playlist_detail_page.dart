@@ -13,6 +13,7 @@ import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/presentation/widgets/event_info.dart';
 import 'package:app/features/music/player/song_player.dart';
+import 'package:app/features/music/player/song_player_notices.dart';
 import 'package:app/features/music/player/song_player_sheet.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/playlist/presentation/playlist_error_messages.dart';
@@ -72,7 +73,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     // question): a pop would close that, and leave the page open.
     final page = ModalRoute.of(context);
     Navigator.of(context).popUntil((route) => route == page);
-    showSnack(context, "You can't see this playlist any more.");
+    showSnack(context, lostPlaylistMessage);
     context.canPop() ? context.pop() : context.go(playlistsRoute);
   }
 
