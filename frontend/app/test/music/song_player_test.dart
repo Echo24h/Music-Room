@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/features/music/player/song_player.dart';
 
@@ -92,6 +95,57 @@ void main() {
       await player.playAll(songs, 1, source: 'p1', keys: [10, 20]);
       await player.drop('p2');
       expect(player.current, songs[1]);
+    });
+  });
+
+  group("the player follows the playlist's live stream itself, whatever page is open", () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    setUp(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('com.ryanheise.just_audio.methods'), (_) async => <String, dynamic>{}));
+    EventTrack song(String title, int id) =>
+        EventTrack(title: title, artist: 'x', duration: const Duration(seconds: 30), deezerId: id, previewUrl: 'u$id');
+    final a = song('a', 1), b = song('b', 2), c = song('c', 3);
+
+    test("a song someone adds after the current one plays next", () async {
+      final live = StreamController<PlaylistSongs>.broadcast();
+      final player = SongPlayer();
+      await player.playAll([a, b], 0, source: 'p1', keys: [10, 20], updates: () => live.stream);
+
+      live.add((tracks: [a, c, b], keys: [10, 30, 20]));
+      await pumpEventQueue();
+      await player.next();
+      expect(player.current, c);
+    });
+
+    test('losing access to it (NotFound) stops the music', () async {
+      final live = StreamController<PlaylistSongs>.broadcast();
+      final player = SongPlayer();
+      await player.playAll([a, b], 0, source: 'p1', keys: [10, 20], updates: () => live.stream);
+
+      live.addError(const NotFoundError('playlist not found'));
+      await pumpEventQueue();
+      expect(player.current, isNull);
+    });
+
+    test('a dropped connection keeps the music on', () async {
+      final live = StreamController<PlaylistSongs>.broadcast();
+      final player = SongPlayer();
+      await player.playAll([a, b], 0, source: 'p1', keys: [10, 20], updates: () => live.stream);
+
+      live.addError(const NetworkError('connection reset'));
+      await pumpEventQueue();
+      expect(player.current, a);
+      player.dispose();
+    });
+
+    test('another playlist playing closes the first one\'s stream', () async {
+      final live = StreamController<PlaylistSongs>.broadcast();
+      final player = SongPlayer();
+      await player.playAll([a, b], 0, source: 'p1', keys: [10, 20], updates: () => live.stream);
+      expect(live.hasListener, isTrue);
+
+      await player.playAll([c], 0, source: 'p2', keys: [30]);
+      expect(live.hasListener, isFalse);
     });
   });
 }

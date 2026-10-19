@@ -1,7 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
+import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/event/event_playback.dart';
+import 'package:app/core/sources/live_stream.dart';
+
+/// A playlist's songs as its live stream pushes them: the tracks in order,
+/// and one key per track (the playlist entry's id).
+typedef PlaylistSongs = ({List<EventTrack> tracks, List<int> keys});
 
 /// Plays Deezer previews on this device, outside any event: a playlist from
 /// the song tapped in it, in a loop. The mini player bar and its sheet show it
@@ -9,7 +17,8 @@ import 'package:app/core/models/event/event_playback.dart';
 ///
 /// One for the whole app (main.dart), so the music keeps playing while the
 /// user moves between tabs. Local only: the server knows nothing about it,
-/// unlike an event's playback (event_audio_output.dart).
+/// unlike an event's playback (event_audio_output.dart). It only reads: the
+/// playlist's live stream, so that others' edits reach what plays next.
 class SongPlayer extends ChangeNotifier {
   final AudioPlayer _player = AudioPlayer();
 
@@ -32,6 +41,10 @@ class SongPlayer extends ChangeNotifier {
   /// Which playlist [_queue] is, for [follow]; null when the caller said none.
   String? _source;
 
+  /// That playlist's live stream, open while it plays, whatever page the user
+  /// is on: edits reach the queue, and losing access stops the music.
+  LiveStream<PlaylistSongs>? _live;
+
   /// The song loaded, playing or paused; null before the first one. Kept
   /// apart from [_queue]: removed from the playlist, it still plays to its end.
   EventTrack? _current;
@@ -42,8 +55,12 @@ class SongPlayer extends ChangeNotifier {
   Duration get position => _player.position;
   Stream<Duration> get positionStream => _player.positionStream;
 
+  /// The audio player's state, cancelled by [dispose]: it can still send
+  /// after.
+  late final StreamSubscription<PlayerState> _state;
+
   SongPlayer({Future<EventTrack> Function(int deezerId)? refetch}) : _refetch = refetch {
-    _player.playerStateStream.listen((state) {
+    _state = _player.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed && _player.playing) {
         // The preview ran out: on to the next song, the first one after the
         // last. Never a "finished" state, which media_kit on Linux makes
@@ -56,12 +73,34 @@ class SongPlayer extends ChangeNotifier {
 
   /// Plays [tracks] from [index]. Songs that cannot play are skipped: no
   /// preview and no Deezer id to ask for one. With [source] (the playlist's
-  /// id) and [keys] (one per track), [follow] keeps the queue up with edits.
-  Future<void> playAll(List<EventTrack> tracks, int index, {String? source, List<int>? keys}) async {
+  /// id) and [keys] (one per track), [follow] keeps the queue up with edits;
+  /// with [updates] too (the playlist's live stream), the player follows them
+  /// itself until another playlist plays.
+  Future<void> playAll(
+    List<EventTrack> tracks,
+    int index, {
+    String? source,
+    List<int>? keys,
+    Stream<PlaylistSongs> Function()? updates,
+  }) async {
     keys ??= [for (var i = 0; i < tracks.length; i++) i];
     final start = keys[index];
     _set(tracks, keys);
     _source = source;
+    _live?.stop();
+    _live = null;
+    if (source != null && updates != null) {
+      _live = LiveStream(
+        updates,
+        onState: (songs) => follow(source, songs.tracks, songs.keys),
+        // A dropped connection keeps the queue as it is, and LiveStream opens
+        // it again; NotFound means the user may no longer see the playlist.
+        onError: (error) {
+          if (error is NotFoundError) drop(source);
+        },
+      );
+      unawaited(_live!.start());
+    }
     final at = _keys.indexOf(start);
     if (at < 0) return;
     await _load(at);
@@ -84,6 +123,8 @@ class SongPlayer extends ChangeNotifier {
   Future<void> drop(String source) async {
     if (source != _source) return;
     _source = null;
+    _live?.stop();
+    _live = null;
     _queue = const [];
     _keys = const [];
     _current = null;
@@ -172,6 +213,8 @@ class SongPlayer extends ChangeNotifier {
 
   @override
   void dispose() {
+    _live?.stop();
+    _state.cancel();
     _player.dispose();
     super.dispose();
   }

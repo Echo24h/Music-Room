@@ -53,17 +53,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       user.publicId,
     )..start();
     _store.details.addListener(_leaveIfGone);
-    _store.songs.addListener(_followInPlayer);
     _loadOwner();
-  }
-
-  /// Someone edited the playlist (WatchPlaylist): if it is the one playing,
-  /// the player's next songs follow.
-  void _followInPlayer() {
-    final songs = _store.songs.value.data;
-    if (songs == null || !mounted) return;
-    context.read<SongPlayer>().follow(
-        widget.publicId, [for (final e in songs) e.track], [for (final e in songs) e.id]);
   }
 
   bool _left = false;
@@ -111,9 +101,25 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   @override
   void dispose() {
     _store.details.removeListener(_leaveIfGone);
-    _store.songs.removeListener(_followInPlayer);
     _store.stop();
     super.dispose();
+  }
+
+  /// Plays the playlist from song [index]. The player opens the playlist's
+  /// live stream itself: edits reach it, and so does losing access, whatever
+  /// page the user is on by then.
+  void _play(List<PlaylistEntry> songs, int index) {
+    final api = context.read<PlaylistEditorApi>();
+    context.read<SongPlayer>().playAll(
+          [for (final e in songs) e.track],
+          index,
+          source: widget.publicId,
+          keys: [for (final e in songs) e.id],
+          updates: () => api.watchPlaylist(widget.publicId, _me).map((view) => (
+                tracks: [for (final e in view.songs) e.track],
+                keys: [for (final e in view.songs) e.id],
+              )),
+        );
   }
 
   void _showMessage(String text, {bool error = false}) {
@@ -294,8 +300,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
             entry: entry,
             index: i,
             canEdit: canEdit,
-            onPlay: () => context.read<SongPlayer>().playAll([for (final e in songs) e.track], i,
-                source: widget.publicId, keys: [for (final e in songs) e.id]),
+            onPlay: () => _play(songs, i),
           );
           if (!canEdit) {
             return KeyedSubtree(key: ValueKey(entry.id), child: tile);
