@@ -4,15 +4,18 @@ Prérequis : Docker et `make`. Tout le reste est construit dans Docker.
 
 ## PC de l'école (sans `/dev/kvm`)
 
+> **7 Go libres minimum** pour Docker · ~10 min la première fois
+
 ```bash
 make
 make seed
 ```
 
-App sur **http://localhost:6080** et **:6081** (version Linux de l'app : sans `/dev/kvm`, pas
-d'émulateur Android possible).
+App Linux sur **http://localhost:6080** et **:6081** (sans `/dev/kvm`, pas d'émulateur Android).
 
 ## PC avec `/dev/kvm`
+
+> **25 Go libres minimum** pour Docker · ~20 min la première fois
 
 ```bash
 make
@@ -20,7 +23,7 @@ make seed
 make android
 ```
 
-App Android sur **http://localhost:6082**. Prévoir ~25 Go libres.
+App Linux sur **:6080** et **:6081**, app Android sur **http://localhost:6082**.
 
 ## Compte
 

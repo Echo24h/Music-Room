@@ -58,7 +58,7 @@ FGA_CLI_IMAGE := openfga/cli:v0.7.20
 # ==============================================================================
 
 .PHONY: all help clean fclean re backend frontend frontend-second frontend-linux emulator-setup tools doctor \
-		eval-check eval apk android phone phone-2 phone-build phone-stop wait-backend seed-once \
+		eval-check eval apk android phone phone-2 phone-build phone-build-lean phone-stop wait-backend seed-once \
         backend-build backend-test backend-test-coverage backend-lint tidy \
 	buf-dep buf-lint buf-format buf-generate buf-breaking buf-clean buf-rebuild \
 	sqlc-generate sqlc-clean sqlc-rebuild \
@@ -72,6 +72,11 @@ FGA_CLI_IMAGE := openfga/cli:v0.7.20
 
 ## The whole stack, both phones included (their services sit behind profiles).
 COMPOSE := docker compose --profile phone --profile phone2
+
+## Under this many GB free for Docker (an evaluation machine has 5-10), `make`
+## builds the images one at a time and drops the build cache after each, so
+## only the final images stay. Above it the cache stays: a rebuild takes seconds.
+LOW_DISK_GB ?= 20
 
 ## Tools the host-side generation (buf-rebuild, sqlc-rebuild) runs.
 CODEGEN_TOOLS := buf sqlc protoc-gen-go protoc-gen-go-grpc protoc-gen-grpc-gateway \
@@ -93,7 +98,18 @@ all:
 		echo "  or generate everything through Docker with 'make docker-generate'."; \
 		echo ""; \
 	fi
-	$(COMPOSE) up --build -d
+	@# phone-2 runs phone's image: built once. Free space unknown counts as low.
+	@free=$$(df -Pk "$$(docker info --format '{{.DockerRootDir}}' 2>/dev/null)" 2>/dev/null | awk 'NR==2 {print int($$4 / 1048576)}'); \
+	if [ "$${free:-0}" -lt $(LOW_DISK_GB) ]; then \
+		echo "$${free:-?} GB free for Docker: building one image at a time, without keeping the build cache."; \
+		for s in backend image-service; do \
+			$(COMPOSE) build $$s && docker builder prune -af >/dev/null || exit 1; \
+		done; \
+		$(MAKE) phone-build-lean || exit 1; \
+		$(COMPOSE) up -d --no-build; \
+	else \
+		$(COMPOSE) up --build -d; \
+	fi
 	@echo "Phones: http://localhost:6080 and http://localhost:6081"
 
 ## Help target to display available commands
@@ -572,6 +588,18 @@ phone:
 
 ## (Re)build the phone image: the Flutter Linux build, ~10 min the first time.
 ## Then `make phone` (or phone-2) recreates a running phone on the new image.
+## phone-build in two builds, for `make` on a low disk: the app alone (Flutter
+## and its toolchain, several GB) into dist/phone, the cache dropped, then the
+## phone image around it, so the two never sit on the disk together. The 42 and
+## Google client IDs come from .env, as docker-compose.yaml passes them.
+PHONE_OAUTH = $(foreach p,INTRA42 GOOGLE,--build-arg OAUTH_$(p)_CLIENT_ID=$$(sed -n 's/^APP_OAUTH_$(p)_CLIENT_ID=//p' .env 2>/dev/null | tail -n 1 | tr -d '"'))
+phone-build-lean:
+	rm -rf dist/phone
+	docker build -f frontend/Dockerfile --target linux-bundle $(PHONE_OAUTH) --output type=local,dest=dist/phone .
+	docker builder prune -af >/dev/null
+	docker build -f frontend/Dockerfile --target phone --build-context linux-build=dist/phone -t $(PHONE_IMAGE) .
+	docker builder prune -af >/dev/null
+
 phone-build:
 	docker compose --profile phone build phone
 

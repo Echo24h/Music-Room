@@ -22,11 +22,14 @@ Docker 29 (docker-in-docker, containerd image store, no `.env`), `make` then `ma
 protocol.
 
 With the seeder in the backend image and the phone built on a Linux-only Flutter (no
-`cirruslabs/flutter`): **13.6 GB peak**, 13.2 GB after `make` (2.3 GB of images + 11.9 GB of build
+`cirruslabs/flutter`): 13.6 GB peak, 13.2 GB after `make` (2.3 GB of images + 11.9 GB of build
 cache), 9 min 40 s.
 
-- [ ] **`make` ends with only the final images** (~2.5 GB): build the images one after another,
-  not all at once, so the peak is the biggest single build; then `docker builder prune` at the end.
+Under 20 GB free for Docker, `make` now builds one image at a time, drops the build cache after
+each, and builds the phone in two (`phone-build-lean`: the app alone, then the image around it).
+On a disk limited to 7 GB (loop-mounted ext4 under a fresh Docker), `make` then `make seed`:
+**5.6 GB peak, 2.4 GB at the end, everything up**. 5 GB still fails, in the Flutter SDK's
+`precache` (`flutter-linux` stage); the build cache it leaves is not dropped on failure.
 
 ## 4. Control Delegation — the event player
 

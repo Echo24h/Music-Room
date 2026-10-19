@@ -187,6 +187,13 @@ RUN flutter build linux --release \
     # build/linux/<x64|arm64>/: one path for the next stage, whatever the arch.
     mv build/linux/*/release/bundle /bundle
 
+# The app alone (`--output`), for make's low-disk build: built, the cache
+# dropped, then the phone image made around it with
+# `--build-context linux-build=<dir>`, so the Flutter toolchain and the phone
+# image never sit on the disk together.
+FROM scratch AS linux-bundle
+COPY --from=linux-build /bundle /bundle
+
 # --- The phone: the Linux app on a virtual screen, in the browser -------------------
 # Xvfb is the screen (phone-sized), matchbox the window manager (one window,
 # full screen, no title bar: it was made for phones), x11vnc + noVNC put it in
