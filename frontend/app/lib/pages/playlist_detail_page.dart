@@ -75,6 +75,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       return;
     }
     _left = true;
+    // Its songs may not play on either.
+    context.read<SongPlayer>().drop(widget.publicId);
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text("You can't see this playlist any more.")));
     context.canPop() ? context.pop() : context.go(playlistsRoute);

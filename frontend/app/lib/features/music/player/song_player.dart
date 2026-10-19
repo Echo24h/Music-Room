@@ -78,6 +78,25 @@ class SongPlayer extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The user may no longer see the playlist [source] (made private, or
+  /// deleted): if it is the one playing, the music stops and the player
+  /// empties, which hides the mini player bar. Ignored for any other playlist.
+  Future<void> drop(String source) async {
+    if (source != _source) return;
+    _source = null;
+    _queue = const [];
+    _keys = const [];
+    _current = null;
+    _currentKey = null;
+    notifyListeners();
+    try {
+      await _player.stop();
+    } catch (error) {
+      // Emptied all the same: nothing left to play.
+      debugPrint('Song player: $error');
+    }
+  }
+
   /// The playable [tracks] and their [keys].
   void _set(List<EventTrack> tracks, List<int> keys) {
     final playable = [for (var i = 0; i < tracks.length; i++) if (canPlay(tracks[i])) i];

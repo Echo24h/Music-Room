@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/models/event/event_playback.dart';
@@ -63,6 +64,34 @@ void main() {
 
     test('everything replaced: the first new song', () {
       expect(followedIndex(old, 1, 20, [60, 70]), -1);
+    });
+  });
+
+  group('drop: a playlist the user may no longer see stops playing', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    // No audio plugin under `flutter test`: its global channel answers
+    // empty maps, so just_audio's own start-up call does not fail the test. The
+    // songs stay silent (SongPlayer logs it), which is all these need.
+    setUp(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('com.ryanheise.just_audio.methods'), (_) async => <String, dynamic>{}));
+    const songs = [
+      EventTrack(title: 'a', artist: 'x', duration: Duration(seconds: 30), deezerId: 1, previewUrl: 'u1'),
+      EventTrack(title: 'b', artist: 'x', duration: Duration(seconds: 30), deezerId: 2, previewUrl: 'u2'),
+    ];
+
+    test('its own playlist: the player empties', () async {
+      final player = SongPlayer();
+      await player.playAll(songs, 0, source: 'p1', keys: [10, 20]);
+      expect(player.current, songs[0]);
+      await player.drop('p1');
+      expect(player.current, isNull);
+    });
+
+    test('another playlist: nothing changes', () async {
+      final player = SongPlayer();
+      await player.playAll(songs, 1, source: 'p1', keys: [10, 20]);
+      await player.drop('p2');
+      expect(player.current, songs[1]);
     });
   });
 }
