@@ -63,6 +63,13 @@ abstract final class AppDimens {
   static const EdgeInsets listBottomPadding =
       EdgeInsets.only(bottom: spacingL);
 
+  /// Clearance height needed for lists with a floating action button (FAB).
+  static const double fabClearance = 88.0;
+
+  /// Standard vertical list trailing padding to clear a floating action button.
+  static const EdgeInsets listWithFabBottomPadding =
+      EdgeInsets.only(bottom: fabClearance);
+
   /// Standard track & cover art size (48x48).
   static const double trackCoverSize = 48.0;
 

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/models/playlist/library_playlist.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/async_list_view.dart';
 import 'package:app/core/widgets/filter_pills.dart';
 import 'package:app/core/widgets/search_field.dart';
@@ -119,7 +120,12 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
               hintText: 'Search public playlists',
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              padding: const EdgeInsets.fromLTRB(
+                AppDimens.spacingM,
+                0,
+                AppDimens.spacingM,
+                AppDimens.spacingXXS,
+              ),
               child: Align(
                 alignment: Alignment.centerLeft,
                 // V.2.3: "people with the same musical tastes".

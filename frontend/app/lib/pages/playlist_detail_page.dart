@@ -7,6 +7,7 @@ import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
@@ -250,7 +251,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
         // would also make every row draggable for viewers.
         buildDefaultDragHandles: false,
         // Room under the last row for the + button.
-        padding: const EdgeInsets.only(bottom: 88),
+        padding: AppDimens.listWithFabBottomPadding,
         header: _Header(
           playlist: playlist,
           songs: songs,
@@ -260,7 +261,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
         ),
         footer: songs.isEmpty
             ? Padding(
-                padding: const EdgeInsets.all(32),
+                padding: const EdgeInsets.all(AppDimens.spacingXL),
                 child: Text(
                   canEdit ? 'No songs yet. Add one with +.' : 'No songs yet.',
                   textAlign: TextAlign.center,
@@ -325,12 +326,17 @@ class _Header extends StatelessWidget {
       EditLicense.invitedOnly => 'Only invited people can edit',
     };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.spacingM,
+        AppDimens.spacingM,
+        AppDimens.spacingM,
+        AppDimens.spacingXS,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppDimens.radiusM),
             // The first song's art, as in the lists (Home, Playlists): the
             // same picture everywhere, and it follows a move to the top.
             child: SizedBox.square(
@@ -338,14 +344,14 @@ class _Header extends StatelessWidget {
               child: PlaylistCover(url: songs.firstOrNull?.track.coverUrl),
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: AppDimens.spacingM),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(playlist.name, style: theme.textTheme.titleLarge),
                 if (owner case final owner?) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppDimens.spacingXXS),
                   InkWell(
                     onTap: isMe ? null : () => context.push(userPath(owner.publicId)),
                     child: Row(
@@ -365,9 +371,9 @@ class _Header extends StatelessWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: 4),
+                const SizedBox(height: AppDimens.spacingXXS),
                 Text('${playlist.visibility.label} · $editors', style: muted),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppDimens.spacingXXS),
                 Text(
                   songs.isEmpty
                       ? plural(0, 'song')
@@ -375,7 +381,7 @@ class _Header extends StatelessWidget {
                   style: muted,
                 ),
                 if (!canEdit) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppDimens.spacingXS),
                   // Why there is no + and no drag handle.
                   Text(
                     playlist.editLicense == EditLicense.invitedOnly
@@ -424,7 +430,7 @@ class _SongTile extends StatelessWidget {
           ? ReorderableDragStartListener(
               index: index,
               child: const Padding(
-                padding: EdgeInsets.all(8),
+                padding: EdgeInsets.all(AppDimens.spacingXS),
                 child: Icon(Icons.drag_handle, semanticLabel: 'Move'),
               ),
             )
@@ -445,7 +451,7 @@ class _RemoveBackground extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerRight,
         child: Padding(
-          padding: const EdgeInsets.only(right: 24),
+          padding: const EdgeInsets.only(right: AppDimens.spacingL),
           child: Icon(Icons.delete_outline, color: scheme.onError),
         ),
       ),
