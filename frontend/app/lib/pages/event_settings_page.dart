@@ -13,6 +13,9 @@ import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/device/data/device_source.dart';
+import 'package:app/features/device/presentation/stores/device_store.dart';
+import 'package:app/features/device/presentation/widgets/music_control_section.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/stores/event_settings_store.dart';
 import 'package:app/features/event/presentation/widgets/venue_map.dart';
@@ -161,6 +164,29 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     );
   }
 
+  /// "Who can control the music" (subject V.2.2), for the host while the
+  /// event is on: null otherwise, and without what it needs (a registered
+  /// device, the delegation and playback APIs), as in tests that leave them
+  /// out.
+  Widget? _musicControl(EventSummary event, List<EventMember>? members) {
+    final delegation = context.read<DelegationApi?>();
+    final live = context.read<LiveEventApi?>();
+    final device = context.read<DeviceStore?>();
+    if (!_store.canManage || event.status == 'ended' || members == null ||
+        delegation == null || live == null || device == null) {
+      return null;
+    }
+    return MusicControlSection(
+      delegation: delegation,
+      social: context.read<SocialApi>(),
+      live: live,
+      eventPublicId: widget.publicId,
+      userPublicId: _userPublicId,
+      thisDeviceId: device.deviceId.value,
+      invited: {for (final m in members) if (m.publicId case final id?) id},
+    );
+  }
+
   Widget _settings(EventSummary event) {
     final theme = Theme.of(context);
     final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
@@ -269,6 +295,14 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
         if (!_store.canManage) ...[
           const SizedBox(height: 4),
           Text('Only its host can change these.', style: hint),
+        ],
+        // With the other permissions: who finds it, who votes, who controls
+        // the music.
+        if (_musicControl(event, members) case final section?) ...[
+          const SizedBox(height: 16),
+          Text('Who can control the music', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          section,
         ],
         const SizedBox(height: 24),
         Row(

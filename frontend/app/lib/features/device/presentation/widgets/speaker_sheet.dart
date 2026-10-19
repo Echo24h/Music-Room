@@ -11,9 +11,8 @@ import 'package:app/features/device/presentation/delegation_error_messages.dart'
 /// speaker; the event's playback stream then tells every app.
 ///
 /// [speakerId] is the event's speaker now (null before the host's first
-/// play), [thisDeviceId] this install's. [onDelegate], when given, adds a "Who
-/// can control it" row, which closes the sheet and runs it with the speaker
-/// (null before there is one): the device a licence names.
+/// play), [thisDeviceId] this install's. Who may control it is in the
+/// event's settings (MusicControlSection).
 Future<void> showSpeakerSheet(
   BuildContext context, {
   required DelegationApi delegation,
@@ -21,7 +20,6 @@ Future<void> showSpeakerSheet(
   required String userPublicId,
   required int? speakerId,
   required int? thisDeviceId,
-  void Function(UserDevice? speaker)? onDelegate,
 }) =>
     showModalBottomSheet<void>(
       context: context,
@@ -33,7 +31,6 @@ Future<void> showSpeakerSheet(
         userPublicId: userPublicId,
         speakerId: speakerId,
         thisDeviceId: thisDeviceId,
-        onDelegate: onDelegate,
       ),
     );
 
@@ -43,7 +40,6 @@ class SpeakerSheet extends StatefulWidget {
   final String userPublicId;
   final int? speakerId;
   final int? thisDeviceId;
-  final void Function(UserDevice? speaker)? onDelegate;
 
   const SpeakerSheet({
     super.key,
@@ -52,7 +48,6 @@ class SpeakerSheet extends StatefulWidget {
     required this.userPublicId,
     required this.speakerId,
     required this.thisDeviceId,
-    this.onDelegate,
   });
 
   @override
@@ -96,7 +91,6 @@ class _SpeakerSheetState extends State<SpeakerSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final onDelegate = widget.onDelegate;
     return SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -157,21 +151,6 @@ class _SpeakerSheetState extends State<SpeakerSheet> {
               },
             ),
           ),
-          if (onDelegate != null) ...[
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.people_outline),
-              title: const Text('Who can control it'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () async {
-                final devices = await _devices.catchError((Object _) => <UserDevice>[]);
-                final speaker = devices.where((d) => d.id == widget.speakerId).firstOrNull;
-                if (!context.mounted) return;
-                Navigator.of(context).pop();
-                onDelegate(speaker);
-              },
-            ),
-          ],
         ],
       ),
     );

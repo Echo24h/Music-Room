@@ -816,26 +816,6 @@ void main() {
       expect(find.byType(SpeakerSheet), findsNothing);
     });
 
-    testWidgets('"Who can control it": the host gives a friend control, on the device that plays',
-        (tester) async {
-      hostWithTwoDevices(speaker: 2);
-      await pumpPage(tester);
-      await openSheet(tester);
-
-      await tester.tap(find.text('Who can control it'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1)); // one sheet down, the other up
-      expect(find.text('Sarah'), findsOneWidget);
-
-      await tester.tap(find.byType(Switch));
-      await tester.pump();
-      await tester.pump();
-
-      // The laptop, which plays: not this phone.
-      expect(delegation.calls, contains('grant device-2 sarah e1'));
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
-    });
-
     testWidgets('a guest has no such button', (tester) async {
       withDevice();
       await pumpPage(tester);

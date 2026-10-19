@@ -14,7 +14,6 @@ import 'package:app/globals/app_router.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/device/data/device_source.dart';
 import 'package:app/features/device/presentation/stores/device_store.dart';
-import 'package:app/features/device/presentation/widgets/delegate_controls_sheet.dart';
 import 'package:app/features/device/presentation/widgets/speaker_sheet.dart';
 import 'package:app/features/event/data/event_audio_output.dart';
 import 'package:app/features/event/data/event_source.dart';
@@ -269,9 +268,9 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
 /// When the event starts, while it has not; when it ends, while it runs;
 /// that it is over, once it is. Ticks every minute so the countdown moves on.
 /// The host's "Where the music plays" button (subject V.2.2: a licence is
-/// specific to each device): which of their devices plays the sound, and from
-/// there, which friends may control it during this event. Shown once this
-/// device is registered, and not on an ended event.
+/// specific to each device): which of their devices plays the sound. Who may
+/// control it is in the event's settings. Shown once this device is
+/// registered, and not on an ended event.
 class _SpeakerButton extends StatelessWidget {
   final LiveEventStore store;
   final String eventPublicId;
@@ -303,17 +302,6 @@ class _SpeakerButton extends StatelessWidget {
             userPublicId: userPublicId,
             speakerId: store.playback.value.data?.speakerDeviceId,
             thisDeviceId: devices?.deviceId.value,
-            // On the speaker: the device a licence is checked against. This
-            // one until there is a speaker: the host's first play from here
-            // makes it one.
-            onDelegate: (speaker) => showDelegateControlsSheet(
-              context,
-              delegation: delegation,
-              social: context.read<SocialApi>(),
-              devicePublicId: speaker?.publicId ?? devicePublicId,
-              eventPublicId: eventPublicId,
-              userPublicId: userPublicId,
-            ),
           ),
         );
       },
