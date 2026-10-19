@@ -10,6 +10,9 @@ import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
+import 'package:app/core/widgets/danger_action_button.dart';
+import 'package:app/core/widgets/entity_badges.dart';
+import 'package:app/core/widgets/inline_loader.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
 import 'package:app/core/widgets/section_header.dart';
 import 'package:app/core/widgets/user_tile.dart';
@@ -275,15 +278,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
               : null,
         ),
         if (members == null)
-          _store.members.value.hasError
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('The invited people could not be loaded. Pull to retry.'),
-                )
-              : const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Center(child: CircularProgressIndicator()),
-                )
+          InlineLoader(hasError: _store.members.value.hasError)
         else
           for (final member in members)
             UserTile(
@@ -293,25 +288,20 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
               onTap: member.publicId == _userPublicId || member.publicId == null
                   ? null
                   : () => context.push(userPath(member.publicId!)),
-              trailing: Text(
-                switch (member.role) {
+              trailing: EntityBadge(
+                label: switch (member.role) {
                   'owner' => 'Host',
                   _ => 'Invited',
                 },
-                style: hint,
+                textStyle: hint,
               ),
             ),
-        if (_store.canEnd && event.status != 'ended') ...[
-          const SizedBox(height: 32),
-          Center(
-            child: TextButton.icon(
-              onPressed: busy ? null : () => _end(event.name),
-              style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-              icon: const Icon(Icons.stop_circle_outlined),
-              label: const Text('End event'),
-            ),
+        if (_store.canEnd && event.status != 'ended')
+          DangerActionButton(
+            icon: Icons.stop_circle_outlined,
+            label: 'End event',
+            onPressed: busy ? null : () => _end(event.name),
           ),
-        ],
       ],
     );
   }

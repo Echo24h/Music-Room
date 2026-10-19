@@ -9,6 +9,9 @@ import 'package:app/core/models/playlist/playlist_settings.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
+import 'package:app/core/widgets/danger_action_button.dart';
+import 'package:app/core/widgets/entity_badges.dart';
+import 'package:app/core/widgets/inline_loader.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
 import 'package:app/core/widgets/section_header.dart';
 import 'package:app/core/widgets/text_input_dialog.dart';
@@ -197,15 +200,7 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
               : null,
         ),
         if (members == null)
-          _store.members.value.hasError
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('The invited people could not be loaded. Pull to retry.'),
-                )
-              : const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Center(child: CircularProgressIndicator()),
-                )
+          InlineLoader(hasError: _store.members.value.hasError)
         else
           for (final member in members)
             UserTile(
@@ -215,25 +210,20 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
               onTap: member.publicId == _userPublicId
                   ? null
                   : () => context.push(userPath(member.publicId)),
-              trailing: Text(
-                switch (member.role) {
+              trailing: EntityBadge(
+                label: switch (member.role) {
                   PlaylistRole.owner => 'Owner',
                   _ => 'Invited',
                 },
-                style: hint,
+                textStyle: hint,
               ),
             ),
-        if (role.canDelete) ...[
-          const SizedBox(height: 32),
-          Center(
-            child: TextButton.icon(
-              onPressed: busy ? null : () => _delete(playlist.name),
-              style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Delete playlist'),
-            ),
+        if (role.canDelete)
+          DangerActionButton(
+            icon: Icons.delete_outline,
+            label: 'Delete playlist',
+            onPressed: busy ? null : () => _delete(playlist.name),
           ),
-        ],
       ],
     );
   }
