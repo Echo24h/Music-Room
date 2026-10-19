@@ -347,61 +347,71 @@ void main() {
     });
   });
 
-  group('who can control the music', () {
+  group('the music control, on the invited people', () {
+    // u-2 is invited and a friend; u-3 is invited, not a friend; Sarah is a
+    // friend, not invited.
     const sarah = FriendSummary(publicId: 'sarah', displayName: 'Sarah');
-    const bob = FriendSummary(publicId: 'u-2', displayName: 'Bob');
+    const u2 = FriendSummary(publicId: 'u-2', displayName: 'Name u-2');
 
-    testWidgets('the host switches a friend on, on the device that plays; the invited come first',
+    /// The switch on [name]'s row, if any.
+    Finder switchOf(String name) => find.descendant(
+          of: find.ancestor(of: find.text(name), matching: find.byType(ListTile)),
+          matching: find.byType(Switch),
+        );
+
+    testWidgets('a switch on each invited friend only; on, it gives control on the device that plays',
         (tester) async {
       musicControl(speaker: 2);
-      social.friendList = [sarah, bob];
-      await pumpPage(tester, [member('u-1', 'owner'), member('u-2', 'viewer')]);
+      social.friendList = [sarah, u2];
+      await pumpPage(tester, [member('u-1', 'owner'), member('u-2', 'viewer'), member('u-3', 'viewer')]);
 
-      expect(find.text('Who can control the music'), findsOneWidget);
       expect(find.textContaining('on Laptop, the device that plays it'), findsOneWidget);
-      // Bob is invited: first, above Sarah.
-      expect(tester.getTopLeft(find.text('Bob')).dy, lessThan(tester.getTopLeft(find.text('Sarah')).dy));
+      expect(switchOf('Name u-2'), findsOneWidget);
+      expect(switchOf('Name u-3'), findsNothing); // not a friend
+      expect(switchOf('Name u-1 (you)'), findsNothing);
+      expect(find.text('Sarah'), findsNothing); // not invited: invite her first
 
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Sarah'));
+      await tester.tap(switchOf('Name u-2'));
       await tester.pumpAndSettle();
 
-      expect(delegation.calls, contains('grant device-2 sarah e1'));
-      expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Sarah')).value, isTrue);
+      expect(delegation.calls, contains('grant device-2 u-2 e1'));
+      expect(tester.widget<Switch>(switchOf('Name u-2')).value, isTrue);
     });
 
     testWidgets('before the first play, the first friend switched on makes this device the speaker',
         (tester) async {
       musicControl();
-      social.friendList = [sarah, bob];
-      await pumpPage(tester, [member('u-1', 'owner')]);
+      social.friendList = [u2];
+      await pumpPage(tester, [member('u-1', 'owner'), member('u-2', 'viewer')]);
 
       expect(find.textContaining('makes Pixel, this device, the one that does'), findsOneWidget);
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Sarah'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Bob'));
+      await tester.tap(switchOf('Name u-2'));
       await tester.pumpAndSettle();
 
-      // The speaker first, once: without one the server lets only the host
-      // control, whatever the licence.
+      // The speaker first: without one the server lets only the host control,
+      // whatever the licence.
       expect(
         delegation.calls.where((c) => c.startsWith('speaker') || c.startsWith('grant')),
-        ['speaker e1 device-1', 'grant device-1 sarah e1', 'grant device-1 u-2 e1'],
+        ['speaker e1 device-1', 'grant device-1 u-2 e1'],
       );
     });
 
-    testWidgets('an invited person does not see it', (tester) async {
+    testWidgets('an invited person sees the people, with no switch', (tester) async {
       musicControl(speaker: 2);
+      social.friendList = [const FriendSummary(publicId: 'u-9', displayName: 'Name u-9')];
       await pumpPage(tester, [member('u-9', 'owner'), member('u-1', 'viewer')]);
 
-      expect(find.text('Who can control the music'), findsNothing);
+      expect(find.text('Name u-9'), findsOneWidget);
+      expect(find.byType(Switch), findsNothing);
     });
 
     testWidgets('nor anyone on an ended event', (tester) async {
       musicControl(speaker: 2);
+      social.friendList = [u2];
       api = FakeEventSettingsApi(home.event('e1', status: 'ended'));
-      await pumpPage(tester, [member('u-1', 'owner')]);
+      await pumpPage(tester, [member('u-1', 'owner'), member('u-2', 'viewer')]);
 
-      expect(find.text('Who can control the music'), findsNothing);
+      expect(find.byType(Switch), findsNothing);
     });
   });
 }

@@ -7,8 +7,8 @@ import 'package:app/core/sources/source_state.dart';
 import 'package:app/features/device/data/device_source.dart';
 import 'package:app/features/user/data/user_source.dart';
 
-/// One friend in "Who can control the music", and the licence that lets
-/// them control it on the event's speaker, if any.
+/// One of the host's friends, and the licence that lets them control the
+/// music on the event's speaker, if any.
 typedef EventDelegate = ({
   FriendSummary friend,
 
@@ -20,13 +20,12 @@ typedef EventDelegate = ({
   bool standing,
 });
 
-/// The event settings' "Who can control the music" (subject V.2.2): which of
-/// the host's friends may control the music during this event.
+/// The switches on the event settings' invited people (subject V.2.2): which
+/// of the host's friends may control the music during this event.
 ///
 /// The licence is on the event's speaker, the device that plays (the page
 /// works it out): the server checks a delegate against it, and moves the
 /// event's licences along when the host picks another (SetEventSpeaker).
-/// Friends in [invited] come first: the people at the event.
 ///
 /// Page-level, built with the section. [start] reports failure through
 /// [state]; [toggle] throws [AppError] and leaves [state] as it was, so the
@@ -37,7 +36,6 @@ class EventDelegatesStore {
   final String _devicePublicId;
   final String _eventPublicId;
   final String _userPublicId;
-  final Set<String> _invited;
 
   /// Run once before the first grant: with no speaker yet, it makes the
   /// device the licences name the speaker, without which the server lets
@@ -56,10 +54,8 @@ class EventDelegatesStore {
     this._devicePublicId,
     this._eventPublicId,
     this._userPublicId, {
-    Set<String> invited = const {},
     Future<void> Function()? beforeGrant,
-  })  : _invited = invited,
-        _beforeGrant = beforeGrant;
+  }) : _beforeGrant = beforeGrant;
 
   Future<void> start() => reload();
 
@@ -79,13 +75,8 @@ class EventDelegatesStore {
     try {
       final friends = await _social.friends(_userPublicId);
       final licenses = await _delegation.licenses(_devicePublicId);
-      // The invited ones first, each group in the server's order.
-      final ordered = [
-        ...friends.where((f) => _invited.contains(f.publicId)),
-        ...friends.where((f) => !_invited.contains(f.publicId)),
-      ];
       _set(ItemState.success([
-        for (final friend in ordered) _delegate(friend, licenses),
+        for (final friend in friends) _delegate(friend, licenses),
       ]));
     } on AppError catch (error) {
       _set(ItemState.error(error, state.value.data));

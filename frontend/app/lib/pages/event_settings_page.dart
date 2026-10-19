@@ -164,15 +164,22 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     );
   }
 
-  /// "Who can control the music" (subject V.2.2), for the host while the
-  /// event is on: null otherwise, and without what it needs (a registered
-  /// device, the delegation and playback APIs), as in tests that leave them
-  /// out.
-  Widget? _musicControl(EventSummary event, List<EventMember>? members) {
+  Widget _memberTile(EventMember member, Widget? control) => _MemberTile(
+        member: member,
+        me: member.publicId == _userPublicId,
+        control: control,
+        onOpen: member.publicId == null ? null : () => context.push(userPath(member.publicId!)),
+      );
+
+  /// The invited people with a music-control switch on each of the host's
+  /// friends (subject V.2.2), for the host while the event is on: null
+  /// otherwise, and without what it needs (a registered device, the
+  /// delegation and playback APIs), as in tests that leave them out.
+  Widget? _musicControl(EventSummary event, List<EventMember> members) {
     final delegation = context.read<DelegationApi?>();
     final live = context.read<LiveEventApi?>();
     final device = context.read<DeviceStore?>();
-    if (!_store.canManage || event.status == 'ended' || members == null ||
+    if (!_store.canManage || event.status == 'ended' ||
         delegation == null || live == null || device == null) {
       return null;
     }
@@ -183,7 +190,8 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
       eventPublicId: widget.publicId,
       userPublicId: _userPublicId,
       thisDeviceId: device.deviceId.value,
-      invited: {for (final m in members) if (m.publicId case final id?) id},
+      members: members,
+      tile: _memberTile,
     );
   }
 
@@ -296,14 +304,6 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
           const SizedBox(height: 4),
           Text('Only its host can change these.', style: hint),
         ],
-        // With the other permissions: who finds it, who votes, who controls
-        // the music.
-        if (_musicControl(event, members) case final section?) ...[
-          const SizedBox(height: 16),
-          Text('Who can control the music', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          section,
-        ],
         const SizedBox(height: 24),
         Row(
           children: [
@@ -331,14 +331,11 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
                   padding: EdgeInsets.all(16),
                   child: Center(child: CircularProgressIndicator()),
                 )
+        // The host's friends among them can be given the music's control.
+        else if (_musicControl(event, members) case final withControl?)
+          withControl
         else
-          for (final member in members)
-            _MemberTile(
-              member: member,
-              me: member.publicId == _userPublicId,
-              onOpen:
-                  member.publicId == null ? null : () => context.push(userPath(member.publicId!)),
-            ),
+          for (final member in members) _memberTile(member, null),
         if (_store.canEnd && event.status != 'ended') ...[
           const SizedBox(height: 32),
           Center(
@@ -364,29 +361,35 @@ String _errorMessage(AppError error) => switch (error) {
 
 /// One person in the event. As the subject does, two kinds only: the host,
 /// and the people invited; an admin says so.
+/// One of the event's people: their role on the right, or under their name
+/// when [control] (the host's music-control switch) takes the right.
 class _MemberTile extends StatelessWidget {
   final EventMember member;
   final bool me;
+  final Widget? control;
   final VoidCallback? onOpen;
 
-  const _MemberTile({required this.member, required this.me, required this.onOpen});
+  const _MemberTile({required this.member, required this.me, this.control, required this.onOpen});
 
   @override
   Widget build(BuildContext context) {
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final role = Text(
+      switch (member.role) {
+        'owner' => 'Host',
+        _ => 'Invited',
+      },
+      style: muted,
+    );
+    final control = this.control;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: UserAvatar(url: member.avatarUrl, name: member.displayName),
       title: Text(me ? '${member.displayName} (you)' : member.displayName,
           maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: control == null ? null : role,
       onTap: me ? null : onOpen,
-      trailing: Text(
-        switch (member.role) {
-          'owner' => 'Host',
-          _ => 'Invited',
-        },
-        style: muted,
-      ),
+      trailing: control ?? role,
     );
   }
 }

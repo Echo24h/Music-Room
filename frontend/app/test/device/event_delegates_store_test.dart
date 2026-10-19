@@ -38,16 +38,6 @@ void main() {
     expect(delegation.calls, ['licenses phone']);
   });
 
-  test("the event's invited people come first, each group in the server's order", () async {
-    store.stop();
-    social.friendList = [sarah, noah, const FriendSummary(publicId: 'mia', displayName: 'Mia')];
-    store = EventDelegatesStore(delegation, social, 'phone', 'e1', 'alex', invited: {'noah', 'mia'});
-
-    await store.start();
-
-    expect([for (final (id, _, _) in shown()) id], ['noah', 'mia', 'sarah']);
-  });
-
   test('beforeGrant runs once, before the first grant only', () async {
     store.stop();
     var ran = 0;
