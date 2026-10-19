@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/models/device/user_device.dart';
 import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
@@ -14,6 +15,7 @@ import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/device/data/device_source.dart';
 import 'package:app/features/device/presentation/stores/device_store.dart';
+import 'package:app/features/device/presentation/widgets/speaker_sheet.dart';
 import 'package:app/core/device/device_info.dart';
 import 'package:app/core/models/user/friend_summary.dart';
 import 'package:app/features/user/data/user_source.dart';
@@ -37,7 +39,7 @@ void main() {
   late SessionStore session;
 
   /// Provided only by the delegation tests: this device, once registered,
-  /// and the licence API behind the host's "Delegate controls" button.
+  /// and the licence API behind the host's "Where the music plays" button.
   DeviceStore? device;
   late FakeDelegationApi delegation;
 
@@ -752,7 +754,7 @@ void main() {
     expect(find.byTooltip('Play'), findsOneWidget);
   });
 
-  group('Delegate controls', () {
+  group('Where the music plays', () {
     void withDevice() {
       final store = DeviceStore(FakeDeviceApi(), session, () async => 'install-1', DeviceInfo.fallback())
         ..start();
@@ -762,32 +764,63 @@ void main() {
       device = store;
     }
 
-    testWidgets('the host gives a friend control for this event, on this device', (tester) async {
+    /// The host's two devices: this one (device-1, id 1, FakeDeviceApi's)
+    /// and a laptop. [speaker] is the event's.
+    void hostWithTwoDevices({required int speaker}) {
       withDevice();
+      delegation.devices = const [
+        UserDevice(id: 1, publicId: 'device-1', name: 'Pixel', platform: 'android'),
+        UserDevice(id: 2, publicId: 'device-2', name: 'Laptop', platform: 'desktop'),
+      ];
       api
         ..eventSummary = home.event('e1', status: 'live', host: true)
-        ..canControl = true;
-      await pumpPage(tester);
+        ..canControl = true
+        ..current = EventPlayback(
+          currentEntryId: 1,
+          track: track('Midnight City'),
+          isPaused: false,
+          position: const Duration(seconds: 10),
+          updatedAt: updatedAt,
+          speakerDeviceId: speaker,
+        );
+    }
 
+    Future<void> openSheet(WidgetTester tester) async {
       // pump, not pumpAndSettle: the song plays (see pumpPage).
-      await tester.tap(find.byTooltip('Delegate controls'));
+      await tester.tap(find.byTooltip('Where the music plays'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1)); // the sheet slides up
-      expect(find.text('Sarah'), findsOneWidget);
+    }
 
-      await tester.tap(find.byType(Switch));
-      await tester.pump();
-      await tester.pump();
+    testWidgets("the host's devices, the one that plays ticked; another one takes over",
+        (tester) async {
+      hostWithTwoDevices(speaker: 1);
+      await pumpPage(tester);
+      await openSheet(tester);
 
-      expect(delegation.calls, contains('grant device-1 sarah e1'));
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(find.text('Pixel (this device)'), findsOneWidget);
+      expect(find.text('Laptop'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.ancestor(of: find.text('Pixel (this device)'), matching: find.byType(ListTile)),
+          matching: find.byIcon(Icons.check),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Laptop'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1)); // the sheet slides down
+
+      expect(delegation.calls, contains('speaker e1 device-2'));
+      expect(find.byType(SpeakerSheet), findsNothing);
     });
 
     testWidgets('a guest has no such button', (tester) async {
       withDevice();
       await pumpPage(tester);
 
-      expect(find.byTooltip('Delegate controls'), findsNothing);
+      expect(find.byTooltip('Where the music plays'), findsNothing);
     });
   });
 }

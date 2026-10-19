@@ -620,6 +620,18 @@ var policies = map[string]Policy{
 				Permission: authz.PermDeviceView, Resolve: true, NotFound: true},
 		},
 	},
+	"/music_room.v1.DelegationService/SetEventSpeaker": {
+		CallerPublicIDField: "host_user_public_id",
+		Require: []Requirement{
+			{Type: authz.TypeEvent, IDField: "event_public_id",
+				Permission: authz.PermEventChangeSettings, Resolve: true},
+			// A device of the host's own: its owner is the one who may grant
+			// control of it, and the event's licences move onto it.
+			{Type: authz.TypeDevice, IDField: "device_public_id",
+				Permission: authz.PermDeviceGrantControl, Resolve: true},
+		},
+		Residual: "not on an ended event",
+	},
 }
 
 // allowedWithoutPolicy is the escape hatch, and it holds exactly one kind of

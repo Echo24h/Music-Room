@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:app/features/music/player/song_player.dart';
+import 'package:app/features/music/player/song_player_notices.dart';
 import 'package:app/globals/app_state.dart';
 import 'package:app/globals/app_router.dart';
 
@@ -178,6 +179,7 @@ class MyApp extends StatelessWidget {
         darkTheme: AppTheme.darkTheme(),
         themeMode: ThemeMode.system,
         routerConfig: router,
+        builder: (context, page) => SongPlayerNotices(child: page!),
       ),
     );
   }

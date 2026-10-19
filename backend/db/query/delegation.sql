@@ -92,3 +92,30 @@ RETURNING d.public_id AS device_public_id, g.public_id AS grantee_public_id;
 SELECT id
 FROM devices
 WHERE public_id = $1;
+
+-- Makes device_id the event's speaker, in place of any it had (SetEventSpeaker:
+-- the host picks the device that plays). Returns the one it replaces, 0 for
+-- none. Read in the FROM, before the row changes (a CTE read from RETURNING
+-- sees it after, and gives NULL); its row lock keeps two moves from both
+-- reading the same one, so each licence moves once.
+-- name: SetEventSpeaker :one
+UPDATE event_playback_states s
+SET speaker_device_id = sqlc.arg('device_id')
+FROM (
+    SELECT p.speaker_device_id FROM event_playback_states p
+    WHERE p.event_id = sqlc.arg('event_id')
+    FOR UPDATE
+) previous
+WHERE s.event_id = sqlc.arg('event_id')
+RETURNING COALESCE(previous.speaker_device_id, 0)::bigint AS previous_device_id;
+
+-- The live licences given on device_id for this one event: what moves with
+-- the event's speaker. Live as in ResolveDeviceControlLicense; standing grants
+-- (event_id NULL) are the device's own and stay on it.
+-- name: ListEventLicensesOnDevice :many
+SELECT * FROM device_control_licenses
+WHERE device_id = sqlc.arg('device_id')
+  AND event_id = sqlc.arg('event_id')
+  AND revoked_at IS NULL
+  AND (expires_at IS NULL OR expires_at > NOW())
+ORDER BY id;

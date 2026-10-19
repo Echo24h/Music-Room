@@ -10,6 +10,7 @@ import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/playlist/playlist_details.dart';
 import 'package:app/core/models/playlist/playlist_member.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
+import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
@@ -240,6 +241,8 @@ void main() {
     await tapPlusExpectingQuestion(tester, 'Harder');
     expect(find.text('Song already present in the playlist. Add it still?'), findsOneWidget);
     expect(api.calls.last, 'add 12');
+    // Not a delete's red: adding it again harms nothing.
+    expect(tester.widget<ConfirmDialog>(find.byType(ConfirmDialog)).isDestructive, isFalse);
 
     await tester.tap(find.text('Add it'));
     await tester.pumpAndSettle();

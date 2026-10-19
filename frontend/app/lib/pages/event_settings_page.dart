@@ -15,6 +15,9 @@ import 'package:app/core/widgets/danger_action_button.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
 import 'package:app/core/widgets/settings_members_section.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/device/data/device_source.dart';
+import 'package:app/features/device/presentation/stores/device_store.dart';
+import 'package:app/features/device/presentation/widgets/music_control_section.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/stores/event_settings_store.dart';
 import 'package:app/features/event/presentation/widgets/event_visibility_section.dart';
@@ -183,8 +186,9 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
     );
   }
 
-  /// Invited members and host list section.
-  Widget get _membersSection => SettingsMembersSection<EventMember>(
+  /// Invited members and host list section; for the host, a music-control
+  /// switch on each of their friends ([_musicControl]).
+  Widget _membersSection(EventSummary event) => SettingsMembersSection<EventMember>(
         members: _store.members.value.data,
         hasError: _store.members.value.hasError,
         currentUserId: _userPublicId,
@@ -194,7 +198,33 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
         avatarUrl: (m) => m.avatarUrl,
         publicId: (m) => m.publicId,
         roleLabel: (m) => m.role == 'owner' ? 'Host' : 'Invited',
+        list: _musicControl(event),
       );
+
+  /// The invited people with a music-control switch on each of the host's
+  /// friends (subject V.2.2), for the host while the event is on: null
+  /// otherwise, and without what it needs (a registered device, the
+  /// delegation and playback APIs), as in tests that leave them out.
+  Widget Function(List<EventMember>, Widget Function(EventMember, Widget?))? _musicControl(
+      EventSummary event) {
+    final delegation = context.read<DelegationApi?>();
+    final live = context.read<LiveEventApi?>();
+    final device = context.read<DeviceStore?>();
+    if (!_store.canManage || event.status == 'ended' ||
+        delegation == null || live == null || device == null) {
+      return null;
+    }
+    return (members, tile) => MusicControlSection(
+          delegation: delegation,
+          social: context.read<SocialApi>(),
+          live: live,
+          eventPublicId: widget.publicId,
+          userPublicId: _userPublicId,
+          thisDeviceId: device.deviceId.value,
+          members: members,
+          tile: tile,
+        );
+  }
 
   /// Destructive action button to end the event.
   Widget? _endButton(EventSummary event) {
@@ -221,7 +251,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
         const SizedBox(height: AppDimens.spacingM),
         _votingSection(event),
         const SizedBox(height: AppDimens.spacingL),
-        _membersSection,
+        _membersSection(event),
         if (endButton != null) endButton,
       ],
     );

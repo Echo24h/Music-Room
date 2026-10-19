@@ -4,7 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'package:app/core/device/device_info.dart';
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/models/device/user_device.dart';
+import 'package:app/core/models/event/event_playback.dart';
 import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
@@ -14,22 +17,46 @@ import 'package:app/core/theme/app_theme.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/device/data/device_source.dart';
+import 'package:app/features/device/presentation/stores/device_store.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/pages/event_settings_page.dart';
 
 import '../auth/fake_auth_api.dart';
+import '../device/fake_delegation_api.dart';
+import '../device/fake_device_api.dart';
 import '../home/fake_home_apis.dart' as home;
 import '../mocks/mock_flutter_secure_storage.dart';
 import '../user/fake_social_api.dart';
 import 'fake_event_settings_api.dart';
-import 'fake_live_event_api.dart' show FakePositionSource;
+import 'fake_live_event_api.dart' show FakeLiveEventApi, FakePositionSource;
 
 void main() {
   late FakeEventSettingsApi api;
   late FakeSocialApi social;
   late SessionStore session;
   late FakePositionSource positions;
+
+  /// "Who can control the music" needs these three; most tests leave them
+  /// out, and the section with them. [musicControl] provides them.
+  late FakeDelegationApi delegation;
+  late FakeLiveEventApi live;
+  DeviceStore? device;
+
+  /// This device (FakeDeviceApi's device-1, id 1, the Pixel) and a laptop;
+  /// the event plays on [speaker], or has no speaker yet.
+  void musicControl({int? speaker}) {
+    final store = DeviceStore(FakeDeviceApi(), session, () async => 'install-1', DeviceInfo.fallback())
+      ..start();
+    addTearDown(store.stop);
+    device = store;
+    delegation.devices = const [
+      UserDevice(id: 1, publicId: 'device-1', name: 'Pixel', platform: 'android'),
+      UserDevice(id: 2, publicId: 'device-2', name: 'Laptop', platform: 'desktop'),
+    ];
+    live.current = EventPlayback.idle(DateTime(2026, 10, 3, 21), speakerDeviceId: speaker);
+  }
 
   // The signed-in user is u-1 (FakeAuthApi). The host is the owner.
   EventMember member(String id, String role) =>
@@ -53,6 +80,9 @@ void main() {
     api = FakeEventSettingsApi(home.event('e1'));
     social = FakeSocialApi();
     positions = FakePositionSource();
+    delegation = FakeDelegationApi();
+    live = FakeLiveEventApi();
+    device = null;
   });
 
   Future<void> pumpPage(WidgetTester tester, List<EventMember> people) async {
@@ -86,6 +116,11 @@ void main() {
         Provider<EventInfoApi>.value(value: api),
         Provider<EventSettingsApi>.value(value: api),
         Provider<SocialApi>.value(value: social),
+        if (device case final device?) ...[
+          Provider<DeviceStore>.value(value: device),
+          Provider<DelegationApi>.value(value: delegation),
+          Provider<LiveEventApi>.value(value: live),
+        ],
       ],
       child: MaterialApp.router(theme: AppTheme.lightTheme(), routerConfig: router),
     ));
@@ -309,6 +344,74 @@ void main() {
       await tester.tap(find.text('Place & time'));
       await tester.pumpAndSettle();
       expect(find.text('Latitude'), findsNothing);
+    });
+  });
+
+  group('the music control, on the invited people', () {
+    // u-2 is invited and a friend; u-3 is invited, not a friend; Sarah is a
+    // friend, not invited.
+    const sarah = FriendSummary(publicId: 'sarah', displayName: 'Sarah');
+    const u2 = FriendSummary(publicId: 'u-2', displayName: 'Name u-2');
+
+    /// The switch on [name]'s row, if any.
+    Finder switchOf(String name) => find.descendant(
+          of: find.ancestor(of: find.text(name), matching: find.byType(ListTile)),
+          matching: find.byType(Switch),
+        );
+
+    testWidgets('a switch on each invited friend only; on, it gives control on the device that plays',
+        (tester) async {
+      musicControl(speaker: 2);
+      social.friendList = [sarah, u2];
+      await pumpPage(tester, [member('u-1', 'owner'), member('u-2', 'viewer'), member('u-3', 'viewer')]);
+
+      expect(find.textContaining('on Laptop, the device that plays it'), findsOneWidget);
+      expect(switchOf('Name u-2'), findsOneWidget);
+      expect(switchOf('Name u-3'), findsNothing); // not a friend
+      expect(switchOf('Name u-1 (you)'), findsNothing);
+      expect(find.text('Sarah'), findsNothing); // not invited: invite her first
+
+      await tester.tap(switchOf('Name u-2'));
+      await tester.pumpAndSettle();
+
+      expect(delegation.calls, contains('grant device-2 u-2 e1'));
+      expect(tester.widget<Switch>(switchOf('Name u-2')).value, isTrue);
+    });
+
+    testWidgets('before the first play, the first friend switched on makes this device the speaker',
+        (tester) async {
+      musicControl();
+      social.friendList = [u2];
+      await pumpPage(tester, [member('u-1', 'owner'), member('u-2', 'viewer')]);
+
+      expect(find.textContaining('makes Pixel, this device, the one that does'), findsOneWidget);
+      await tester.tap(switchOf('Name u-2'));
+      await tester.pumpAndSettle();
+
+      // The speaker first: without one the server lets only the host control,
+      // whatever the licence.
+      expect(
+        delegation.calls.where((c) => c.startsWith('speaker') || c.startsWith('grant')),
+        ['speaker e1 device-1', 'grant device-1 u-2 e1'],
+      );
+    });
+
+    testWidgets('an invited person sees the people, with no switch', (tester) async {
+      musicControl(speaker: 2);
+      social.friendList = [const FriendSummary(publicId: 'u-9', displayName: 'Name u-9')];
+      await pumpPage(tester, [member('u-9', 'owner'), member('u-1', 'viewer')]);
+
+      expect(find.text('Name u-9'), findsOneWidget);
+      expect(find.byType(Switch), findsNothing);
+    });
+
+    testWidgets('nor anyone on an ended event', (tester) async {
+      musicControl(speaker: 2);
+      social.friendList = [u2];
+      api = FakeEventSettingsApi(home.event('e1', status: 'ended'));
+      await pumpPage(tester, [member('u-1', 'owner'), member('u-2', 'viewer')]);
+
+      expect(find.byType(Switch), findsNothing);
     });
   });
 }

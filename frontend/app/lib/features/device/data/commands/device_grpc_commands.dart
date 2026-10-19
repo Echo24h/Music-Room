@@ -50,3 +50,21 @@ class RevokeDeviceControlCommand extends RpcCallCommand<RevokeDeviceControlReque
   ) =>
       client.revokeDeviceControl(request);
 }
+
+class ListMyDevicesCommand
+    extends RpcCallCommand<ListMyDevicesRequest, ListMyDevicesResponse, DelegationServiceClient> {
+  const ListMyDevicesCommand(super.request);
+
+  @override
+  Future<ListMyDevicesResponse> execute(DelegationServiceClient client, ListMyDevicesRequest request) =>
+      client.listMyDevices(request);
+}
+
+class SetEventSpeakerCommand
+    extends RpcCallCommand<SetEventSpeakerRequest, SetEventSpeakerResponse, DelegationServiceClient> {
+  const SetEventSpeakerCommand(super.request);
+
+  @override
+  Future<SetEventSpeakerResponse> execute(DelegationServiceClient client, SetEventSpeakerRequest request) =>
+      client.setEventSpeaker(request);
+}

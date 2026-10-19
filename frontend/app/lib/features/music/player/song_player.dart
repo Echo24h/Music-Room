@@ -45,6 +45,12 @@ class SongPlayer extends ChangeNotifier {
   /// is on: edits reach the queue, and losing access stops the music.
   LiveStream<PlaylistSongs>? _live;
 
+  final _lostAccess = StreamController<void>.broadcast();
+
+  /// The music stopped because the user may no longer see its playlist (made
+  /// private, deleted), maybe from another page: SongPlayerNotices says so.
+  Stream<void> get lostAccess => _lostAccess.stream;
+
   /// The song loaded, playing or paused; null before the first one. Kept
   /// apart from [_queue]: removed from the playlist, it still plays to its end.
   EventTrack? _current;
@@ -96,7 +102,10 @@ class SongPlayer extends ChangeNotifier {
         // A dropped connection keeps the queue as it is, and LiveStream opens
         // it again; NotFound means the user may no longer see the playlist.
         onError: (error) {
-          if (error is NotFoundError) drop(source);
+          if (error is NotFoundError && source == _source) {
+            _lostAccess.add(null);
+            drop(source);
+          }
         },
       );
       unawaited(_live!.start());
@@ -215,6 +224,7 @@ class SongPlayer extends ChangeNotifier {
   void dispose() {
     _live?.stop();
     _state.cancel();
+    _lostAccess.close();
     _player.dispose();
     super.dispose();
   }

@@ -215,6 +215,9 @@ services:
         OAUTH_GOOGLE_CLIENT_ID: ${APP_OAUTH_GOOGLE_CLIENT_ID:-}
     image: music-room-phone
     container_name: music-room-phone
+    # Its name, as a computer's: the app names the device after it ("Where
+    # the music plays"). A container is otherwise named by a random id.
+    hostname: phone-1
     profiles: ["phone"]
     # A container runs in UTC; a real phone shows its own zone. The demo is
     # shown at 42: Paris time, so times read as on the evaluator's phone.
@@ -223,8 +226,12 @@ services:
       TZ: ${PHONE_TZ:-Europe/Paris}
     # No photos on a virtual phone: this folder is its Pictures, for the
     # profile picture's "Choose from library". Drop your own in it; read-only.
+    # The keyring is the phone's memory: the install's device id and the
+    # session token live there, so a rebuild (make) is an app update, not a
+    # new phone; make fclean wipes it, as a factory reset.
     volumes:
       - ./frontend/phone/pictures:/root/Pictures:ro
+      - phone_keyring:/root/.local/share/keyrings
     ports:
       - "6080:6080"
       - "6090:6090" # its sound (frontend/phone/sound.js)
@@ -233,7 +240,11 @@ services:
   phone-2:
     <<: *phone
     container_name: music-room-phone-2
+    hostname: phone-2
     profiles: ["phone2"]
+    volumes:
+      - ./frontend/phone/pictures:/root/Pictures:ro
+      - phone2_keyring:/root/.local/share/keyrings
     ports:
       - "6081:6080"
       - "6091:6090"
@@ -268,6 +279,9 @@ services:
 
 volumes:
   postgres_data:
+  # Each phone's keyring (see the phone service).
+  phone_keyring:
+  phone2_keyring:
   redis_data:
   image_data:
   # OpenFGA keeps its store and tuples in its own Postgres, deliberately separate

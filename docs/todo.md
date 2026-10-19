@@ -3,21 +3,13 @@
 Gap list against the subject (`en.subject.pdf`), checked against the code. Done items are
 removed (see git history).
 
-## Housekeeping
-
-Quick, no design needed.
-
-- [ ] **Unused packages**: `frontend/packages/chihuahua` (not in the app's `pubspec.yaml`, never
-  imported) and `frontend/packages/protoc-gen-commands` (called by no Makefile target or
-  `buf.gen*.yaml`). §5 shipped without them: delete them, or keep them — team decision.
-
 ## 4. Control Delegation — the event player
 
 Scope: the shared player exists only inside an event. Local playlist playback (`SongPlayer`,
 mini player bar) is client-only and out of the delegation model. The server holds the playback
 state, one app (the speaker) plays the sound, every other app is a remote.
 
-Decisions: **D1** one speaker device per event, set when the host first presses play ·
+Decisions: **D1** one speaker device per event, set when the host first presses play, then chosen by the host (`SetEventSpeaker`, the event's licences follow it) ·
 **D2** Previous = `SEEK` to 0 · **D3** the radio starts only when the host presses play ·
 **D4** `SetEventPlayback` gets an `action` (`PAUSE` / `RESUME` / `SEEK`) · **D5** a licence is
 all or nothing · **D6** delegates see the player move through `WatchEvent` (§5, done) ·
@@ -40,6 +32,11 @@ sound. `tests/control_delegation` and the event player tests cover it.
   `showDelegateControlsSheet`). The top-bar Delegation button and its empty page are gone.
 
 Optional, not needed by the subject:
+
+- [ ] **A delegate who leaves the event keeps their licence**: the app only offers control to the
+  host's friends among the invited people (event settings), but the server does not take a
+  licence back when its grantee leaves or is removed from the event. Revoke the event's licences
+  of a member on the way out.
 
 - [ ] **Move `canControlPlayback` to OpenFGA** (still SQL): `Check` `event#control_playback`, else
   the speaker device's `can_skip` (Next) / `can_play_pause` / `can_seek`, with `current_time` +

@@ -19,6 +19,11 @@ class SettingsMembersSection<T> extends StatelessWidget {
   final String? Function(T member) publicId;
   final String Function(T member) roleLabel;
 
+  /// Draws the list itself when given, from [members] and the section's own
+  /// row ([tile], with a control on the right and the role under the name
+  /// when there is one): the event's music-control switches.
+  final Widget Function(List<T> members, Widget Function(T member, Widget? control) tile)? list;
+
   const SettingsMembersSection({
     super.key,
     required this.members,
@@ -30,7 +35,22 @@ class SettingsMembersSection<T> extends StatelessWidget {
     required this.avatarUrl,
     required this.publicId,
     required this.roleLabel,
+    this.list,
   });
+
+  Widget _tile(BuildContext context, T member, Widget? control) {
+    final theme = Theme.of(context);
+    final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final me = publicId(member) == currentUserId;
+    return UserTile(
+      contentPadding: EdgeInsets.zero,
+      avatarUrl: avatarUrl(member),
+      name: me ? '${displayName(member)} (you)' : displayName(member),
+      subtitle: control == null ? null : roleLabel(member),
+      onTap: me || publicId(member) == null ? null : () => context.push(userPath(publicId(member)!)),
+      trailing: control ?? EntityBadge(label: roleLabel(member), textStyle: hint),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,22 +75,10 @@ class SettingsMembersSection<T> extends StatelessWidget {
         ),
         if (members == null)
           InlineLoader(hasError: hasError)
+        else if (list case final list?)
+          list(members, (member, control) => _tile(context, member, control))
         else
-          for (final member in members)
-            UserTile(
-              contentPadding: EdgeInsets.zero,
-              avatarUrl: avatarUrl(member),
-              name: publicId(member) == currentUserId
-                  ? '${displayName(member)} (you)'
-                  : displayName(member),
-              onTap: publicId(member) == currentUserId || publicId(member) == null
-                  ? null
-                  : () => context.push(userPath(publicId(member)!)),
-              trailing: EntityBadge(
-                label: roleLabel(member),
-                textStyle: hint,
-              ),
-            ),
+          for (final member in members) _tile(context, member, null),
       ],
     );
   }

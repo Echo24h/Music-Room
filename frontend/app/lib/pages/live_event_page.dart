@@ -16,7 +16,7 @@ import 'package:app/globals/app_router.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/device/data/device_source.dart';
 import 'package:app/features/device/presentation/stores/device_store.dart';
-import 'package:app/features/device/presentation/widgets/delegate_controls_sheet.dart';
+import 'package:app/features/device/presentation/widgets/speaker_sheet.dart';
 import 'package:app/features/event/data/event_audio_output.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/live_event_error_messages.dart';
@@ -193,7 +193,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           builder: (context, state, _) => Text(state.data?.name ?? 'Live event'),
         ),
         actions: [
-          _DelegateButton(store: _store, eventPublicId: widget.publicId),
+          _SpeakerButton(store: _store, eventPublicId: widget.publicId),
           IconButton(
             tooltip: 'Event settings',
             icon: const Icon(Icons.tune),
@@ -297,19 +297,20 @@ class _LiveEventHeader extends StatelessWidget {
 
 /// When the event starts, while it has not; when it ends, while it runs;
 /// that it is over, once it is. Ticks every minute so the countdown moves on.
-/// The host's "Delegate controls" button (subject V.2.2): which friends may
-/// control the music on this device during this event. Shown once this
-/// device is registered, since the licence names it, and not on an ended
-/// event.
-class _DelegateButton extends StatelessWidget {
+/// The host's "Where the music plays" button (subject V.2.2: a licence is
+/// specific to each device): which of their devices plays the sound. Who may
+/// control it is in the event's settings. Shown once this device is
+/// registered, and not on an ended event.
+class _SpeakerButton extends StatelessWidget {
   final LiveEventStore store;
   final String eventPublicId;
 
-  const _DelegateButton({required this.store, required this.eventPublicId});
+  const _SpeakerButton({required this.store, required this.eventPublicId});
 
   @override
   Widget build(BuildContext context) {
-    final device = context.read<DeviceStore?>()?.devicePublicId ?? ValueNotifier(null);
+    final devices = context.read<DeviceStore?>();
+    final device = devices?.devicePublicId ?? ValueNotifier(null);
     return ListenableBuilder(
       listenable: Listenable.merge([store.event, device]),
       builder: (context, _) {
@@ -319,16 +320,18 @@ class _DelegateButton extends StatelessWidget {
             devicePublicId == null) {
           return const SizedBox.shrink();
         }
+        final userPublicId = (context.read<SessionStore>().state.value as SignedIn).user.publicId;
+        final delegation = context.read<DelegationApi>();
         return IconButton(
-          tooltip: 'Delegate controls',
-          icon: const Icon(Icons.devices_rounded),
-          onPressed: () => showDelegateControlsSheet(
+          tooltip: 'Where the music plays',
+          icon: const Icon(Icons.speaker_group_outlined),
+          onPressed: () => showSpeakerSheet(
             context,
-            delegation: context.read<DelegationApi>(),
-            social: context.read<SocialApi>(),
-            devicePublicId: devicePublicId,
+            delegation: delegation,
             eventPublicId: eventPublicId,
-            userPublicId: (context.read<SessionStore>().state.value as SignedIn).user.publicId,
+            userPublicId: userPublicId,
+            speakerId: store.playback.value.data?.speakerDeviceId,
+            thisDeviceId: devices?.deviceId.value,
           ),
         );
       },

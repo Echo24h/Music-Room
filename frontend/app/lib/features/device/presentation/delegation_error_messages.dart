@@ -16,3 +16,15 @@ String delegationErrorMessage(AppError error) {
     _ => 'Something went wrong. Please try again.',
   };
 }
+
+/// User-facing text for a speaker that could not be picked, or devices that
+/// could not be listed.
+String speakerErrorMessage(AppError error) {
+  return switch (error) {
+    // SetEventSpeaker refuses an ended event.
+    PreconditionFailedError() => 'The event has ended.',
+    NotFoundError() || UnauthorizedError() => 'Only the host can pick, among their own devices.',
+    NetworkError() => 'Cannot reach the server. Check your connection.',
+    _ => 'Something went wrong. Please try again.',
+  };
+}

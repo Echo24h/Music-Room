@@ -383,7 +383,8 @@ WHERE event_id = sqlc.arg('event_id')
 RETURNING *;
 
 -- Makes device_id the event's speaker if it has none yet (docs/todo.md §4, D1):
--- the device of the host's first play keeps it, so a delegate's licence on it
+-- the device of the host's first play keeps it until the host picks another
+-- (SetEventSpeaker, which moves the licences along), so a delegate's licence on it
 -- keeps meaning something when the host presses play from another device.
 -- The IS NULL test makes it one statement with no read-then-write race.
 -- name: ClaimEventSpeaker :exec

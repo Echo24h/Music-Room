@@ -2,6 +2,7 @@ package delegation
 
 import (
 	"context"
+	"errors"
 
 	sqlc "example.com/music-app/db/sqlc"
 	"example.com/music-app/internal/authz"
@@ -87,43 +88,46 @@ func (r *Repository) Grant(ctx context.Context, params sqlc.GrantDeviceControlPa
 		func(ctx context.Context, tx pgx.Tx) (sqlc.DeviceControlLicense, []authz.Change, error) {
 			queries := sqlc.New(tx)
 
-			device, err := queries.GetDeviceByID(ctx, params.DeviceID)
-			if err != nil {
-				return sqlc.DeviceControlLicense{}, nil, err
-			}
-			granteePublicID, err := queries.GetUserPublicID(ctx, params.GranteeUserID)
-			if err != nil {
-				return sqlc.DeviceControlLicense{}, nil, err
-			}
-
 			license, err := queries.GrantDeviceControl(ctx, params)
 			if err != nil {
 				return sqlc.DeviceControlLicense{}, nil, err
 			}
-
-			grant := authz.ControlGrant{
-				PlayPause:  license.CanPlayPause,
-				Skip:       license.CanSkip,
-				Seek:       license.CanSeek,
-				ChangeSong: license.CanChangeSong,
-				SetVolume:  license.CanSetVolume,
+			change, err := grantChange(ctx, queries, license)
+			if err != nil {
+				return sqlc.DeviceControlLicense{}, nil, err
 			}
-			if license.ExpiresAt.Valid {
-				grant.ExpiresAt = license.ExpiresAt.Time
-			}
-			if license.EventID.Valid {
-				event, err := queries.GetEventByID(ctx, license.EventID.Int64)
-				if err != nil {
-					return sqlc.DeviceControlLicense{}, nil, err
-				}
-				grant.EventPublicID = event.PublicID.String()
-			}
-
-			change := authz.GrantDeviceControl(
-				device.PublicID.String(), granteePublicID.String(), grant,
-			)
 			return license, []authz.Change{change}, nil
 		})
+}
+
+// grantChange is [license]'s tuples, built from the row as Grant explains.
+func grantChange(ctx context.Context, queries *sqlc.Queries, license sqlc.DeviceControlLicense) (authz.Change, error) {
+	device, err := queries.GetDeviceByID(ctx, license.DeviceID)
+	if err != nil {
+		return authz.Change{}, err
+	}
+	granteePublicID, err := queries.GetUserPublicID(ctx, license.GranteeUserID)
+	if err != nil {
+		return authz.Change{}, err
+	}
+	grant := authz.ControlGrant{
+		PlayPause:  license.CanPlayPause,
+		Skip:       license.CanSkip,
+		Seek:       license.CanSeek,
+		ChangeSong: license.CanChangeSong,
+		SetVolume:  license.CanSetVolume,
+	}
+	if license.ExpiresAt.Valid {
+		grant.ExpiresAt = license.ExpiresAt.Time
+	}
+	if license.EventID.Valid {
+		event, err := queries.GetEventByID(ctx, license.EventID.Int64)
+		if err != nil {
+			return authz.Change{}, err
+		}
+		grant.EventPublicID = event.PublicID.String()
+	}
+	return authz.GrantDeviceControl(device.PublicID.String(), granteePublicID.String(), grant), nil
 }
 
 // Revoke stamps revoked_at and deletes all five grant tuples.
@@ -141,19 +145,93 @@ func (r *Repository) Revoke(ctx context.Context, params sqlc.RevokeDeviceControl
 			if err != nil {
 				return sqlc.DeviceControlLicense{}, nil, err
 			}
-
-			device, err := queries.GetDeviceByID(ctx, license.DeviceID)
+			change, err := revokeChange(ctx, queries, license)
 			if err != nil {
 				return sqlc.DeviceControlLicense{}, nil, err
 			}
-			granteePublicID, err := queries.GetUserPublicID(ctx, license.GranteeUserID)
-			if err != nil {
-				return sqlc.DeviceControlLicense{}, nil, err
-			}
-
-			change := authz.RevokeDeviceControl(
-				device.PublicID.String(), granteePublicID.String(), authz.OriginRevokeControl,
-			)
 			return license, []authz.Change{change}, nil
 		})
+}
+
+// revokeChange deletes [license]'s tuples: all five, as Revoke explains.
+func revokeChange(ctx context.Context, queries *sqlc.Queries, license sqlc.DeviceControlLicense) (authz.Change, error) {
+	device, err := queries.GetDeviceByID(ctx, license.DeviceID)
+	if err != nil {
+		return authz.Change{}, err
+	}
+	granteePublicID, err := queries.GetUserPublicID(ctx, license.GranteeUserID)
+	if err != nil {
+		return authz.Change{}, err
+	}
+	return authz.RevokeDeviceControl(
+		device.PublicID.String(), granteePublicID.String(), authz.OriginRevokeControl,
+	), nil
+}
+
+// SetEventSpeaker makes deviceID the event's speaker, and moves the event's
+// licences from the speaker it replaces: each one is revoked there and given
+// again on deviceID, unless the friend already controls deviceID for this
+// event (an event licence, or a standing one). One transaction, so the
+// speaker and its licences never disagree.
+//
+// Revoking deletes all five of the friend's tuples on the old device, a
+// standing grant's too, as RevokeDeviceControl does: the row of a standing
+// grant stays, and so does ResolveDeviceControlLicense's answer from it.
+func (r *Repository) SetEventSpeaker(ctx context.Context, eventID, deviceID, hostID int64) error {
+	_, err := outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (struct{}, []authz.Change, error) {
+			queries := sqlc.New(tx)
+
+			previous, err := queries.SetEventSpeaker(ctx, sqlc.SetEventSpeakerParams{
+				EventID: eventID, DeviceID: pgtype.Int8{Int64: deviceID, Valid: true},
+			})
+			if err != nil || previous == 0 || previous == deviceID {
+				return struct{}{}, nil, err
+			}
+			licenses, err := queries.ListEventLicensesOnDevice(ctx, sqlc.ListEventLicensesOnDeviceParams{
+				DeviceID: previous, EventID: pgtype.Int8{Int64: eventID, Valid: true},
+			})
+			if err != nil {
+				return struct{}{}, nil, err
+			}
+			var changes []authz.Change
+			for _, license := range licenses {
+				revoked, err := queries.RevokeDeviceControl(ctx, sqlc.RevokeDeviceControlParams{
+					ID: license.ID, DeviceID: previous, RevokerUserID: license.GrantedByID,
+				})
+				if err != nil {
+					return struct{}{}, nil, err
+				}
+				change, err := revokeChange(ctx, queries, revoked)
+				if err != nil {
+					return struct{}{}, nil, err
+				}
+				changes = append(changes, change)
+
+				_, err = queries.ResolveDeviceControlLicense(ctx, sqlc.ResolveDeviceControlLicenseParams{
+					DeviceID: deviceID, GranteeUserID: license.GranteeUserID,
+					EventID: pgtype.Int8{Int64: eventID, Valid: true},
+				})
+				if err == nil {
+					continue // already in control of the new speaker.
+				}
+				if !errors.Is(err, pgx.ErrNoRows) {
+					return struct{}{}, nil, err
+				}
+				moved, err := queries.GrantDeviceControl(ctx, sqlc.GrantDeviceControlParams{
+					DeviceID: deviceID, GranteeUserID: license.GranteeUserID,
+					GrantedByID: hostID, EventID: eventID,
+				})
+				if err != nil {
+					return struct{}{}, nil, err
+				}
+				change, err = grantChange(ctx, queries, moved)
+				if err != nil {
+					return struct{}{}, nil, err
+				}
+				changes = append(changes, change)
+			}
+			return struct{}{}, changes, nil
+		})
+	return err
 }

@@ -7,8 +7,8 @@ import 'package:app/core/sources/source_state.dart';
 import 'package:app/features/device/data/device_source.dart';
 import 'package:app/features/user/data/user_source.dart';
 
-/// One friend in the "Delegate controls" sheet, and the licence that lets
-/// them control the music on this device, if any.
+/// One of the host's friends, and the licence that lets them control the
+/// music on the event's speaker, if any.
 typedef EventDelegate = ({
   FriendSummary friend,
 
@@ -20,14 +20,14 @@ typedef EventDelegate = ({
   bool standing,
 });
 
-/// The event player's "Delegate controls" sheet (subject V.2.2): which of the
-/// host's friends may control the music on this device during this event.
+/// The switches on the event settings' invited people (subject V.2.2): which
+/// of the host's friends may control the music during this event.
 ///
-/// The licence is on this device, the one the host plays from: the server
-/// checks a delegate against the event's speaker, which is the device of the
-/// host's first play.
+/// The licence is on the event's speaker, the device that plays (the page
+/// works it out): the server checks a delegate against it, and moves the
+/// event's licences along when the host picks another (SetEventSpeaker).
 ///
-/// Page-level, built when the sheet opens. [start] reports failure through
+/// Page-level, built with the section. [start] reports failure through
 /// [state]; [toggle] throws [AppError] and leaves [state] as it was, so the
 /// sheet shows the error where the host tapped.
 class EventDelegatesStore {
@@ -36,6 +36,12 @@ class EventDelegatesStore {
   final String _devicePublicId;
   final String _eventPublicId;
   final String _userPublicId;
+
+  /// Run once before the first grant: with no speaker yet, it makes the
+  /// device the licences name the speaker, without which the server lets
+  /// only the host control (SetEventSpeaker). Null once run, or when there is
+  /// a speaker.
+  Future<void> Function()? _beforeGrant;
 
   final ValueNotifier<ItemState<List<EventDelegate>>> state = ValueNotifier(ItemState.initial());
 
@@ -47,8 +53,9 @@ class EventDelegatesStore {
     this._social,
     this._devicePublicId,
     this._eventPublicId,
-    this._userPublicId,
-  );
+    this._userPublicId, {
+    Future<void> Function()? beforeGrant,
+  }) : _beforeGrant = beforeGrant;
 
   Future<void> start() => reload();
 
@@ -79,7 +86,7 @@ class EventDelegatesStore {
   EventDelegate _delegate(FriendSummary friend, List<ControlLicense> licenses) {
     final theirs = licenses.where((l) => l.granteePublicId == friend.publicId);
     // This event's licence first: switching off takes back the narrowest
-    // one, the kind this sheet gives.
+    // one, the kind this section gives.
     final license = theirs.where((l) => l.eventPublicId == _eventPublicId).firstOrNull ??
         theirs.where((l) => l.eventPublicId == null).firstOrNull;
     return (
@@ -95,6 +102,10 @@ class EventDelegatesStore {
   Future<void> toggle(EventDelegate delegate) async {
     final licenseId = delegate.licenseId;
     if (licenseId == null) {
+      if (_beforeGrant case final before?) {
+        await before();
+        _beforeGrant = null;
+      }
       await _delegation.grant(_devicePublicId, delegate.friend.publicId, _eventPublicId);
     } else {
       await _delegation.revoke(_devicePublicId, licenseId);

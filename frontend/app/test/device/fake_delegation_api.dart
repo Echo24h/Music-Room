@@ -1,12 +1,16 @@
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/device/control_license.dart';
+import 'package:app/core/models/device/user_device.dart';
 import 'package:app/features/device/data/device_source.dart';
 
 /// In-memory [DelegationApi] keeping the server's rules: one live licence per
 /// friend, device and event (ConflictError), and revoking a licence that is
-/// gone is NotFoundError. [failure] makes the next call throw.
+/// gone is NotFoundError. [failure] makes the next call throw. The host's
+/// [devices], and [speakers] per event, as setSpeaker leaves them.
 class FakeDelegationApi implements DelegationApi {
   final Map<String, List<ControlLicense>> byDevice = {};
+  List<UserDevice> devices = const [];
+  final Map<String, String> speakers = {};
   final List<String> calls = [];
   int _nextId = 1;
   AppError? failure;
@@ -28,6 +32,20 @@ class FakeDelegationApi implements DelegationApi {
     );
     byDevice.putIfAbsent(devicePublicId, () => []).add(license);
     return license;
+  }
+
+  @override
+  Future<List<UserDevice>> myDevices(String userPublicId) async {
+    calls.add('devices $userPublicId');
+    _fail();
+    return List.of(devices);
+  }
+
+  @override
+  Future<void> setSpeaker(String eventPublicId, String devicePublicId) async {
+    calls.add('speaker $eventPublicId $devicePublicId');
+    _fail();
+    speakers[eventPublicId] = devicePublicId;
   }
 
   @override

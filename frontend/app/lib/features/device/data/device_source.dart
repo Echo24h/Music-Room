@@ -1,6 +1,7 @@
 import 'package:app/core/device/device_info.dart';
 import 'package:app/core/mapping/delegation.mapping.dart';
 import 'package:app/core/models/device/control_license.dart';
+import 'package:app/core/models/device/user_device.dart';
 import 'package:app/core/network/app_network.dart';
 import 'package:app/core/sources/grpc_source.dart';
 import 'package:app/features/device/data/commands/device_grpc_commands.dart';
@@ -20,10 +21,17 @@ abstract interface class DeviceApi {
   );
 }
 
-/// The licence half (subject V.2.2): who may control the music on one of the
-/// user's devices. Owner only, on the server; the event player's "Delegate
-/// controls" sheet is the one caller.
+/// The licence half (subject V.2.2): which of the host's devices plays an
+/// event's music, and who may control the music on it. Owner only, on the
+/// server.
 abstract interface class DelegationApi {
+  /// [userPublicId]'s devices: the user's own only.
+  Future<List<UserDevice>> myDevices(String userPublicId);
+
+  /// Makes [devicePublicId], one of the host's devices, the one that plays
+  /// [eventPublicId]'s music. The event's licences move to it.
+  Future<void> setSpeaker(String eventPublicId, String devicePublicId);
+
   /// The live licences on [devicePublicId], standing and per event.
   Future<List<ControlLicense>> licenses(String devicePublicId);
 
@@ -65,6 +73,19 @@ class DeviceGrpcSource extends GrpcSource<void, DelegationServiceClient>
       appVersion: device.appVersion,
     ))(client);
     return (id: response.device.id.toInt(), publicId: response.device.publicId);
+  }
+
+  @override
+  Future<List<UserDevice>> myDevices(String userPublicId) async {
+    final response = await ListMyDevicesCommand(ListMyDevicesRequest(userPublicId: userPublicId))(client);
+    return [for (final device in response.devices) device.toDomain()];
+  }
+
+  @override
+  Future<void> setSpeaker(String eventPublicId, String devicePublicId) async {
+    await SetEventSpeakerCommand(
+      SetEventSpeakerRequest(eventPublicId: eventPublicId, devicePublicId: devicePublicId),
+    )(client);
   }
 
   @override
