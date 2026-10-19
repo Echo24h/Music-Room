@@ -11,12 +11,9 @@ import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/danger_action_button.dart';
-import 'package:app/core/widgets/entity_badges.dart';
-import 'package:app/core/widgets/inline_loader.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
-import 'package:app/core/widgets/section_header.dart';
+import 'package:app/core/widgets/settings_members_section.dart';
 import 'package:app/core/widgets/text_input_dialog.dart';
-import 'package:app/core/widgets/user_tile.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/playlist/presentation/stores/playlist_settings_store.dart';
@@ -155,6 +152,62 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
           onTap: manage ? () => _rename(playlist.name) : null,
         ),
         const SizedBox(height: AppDimens.spacingXS),
+        _PlaylistVisibilitySection(
+          visibility: playlist.visibility,
+          enabled: manage,
+          onChanged: (v) => run(() => _store.setVisibility(v), message: _errorMessage),
+        ),
+        const SizedBox(height: AppDimens.spacingM),
+        _PlaylistEditLicenseSection(
+          editLicense: playlist.editLicense,
+          enabled: manage,
+          onChanged: (l) => run(() => _store.setEditLicense(l), message: _errorMessage),
+        ),
+        if (!role.canManage) ...[
+          const SizedBox(height: AppDimens.spacingXXS),
+          Text('Only its owner can change these.', style: hint),
+        ],
+        const SizedBox(height: AppDimens.spacingL),
+        SettingsMembersSection<PlaylistMember>(
+          members: members,
+          hasError: _store.members.value.hasError,
+          currentUserId: _userPublicId,
+          canInvite: role.canInvite,
+          onInvite: busy ? null : _invite,
+          displayName: (m) => m.displayName,
+          avatarUrl: (m) => m.avatarUrl,
+          publicId: (m) => m.publicId,
+          roleLabel: (m) => m.role == PlaylistRole.owner ? 'Owner' : 'Invited',
+        ),
+        if (role.canDelete)
+          DangerActionButton(
+            icon: Icons.delete_outline,
+            label: 'Delete playlist',
+            onPressed: busy ? null : () => _delete(playlist.name),
+          ),
+      ],
+    );
+  }
+}
+
+class _PlaylistVisibilitySection extends StatelessWidget {
+  final PlaylistVisibility visibility;
+  final bool enabled;
+  final ValueChanged<PlaylistVisibility> onChanged;
+
+  const _PlaylistVisibilitySection({
+    required this.visibility,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Text('Who can see it', style: theme.textTheme.titleSmall),
         const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<PlaylistVisibility>(
@@ -162,69 +215,45 @@ class _PlaylistSettingsPageState extends State<PlaylistSettingsPage>
             for (final v in PlaylistVisibility.values)
               ButtonSegment(value: v, label: Text(v.label)),
           ],
-          selected: {playlist.visibility},
-          onSelectionChanged: manage
-              ? (picked) => run(() => _store.setVisibility(picked.single), message: _errorMessage)
-              : null,
+          selected: {visibility},
+          onSelectionChanged: enabled ? (picked) => onChanged(picked.single) : null,
         ),
         const SizedBox(height: AppDimens.spacingXXS),
-        Text(playlist.visibility.description, style: hint),
-        const SizedBox(height: AppDimens.spacingM),
+        Text(visibility.description, style: hint),
+      ],
+    );
+  }
+}
+
+class _PlaylistEditLicenseSection extends StatelessWidget {
+  final EditLicense editLicense;
+  final bool enabled;
+  final ValueChanged<EditLicense> onChanged;
+
+  const _PlaylistEditLicenseSection({
+    required this.editLicense,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Text('Who can edit songs', style: theme.textTheme.titleSmall),
         const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<EditLicense>(
           segments: [
             for (final l in EditLicense.values) ButtonSegment(value: l, label: Text(l.label)),
           ],
-          selected: {playlist.editLicense},
-          onSelectionChanged: manage
-              ? (picked) => run(() => _store.setEditLicense(picked.single), message: _errorMessage)
-              : null,
+          selected: {editLicense},
+          onSelectionChanged: enabled ? (picked) => onChanged(picked.single) : null,
         ),
         const SizedBox(height: AppDimens.spacingXXS),
-        Text(playlist.editLicense.description, style: hint),
-        if (!role.canManage) ...[
-          const SizedBox(height: AppDimens.spacingXXS),
-          Text('Only its owner can change these.', style: hint),
-        ],
-        const SizedBox(height: AppDimens.spacingL),
-        SectionHeader(
-          padding: EdgeInsets.zero,
-          title: 'Invited people',
-          count: members?.length,
-          trailing: role.canInvite
-              ? TextButton.icon(
-                  onPressed: busy ? null : _invite,
-                  icon: const Icon(Icons.person_add_alt_1_outlined),
-                  label: const Text('Invite'),
-                )
-              : null,
-        ),
-        if (members == null)
-          InlineLoader(hasError: _store.members.value.hasError)
-        else
-          for (final member in members)
-            UserTile(
-              contentPadding: EdgeInsets.zero,
-              avatarUrl: member.avatarUrl,
-              name: member.publicId == _userPublicId ? '${member.displayName} (you)' : member.displayName,
-              onTap: member.publicId == _userPublicId
-                  ? null
-                  : () => context.push(userPath(member.publicId)),
-              trailing: EntityBadge(
-                label: switch (member.role) {
-                  PlaylistRole.owner => 'Owner',
-                  _ => 'Invited',
-                },
-                textStyle: hint,
-              ),
-            ),
-        if (role.canDelete)
-          DangerActionButton(
-            icon: Icons.delete_outline,
-            label: 'Delete playlist',
-            onPressed: busy ? null : () => _delete(playlist.name),
-          ),
+        Text(editLicense.description, style: hint),
       ],
     );
   }

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/location/position_source.dart';
+import 'package:app/core/models/event/event_details.dart';
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/models/user/friend_summary.dart';
@@ -12,11 +13,8 @@ import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/danger_action_button.dart';
-import 'package:app/core/widgets/entity_badges.dart';
-import 'package:app/core/widgets/inline_loader.dart';
 import 'package:app/core/widgets/invite_friend_sheet.dart';
-import 'package:app/core/widgets/section_header.dart';
-import 'package:app/core/widgets/user_tile.dart';
+import 'package:app/core/widgets/settings_members_section.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/stores/event_settings_store.dart';
@@ -158,7 +156,6 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
 
   Widget _settings(EventSummary event) {
     final theme = Theme.of(context);
-    final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final manage = _store.canManage && !busy;
     final saved = VoteChoice.fromWire(event.voteLicense);
     // Shown as chosen while its venue is being set, before it is saved.
@@ -172,32 +169,145 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
       children: [
         Text(event.name, style: theme.textTheme.titleLarge),
         const SizedBox(height: AppDimens.spacingM),
+        _EventVisibilitySection(
+          visibility: event.visibility,
+          enabled: manage,
+          onChanged: (v) => run(() => _store.setVisibility(v), message: _errorMessage),
+        ),
+        const SizedBox(height: AppDimens.spacingM),
+        _EventVotingSection(
+          event: event,
+          vote: vote,
+          venue: venue,
+          window: window,
+          canManage: _store.canManage,
+          enabled: manage,
+          busy: busy,
+          placing: _placing,
+          draft: _draft,
+          positions: _positions,
+          showMap: widget.showMap,
+          onVoteChanged: (choice) => switch (choice) {
+            VoteChoice.everyone => _setLicense(VoteLicense.everyone),
+            VoteChoice.invited => _setLicense(VoteLicense.invitedOnly),
+            VoteChoice.placeAndTime => setState(() {
+                _placing = true;
+                _draft = event.venue ?? defaultVenue;
+              }),
+          },
+          onDraftChanged: (edited) => setState(() {
+            _placing = true;
+            _draft = edited;
+          }),
+          onSavePlace: _savePlace,
+        ),
+        const SizedBox(height: AppDimens.spacingL),
+        SettingsMembersSection<EventMember>(
+          members: members,
+          hasError: _store.members.value.hasError,
+          currentUserId: _userPublicId,
+          canInvite: _store.canInvite,
+          onInvite: busy ? null : _invite,
+          displayName: (m) => m.displayName,
+          avatarUrl: (m) => m.avatarUrl,
+          publicId: (m) => m.publicId,
+          roleLabel: (m) => m.role == 'owner' ? 'Host' : 'Invited',
+        ),
+        if (_store.canEnd && event.status != 'ended')
+          DangerActionButton(
+            icon: Icons.stop_circle_outlined,
+            label: 'End event',
+            onPressed: busy ? null : () => _end(event.name),
+          ),
+      ],
+    );
+  }
+}
+
+class _EventVisibilitySection extends StatelessWidget {
+  final EventVisibility visibility;
+  final bool enabled;
+  final ValueChanged<EventVisibility> onChanged;
+
+  const _EventVisibilitySection({
+    required this.visibility,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Text('Who can find it', style: theme.textTheme.titleSmall),
         const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<EventVisibility>(
           segments: [
             for (final v in EventVisibility.values) ButtonSegment(value: v, label: _Fit(v.label)),
           ],
-          selected: {event.visibility},
-          onSelectionChanged: manage
-              ? (picked) => run(() => _store.setVisibility(picked.single), message: _errorMessage)
-              : null,
+          selected: {visibility},
+          onSelectionChanged: enabled ? (picked) => onChanged(picked.single) : null,
         ),
         const SizedBox(height: AppDimens.spacingXXS),
-        Text(event.visibility.description, style: hint),
-        const SizedBox(height: AppDimens.spacingM),
+        Text(visibility.description, style: hint),
+      ],
+    );
+  }
+}
+
+class _EventVotingSection extends StatelessWidget {
+  final EventSummary event;
+  final VoteChoice vote;
+  final EventVenue? venue;
+  final Object? window;
+  final bool canManage;
+  final bool enabled;
+  final bool busy;
+  final bool placing;
+  final EventVenue? draft;
+  final PositionSource positions;
+  final bool showMap;
+  final ValueChanged<VoteChoice> onVoteChanged;
+  final ValueChanged<EventVenue?> onDraftChanged;
+  final ValueChanged<EventVenue> onSavePlace;
+
+  const _EventVotingSection({
+    required this.event,
+    required this.vote,
+    required this.venue,
+    required this.window,
+    required this.canManage,
+    required this.enabled,
+    required this.busy,
+    required this.placing,
+    required this.draft,
+    required this.positions,
+    required this.showMap,
+    required this.onVoteChanged,
+    required this.onDraftChanged,
+    required this.onSavePlace,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Text('Who can vote', style: theme.textTheme.titleSmall),
         const SizedBox(height: AppDimens.spacingXS),
         SegmentedButton<VoteChoice>(
-          // Three labels and a check on a phone: less padding, and a label that
-          // shrinks rather than wrap (_Fit).
           style: SegmentedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 4),
           ),
           segments: [
             ButtonSegment(value: VoteChoice.everyone, label: _Fit(VoteChoice.everyone.label)),
             ButtonSegment(value: VoteChoice.invited, label: _Fit(VoteChoice.invited.label)),
-            // Its window is the event's own times: none, no window.
             ButtonSegment(
               value: VoteChoice.placeAndTime,
               label: _Fit(VoteChoice.placeAndTime.label),
@@ -205,16 +315,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
             ),
           ],
           selected: {vote},
-          onSelectionChanged: manage
-              ? (picked) => switch (picked.single) {
-                    VoteChoice.everyone => _setLicense(VoteLicense.everyone),
-                    VoteChoice.invited => _setLicense(VoteLicense.invitedOnly),
-                    VoteChoice.placeAndTime => setState(() {
-                        _placing = true;
-                        _draft = event.venue ?? defaultVenue;
-                      }),
-                  }
-              : null,
+          onSelectionChanged: enabled ? (picked) => onVoteChanged(picked.single) : null,
         ),
         const SizedBox(height: AppDimens.spacingXXS),
         Text(
@@ -225,30 +326,24 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
           },
           style: hint,
         ),
-        // Where that is: the host edits it right here, and saves it; the
-        // others see it on a map.
-        if (vote == VoteChoice.placeAndTime && _store.canManage) ...[
+        if (vote == VoteChoice.placeAndTime && canManage) ...[
           const SizedBox(height: AppDimens.spacingS),
           VenueEditor(
-            // A saved venue starts the editor over from it.
             key: ValueKey(event.venue),
             initial: event.venue ?? defaultVenue,
-            positions: _positions,
-            showMap: widget.showMap,
+            positions: positions,
+            showMap: showMap,
             enabled: !busy,
-            onChanged: (edited) => setState(() {
-              _placing = true;
-              _draft = edited;
-            }),
+            onChanged: onDraftChanged,
           ),
-          if (_placing) ...[
+          if (placing) ...[
             const SizedBox(height: AppDimens.spacingS),
             FilledButton(
-              onPressed: busy || _draft == null ? null : () => _savePlace(_draft!),
+              onPressed: busy || draft == null ? null : () => onSavePlace(draft!),
               child: const Text('Save the place'),
             ),
           ],
-        ] else if (vote == VoteChoice.placeAndTime && event.venue != null && widget.showMap) ...[
+        ] else if (vote == VoteChoice.placeAndTime && event.venue != null && showMap) ...[
           const SizedBox(height: AppDimens.spacingXS),
           VenueMap(
             key: ValueKey(event.venue),
@@ -261,48 +356,10 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
           const SizedBox(height: AppDimens.spacingXXS),
           Text("Place & time needs the event's start and end times.", style: hint),
         ],
-        if (!_store.canManage) ...[
+        if (!canManage) ...[
           const SizedBox(height: AppDimens.spacingXXS),
           Text('Only its host can change these.', style: hint),
         ],
-        const SizedBox(height: AppDimens.spacingL),
-        SectionHeader(
-          padding: EdgeInsets.zero,
-          title: 'Invited people',
-          count: members?.length,
-          trailing: _store.canInvite
-              ? TextButton.icon(
-                  onPressed: busy ? null : _invite,
-                  icon: const Icon(Icons.person_add_alt_1_outlined),
-                  label: const Text('Invite'),
-                )
-              : null,
-        ),
-        if (members == null)
-          InlineLoader(hasError: _store.members.value.hasError)
-        else
-          for (final member in members)
-            UserTile(
-              contentPadding: EdgeInsets.zero,
-              avatarUrl: member.avatarUrl,
-              name: member.publicId == _userPublicId ? '${member.displayName} (you)' : member.displayName,
-              onTap: member.publicId == _userPublicId || member.publicId == null
-                  ? null
-                  : () => context.push(userPath(member.publicId!)),
-              trailing: EntityBadge(
-                label: switch (member.role) {
-                  'owner' => 'Host',
-                  _ => 'Invited',
-                },
-                textStyle: hint,
-              ),
-            ),
-        if (_store.canEnd && event.status != 'ended')
-          DangerActionButton(
-            icon: Icons.stop_circle_outlined,
-            label: 'End event',
-            onPressed: busy ? null : () => _end(event.name),
-          ),
       ],
     );
   }
