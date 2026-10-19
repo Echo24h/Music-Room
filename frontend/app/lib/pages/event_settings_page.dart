@@ -22,22 +22,15 @@ import 'package:app/features/event/presentation/widgets/event_voting_section.dar
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/globals/app_router.dart';
 
-/// An event's settings (`/events/:id/settings`), opened from its page: who
-/// can find it, who can vote, and its people (subject V.2.1).
-///
-/// Everyone who can open the event sees all of it; the host changes the
-/// settings and ends it, invited people may invite too. The server checks
-/// each change again.
-///
-/// Pops with true once the event is ended, so its page closes as well.
+/// Event settings screen (`/events/:id/settings`) for managing discovery,
+/// voting rules, member invitations, and ending the event.
 class EventSettingsPage extends StatefulWidget {
   final String publicId;
 
-  /// A parameter for tests: where the phone is, for "Use my position".
-  /// Defaults to [platformPositionSource].
+  /// Optional position source for location testing.
   final PositionSource? positions;
 
-  /// A parameter for tests, which have no network for the map's tiles.
+  /// Whether to render map tiles (disabled in offline tests).
   final bool showMap;
 
   const EventSettingsPage({
@@ -51,20 +44,16 @@ class EventSettingsPage extends StatefulWidget {
   State<EventSettingsPage> createState() => _EventSettingsPageState();
 }
 
-class _EventSettingsPageState extends State<EventSettingsPage>
-    with BusyState<EventSettingsPage> {
+class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<EventSettingsPage> {
   // ---------------------------------------------------------------------------
   // State Variables
   // ---------------------------------------------------------------------------
 
   late final EventSettingsStore _store;
   late final String _userPublicId;
-  late final PositionSource _positions =
-      widget.positions ?? platformPositionSource();
+  late final PositionSource _positions = widget.positions ?? platformPositionSource();
 
-  /// Place & time picked, or its venue edited, and not saved yet: the venue
-  /// as it stands in the editor (null while its coordinates are not a
-  /// place). [_placing] false: nothing pending.
+  /// True when editing or placing a venue before saving.
   bool _placing = false;
   EventVenue? _draft;
 
@@ -75,7 +64,6 @@ class _EventSettingsPageState extends State<EventSettingsPage>
   @override
   void initState() {
     super.initState();
-    // The router only lets a signed-in user reach this page.
     _userPublicId = context.currentUserId;
     _store = EventSettingsStore(
       context.read<EventInfoApi>(),
@@ -96,6 +84,7 @@ class _EventSettingsPageState extends State<EventSettingsPage>
   // Actions
   // ---------------------------------------------------------------------------
 
+  /// Opens the friend invitation bottom sheet.
   Future<void> _invite() async {
     final List<FriendSummary> friends;
     try {
@@ -112,26 +101,25 @@ class _EventSettingsPageState extends State<EventSettingsPage>
       showDragHandle: true,
       builder: (context) => InviteFriendSheet(friends: friends),
     );
-    if (picked != null &&
-        await run(() => _store.invite(picked), message: _errorMessage)) {
+    if (picked != null && await run(() => _store.invite(picked), message: _errorMessage)) {
       showInfo('${picked.displayName} is invited now.');
     }
   }
 
-  /// Saves the venue in the editor, with the event's own times as the
-  /// window; the licence becomes Place & time if it was not.
+  /// Saves the pending venue and switches to Place & Time voting.
   Future<void> _savePlace(EventVenue venue) async {
-    if (await run(() => _store.setPlaceAndTime(venue), message: _errorMessage) &&
-        mounted) {
+    if (await run(() => _store.setPlaceAndTime(venue), message: _errorMessage) && mounted) {
       setState(() => _placing = false);
     }
   }
 
+  /// Updates the event voting license.
   void _setLicense(VoteLicense license) {
     setState(() => _placing = false);
     run(() => _store.setVoteLicense(license), message: _errorMessage);
   }
 
+  /// Prompts confirmation and permanently ends the event.
   Future<void> _end(String name) async {
     final sure = await showConfirmDialog(
       context,
@@ -141,8 +129,6 @@ class _EventSettingsPageState extends State<EventSettingsPage>
       confirmLabel: 'End',
     );
     if (sure && await run(_store.end, message: _errorMessage) && mounted) {
-      // Opened from its page, which closes too; reached directly (a link),
-      // the events list is what is left.
       context.canPop() ? context.pop(true) : context.go(eventsRoute);
     }
   }
@@ -151,19 +137,20 @@ class _EventSettingsPageState extends State<EventSettingsPage>
   // Computed Views (Subviews)
   // ---------------------------------------------------------------------------
 
+  /// Event title display.
   Widget _header(EventSummary event) =>
       Text(event.name, style: Theme.of(context).textTheme.titleLarge);
 
+  /// Discovery visibility section (Public / Private).
   Widget _visibilitySection(EventSummary event) => EventVisibilitySection(
         visibility: event.visibility,
         enabled: _canManage,
-        onChanged: (v) =>
-            run(() => _store.setVisibility(v), message: _errorMessage),
+        onChanged: (v) => run(() => _store.setVisibility(v), message: _errorMessage),
       );
 
+  /// Voting license and venue configuration section.
   Widget _votingSection(EventSummary event) {
     final saved = VoteChoice.fromWire(event.voteLicense);
-    // Shown as chosen while its venue is being set, before it is saved.
     final vote = _placing ? VoteChoice.placeAndTime : saved;
     final venue = _placing ? _draft : event.venue;
     final window = voteWindowFor(event.startsAt, event.endsAt);
@@ -196,6 +183,7 @@ class _EventSettingsPageState extends State<EventSettingsPage>
     );
   }
 
+  /// Invited members and host list section.
   Widget get _membersSection => SettingsMembersSection<EventMember>(
         members: _store.members.value.data,
         hasError: _store.members.value.hasError,
@@ -208,6 +196,7 @@ class _EventSettingsPageState extends State<EventSettingsPage>
         roleLabel: (m) => m.role == 'owner' ? 'Host' : 'Invited',
       );
 
+  /// Destructive action button to end the event.
   Widget? _endButton(EventSummary event) {
     if (!_store.canEnd || event.status == 'ended') {
       return null;
@@ -219,6 +208,7 @@ class _EventSettingsPageState extends State<EventSettingsPage>
     );
   }
 
+  /// Scrollable list layout of all settings sections.
   Widget _settingsList(EventSummary event) {
     final endButton = _endButton(event);
     return ListView(
@@ -237,8 +227,10 @@ class _EventSettingsPageState extends State<EventSettingsPage>
     );
   }
 
+  /// True when the user is host and no async action is running.
   bool get _canManage => _store.canManage && !busy;
 
+  /// Main body handling loading, error, and loaded states.
   Widget get _body {
     final state = _store.event.value;
     final event = state.data;
