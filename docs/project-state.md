@@ -19,8 +19,6 @@ Detail lives in the linked documents; this file is the map, not the territory.
 | `proto/` | Protobuf + buf | The client/server contract. Source of truth for both sides. |
 | `backend/` | Go 1.25 | The API: gRPC + a REST/JSON gateway generated from the same protos |
 | `frontend/app/` | Flutter | The client (mobile / desktop / web) |
-| `frontend/packages/chihuahua/` | Dart | WebSocket client that imitates gRPC call shapes — extraction in progress |
-| `frontend/packages/protoc-gen-commands/` | Dart | Custom code generator for frontend boilerplate — WIP |
 | `image-service/` | Rust (axum) | Image resizing, one endpoint (`POST /resize`) |
 | `authz/` | OpenFGA DSL | The permission model |
 | `tests/` | Python + pytest | Black-box API test suite (128 tests) |
@@ -309,8 +307,6 @@ answer signs the user out with an explanation rather than failing silently. What
 - Playlists come from a repository that returns hardcoded mock data.
 - The permissions page (1,000 lines of toggles for visibility, vote licences, geofence radius,
   time windows) is a design mockup holding local state.
-- `frontend/packages/chihuahua/` duplicates the app's WebSocket code; the extraction is unfinished,
-  so check which copy is actually imported before editing either.
 
 ---
 

@@ -3,14 +3,6 @@
 Gap list against the subject (`en.subject.pdf`), checked against the code. Done items are
 removed (see git history).
 
-## Housekeeping
-
-Quick, no design needed.
-
-- [ ] **Unused packages**: `frontend/packages/chihuahua` (not in the app's `pubspec.yaml`, never
-  imported) and `frontend/packages/protoc-gen-commands` (called by no Makefile target or
-  `buf.gen*.yaml`). §5 shipped without them: delete them, or keep them — team decision.
-
 ## 4. Control Delegation — the event player
 
 Scope: the shared player exists only inside an event. Local playlist playback (`SongPlayer`,

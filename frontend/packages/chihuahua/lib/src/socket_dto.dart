@@ -1,1 +1,0 @@
-export 'package:chihuahua/src/generated/chihuahua/v1/chihuahua.pb.dart';
