@@ -12,11 +12,8 @@ import 'package:app/features/auth/presentation/auth_error_messages.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/globals/app_router.dart';
 
-/// Password reset in two steps on one page: ask for a code by email, then
-/// enter it with a new password. Success signs in, and the router moves on.
-///
-/// The first step always "succeeds": the server answers the same whether or
-/// not the address has an account, so the page can't tell and doesn't try.
+/// Two-step password reset page: requests a reset code via email,
+/// then accepts the code and a new password.
 class ForgotPasswordPage extends StatefulWidget {
   const ForgotPasswordPage({super.key});
 
@@ -26,13 +23,22 @@ class ForgotPasswordPage extends StatefulWidget {
 
 class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     with BusyState<ForgotPasswordPage> {
+  // ---------------------------------------------------------------------------
+  // State Variables & Controllers
+  // ---------------------------------------------------------------------------
+
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _code = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
 
+  /// True once the email has been submitted and the reset code is requested.
   bool _codeSent = false;
+
+  // ---------------------------------------------------------------------------
+  // Lifecycle
+  // ---------------------------------------------------------------------------
 
   @override
   void dispose() {
@@ -42,9 +48,13 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     super.dispose();
   }
 
+  // ---------------------------------------------------------------------------
+  // Actions
+  // ---------------------------------------------------------------------------
+
+  /// Requests a password reset code sent to the specified email address.
   Future<void> _sendCode() async {
-    // On a resend the form holds the (still empty) code fields instead; the
-    // email was validated the first time.
+    // On a resend the form holds the code fields instead; the email was validated first.
     if (!_codeSent && !(_formKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -63,6 +73,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     }
   }
 
+  /// Validates and submits the new password with the emailed reset code.
   Future<void> _reset() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
@@ -78,7 +89,26 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     );
   }
 
-  List<Widget> _buildResetFields() => [
+  // ---------------------------------------------------------------------------
+  // Computed Views (Subviews)
+  // ---------------------------------------------------------------------------
+
+  /// Header wordmark and dynamic instruction subtitle.
+  Widget get _header => AppWordmark(
+        subtitle: _codeSent
+            ? 'If ${_email.text.trim()} has an account, a 6-digit code is on its way.'
+            : 'Enter your email and we will send you a code to reset your password.',
+      );
+
+  /// Initial email input field shown in step 1.
+  Widget get _emailField => EmailField(
+        controller: _email,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _sendCode(),
+      );
+
+  /// Reset verification code and new password fields shown in step 2.
+  List<Widget> get _resetFields => [
         AppTextField(
           controller: _code,
           label: 'Code',
@@ -109,41 +139,41 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
         ),
       ];
 
+  /// Primary submit button for either requesting a code or resetting password.
+  Widget get _submitButton => LoadingButton(
+        label: _codeSent ? 'Reset password' : 'Send code',
+        busy: busy,
+        onPressed: _codeSent ? _reset : _sendCode,
+      );
+
+  /// Secondary action to resend the 6-digit reset code.
+  Widget get _resendCodeButton => TextButton(
+        onPressed: busy ? null : _sendCode,
+        child: const Text('Send a new code'),
+      );
+
+  /// Navigation link back to the login screen.
+  Widget get _backToSignInButton => TextButton(
+        onPressed: busy ? null : () => context.go(loginRoute),
+        child: const Text('Back to sign in'),
+      );
+
+  // ---------------------------------------------------------------------------
+  // Main Build
+  // ---------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     return FormPage(
       formKey: _formKey,
       children: [
-        AppWordmark(
-          subtitle: _codeSent
-              ? 'If ${_email.text.trim()} has an account, a 6-digit code is on its way.'
-              : 'Enter your email and we will send you a code to reset your password.',
-        ),
+        _header,
         FormGap.large,
-        // Locked once the code is sent: the code is only valid for this address.
-        if (!_codeSent)
-          EmailField(
-            controller: _email,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _sendCode(),
-          )
-        else
-          ..._buildResetFields(),
+        if (!_codeSent) _emailField else ..._resetFields,
         FormGap.section,
-        LoadingButton(
-          label: _codeSent ? 'Reset password' : 'Send code',
-          busy: busy,
-          onPressed: _codeSent ? _reset : _sendCode,
-        ),
-        if (_codeSent)
-          TextButton(
-            onPressed: busy ? null : _sendCode,
-            child: const Text('Send a new code'),
-          ),
-        TextButton(
-          onPressed: busy ? null : () => context.go(loginRoute),
-          child: const Text('Back to sign in'),
-        ),
+        _submitButton,
+        if (_codeSent) _resendCodeButton,
+        _backToSignInButton,
       ],
     );
   }
