@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/sources/source_state.dart';
+import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/validation/validators.dart';
 import 'package:app/core/widgets/app_text_field.dart';
 import 'package:app/core/widgets/busy_state.dart';
@@ -298,7 +299,7 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
               autofillHints: const [AutofillHints.givenName],
             ),
           ),
-          const SizedBox(width: 12),
+          FormGap.inline,
           Expanded(
             child: AppTextField(
               controller: _lastName,
@@ -325,7 +326,7 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
               autofillHints: const [AutofillHints.addressCity],
             ),
           ),
-          const SizedBox(width: 12),
+          FormGap.inline,
           Expanded(
             child: AppTextField(
               controller: _country,
@@ -364,8 +365,8 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
       Text('Music preferences', style: textTheme.titleMedium),
       FormGap.small,
       Wrap(
-        spacing: 8,
-        runSpacing: 8,
+        spacing: AppDimens.spacingXS,
+        runSpacing: AppDimens.spacingXS,
         children: [
           for (final genre in musicGenres)
             FilterChip(
@@ -484,7 +485,11 @@ class _VisibilityRow extends StatelessWidget {
                 value: v,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: [Icon(_icon(v), size: 18), const SizedBox(width: 8), Text(v.label)],
+                  children: [
+                    Icon(_icon(v), size: 18),
+                    const SizedBox(width: AppDimens.spacingXS),
+                    Text(v.label),
+                  ],
                 ),
               ),
           ],
