@@ -6,6 +6,7 @@ import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/core/widgets/async_list_view.dart';
 import 'package:app/core/widgets/filter_pills.dart';
 import 'package:app/core/widgets/search_field.dart';
+import 'package:app/core/widgets/tab_action_button.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/playlist/presentation/stores/library_store.dart';
@@ -106,16 +107,10 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
             label: (filter) => filter.label,
             onTap: _select,
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: _create,
-                icon: const Icon(Icons.add),
-                label: const Text('Create playlist'),
-              ),
-            ),
+          TabActionButton(
+            label: 'Create playlist',
+            icon: Icons.add,
+            onPressed: _create,
           ),
           if (public) ...[
             SearchField(

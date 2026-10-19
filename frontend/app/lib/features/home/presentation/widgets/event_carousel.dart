@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/widgets/entity_badges.dart';
 import 'package:app/features/event/presentation/widgets/event_tile.dart';
 import 'package:app/globals/app_router.dart';
 
@@ -163,12 +164,14 @@ class _EventCard extends StatelessWidget {
                         children: [
                           _PhaseChip(label: _label(phase)),
                           const Spacer(),
-                          if (event.viewerIsHost)
-                            const Icon(Icons.star_outline_rounded,
-                                color: onCard, size: 20, semanticLabel: 'You host it'),
-                          if (event.visibility == EventVisibility.private)
-                            const Icon(Icons.lock_outline,
-                                color: onCard, size: 20, semanticLabel: 'Private'),
+                          if (EntityBadges.fromFlags(
+                                isOwner: event.viewerIsHost,
+                                ownerSemanticLabel: 'You host it',
+                                isPrivate: event.visibility == EventVisibility.private,
+                                color: onCard,
+                                iconSize: 20,
+                              ) case final badges?)
+                            badges,
                         ],
                       ),
                       const Spacer(),

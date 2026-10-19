@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:app/core/models/playlist/playlist_summary.dart';
+import 'package:app/core/widgets/entity_badges.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/globals/app_router.dart';
 
@@ -77,16 +78,12 @@ class _PlaylistCard extends StatelessWidget {
                             ),
                             child: Padding(
                               padding: const EdgeInsets.all(4),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (playlist.viewerIsOwner)
-                                    const Icon(Icons.star_outline_rounded,
-                                        color: Colors.white, size: 18),
-                                  if (playlist.isPrivate)
-                                    const Icon(Icons.lock_outline, color: Colors.white, size: 18),
-                                ],
-                              ),
+                              child: EntityBadges.fromFlags(
+                                isOwner: playlist.viewerIsOwner,
+                                isPrivate: playlist.isPrivate,
+                                color: Colors.white,
+                                iconSize: 18,
+                              )!,
                             ),
                           ),
                         ),

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/widgets/filter_pills.dart';
+import 'package:app/core/widgets/tab_action_button.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/stores/my_events_store.dart';
@@ -77,16 +78,10 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
             label: (filter) => filter.label,
             onTap: (filter) => setState(() => _filter = filter),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: _create,
-                icon: const Icon(Icons.add),
-                label: const Text('Create event'),
-              ),
-            ),
+          TabActionButton(
+            label: 'Create event',
+            icon: Icons.add,
+            onPressed: _create,
           ),
           Expanded(
             child: ValueListenableBuilder(

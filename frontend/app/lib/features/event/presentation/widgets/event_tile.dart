@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import 'package:app/core/models/event/event_settings.dart';
 import 'package:app/core/models/event/event_summary.dart';
+import 'package:app/core/widgets/entity_badges.dart';
 import 'package:app/globals/app_router.dart';
 
 /// One row of the Events tab: a calendar leaf with the start day, the name,
@@ -101,16 +102,11 @@ class EventTile extends StatelessWidget {
       leading: _DateLeaf(start: event.startsAt, now: now),
       title: Text(event.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(when(event, now), maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: !private && !event.viewerIsHost
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (event.viewerIsHost)
-                  const Icon(Icons.star_outline_rounded, semanticLabel: 'You host it'),
-                if (private) const Icon(Icons.lock_outline, semanticLabel: 'Private'),
-              ],
-            ),
+      trailing: EntityBadges.fromFlags(
+        isOwner: event.viewerIsHost,
+        ownerSemanticLabel: 'You host it',
+        isPrivate: private,
+      ),
       onTap: () async {
         await context.push(eventPath(event.publicId));
         onReturn?.call();

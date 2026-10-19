@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:app/core/models/playlist/library_playlist.dart';
 import 'package:app/core/models/playlist/playlist_settings.dart';
+import 'package:app/core/widgets/entity_badges.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/globals/app_router.dart';
 
@@ -33,15 +34,11 @@ class LibraryPlaylistTile extends StatelessWidget {
       ),
       title: Text(playlist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(playlist.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: !mine && !private
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (mine) const Icon(Icons.star_outline_rounded, semanticLabel: 'You own it'),
-                if (private) const Icon(Icons.lock_outline, semanticLabel: 'Private'),
-              ],
-            ),
+      trailing: EntityBadges.fromFlags(
+        isOwner: mine,
+        ownerSemanticLabel: 'You own it',
+        isPrivate: private,
+      ),
       onTap: () async {
         await context.push(playlistPath(playlist.publicId));
         onReturn?.call();
