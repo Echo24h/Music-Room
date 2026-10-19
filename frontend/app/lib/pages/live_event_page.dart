@@ -97,6 +97,10 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
       return;
     }
     _left = true;
+    // What is open over the page first (the song suggestions, the delegation
+    // sheet): a pop would close that, and leave the page open, its music on.
+    final page = ModalRoute.of(context);
+    Navigator.of(context).popUntil((route) => route == page);
     showSnack(context, "You can't see this event any more.");
     context.canPop() ? context.pop() : context.go(eventsRoute);
   }

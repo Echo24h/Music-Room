@@ -254,7 +254,13 @@ void main() {
     expect(find.text('profile u-9'), findsOneWidget);
   });
 
-  testWidgets('made private under them, the page leaves and says why', (tester) async {
+  /// The page opened from an events list (`/events` under it), for the
+  /// tests that make it leave.
+  Future<void> pumpFromList(WidgetTester tester) async {
+    tester.view
+      ..physicalSize = const Size(800, 1400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final router = GoRouter(initialLocation: '/events', routes: [
       GoRoute(
         path: '/events',
@@ -291,6 +297,10 @@ void main() {
     router.push('/events/e1');
     await tester.pump();
     await tester.pump();
+  }
+
+  testWidgets('made private under them, the page leaves and says why', (tester) async {
+    await pumpFromList(tester);
     expect(find.text('Song q1'), findsOneWidget);
 
     api.failWatches(const NotFoundError('event not found'));
@@ -517,6 +527,26 @@ void main() {
     await tester.tapAt(const Offset(400, 20));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('made private under the suggestion sheet: the sheet closes and the page leaves',
+      (tester) async {
+    // Paused: the banner's bar does not tick, and the sheet settles.
+    api.current = pausedOn(track('Midnight City'));
+    await pumpFromList(tester);
+    // The page's way in: its transition over the list, done.
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Suggest a song'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SuggestSongSheet), findsOneWidget);
+
+    api.failWatches(const NotFoundError('event not found'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SuggestSongSheet), findsNothing);
+    expect(find.byType(LiveEventPage), findsNothing);
+    expect(find.text('events list'), findsOneWidget);
+    expect(find.text("You can't see this event any more."), findsOneWidget);
+  });
 
   testWidgets('+ searches Deezer, and a suggestion joins the queue with no votes', (tester) async {
     api.current = pausedOn(track('Midnight City'));
