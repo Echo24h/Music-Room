@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app/core/errors/app_error.dart';
@@ -15,9 +17,11 @@ import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/music/player/song_player.dart';
+import 'package:app/features/music/player/song_player_sheet.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
 import 'package:app/features/music/song/presentation/widgets/song_search_sheet.dart';
+import 'package:app/globals/app_router.dart';
 import 'package:app/pages/playlist_detail_page.dart';
 
 import '../auth/fake_auth_api.dart';
@@ -329,5 +333,47 @@ void main() {
     expect(find.text('Removed Harder'), findsOneWidget);
     expect(rowTitles(tester), ['Midnight City', 'Breathe']);
     expect(find.text('2 songs · 1 min'), findsOneWidget);
+  });
+
+  testWidgets('made private under the open player: the player closes, empty, and the page leaves',
+      (tester) async {
+    // No audio plugin under `flutter test`: its channel answers empty maps,
+    // and the songs stay silent.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('com.ryanheise.just_audio.methods'), (_) async => <String, dynamic>{});
+    tester.view
+      ..physicalSize = const Size(800, 1400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final player = SongPlayer();
+    final router = GoRouter(initialLocation: playlistsRoute, routes: [
+      GoRoute(path: playlistsRoute, builder: (context, state) => const Scaffold(body: Text('All playlists'))),
+      GoRoute(path: '$playlistsRoute/:id', builder: (context, state) => PlaylistDetailPage(publicId: state.pathParameters['id']!)),
+    ]);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        Provider<SessionStore>.value(value: session),
+        Provider<PlaylistEditorApi>.value(value: api),
+        Provider<PlaylistSettingsApi>.value(value: settings),
+        Provider<SongSearchApi>.value(value: search),
+        ChangeNotifierProvider<SongPlayer>.value(value: player),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    router.push('$playlistsRoute/p1');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Harder'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MiniPlayerBar));
+    await tester.pumpAndSettle();
+    expect(player.current?.title, 'Harder');
+
+    api.loseAccess();
+    await tester.pumpAndSettle();
+
+    expect(player.current, isNull);
+    expect(find.text('All playlists'), findsOneWidget);
+    expect(find.byType(PlaylistDetailPage), findsNothing);
+    expect(find.text("You can't see this playlist any more."), findsOneWidget);
   });
 }

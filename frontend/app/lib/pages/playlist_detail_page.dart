@@ -77,6 +77,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     _left = true;
     // Its songs may not play on either.
     context.read<SongPlayer>().drop(widget.publicId);
+    // What is open over the page first (the full player, the song search, a
+    // question): a pop would close that, and leave the page open.
+    final page = ModalRoute.of(context);
+    Navigator.of(context).popUntil((route) => route == page);
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text("You can't see this playlist any more.")));
     context.canPop() ? context.pop() : context.go(playlistsRoute);

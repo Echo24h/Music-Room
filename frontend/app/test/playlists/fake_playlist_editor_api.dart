@@ -65,6 +65,15 @@ class FakePlaylistEditorApi implements PlaylistEditorApi {
     }
   }
 
+  /// The viewer may no longer see the playlist (made private, deleted): every
+  /// open stream ends on NotFound, as the server's does.
+  void loseAccess() {
+    for (final watch in [..._watches]) {
+      watch.addError(const NotFoundError('playlist not found'));
+      watch.close();
+    }
+  }
+
   void endWatches() {
     for (final watch in [..._watches]) {
       watch.close();
