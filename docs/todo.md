@@ -21,8 +21,10 @@ Docker 29 (docker-in-docker, containerd image store, no `.env`), `make` then `ma
 (WebKit, Mesa) ~1 GB, buf/protoc-gen built from source ~1 GB. Re-measure after each step, same
 protocol.
 
-- [ ] **Phone image without `cirruslabs/flutter`** (`frontend/Dockerfile`, `dart-gen` and
-  `linux-build` stages): Ubuntu + the Flutter SDK precached for Linux only. ~5 GB less.
+With the seeder in the backend image and the phone built on a Linux-only Flutter (no
+`cirruslabs/flutter`): **13.6 GB peak**, 13.2 GB after `make` (2.3 GB of images + 11.9 GB of build
+cache), 9 min 40 s.
+
 - [ ] **`make` ends with only the final images** (~2.5 GB): build the images one after another,
   not all at once, so the peak is the biggest single build; then `docker builder prune` at the end.
 
