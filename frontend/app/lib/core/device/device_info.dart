@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -19,7 +21,8 @@ class DeviceInfo {
   /// One of the backend's device_platform values: ios | android | web | desktop.
   final String platform;
 
-  /// What the device list shows, e.g. "Android device".
+  /// What the device list shows ("Where the music plays"): the name the
+  /// system gives it, as Spotify Connect shows one. See [nameOf].
   final String name;
 
   /// The device for V.6, e.g. "iPhone 15 Pro" or "samsung SM-G998B". Empty
@@ -51,7 +54,14 @@ class DeviceInfo {
     final fallback = DeviceInfo.fallback();
     try {
       final info = await DeviceInfoPlugin().deviceInfo;
-      return DeviceInfo._(fallback.platform, fallback.name, modelOf(info), fallback.appVersion);
+      final model = modelOf(info);
+      final name = nameOf(
+        platform: fallback.platform,
+        model: model,
+        hostname: kIsWeb ? '' : Platform.localHostname,
+        fallback: fallback.name,
+      );
+      return DeviceInfo._(fallback.platform, name, model, fallback.appVersion);
     } catch (error) {
       debugPrint('Device model unavailable, logging without it: $error');
       return fallback;
@@ -77,6 +87,23 @@ class DeviceInfo {
           '${browserName.name} on ${platform ?? 'unknown'}',
         _ => '',
       };
+
+  /// The device's name, as its system gives it: a phone by its model
+  /// ("Google Pixel 7", "iPhone 15 Pro": iOS no longer lets apps read the
+  /// name its user picked), a computer by its name, its [hostname]
+  /// ("greg-MS-7D99"; the demo phones are named in docker-compose.yaml).
+  /// [fallback] ("Linux device") when the system says nothing.
+  @visibleForTesting
+  static String nameOf({
+    required String platform,
+    required String model,
+    required String hostname,
+    required String fallback,
+  }) {
+    final mobile = platform == 'ios' || platform == 'android';
+    final name = mobile ? model : (hostname.isNotEmpty ? hostname : model);
+    return name.trim().isEmpty ? fallback : name.trim();
+  }
 
   static (String, String) _platform() {
     if (kIsWeb) {

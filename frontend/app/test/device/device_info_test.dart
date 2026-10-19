@@ -24,6 +24,37 @@ void main() {
     expect(device.appVersion, isNotEmpty);
   });
 
+  group('nameOf: the name the system gives the device', () {
+    test('a phone goes by its model', () {
+      expect(
+        DeviceInfo.nameOf(platform: 'android', model: 'Google Pixel 7', hostname: 'localhost', fallback: 'Android device'),
+        'Google Pixel 7',
+      );
+      expect(
+        DeviceInfo.nameOf(platform: 'ios', model: 'iPhone 15 Pro', hostname: '', fallback: 'iOS device'),
+        'iPhone 15 Pro',
+      );
+    });
+
+    test('a computer goes by its name, the demo phones too', () {
+      expect(
+        DeviceInfo.nameOf(platform: 'desktop', model: 'Ubuntu 24.04 LTS', hostname: 'phone-1', fallback: 'Linux device'),
+        'phone-1',
+      );
+    });
+
+    test('a computer with no name: its OS; nothing at all: the generic name', () {
+      expect(
+        DeviceInfo.nameOf(platform: 'desktop', model: 'Ubuntu 24.04 LTS', hostname: '', fallback: 'Linux device'),
+        'Ubuntu 24.04 LTS',
+      );
+      expect(
+        DeviceInfo.nameOf(platform: 'android', model: ' ', hostname: '', fallback: 'Android device'),
+        'Android device',
+      );
+    });
+  });
+
   test('Linux has no hardware model: the OS stands in (the demo phone)', () {
     final linux = LinuxDeviceInfo(
       name: 'Ubuntu',
