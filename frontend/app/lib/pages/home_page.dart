@@ -109,7 +109,10 @@ class _HomePageState extends State<HomePage> with ReloadWhenShown<HomePage> {
               onRetry: _store.reloadPlaylists,
               builder: (context, playlists) {
                 if (playlists.isNotEmpty) {
-                  return RecentPlaylists(playlists: playlists);
+                  return RecentPlaylists(
+                    playlists: playlists,
+                    onReturn: _store.reloadPlaylists,
+                  );
                 }
                 return const SectionPlaceholder.message(
                   'Create a playlist in the Playlists tab.',

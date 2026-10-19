@@ -12,10 +12,14 @@ import 'package:app/features/auth/presentation/auth_error_messages.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/globals/app_router.dart';
 
-/// Two-step password reset page: requests a reset code via email,
-/// then accepts the code and a new password.
+/// Password reset and password change page.
+///
+/// When [email] is provided, operates in change-password mode for the signed-in user.
 class ForgotPasswordPage extends StatefulWidget {
-  const ForgotPasswordPage({super.key});
+  /// The signed-in user's address; null on the signed-out reset page.
+  final String? email;
+
+  const ForgotPasswordPage({super.key, this.email});
 
   @override
   State<ForgotPasswordPage> createState() => _ForgotPasswordPageState();
@@ -36,9 +40,17 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
   /// True once the email has been submitted and the reset code is requested.
   bool _codeSent = false;
 
+  bool get _changing => widget.email != null;
+
   // ---------------------------------------------------------------------------
   // Lifecycle
   // ---------------------------------------------------------------------------
+
+  @override
+  void initState() {
+    super.initState();
+    _email.text = widget.email ?? '';
+  }
 
   @override
   void dispose() {
@@ -79,7 +91,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
       return;
     }
     final store = context.read<SessionStore>();
-    await run(
+    final changed = await run(
       () => store.resetPassword(
         email: _email.text,
         code: _code.text,
@@ -87,6 +99,10 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
       ),
       message: (error) => authErrorMessage(error, AuthAction.resetPassword),
     );
+    if (changed && _changing && mounted) {
+      showInfo('Password changed.');
+      context.pop();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -94,11 +110,17 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
   // ---------------------------------------------------------------------------
 
   /// Header wordmark and dynamic instruction subtitle.
-  Widget get _header => AppWordmark(
-        subtitle: _codeSent
-            ? 'If ${_email.text.trim()} has an account, a 6-digit code is on its way.'
-            : 'Enter your email and we will send you a code to reset your password.',
-      );
+  Widget get _header {
+    final email = _email.text.trim();
+    return AppWordmark(
+      subtitle: switch ((_changing, _codeSent)) {
+        (true, false) => 'We will send a code to $email to set your new password.',
+        (true, true) => 'A 6-digit code is on its way to $email.',
+        (false, true) => 'If $email has an account, a 6-digit code is on its way.',
+        (false, false) => 'Enter your email and we will send you a code to reset your password.',
+      },
+    );
+  }
 
   /// Initial email input field shown in step 1.
   Widget get _emailField => EmailField(
@@ -154,8 +176,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
 
   /// Navigation link back to the login screen.
   Widget get _backToSignInButton => TextButton(
-        onPressed: busy ? null : () => context.go(loginRoute),
-        child: const Text('Back to sign in'),
+        onPressed: busy ? null : () => _changing ? context.pop() : context.go(loginRoute),
+        child: Text(_changing ? 'Cancel' : 'Back to sign in'),
       );
 
   // ---------------------------------------------------------------------------
@@ -166,10 +188,14 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
   Widget build(BuildContext context) {
     return FormPage(
       formKey: _formKey,
+      appBar: _changing ? AppBar(title: const Text('Change password'), centerTitle: true) : null,
       children: [
         _header,
         FormGap.large,
-        if (!_codeSent) _emailField else ..._resetFields,
+        if (!_codeSent && !_changing)
+          _emailField
+        else if (_codeSent)
+          ..._resetFields,
         FormGap.section,
         _submitButton,
         if (_codeSent) _resendCodeButton,

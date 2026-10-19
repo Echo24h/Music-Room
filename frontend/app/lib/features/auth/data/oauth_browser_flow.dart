@@ -42,15 +42,28 @@ class OAuthConfig {
   final String callbackScheme;
 
   /// flutter_web_auth_2 catches a custom-scheme redirect on iOS, Android and
-  /// macOS. Windows and Linux would need its webview setup, and web needs an
-  /// auth.html page plus a web half for AuthService: not wired yet.
+  /// macOS, and runs the login in a window of the app's own on Linux (the
+  /// eval phone). Windows would work like Linux but has never been tried, and
+  /// web needs an auth.html page plus a web half for AuthService: not wired.
   final bool platformSupported;
+
+  /// The login window is the app's own webview (Linux), which reports every
+  /// address it is sent to, redirects included. It then stops at
+  /// [redirectUri] itself, before loading it, instead of waiting for the
+  /// bounce page to send it on to [callbackScheme]. On the phone that is not
+  /// a detail: `localhost` in its container is not the backend, so the
+  /// bounce page could not load, yet the same redirect URI serves both.
+  ///
+  /// Google refuses most embedded webviews ("disallowed_useragent") but
+  /// serves its sign-in page to this one: WebKitGTK passes for a browser.
+  final bool catchesRedirect;
 
   const OAuthConfig({
     required this.clientIds,
     required this.redirectUri,
     required this.callbackScheme,
     required this.platformSupported,
+    this.catchesRedirect = false,
   });
 
   /// The values compiled in from `.env` (lib/globals/app_constants.dart).
@@ -63,8 +76,13 @@ class OAuthConfig {
         redirectUri: AppConstants.oauthRedirectUri,
         callbackScheme: AppConstants.oauthCallbackScheme,
         platformSupported: !kIsWeb &&
-            const {TargetPlatform.iOS, TargetPlatform.android, TargetPlatform.macOS}
-                .contains(defaultTargetPlatform),
+            const {
+              TargetPlatform.iOS,
+              TargetPlatform.android,
+              TargetPlatform.macOS,
+              TargetPlatform.linux,
+            }.contains(defaultTargetPlatform),
+        catchesRedirect: !kIsWeb && defaultTargetPlatform == TargetPlatform.linux,
       );
 
   bool isAvailable(OAuthProvider provider) =>
@@ -75,15 +93,25 @@ class OAuthConfig {
 }
 
 /// Opens [url] in a login window and resolves with the full URL the browser
-/// was redirected to once it reaches [callbackUrlScheme]. The default is
+/// was redirected to once it reaches [callbackUrlScheme] (and, in the app's
+/// own window, the host and path in [options]). The default is
 /// flutter_web_auth_2; tests pass a fake.
 typedef BrowserAuthenticate = Future<String> Function({
   required String url,
   required String callbackUrlScheme,
+  FlutterWebAuth2Options? options,
 });
 
-Future<String> _flutterWebAuth2({required String url, required String callbackUrlScheme}) =>
-    FlutterWebAuth2.authenticate(url: url, callbackUrlScheme: callbackUrlScheme);
+Future<String> _flutterWebAuth2({
+  required String url,
+  required String callbackUrlScheme,
+  FlutterWebAuth2Options? options,
+}) =>
+    FlutterWebAuth2.authenticate(
+      url: url,
+      callbackUrlScheme: callbackUrlScheme,
+      options: options ?? const FlutterWebAuth2Options(),
+    );
 
 /// Steps 1 to 3 of the authorization-code flow: send the user to the
 /// provider's login page, wait for the redirect, and pull the code out of it.
@@ -92,7 +120,9 @@ Future<String> _flutterWebAuth2({required String url, required String callbackUr
 /// The redirect goes through the backend's bounce page
 /// (backend/internal/auth/oauth/callback.go): providers only accept http(s)
 /// redirect URIs for a client with a secret, and the app can only receive its
-/// own scheme.
+/// own scheme. Where the login window is the app's own, it catches the
+/// redirect URI itself and the bounce page is not needed
+/// ([OAuthConfig.catchesRedirect]).
 class OAuthBrowserFlow {
   final OAuthConfig config;
   final BrowserAuthenticate _authenticate;
@@ -132,10 +162,18 @@ class OAuthBrowserFlow {
 
     final String result;
     try {
-      result = await _authenticate(
-        url: authorizeUrl(provider, state).toString(),
-        callbackUrlScheme: config.callbackScheme,
-      );
+      final url = authorizeUrl(provider, state).toString();
+      if (config.catchesRedirect) {
+        // Its host and path are compared whatever the scheme (http here).
+        final redirect = Uri.parse(config.redirectUri);
+        result = await _authenticate(
+          url: url,
+          callbackUrlScheme: redirect.scheme,
+          options: FlutterWebAuth2Options(httpsHost: redirect.host, httpsPath: redirect.path),
+        );
+      } else {
+        result = await _authenticate(url: url, callbackUrlScheme: config.callbackScheme);
+      }
     } on PlatformException catch (error, stackTrace) {
       // flutter_web_auth_2 reports a closed window as CANCELED on every platform.
       if (error.code == 'CANCELED') {

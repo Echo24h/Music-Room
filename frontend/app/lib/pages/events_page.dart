@@ -21,7 +21,8 @@ import 'package:app/pages/main_shell.dart';
 /// The list holds every event the user may see: theirs, the ones they were
 /// invited to, and public ones (GetMusicEvents, ListObjects(can_view)).
 class EventsPage extends StatefulWidget {
-  /// Where "now" is, which sorts events into the pills. A parameter for tests.
+  /// Where "now" is, which sorts events into the pills. A parameter for
+  /// tests.
   final DateTime Function() now;
 
   const EventsPage({super.key, this.now = DateTime.now});
@@ -37,6 +38,7 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
 
   late final MyEventsStore _store;
   var _filter = EventFilter.current;
+  final _refresh = GlobalKey<RefreshIndicatorState>();
 
   // ---------------------------------------------------------------------------
   // Lifecycle & Navigation
@@ -99,6 +101,7 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
           final now = widget.now();
           final events = state.data;
           return AsyncListView<EventSummary>(
+            refreshKey: _refresh,
             state: state,
             items: events == null ? null : _filter.pick(events, now),
             emptyMessage: switch (_filter) {
@@ -119,7 +122,7 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const MainAppBar(),
+      appBar: MainAppBar(onRefresh: () => _refresh.currentState?.show()),
       body: Column(
         children: [
           _filterPills,

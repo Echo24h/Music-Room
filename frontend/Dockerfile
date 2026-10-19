@@ -20,7 +20,9 @@
 # lib/gen is gitignored, so like backend/Dockerfile this generates it rather
 # than expecting it from the host.
 
-ARG FLUTTER_IMAGE=ghcr.io/cirruslabs/flutter:3.44.0
+# One version for both Flutters below: the APK's image and the Linux-only SDK.
+ARG FLUTTER_VERSION=3.44.0
+ARG FLUTTER_IMAGE=ghcr.io/cirruslabs/flutter:${FLUTTER_VERSION}
 
 # --- Go-built code generation tools ------------------------------------------
 # On the build machine's own platform, cross-compiled to the target's: under
@@ -37,8 +39,31 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go install github.com/bufbuild/b
     if [ -d /go/bin/linux_$TARGETARCH ]; then cp /go/bin/linux_$TARGETARCH/* /out/; \
     else cp /go/bin/buf /go/bin/protoc-gen-openapiv2 /out/; fi
 
+# --- Flutter for Linux only ---------------------------------------------------
+# The base of the phone's build and of the Dart code generation: Ubuntu, the
+# Flutter SDK at FLUTTER_VERSION, and only the Linux artifacts. FLUTTER_IMAGE
+# carries the Android SDK, ~7 GB that only the APK needs: more than an
+# evaluation machine's disk.
+# The Flutter Linux toolchain, plus what the plugins with a Linux half link
+# against: libsecret (flutter_secure_storage), webkit2gtk (desktop_webview_window,
+# pulled in by flutter_web_auth_2), libmpv (media_kit, just_audio's Linux half).
+# jni needs no JDK: without one it builds against the headers it ships.
+FROM ubuntu:24.04 AS flutter-linux
+ARG FLUTTER_VERSION
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl git unzip xz-utils \
+        clang cmake make ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev \
+        libsecret-1-dev libjsoncpp-dev libwebkit2gtk-4.1-dev libmpv-dev && \
+    rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch ${FLUTTER_VERSION} https://github.com/flutter/flutter.git /opt/flutter
+# The plugins' native builds run CMake with its defaults: `make`, and the cc
+# and c++ compilers, which are clang here.
+ENV PATH=/opt/flutter/bin:$PATH CC=clang CXX=clang++
+RUN flutter config --no-analytics --no-enable-android --no-enable-web --enable-linux-desktop >/dev/null && \
+    flutter precache --linux --no-android --no-ios --no-web --no-macos --no-windows --no-fuchsia
+
 # --- Dart stubs + merged OpenAPI spec -----------------------------------------
-FROM ${FLUTTER_IMAGE} AS dart-gen
+FROM flutter-linux AS dart-gen
 ARG PROTOC_PLUGIN_VERSION=25.0.0
 RUN dart pub global activate protoc_plugin ${PROTOC_PLUGIN_VERSION}
 ENV PATH=$PATH:/root/.pub-cache/bin
@@ -95,6 +120,8 @@ RUN yes | sdkmanager "platforms;android-37.0" "platforms;android-35" "build-tool
 WORKDIR /src/frontend/app
 # Dependencies first: this layer stays cached until pubspec.lock changes.
 COPY frontend/app/pubspec.yaml frontend/app/pubspec.lock ./
+# The patched desktop_webview_window (a path override): pub resolves it here.
+COPY frontend/app/third_party ./third_party
 RUN flutter pub get
 COPY frontend/app ./
 COPY --from=gen / lib/gen/
@@ -127,21 +154,13 @@ COPY --from=apk /src/frontend/app/build/app/outputs/flutter-apk/app-release.apk 
 # Not built FROM the apk stage, though the source steps are the same: there the
 # slow sdkmanager layer comes before the sources and stays cached, and the SDK
 # is of no use here anyway.
-# Native on every platform (the Flutter image is multi-arch, and Linux needs no
-# Android SDK): arm64 on an Apple Silicon Mac, x86_64 on the evaluation machines.
-FROM ${FLUTTER_IMAGE} AS linux-build
-# The Flutter Linux toolchain, plus what the plugins with a Linux half link
-# against: libsecret (flutter_secure_storage), webkit2gtk (desktop_webview_window,
-# pulled in by flutter_web_auth_2), libmpv (media_kit, just_audio's Linux half).
-# jni builds against the JDK the image already carries for Android.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev \
-        libsecret-1-dev libjsoncpp-dev libwebkit2gtk-4.1-dev libmpv-dev && \
-    rm -rf /var/lib/apt/lists/*
-RUN flutter config --enable-linux-desktop >/dev/null
-
+# Native on every platform: arm64 on an Apple Silicon Mac, x86_64 on the
+# evaluation machines.
+FROM flutter-linux AS linux-build
 WORKDIR /src/frontend/app
 COPY frontend/app/pubspec.yaml frontend/app/pubspec.lock ./
+# The patched desktop_webview_window (a path override): pub resolves it here.
+COPY frontend/app/third_party ./third_party
 RUN flutter pub get
 COPY frontend/app ./
 COPY --from=gen / lib/gen/
@@ -151,12 +170,29 @@ COPY --from=gen / lib/gen/
 ARG BACKEND_HOST=backend
 ARG BACKEND_PORT=50051
 ARG BACKEND_HTTP_PORT=8081
+# "Continue with 42 / Google": the apps' public client IDs, which
+# docker-compose.yaml takes from APP_OAUTH_*_CLIENT_ID in the root .env (the
+# secrets stay with the backend). Empty leaves that button off. The redirect URI keeps its
+# default, http://localhost:8081/oauth/callback: the login window stops there
+# without loading it (OAuthConfig.catchesRedirect), so `localhost` not being
+# the backend in this container does not matter.
+ARG OAUTH_INTRA42_CLIENT_ID=
+ARG OAUTH_GOOGLE_CLIENT_ID=
 RUN flutter build linux --release \
         --dart-define=BACKEND_HOST=${BACKEND_HOST} \
         --dart-define=BACKEND_PORT=${BACKEND_PORT} \
-        --dart-define=BACKEND_HTTP_PORT=${BACKEND_HTTP_PORT} && \
+        --dart-define=BACKEND_HTTP_PORT=${BACKEND_HTTP_PORT} \
+        --dart-define=OAUTH_INTRA42_CLIENT_ID=${OAUTH_INTRA42_CLIENT_ID} \
+        --dart-define=OAUTH_GOOGLE_CLIENT_ID=${OAUTH_GOOGLE_CLIENT_ID} && \
     # build/linux/<x64|arm64>/: one path for the next stage, whatever the arch.
     mv build/linux/*/release/bundle /bundle
+
+# The app alone (`--output`), for make's low-disk build: built, the cache
+# dropped, then the phone image made around it with
+# `--build-context linux-build=<dir>`, so the Flutter toolchain and the phone
+# image never sit on the disk together.
+FROM scratch AS linux-bundle
+COPY --from=linux-build /bundle /bundle
 
 # --- The phone: the Linux app on a virtual screen, in the browser -------------------
 # Xvfb is the screen (phone-sized), matchbox the window manager (one window,
@@ -165,13 +201,15 @@ RUN flutter build linux --release \
 # Sound: the app plays through libmpv into a PulseAudio null sink, whose raw
 # PCM websockify serves on :6090, since noVNC carries no audio; sound.js plays
 # it in the page, with a Mute button over the screen.
-# Ubuntu 24.04, the Flutter image's own base, so the bundle finds the
-# libraries it was linked against.
+# The 42 login window is WebKitGTK: glib-networking is its TLS (a recommends,
+# which --no-install-recommends skips: every https page would fail).
+# Ubuntu 24.04, flutter-linux's base, so the bundle finds the libraries it was
+# linked against.
 FROM ubuntu:24.04 AS phone
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         xvfb x11vnc novnc websockify matchbox-window-manager \
         dbus dbus-x11 gnome-keyring \
-        libgtk-3-0t64 libsecret-1-0 libjsoncpp25 libwebkit2gtk-4.1-0 \
+        libgtk-3-0t64 libsecret-1-0 libjsoncpp25 libwebkit2gtk-4.1-0 glib-networking \
         libgl1-mesa-dri libglx-mesa0 libegl1 \
         libmpv2 pulseaudio \
         fonts-roboto fonts-noto-color-emoji ca-certificates && \

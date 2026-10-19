@@ -17,6 +17,7 @@ class AsyncListView<T> extends StatelessWidget {
   final double placeholderHeight;
   final EdgeInsetsGeometry padding;
   final ScrollPhysics physics;
+  final Key? refreshKey;
 
   const AsyncListView({
     super.key,
@@ -30,6 +31,7 @@ class AsyncListView<T> extends StatelessWidget {
     this.placeholderHeight = 240.0,
     this.padding = AppDimens.listBottomPadding,
     this.physics = const AlwaysScrollableScrollPhysics(),
+    this.refreshKey,
   });
 
   @override
@@ -61,6 +63,7 @@ class AsyncListView<T> extends StatelessWidget {
     final rows = items ?? const [];
 
     return RefreshIndicator(
+      key: refreshKey,
       onRefresh: onRefresh,
       child: ListView.builder(
         physics: physics,

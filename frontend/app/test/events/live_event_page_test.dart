@@ -12,12 +12,20 @@ import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/auth_repository.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/device/data/device_source.dart';
+import 'package:app/features/device/presentation/stores/device_store.dart';
+import 'package:app/core/device/device_info.dart';
+import 'package:app/core/models/user/friend_summary.dart';
+import 'package:app/features/user/data/user_source.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/widgets/suggest_song_sheet.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
 import 'package:app/pages/live_event_page.dart';
 
 import '../auth/fake_auth_api.dart';
+import '../device/fake_delegation_api.dart';
+import '../device/fake_device_api.dart';
+import '../user/fake_social_api.dart';
 import '../home/fake_home_apis.dart' as home;
 import '../mocks/mock_flutter_secure_storage.dart';
 import '../music/fake_song_search_api.dart';
@@ -27,6 +35,11 @@ void main() {
   late FakeLiveEventApi api;
   late FakeSongSearchApi search;
   late SessionStore session;
+
+  /// Provided only by the delegation tests: this device, once registered,
+  /// and the licence API behind the host's "Delegate controls" button.
+  DeviceStore? device;
+  late FakeDelegationApi delegation;
 
   final updatedAt = DateTime(2026, 10, 3, 21);
   // Five seconds after the server's last answer; a test may move it.
@@ -47,6 +60,8 @@ void main() {
     );
     await session.start();
     await session.login(email: 'neo@example.test', password: 'password1234');
+    device = null;
+    delegation = FakeDelegationApi();
 
     now = updatedAt.add(const Duration(seconds: 5));
     api = FakeLiveEventApi()
@@ -80,6 +95,14 @@ void main() {
         Provider<SessionStore>.value(value: session),
         Provider<LiveEventApi>.value(value: api),
         Provider<SongSearchApi>.value(value: search),
+        if (device case final device?) ...[
+          Provider<DeviceStore>.value(value: device),
+          Provider<DelegationApi>.value(value: delegation),
+          Provider<SocialApi>.value(
+            value: FakeSocialApi()
+              ..friendList = [const FriendSummary(publicId: 'sarah', displayName: 'Sarah')],
+          ),
+        ],
       ],
       child: MaterialApp(
         home: LiveEventPage(
@@ -213,6 +236,14 @@ void main() {
         Provider<SessionStore>.value(value: session),
         Provider<LiveEventApi>.value(value: api),
         Provider<SongSearchApi>.value(value: search),
+        if (device case final device?) ...[
+          Provider<DeviceStore>.value(value: device),
+          Provider<DelegationApi>.value(value: delegation),
+          Provider<SocialApi>.value(
+            value: FakeSocialApi()
+              ..friendList = [const FriendSummary(publicId: 'sarah', displayName: 'Sarah')],
+          ),
+        ],
       ],
       child: MaterialApp.router(routerConfig: router),
     ));
@@ -223,7 +254,13 @@ void main() {
     expect(find.text('profile u-9'), findsOneWidget);
   });
 
-  testWidgets('made private under them, the page leaves and says why', (tester) async {
+  /// The page opened from an events list (`/events` under it), for the
+  /// tests that make it leave.
+  Future<void> pumpFromList(WidgetTester tester) async {
+    tester.view
+      ..physicalSize = const Size(800, 1400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final router = GoRouter(initialLocation: '/events', routes: [
       GoRoute(
         path: '/events',
@@ -246,12 +283,24 @@ void main() {
         Provider<SessionStore>.value(value: session),
         Provider<LiveEventApi>.value(value: api),
         Provider<SongSearchApi>.value(value: search),
+        if (device case final device?) ...[
+          Provider<DeviceStore>.value(value: device),
+          Provider<DelegationApi>.value(value: delegation),
+          Provider<SocialApi>.value(
+            value: FakeSocialApi()
+              ..friendList = [const FriendSummary(publicId: 'sarah', displayName: 'Sarah')],
+          ),
+        ],
       ],
       child: MaterialApp.router(routerConfig: router),
     ));
     router.push('/events/e1');
     await tester.pump();
     await tester.pump();
+  }
+
+  testWidgets('made private under them, the page leaves and says why', (tester) async {
+    await pumpFromList(tester);
     expect(find.text('Song q1'), findsOneWidget);
 
     api.failWatches(const NotFoundError('event not found'));
@@ -479,6 +528,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('made private under the suggestion sheet: the sheet closes and the page leaves',
+      (tester) async {
+    // Paused: the banner's bar does not tick, and the sheet settles.
+    api.current = pausedOn(track('Midnight City'));
+    await pumpFromList(tester);
+    // The page's way in: its transition over the list, done.
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Suggest a song'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SuggestSongSheet), findsOneWidget);
+
+    api.failWatches(const NotFoundError('event not found'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SuggestSongSheet), findsNothing);
+    expect(find.byType(LiveEventPage), findsNothing);
+    expect(find.text('events list'), findsOneWidget);
+    expect(find.text("You can't see this event any more."), findsOneWidget);
+  });
+
   testWidgets('+ searches Deezer, and a suggestion joins the queue with no votes', (tester) async {
     api.current = pausedOn(track('Midnight City'));
     await pumpPage(tester);
@@ -681,5 +750,44 @@ void main() {
 
     expect(api.sent.single, (isPaused: true, position: const Duration(seconds: 15)));
     expect(find.byTooltip('Play'), findsOneWidget);
+  });
+
+  group('Delegate controls', () {
+    void withDevice() {
+      final store = DeviceStore(FakeDeviceApi(), session, () async => 'install-1', DeviceInfo.fallback())
+        ..start();
+      addTearDown(store.stop);
+      // Registers on the next pumps (pumpPage): no pumpEventQueue in a
+      // widget test, whose timers only run when pumped.
+      device = store;
+    }
+
+    testWidgets('the host gives a friend control for this event, on this device', (tester) async {
+      withDevice();
+      api
+        ..eventSummary = home.event('e1', status: 'live', host: true)
+        ..canControl = true;
+      await pumpPage(tester);
+
+      // pump, not pumpAndSettle: the song plays (see pumpPage).
+      await tester.tap(find.byTooltip('Delegate controls'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1)); // the sheet slides up
+      expect(find.text('Sarah'), findsOneWidget);
+
+      await tester.tap(find.byType(Switch));
+      await tester.pump();
+      await tester.pump();
+
+      expect(delegation.calls, contains('grant device-1 sarah e1'));
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    });
+
+    testWidgets('a guest has no such button', (tester) async {
+      withDevice();
+      await pumpPage(tester);
+
+      expect(find.byTooltip('Delegate controls'), findsNothing);
+    });
   });
 }

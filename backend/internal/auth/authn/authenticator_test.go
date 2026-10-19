@@ -62,6 +62,7 @@ func validSession() session.Details {
 		ExpiresAt:    fixedNow.Add(30 * 24 * time.Hour),
 		LastUsedAt:   fixedNow.Add(-time.Second),
 		UserStatus:   "active",
+		DeviceID:     9,
 	}
 }
 
@@ -76,6 +77,11 @@ func TestAuthenticateResolvesIdentity(t *testing.T) {
 
 	if id.UserPublicID != "uuid-user" {
 		t.Errorf("UserPublicID = %q", id.UserPublicID)
+	}
+	// l'appareil de la session suit l'identite : RegisterDevice et les
+	// journaux d'activite le lisent d'ici
+	if id.SessionID != 42 || id.DeviceID != 9 {
+		t.Errorf("SessionID, DeviceID = %d, %d, want 42, 9", id.SessionID, id.DeviceID)
 	}
 	// la base ne recoit que l'empreinte, jamais le token clair
 	if bytes.Equal(finder.gotHash, []byte("token-clair")) {

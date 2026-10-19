@@ -382,6 +382,16 @@ SET current_entry_id   = sqlc.arg('current_entry_id'),
 WHERE event_id = sqlc.arg('event_id')
 RETURNING *;
 
+-- Makes device_id the event's speaker if it has none yet (docs/todo.md §4, D1):
+-- the device of the host's first play keeps it, so a delegate's licence on it
+-- keeps meaning something when the host presses play from another device.
+-- The IS NULL test makes it one statement with no read-then-write race.
+-- name: ClaimEventSpeaker :exec
+UPDATE event_playback_states
+SET speaker_device_id = sqlc.arg('device_id')
+WHERE event_id = sqlc.arg('event_id')
+  AND speaker_device_id IS NULL;
+
 -- Pause, resume or seek the song currently playing.
 -- name: SetEventPlaybackState :one
 UPDATE event_playback_states

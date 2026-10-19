@@ -111,6 +111,23 @@ void main() {
       expect(page(tester), 1);
     });
 
+    testWidgets('back from an event that went private meanwhile: it is no longer shown',
+        (tester) async {
+      events.events = [event('live', status: 'live'), event('next', startsAt: hours(24))];
+      await pumpHome(tester);
+      await tapVisible(tester, find.text('Event live'));
+      expect(find.text('opened /events/live'), findsOneWidget);
+
+      // Made private while it was open: the page left, and the server no
+      // longer lists it.
+      events.events = [event('next', startsAt: hours(24))];
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Event live'), findsNothing);
+      expect(find.text('Event next'), findsOneWidget);
+    });
+
     testWidgets('a running card says until when, with no status; a private one has a lock',
         (tester) async {
       events.events = [
@@ -219,6 +236,25 @@ void main() {
       expect(find.text('Mix 0'), findsOneWidget);
       await tapVisible(tester, find.text('Mix 0'));
       expect(find.text('opened /playlists/p-0'), findsOneWidget);
+    });
+
+    testWidgets('back from a playlist that went private meanwhile: it is no longer shown',
+        (tester) async {
+      playlists.playlists = const [
+        PlaylistSummary(publicId: 'p-0', name: 'Mix 0', songCount: 12),
+        PlaylistSummary(publicId: 'p-1', name: 'Mix 1', songCount: 12),
+      ];
+      await pumpHome(tester);
+      await tapVisible(tester, find.text('Mix 0'));
+
+      // Made private while it was open: the page left, and the server no
+      // longer lists it.
+      playlists.playlists = const [PlaylistSummary(publicId: 'p-1', name: 'Mix 1', songCount: 12)];
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mix 0'), findsNothing);
+      expect(find.text('Mix 1'), findsOneWidget);
     });
 
     testWidgets('a star marks the ones you own, a lock the private ones, as on the events',

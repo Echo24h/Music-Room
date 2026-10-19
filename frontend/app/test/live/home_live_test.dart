@@ -8,6 +8,7 @@
 @Tags(['live'])
 library;
 
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grpc/grpc.dart';
@@ -142,12 +143,18 @@ void main() {
       home.stop();
     });
 
-    test('a hosted event comes back upcoming, with no times', () async {
+    test('a hosted event comes back upcoming, with its times', () async {
       final events = EventServiceClient(channel, interceptors: neo.interceptors);
+      // Tomorrow, on whole seconds: what the server stores.
+      final startsAt = DateTime.fromMillisecondsSinceEpoch(
+          DateTime.now().add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000 * 1000);
+      final endsAt = startsAt.add(const Duration(hours: 3));
       final created = await events.createEvent(CreateEventRequest(
         hostPublicId: neo.user.publicId,
         name: 'Live home party',
         description: 'From the live test',
+        startsAt: Int64(startsAt.millisecondsSinceEpoch ~/ 1000),
+        endsAt: Int64(endsAt.millisecondsSinceEpoch ~/ 1000),
       ));
 
       final home = homeOf(neo);
@@ -157,7 +164,8 @@ void main() {
       expect(event.publicId, created.event.publicId);
       expect(event.name, 'Live home party');
       expect(event.status, 'scheduled');
-      expect(event.startsAt, isNull); // CreateEvent cannot set times yet
+      expect(event.startsAt, startsAt);
+      expect(event.endsAt, endsAt);
       expect(event.phaseAt(DateTime.now()), EventPhase.upcoming);
       home.stop();
     });

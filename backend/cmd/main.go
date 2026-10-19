@@ -253,7 +253,7 @@ func main() {
 	pb.RegisterEventServiceServer(grpcServer, eventSvc)
 
 	// Create a DelegationService instance (Music Control Delegation)
-	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool, delegationRepo))
+	pb.RegisterDelegationServiceServer(grpcServer, delegation.NewService(pool, delegationRepo, liveUpdates))
 
 	// Create an AuthServer instance
 	passwordResetSvc := passwordreset.NewService(userRepo, codes, hasher, mail, minPasswordLen)

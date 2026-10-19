@@ -216,3 +216,25 @@ func (s *AuthServer) UnlinkOAuthAccount(ctx context.Context, req *pb.UnlinkOAuth
 		return nil, toGRPCError(err)
 	}
 }
+
+func (s *AuthServer) ListOAuthAccounts(ctx context.Context, _ *pb.ListOAuthAccountsRequest) (*pb.ListOAuthAccountsResponse, error) {
+	identity, ok := authn.FromContext(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "missing session token")
+	}
+
+	identities, hasPassword, err := s.oauth.List(ctx, identity.UserID)
+	if err != nil {
+		return nil, toGRPCError(err)
+	}
+
+	accounts := make([]*pb.LinkedOAuthAccountDTO, 0, len(identities))
+	for _, li := range identities {
+		accounts = append(accounts, &pb.LinkedOAuthAccountDTO{
+			Provider:      li.Provider,
+			ProviderEmail: li.Email,
+			LinkedAtUnix:  li.LinkedAt.Unix(),
+		})
+	}
+	return &pb.ListOAuthAccountsResponse{Accounts: accounts, HasPassword: hasPassword}, nil
+}

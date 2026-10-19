@@ -24,3 +24,5 @@ loadtest/results/
 loadtest/fixtures.json
 # Dart's local cache (paths on this machine, compiled snapshots)
 .dart_tool/
+# Vendored plugins are libraries: the app's pubspec.lock pins their packages
+frontend/app/third_party/*/pubspec.lock

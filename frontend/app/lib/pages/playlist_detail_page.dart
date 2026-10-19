@@ -11,6 +11,7 @@ import 'package:app/core/theme/app_dimens.dart';
 import 'package:app/core/widgets/confirm_dialog.dart';
 import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/playlist_cover.dart';
+import 'package:app/core/widgets/snack.dart';
 import 'package:app/core/widgets/track_tile.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
@@ -69,8 +70,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       return;
     }
     _left = true;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text("You can't see this playlist any more.")));
+    // Its songs may not play on either.
+    context.read<SongPlayer>().drop(widget.publicId);
+    // What is open over the page first (the full player, the song search, a
+    // question): a pop would close that, and leave the page open.
+    final page = ModalRoute.of(context);
+    Navigator.of(context).popUntil((route) => route == page);
+    showSnack(context, "You can't see this playlist any more.");
     context.canPop() ? context.pop() : context.go(playlistsRoute);
   }
 
@@ -103,16 +109,28 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     super.dispose();
   }
 
+  /// Plays the playlist from song [index]. The player opens the playlist's
+  /// live stream itself: edits reach it, and so does losing access, whatever
+  /// page the user is on by then.
+  void _play(List<PlaylistEntry> songs, int index) {
+    final api = context.read<PlaylistEditorApi>();
+    context.read<SongPlayer>().playAll(
+          [for (final e in songs) e.track],
+          index,
+          source: widget.publicId,
+          keys: [for (final e in songs) e.id],
+          updates: () => api.watchPlaylist(widget.publicId, _me).map((view) => (
+                tracks: [for (final e in view.songs) e.track],
+                keys: [for (final e in view.songs) e.id],
+              )),
+        );
+  }
+
   void _showMessage(String text, {bool error = false}) {
     if (!mounted) {
       return;
     }
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(
-      content: Text(text),
-      backgroundColor: error ? Theme.of(context).colorScheme.error : null,
-    ));
+    showSnack(context, text, error: error, replace: true);
   }
 
   /// Runs a remove or a move. Not through BusyState: a swiped row has already
@@ -277,7 +295,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
             entry: entry,
             index: i,
             canEdit: canEdit,
-            onPlay: () => context.read<SongPlayer>().playAll([for (final e in songs) e.track], i),
+            onPlay: () => _play(songs, i),
           );
           if (!canEdit) {
             return KeyedSubtree(key: ValueKey(entry.id), child: tile);

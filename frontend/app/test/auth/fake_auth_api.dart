@@ -74,13 +74,18 @@ class FakeAuthApi implements AuthApi {
   @override
   Future<void> requestPasswordReset(String email) async => _call('requestPasswordReset');
 
+  /// The arguments of the last [resetPassword] call.
+  ({String email, String code, String newPassword})? lastReset;
+
   @override
   Future<void> resetPassword({
     required String email,
     required String code,
     required String newPassword,
-  }) async =>
-      _call('resetPassword');
+  }) async {
+    _call('resetPassword');
+    lastReset = (email: email, code: code, newPassword: newPassword);
+  }
 }
 
 /// In-memory [UserApi]. [calls] is shared with a [FakeAuthApi] when a test

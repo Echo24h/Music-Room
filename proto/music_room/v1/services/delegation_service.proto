@@ -24,10 +24,14 @@ option go_package = "music_room/v1;pbv1";
 // their account and can delegate playback control on one of them to a
 // friend, either as a standing grant or scoped to one event.
 service DelegationService {
-  // Registers a device on the caller's account, or updates it.
+  // Registers a device on the caller's account, or updates it, and binds the
+  // calling session to it.
   //
   // Self only. Calling again with the same `device_identifier` updates the
-  // existing device instead of adding a second one.
+  // existing device instead of adding a second one. From then on every call
+  // made with this session is logged against the device (V.6), and the server
+  // knows which device a playback command comes from without the client
+  // naming it. Call it after each sign-in and on each app launch.
   rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse) {
     option (google.api.http) = {
       post: "/v1/users/{user_public_id}/devices"
@@ -74,6 +78,12 @@ message RegisterDeviceRequest {
   string name = 3;
   string platform = 4; // ios | android | web | desktop
   string user_public_id = 5; // the caller; may be omitted (taken from the session), must match it otherwise.
+  // Optional. Stored on the device and snapshotted into every activity log
+  // row it makes (V.6), so the app sends them on every launch to keep
+  // app_version current after an update.
+  string model = 6;
+  string os_version = 7;
+  string app_version = 8;
 }
 
 // The registered (or updated) device.

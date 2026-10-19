@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/widgets/snack.dart';
 
 /// For a page that runs one request at a time and reports failures in a
 /// snack bar: the try / catch AppError / finally-if-mounted dance every form
@@ -53,15 +54,13 @@ mixin BusyState<T extends StatefulWidget> on State<T> {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text), backgroundColor: Theme.of(context).colorScheme.error),
-    );
+    showSnack(context, text, error: true);
   }
 
   void showInfo(String text) {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    showSnack(context, text);
   }
 }

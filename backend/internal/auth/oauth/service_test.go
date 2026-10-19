@@ -46,6 +46,10 @@ type fakeUsers struct {
 	unlinkErr        error
 	unlinkCalled     bool
 	unlinkedProvider string
+
+	listed      []user.LinkedIdentity
+	hasPassword bool
+	listedFor   int64
 }
 
 func (f *fakeUsers) FindByProviderIdentity(ctx context.Context, provider, providerUserID string) (user.Credentials, error) {
@@ -81,6 +85,11 @@ func (f *fakeUsers) UnlinkOAuthIdentity(ctx context.Context, userID int64, provi
 	f.unlinkCalled = true
 	f.unlinkedProvider = provider
 	return f.unlinkErr
+}
+
+func (f *fakeUsers) ListOAuthIdentities(ctx context.Context, userID int64) ([]user.LinkedIdentity, bool, error) {
+	f.listedFor = userID
+	return f.listed, f.hasPassword, nil
 }
 
 type fakeSessions struct {
@@ -345,5 +354,32 @@ func TestUnlinkPropagatesLastLoginMethod(t *testing.T) {
 		Unlink(context.Background(), 42, "google")
 	if !errors.Is(err, user.ErrLastLoginMethod) {
 		t.Fatalf("attendu ErrLastLoginMethod, got %v", err)
+	}
+}
+
+// List ne filtre pas sur les providers configures : facebook n'est pas dans
+// le registre du service, mais l'identite reste rattachee au compte.
+func TestListReturnsEveryLinkedIdentity(t *testing.T) {
+	users := &fakeUsers{
+		listed: []user.LinkedIdentity{
+			{Provider: "google", Email: "neo@matrix.io", LinkedAt: fixedNow},
+			{Provider: "facebook", LinkedAt: fixedNow},
+		},
+		hasPassword: false,
+	}
+
+	got, hasPassword, err := newTestService(users, &fakeSessions{}, &fakeProvider{name: "google"}).
+		List(context.Background(), 42)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if users.listedFor != 42 {
+		t.Errorf("liste demandee pour le compte %d, attendu 42", users.listedFor)
+	}
+	if len(got) != 2 || got[1].Provider != "facebook" {
+		t.Errorf("identites inattendues: %+v", got)
+	}
+	if hasPassword {
+		t.Error("has_password vrai pour un compte sans mot de passe")
 	}
 }

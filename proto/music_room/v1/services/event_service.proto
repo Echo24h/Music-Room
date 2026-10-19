@@ -157,7 +157,9 @@ service EventService {
   //
   // Ends the current song (if any) and starts playing the top-voted queued
   // song, making the live playlist actually play music. The host, or a
-  // holder of a control delegation on device_public_id (V.2.2). Promotes a
+  // holder of a control delegation on the event's speaker device (V.2.2,
+  // EventPlaybackDTO.speaker_device_id): the device of the host's first play,
+  // which this call claims when the host makes it. Promotes a
   // scheduled or paused event to live. Fails on an ended event or an empty
   // queue. The server also runs this automatically when a song ends.
   rpc PlayNextInEventQueue(PlayNextInEventQueueRequest) returns (PlayNextInEventQueueResponse) {
@@ -169,7 +171,7 @@ service EventService {
   // Pauses, resumes or seeks the current song.
   //
   // Same callers as PlayNextInEventQueue: the host, or a holder of a control
-  // delegation on device_public_id. The event must be live or paused; this
+  // delegation on the speaker device. The event must be live or paused; this
   // never starts playback itself.
   rpc SetEventPlayback(SetEventPlaybackRequest) returns (SetEventPlaybackResponse) {
     option (google.api.http) = {
@@ -483,9 +485,9 @@ message WatchEventResponse {
 message GetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
   // Whether the caller may press play / pause / next / seek for this event,
-  // so the app shows the controls only to the person in control. Host-only
-  // for now: a delegate's licence names a device, and which device the event
-  // plays through is not recorded yet (docs/todo.md §4.3).
+  // so the app shows the controls only to the people in control: the host,
+  // and a friend holding a licence on the speaker device for this event or
+  // standing (none before the host's first play, which sets the speaker).
   bool viewer_can_control = 2;
 }
 
@@ -493,13 +495,11 @@ message GetEventPlaybackResponse {
 message PlayNextInEventQueueRequest {
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   int64 user_id = 2; // Filled by the server; clients leave it unset. Becomes the new controller_user_id.
-  // Filled by the server; clients leave it unset. Required if user_id is not
-  // the host: a delegated device (V.2.2).
-  int64 device_id = 3;
+  int64 device_id = 3; // Filled by the server from device_public_id; ignored.
   string event_public_id = 4;
   string user_public_id = 5; // the caller; must match the session.
-  // Required unless the caller is the host: a device with an active
-  // delegation, standing or scoped to this event.
+  // Ignored: a delegate's licence is checked against the event's speaker
+  // device, not one the caller names. Kept for wire compatibility.
   string device_public_id = 6;
 }
 
@@ -515,12 +515,10 @@ message SetEventPlaybackRequest {
   int64 user_id = 2; // Filled by the server; clients leave it unset.
   bool is_paused = 3; // true pauses, false resumes.
   int32 position_ms = 4; // playback position to seek to, in milliseconds.
-  // Filled by the server; clients leave it unset. Required if user_id is not
-  // the host: a delegated device (V.2.2).
-  int64 device_id = 5;
+  int64 device_id = 5; // Filled by the server from device_public_id; ignored.
   string event_public_id = 6;
   string user_public_id = 7; // the caller; must match the session.
-  string device_public_id = 8; // required unless the caller is the host.
+  string device_public_id = 8; // ignored: checked against the speaker device, as PlayNextInEventQueue.
 }
 
 // Response for SetEventPlayback: the updated playback.

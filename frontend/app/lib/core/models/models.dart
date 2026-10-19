@@ -1,6 +1,7 @@
 import 'package:app/core/date/date.dart';
 import 'package:flutter/foundation.dart';
 export './auth/auth_user.dart';
+export './auth/linked_account.dart';
 export './auth/oauth_provider.dart';
 export './user/profile_update.dart';
 export './user/user_profile.dart';

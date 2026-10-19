@@ -14,7 +14,6 @@ import 'package:app/pages/main_shell.dart';
 import 'package:app/pages/playlists_page.dart';
 import 'package:app/pages/profile_page.dart';
 import 'package:app/pages/user_page.dart';
-import 'package:app/pages/delegation_page.dart';
 import 'package:app/pages/playlist_detail_page.dart';
 import 'package:app/pages/playlist_settings_page.dart';
 import 'package:app/pages/event_settings_page.dart';
@@ -42,7 +41,8 @@ const registerRoute = '/register';
 const forgotPasswordRoute = '/forgot-password';
 const verifyEmailRoute = '/verify-email';
 const profileRoute = '/profile';
-const delegationRoute = '/delegation';
+// The reset flow, for the signed-in user's own address: see ForgotPasswordPage.
+const changePasswordRoute = '/profile/password';
 
 // The four tabs of MainShell, in bottom-bar order. homeRoute is where the app
 // lands at launch and after signing in.
@@ -149,12 +149,15 @@ GoRouter createAppRouter(SessionStore sessionStore) => GoRouter(
       builder: (context, state) => const VerifyEmailPage(),
     ),
     GoRoute(
-      path: delegationRoute,
-      builder: (context, state) => const DelegationPage(),
-    ),
-    GoRoute(
       path: profileRoute,
       builder: (context, state) => const ProfilePage(),
+    ),
+    GoRoute(
+      path: changePasswordRoute,
+      // Signed in: authRedirect sends anyone else to /login first.
+      builder: (context, state) => ForgotPasswordPage(
+        email: (sessionStore.state.value as SignedIn).user.email,
+      ),
     ),
     GoRoute(
       path: '/events/:id',

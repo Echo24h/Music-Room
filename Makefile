@@ -58,7 +58,7 @@ FGA_CLI_IMAGE := openfga/cli:v0.7.20
 # ==============================================================================
 
 .PHONY: all help clean fclean re backend frontend frontend-second frontend-linux emulator-setup tools doctor \
-		eval-check eval apk phone phone-2 phone-build phone-stop wait-backend seed-once \
+		eval-check eval apk android phone phone-2 phone-build phone-build-lean phone-stop wait-backend seed-once \
         backend-build backend-test backend-test-coverage backend-lint tidy \
 	buf-dep buf-lint buf-format buf-generate buf-breaking buf-clean buf-rebuild \
 	sqlc-generate sqlc-clean sqlc-rebuild \
@@ -70,18 +70,26 @@ FGA_CLI_IMAGE := openfga/cli:v0.7.20
 		docker-backend-lint docker-generate openfga fga-validate fga-model \
 		activity-logs
 
+## The whole stack, both phones included (their services sit behind profiles).
+COMPOSE := docker compose --profile phone --profile phone2
+
+## Under this many GB free for Docker (an evaluation machine has 5-10), `make`
+## builds the images one at a time and drops the build cache after each, so
+## only the final images stay. Above it the cache stays: a rebuild takes seconds.
+LOW_DISK_GB ?= 20
+
 ## Tools the host-side generation (buf-rebuild, sqlc-rebuild) runs.
 CODEGEN_TOOLS := buf sqlc protoc-gen-go protoc-gen-go-grpc protoc-gen-grpc-gateway \
 	protoc-gen-openapiv2 protoc-gen-dart
 
 ## Default target: generate the code on the host, then build and start the
-## Docker containers. The backend image generates its own code
+## Docker containers, phones included (:6080 and :6081). The backend image generates its own code
 ## (backend/Dockerfile), so without the tools the stack still comes up; only
 ## the host copy (IDE, Flutter stubs, make backend) is skipped, loudly.
 all:
 	@missing=""; for t in $(CODEGEN_TOOLS); do command -v $$t >/dev/null || missing="$$missing $$t"; done; \
 	if [ -z "$$missing" ]; then \
-		$(MAKE) buf-rebuild sqlc-rebuild || exit 1; \
+		$(MAKE) buf-rebuild sqlc-rebuild generate-openapi || exit 1; \
 	else \
 		echo ""; \
 		echo "WARNING: host code generation skipped, missing:$$missing"; \
@@ -90,7 +98,19 @@ all:
 		echo "  or generate everything through Docker with 'make docker-generate'."; \
 		echo ""; \
 	fi
-	docker compose up --build -d
+	@# phone-2 runs phone's image: built once. Free space unknown counts as low.
+	@free=$$(df -Pk "$$(docker info --format '{{.DockerRootDir}}' 2>/dev/null)" 2>/dev/null | awk 'NR==2 {print int($$4 / 1048576)}'); \
+	if [ "$${free:-0}" -lt $(LOW_DISK_GB) ]; then \
+		echo "$${free:-?} GB free for Docker: building one image at a time, without keeping the build cache."; \
+		for s in backend image-service; do \
+			$(COMPOSE) build $$s && docker builder prune -af >/dev/null || exit 1; \
+		done; \
+		$(MAKE) phone-build-lean || exit 1; \
+		$(COMPOSE) up -d --no-build; \
+	else \
+		$(COMPOSE) up --build -d; \
+	fi
+	@echo "Phones: http://localhost:6080 and http://localhost:6081"
 
 ## Help target to display available commands
 help:
@@ -102,7 +122,8 @@ help:
 	@echo "  eval                  Stack + demo data + the phone (http://localhost:6080)"
 	@echo "  phone / phone-2       The app on a phone-sized screen in the browser (:6080 / :6081)"
 	@echo "  phone-build           Rebuild the phone image after a code change"
-	@echo "  phone-stop            Stop the phones"
+	@echo "  phone-stop            Stop the phones (and the Android emulator)"
+	@echo "  android               The Android app on an emulator (:6082), needs /dev/kvm"
 	@echo "  apk                   Android APK for a real phone -> dist/music-room.apk"
 	@echo "                        (APK_BACKEND_HOST=<this machine's LAN IP>, guessed by default)"
 	@echo "  docker-api-test       Python API suite in a container (PYTEST_ARGS=... to narrow)"
@@ -118,7 +139,7 @@ help:
 	@echo "Development:"
 	@echo "  doctor                Check that every tool the install needs is reachable"
 	@echo "  tools                 Install the code generation tools (buf, sqlc, protoc plugins)"
-	@echo "  all                   Build and start Docker containers (default)"
+	@echo "  all                   Build and start Docker containers and both phones (default)"
 	@echo "  backend               Start postgres/redis containers and run Go backend"
 	@echo "  frontend              Run the Flutter app on an Android emulator (boots one if needed)"
 	@echo "  frontend-second       Same on a second emulator, to test two accounts at once"
@@ -397,46 +418,42 @@ fga-model: openfga
 ## §Activity logging). N overrides the row count: make activity-logs N=50
 ##
 ## resource_type/resource_id are the object a Requirement resolved (never
-## the raw request body -- see the doc for why). platform_snapshot/
-## app_version_snapshot, not selected here, stay NULL: they are derived
-## from device_id, which the interceptor never resolves; metadata carries
-## the raw x-platform/x-device-model/x-app-version headers instead.
+## the raw request body -- see the doc for why). platform / model /
+## app_version are subject V.6's platform, device and application version:
+## model is the x-device-model header the call itself sent, so it is there on
+## every row, a failed login included. platform and app_version are the
+## snapshots copied from the session's device (bound by RegisterDevice), NULL
+## for a call with no session or made before the app registered -- metadata
+## still carries the raw headers for those.
 ##
 ## Not `N ?= 20`: N is also the load test's account count (N ?= 1000 below),
 ## and a global default here won the first-come `?=` and seeded every load test
 ## with 20 accounts. 20 only when N is not given on the command line.
 activity-logs:
 	docker compose exec postgres psql -U postgres -d music_room -c \
-		"SELECT created_at, action, user_id, resource_type, resource_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(if $(filter command line,$(origin N)),$(N),20);"
+		"SELECT created_at, action, user_id, device_id, platform_snapshot AS platform, metadata->>'x-device-model' AS model, app_version_snapshot AS app_version, resource_type, resource_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(if $(filter command line,$(origin N)),$(N),20);"
 
 # ==============================================================================
 # Demo data (backend/cmd/seed) -- docs/init_script_doc.md lists what it creates
 # ==============================================================================
 
-# DOCKER_GO_NET plus the image volume the backend serves /media from, so the
-# seeded avatars and covers land where the backend container reads them.
-DOCKER_GO_SEED = docker run --rm \
-	--network music-room_default \
-	-v "$(CURDIR):/work" \
-	-v $(GO_MOD_VOLUME):/go/pkg/mod \
-	-v $(GO_BUILD_CACHE):/root/.cache/go-build \
-	-v music-room_image_data:/data/images \
-	-e APP_DATABASE_URL=postgres://postgres:secret@postgres:5432/music_room?sslmode=disable \
-	-e APP_OPENFGA_API_URL=http://openfga:8080 \
-	-e APP_IMAGE_STORAGE_DIR=/data/images \
-	-w /work/$(BACKEND_DIR) $(GO_IMAGE)
+# The seeder built into the backend image (backend/Dockerfile), run as the
+# backend service: its environment and image volume, so it writes where the
+# backend reads, and its depends_on, so postgres and openfga-init are up first.
+# Docker only: no Go, no generated code on the host. The image is the one
+# `make` last built. -loadtest's fixtures go to loadtest/ on the host.
+SEED = docker compose run --rm -v "$(CURDIR)/loadtest:/loadtest" \
+	--entrypoint /music-room-seed backend -loadtest-out /loadtest/fixtures.json
 
 ## Fill the database, OpenFGA and the image volume with the demo world.
 ## Refuses if it is already there. SEED_ARGS=-offline skips Deezer.
-seed: openfga
-	docker compose up -d --wait postgres
-	$(DOCKER_GO_SEED) go run ./cmd/seed $(SEED_ARGS)
+seed:
+	$(SEED) $(SEED_ARGS)
 
 ## DESTRUCTIVE: empty every table, every OpenFGA tuple and the image folders,
 ## then seed again. Accounts made by hand go too.
-seed-reset: openfga
-	docker compose up -d --wait postgres
-	$(DOCKER_GO_SEED) go run ./cmd/seed -reset $(SEED_ARGS)
+seed-reset:
+	$(SEED) -reset $(SEED_ARGS)
 
 ## The same as `seed`, for a backend run on the host with `make backend`
 ## (localhost URLs, images in backend/data/images). Add SEED_ARGS=-reset to wipe.
@@ -571,8 +588,50 @@ phone:
 
 ## (Re)build the phone image: the Flutter Linux build, ~10 min the first time.
 ## Then `make phone` (or phone-2) recreates a running phone on the new image.
+## phone-build in two builds, for `make` on a low disk: the app alone (Flutter
+## and its toolchain, several GB) into dist/phone, the cache dropped, then the
+## phone image around it, so the two never sit on the disk together. The 42 and
+## Google client IDs come from .env, as docker-compose.yaml passes them.
+PHONE_OAUTH = $(foreach p,INTRA42 GOOGLE,--build-arg OAUTH_$(p)_CLIENT_ID=$$(sed -n 's/^APP_OAUTH_$(p)_CLIENT_ID=//p' .env 2>/dev/null | tail -n 1 | tr -d '"'))
+phone-build-lean:
+	rm -rf dist/phone
+	docker build -f frontend/Dockerfile --target linux-bundle $(PHONE_OAUTH) --output type=local,dest=dist/phone .
+	docker builder prune -af >/dev/null
+	docker build -f frontend/Dockerfile --target phone --build-context linux-build=dist/phone -t $(PHONE_IMAGE) .
+	docker builder prune -af >/dev/null
+
 phone-build:
 	docker compose --profile phone build phone
+
+## The real Android app on an emulator (http://localhost:6082): builds the APK,
+## boots the emulator, installs and opens the app. Needs /dev/kvm, which the
+## evaluation machines lack: for a Linux laptop, after `make` and `make seed`.
+APP_ID := com.example.app
+ANDROID_BOOT_TIMEOUT ?= 600
+android:
+	@# Only there: the Docker daemon, root, hands it to the container.
+	@[ -e /dev/kvm ] || { echo "/dev/kvm missing: the emulator cannot start" \
+		"(hardware virtualisation off in the BIOS, or not a Linux host)"; exit 1; }
+	$(MAKE) apk
+	docker compose --profile android up -d android
+	@printf 'Booting the emulator (1-3 min the first time)'; \
+	start=$$(date +%s); \
+	until docker compose exec -T android adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do \
+		if [ $$(( $$(date +%s) - start )) -gt $(ANDROID_BOOT_TIMEOUT) ]; then \
+			echo " gave up after $(ANDROID_BOOT_TIMEOUT) s: docker compose logs android"; exit 1; fi; \
+		if ! docker compose ps --status running --services | grep -qx android; then \
+			echo " the container stopped: docker compose logs android"; exit 1; fi; \
+		printf .; sleep 5; \
+	done; echo " booted."
+	@# Copied rather than mounted: BuildKit makes dist/ owner-only, and the
+	@# emulator runs as another user.
+	docker compose cp $(APK) android:/tmp/music-room.apk
+	docker compose exec -T android adb install -r /tmp/music-room.apk
+	docker compose exec -T android adb shell monkey -p $(APP_ID) \
+		-c android.intent.category.LAUNCHER 1 >/dev/null
+	@echo ""
+	@echo "Android ready: open http://localhost:6082 in a browser."
+	@echo "Sign in as alex@musicroom.test / musicroom42 (needs make seed first)."
 
 ## A second phone on :6081, to show two accounts collaborating.
 phone-2:
@@ -580,7 +639,7 @@ phone-2:
 
 ## Stop the phones, leaving the stack running.
 phone-stop:
-	docker compose --profile phone --profile phone2 stop phone phone-2
+	docker compose --profile phone --profile phone2 --profile android stop phone phone-2 android
 
 ## Evaluation day, one command: stack, demo data, phone.
 eval: all wait-backend seed-once phone
@@ -605,7 +664,6 @@ docker-api-test: api-test-up
 ## `make eval-images-save` beforehand (after `make all`), carry
 ## dist/images.tar, `make eval-images-load` on the machine.
 EVAL_IMAGES = postgres:16-alpine redis:7-alpine $(FGA_IMAGE) $(FGA_CLI_IMAGE) \
-	golang:1.25-alpine \
 	music-room-backend music-room-image-service $(PHONE_IMAGE)
 eval-images-save:
 	docker compose --profile phone build
@@ -771,12 +829,14 @@ loadtest-demo:
 
 ## Stop and remove containers and build artifacts
 clean:
-	docker compose down
+	$(COMPOSE) --profile android down
 	rm -rf $(BUILD_DIR) $(BACKEND_DIR)/coverage.out $(BACKEND_DIR)/coverage.html
 
-## Full cleanup: remove containers, volumes, local images, orphans, and generated code
+## Full cleanup: remove containers, volumes, local images, orphans, and generated code.
+## The phone image is named (image:), which --rmi local keeps: removed by hand.
 fclean: clean buf-clean sqlc-clean
-	docker compose down -v --rmi local --remove-orphans
+	$(COMPOSE) --profile android down -v --rmi local --remove-orphans
+	docker image rm -f $(PHONE_IMAGE)
 	rm -rf $(OPENAPI_OUT)
 
 ## Clean everything and restart Docker containers

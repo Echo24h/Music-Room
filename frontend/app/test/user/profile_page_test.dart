@@ -7,6 +7,8 @@ import 'package:app/core/errors/app_error.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/network/auth/session_credentials.dart';
 import 'package:app/features/auth/auth_repository.dart';
+import 'package:app/features/auth/data/auth_source.dart';
+import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
 import 'package:app/features/user/data/user_source.dart';
@@ -14,6 +16,7 @@ import 'package:app/features/user/presentation/stores/current_user_store.dart';
 import 'package:app/pages/profile_page.dart';
 
 import '../auth/fake_auth_api.dart';
+import '../auth/fake_linked_accounts_api.dart';
 import '../mocks/mock_flutter_secure_storage.dart';
 
 // The page alone, not through the router: reaching it from the tabs is
@@ -59,6 +62,16 @@ void main() {
         Provider<SessionStore>.value(value: session),
         Provider<UserApi>.value(value: users),
         Provider<CurrentUserStore>.value(value: currentUser),
+        Provider<LinkedAccountsApi>.value(value: FakeLinkedAccountsApi()),
+        // No provider configured: linking is covered in widget_test.dart.
+        Provider<OAuthBrowserFlow>.value(
+          value: OAuthBrowserFlow(const OAuthConfig(
+            clientIds: {},
+            redirectUri: 'http://localhost:8081/oauth/callback',
+            callbackScheme: 'musicroom',
+            platformSupported: true,
+          )),
+        ),
       ],
       child: const MaterialApp(home: ProfilePage()),
     ));
@@ -75,6 +88,12 @@ void main() {
     expect(find.text('neo@example.test'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, 'Thomas'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, 'Zion'), findsOneWidget);
+  });
+
+  testWidgets('offers to change the password', (tester) async {
+    await pumpPage(tester);
+
+    expect(find.widgetWithText(TextButton, 'Change password'), findsOneWidget);
   });
 
   testWidgets('what the page loads and saves reaches the top bar', (tester) async {

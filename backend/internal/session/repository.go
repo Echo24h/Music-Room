@@ -35,6 +35,10 @@ type Details struct {
 	RevokedAt    time.Time
 	IsRevoked    bool
 	UserStatus   string
+	// DeviceID est l'appareil de cette session, 0 tant que l'app n'a pas
+	// appele RegisterDevice. Une session = un telephone : c'est ce qui donne a
+	// chaque requete authentifiee son appareil sans en-tete ni requete de plus.
+	DeviceID int64
 }
 
 type Repository struct {
@@ -98,6 +102,7 @@ func (r *Repository) FindByHash(ctx context.Context, tokenHash []byte) (Details,
 		RevokedAt:    row.UserSession.RevokedAt.Time,
 		IsRevoked:    row.UserSession.RevokedAt.Valid,
 		UserStatus:   string(row.UserStatus),
+		DeviceID:     row.UserSession.DeviceID.Int64,
 	}, nil
 }
 

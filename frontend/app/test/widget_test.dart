@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/errors/app_error.dart';
+import 'package:app/core/device/device_info.dart';
 import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/network/app_network.dart';
 import 'package:app/features/auth/auth_repository.dart';
@@ -12,6 +13,7 @@ import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/widgets/user_avatar.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/device/presentation/stores/device_store.dart';
 import 'package:app/features/user/presentation/stores/current_user_store.dart';
 import 'package:app/features/user/presentation/widgets/profile_button.dart';
 import 'package:app/globals/app_router.dart';
@@ -26,6 +28,9 @@ import 'package:app/pages/register_page.dart';
 import 'package:app/pages/verify_email_page.dart';
 
 import 'auth/fake_auth_api.dart';
+import 'auth/fake_linked_accounts_api.dart';
+import 'device/fake_delegation_api.dart';
+import 'device/fake_device_api.dart';
 import 'events/fake_event_info_api.dart';
 import 'events/fake_live_event_api.dart';
 import 'home/fake_home_apis.dart';
@@ -42,6 +47,20 @@ void main() {
   late FakeUserApi users;
   late SessionStore store;
   late FakePlaylistApi playlists;
+  late FakeLinkedAccountsApi linkedAccounts;
+
+  /// The login window behind Profile, Linked accounts: Google only, and it
+  /// always comes back with a code.
+  final linkFlow = OAuthBrowserFlow(
+    const OAuthConfig(
+      clientIds: {OAuthProvider.google: 'google-id'},
+      redirectUri: 'http://localhost:8081/oauth/callback',
+      callbackScheme: 'musicroom',
+      platformSupported: true,
+    ),
+    authenticate: ({required url, required callbackUrlScheme, options}) async =>
+        'musicroom://oauth?code=link-code&state=${Uri.parse(url).queryParameters['state']}',
+  );
 
   // Nothing here uses the network (the fakes replace it), only its
   // SessionCredentials.
@@ -65,6 +84,7 @@ void main() {
     FlutterSecureStoragePlatform.instance = FakeFlutterSecureStoragePlatform();
     api = FakeAuthApi();
     users = FakeUserApi(api.calls);
+    linkedAccounts = FakeLinkedAccountsApi();
     appNetwork.credentials.clear();
     store = SessionStore(
       SessionRepository(
@@ -84,11 +104,19 @@ void main() {
     // Built here, not in setUp: some tests replace [store].
     final currentUser = CurrentUserStore(users, store)..start();
     addTearDown(currentUser.stop);
+    final device = DeviceStore(
+      FakeDeviceApi(),
+      store,
+      () async => 'install-1',
+      DeviceInfo.fallback(),
+    )..start();
+    addTearDown(device.stop);
     await tester.pumpWidget(
       MyApp(
         appNetwork: appNetwork,
         sessionStore: store,
         currentUserStore: currentUser,
+        deviceStore: device,
         userApi: users,
         socialApi: FakeSocialApi(),
         eventApi: FakeEventApi(),
@@ -99,6 +127,9 @@ void main() {
         playlistEditorApi: FakePlaylistEditorApi(),
         playlistSettingsApi: FakePlaylistSettingsApi(FakePlaylistEditorApi()),
         songSearchApi: FakeSongSearchApi(),
+        linkedAccountsApi: linkedAccounts,
+        oauthFlow: linkFlow,
+        delegationApi: FakeDelegationApi(),
         router: createAppRouter(store),
       ),
     );
@@ -234,6 +265,37 @@ void main() {
       expect(find.byType(EventsPage), findsOneWidget);
     });
 
+    testWidgets('the profile links a Google account, and unlinks it', (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+      await tester.tap(profileButton());
+      await tester.pumpAndSettle();
+
+      Finder inRow(String provider, String text) => find.descendant(
+            of: find.widgetWithText(ListTile, provider),
+            matching: find.text(text),
+          );
+      expect(inRow('Google', 'Not linked'), findsOneWidget);
+      // No client ID in this build: the row says so instead of a dead button.
+      expect(inRow('Facebook', 'Not available in this version of the app'), findsOneWidget);
+
+      await tester.ensureVisible(inRow('Google', 'Link'));
+      await tester.pumpAndSettle();
+      await tester.tap(inRow('Google', 'Link'));
+      await tester.pumpAndSettle();
+
+      expect(linkedAccounts.lastLink?.code, 'link-code');
+      expect(inRow('Google', 'google@example.test'), findsOneWidget);
+
+      await tester.tap(inRow('Google', 'Unlink'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Unlink')));
+      await tester.pumpAndSettle();
+
+      expect(linkedAccounts.linked, isEmpty);
+      expect(inRow('Google', 'Not linked'), findsOneWidget);
+    });
+
     testWidgets('a picture changed since sign-in shows once the profile page has loaded it',
         (tester) async {
       await pumpApp(tester);
@@ -357,7 +419,7 @@ void main() {
         );
 
     testWidgets('only providers with a client ID are enabled; the others say why', (tester) async {
-      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme}) async => ''));
+      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme, options}) async => ''));
       await store.start();
       await pumpApp(tester);
 
@@ -369,7 +431,7 @@ void main() {
 
     testWidgets('Continue with Google opens the login window and signs in', (tester) async {
       Uri? opened;
-      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme}) async {
+      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme, options}) async {
         opened = Uri.parse(url);
         return 'musicroom://oauth?code=g-code&state=${opened!.queryParameters['state']}';
       }));
@@ -384,7 +446,7 @@ void main() {
     });
 
     testWidgets('closing the login window stays on the page, with no error', (tester) async {
-      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme}) =>
+      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme, options}) =>
           throw PlatformException(code: 'CANCELED')));
       await store.start();
       await pumpApp(tester);
@@ -398,7 +460,7 @@ void main() {
 
     testWidgets('a server refusal after the window is reported', (tester) async {
       api.failures['oauthLogin'] = const UnauthorizedError('oauth login failed');
-      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme}) async =>
+      store = newStore(oauth: googleOnly(({required url, required callbackUrlScheme, options}) async =>
           'musicroom://oauth?code=x&state=${Uri.parse(url).queryParameters['state']}'));
       await store.start();
       await pumpApp(tester);

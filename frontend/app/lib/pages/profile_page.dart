@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import 'package:app/core/models/auth/linked_account.dart';
+import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/models/user/profile_update.dart';
 import 'package:app/core/models/user/user_profile.dart';
 import 'package:app/core/sources/source_state.dart';
@@ -14,11 +17,17 @@ import 'package:app/core/widgets/load_failed_view.dart';
 import 'package:app/core/widgets/loading_button.dart';
 import 'package:app/core/widgets/personal_details_fields.dart';
 import 'package:app/core/widgets/user_avatar.dart';
+import 'package:app/features/auth/data/auth_source.dart';
+import 'package:app/features/auth/data/oauth_browser_flow.dart';
+import 'package:app/features/auth/presentation/auth_error_messages.dart';
+import 'package:app/features/auth/presentation/stores/linked_accounts_store.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/auth/presentation/widgets/linked_accounts_section.dart';
 import 'package:app/features/user/data/user_source.dart';
 import 'package:app/features/user/presentation/profile_error_messages.dart';
 import 'package:app/features/user/presentation/stores/current_user_store.dart';
 import 'package:app/features/user/presentation/stores/profile_store.dart';
+import 'package:app/globals/app_router.dart';
 
 /// The signed-in user's own profile: picture, details, and who may see each
 /// detail (subject V.1). Display name and email are shown but not editable:
@@ -32,6 +41,7 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
   late final ProfileStore _store;
+  late final LinkedAccountsStore _linked;
   late final String _email;
 
   final _formKey = GlobalKey<FormState>();
@@ -52,6 +62,9 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
   /// an upload and on the button during a save.
   bool _avatarBusy = false;
 
+  /// The provider a link or unlink is running for, same reason.
+  OAuthProvider? _linkBusy;
+
   /// The form is filled from the first profile that arrives, then only after
   /// a save. Not on every state change: an avatar upload in the middle of an
   /// edit must not wipe what the user has typed.
@@ -70,12 +83,17 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
     );
     _store.state.addListener(_fillOnFirstLoad);
     _store.start();
+    _linked = LinkedAccountsStore(
+      context.read<LinkedAccountsApi>(),
+      context.read<OAuthBrowserFlow>(),
+    )..start();
   }
 
   @override
   void dispose() {
     _store.state.removeListener(_fillOnFirstLoad);
     _store.stop();
+    _linked.stop();
     for (final c in [_firstName, _lastName, _city, _country, _phone, _bio]) {
       c.dispose();
     }
@@ -150,6 +168,50 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
     await run(action, message: (error) => profileErrorMessage(error, kind));
     if (mounted) {
       setState(() => _avatarBusy = false);
+    }
+  }
+
+  Future<bool> _runLinked(
+    OAuthProvider provider,
+    Future<void> Function() action,
+    AuthAction kind,
+  ) async {
+    setState(() => _linkBusy = provider);
+    final done = await run(
+      action,
+      // Closing the login window is a choice, not an error.
+      message: (error) => error is OAuthCancelledError ? null : authErrorMessage(error, kind),
+    );
+    if (mounted) {
+      setState(() => _linkBusy = null);
+    }
+    return done;
+  }
+
+  Future<void> _link(OAuthProvider provider) async {
+    if (await _runLinked(provider, () => _linked.link(provider), AuthAction.linkAccount)) {
+      showInfo('${provider.label} account linked.');
+    }
+  }
+
+  Future<void> _unlink(OAuthProvider provider) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Unlink ${provider.label}?'),
+        content: Text('You will no longer be able to sign in with ${provider.label}. '
+            'You can link it again at any time.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Unlink')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    if (await _runLinked(provider, () => _linked.unlink(provider), AuthAction.unlinkAccount)) {
+      showInfo('${provider.label} account unlinked.');
     }
   }
 
@@ -285,6 +347,25 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
         textAlign: TextAlign.center,
         style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
       ),
+      Center(
+        child: TextButton.icon(
+          onPressed: busy ? null : () => context.push(changePasswordRoute),
+          icon: const Icon(Icons.lock_reset),
+          label: const Text('Change password'),
+        ),
+      ),
+      FormGap.section,
+      ValueListenableBuilder<ItemState<LinkedAccounts>>(
+        valueListenable: _linked.state,
+        builder: (context, state, _) => LinkedAccountsSection(
+          state: state,
+          linkable: _linked.linkableProviders,
+          inFlight: _linkBusy,
+          onLink: busy ? null : _link,
+          onUnlink: busy ? null : _unlink,
+          onRetry: _linked.reload,
+        ),
+      ),
       FormGap.large,
       Text('About you', style: textTheme.titleMedium),
       FormGap.small,
@@ -319,7 +400,7 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
       FormGap.large,
       LoadingButton(
         label: 'Save changes',
-        busy: busy && !_avatarBusy,
+        busy: busy && !_avatarBusy && _linkBusy == null,
         onPressed: busy ? null : _save,
       ),
     ];

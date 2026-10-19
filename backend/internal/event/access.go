@@ -7,6 +7,7 @@ import (
 	"time"
 
 	db "example.com/music-app/db/sqlc"
+	"example.com/music-app/internal/auth/authn"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/grpc/codes"
@@ -63,8 +64,15 @@ func requireVoteResiduals(event db.Event, lat, lon float64) error {
 
 // canControlPlayback implémente V.2.2 Music Control Delegation pour la
 // radio d'un événement : l'hôte peut toujours piloter la lecture ; sinon il
-// faut un appareil (deviceID) porteur d'une délégation active — permanente
-// ou limitée à cet événement.
+// faut une délégation active -- permanente ou limitée à cet événement -- sur
+// l'enceinte de l'événement (event_playback_states.speaker_device_id),
+// l'appareil du premier play de l'hôte.
+//
+// L'enceinte, pas un appareil nommé dans la requête : la licence est propre
+// à un appareil (V.2.2), et l'appareil qui compte est celui qui joue le son.
+// Un délégué n'a pas à savoir lequel c'est, et ne peut pas en choisir un
+// autre. Sans enceinte (l'hôte n'a jamais appuyé sur lecture, ou depuis un
+// appareil non enregistré), seul l'hôte pilote : il n'y a rien à déléguer.
 //
 // PLACEHOLDER -- celle-ci RESTE en SQL, et c'est le seul contrôle d'accès
 // encore décidé ici.
@@ -81,15 +89,20 @@ func requireVoteResiduals(event db.Event, lat, lon float64) error {
 // revoked_at et expires_at sont dans la requête (voir
 // ResolveDeviceControlLicense), là où le graphe les traite par suppression de
 // tuple et par la condition license_active.
-func (s *Service) canControlPlayback(ctx context.Context, queries *db.Queries, event db.Event, userID, deviceID int64) (bool, error) {
+func (s *Service) canControlPlayback(ctx context.Context, queries *db.Queries, event db.Event, userID int64) (bool, error) {
 	if event.HostID == userID {
 		return true, nil
 	}
-	if deviceID <= 0 {
+	playback, err := queries.GetEventPlaybackState(ctx, event.ID)
+	if err != nil {
+		return false, databaseError(err)
+	}
+	if !playback.SpeakerDeviceID.Valid {
 		return false, nil
 	}
-	_, err := queries.ResolveDeviceControlLicense(ctx, db.ResolveDeviceControlLicenseParams{
-		DeviceID: deviceID, GranteeUserID: userID, EventID: pgtype.Int8{Int64: event.ID, Valid: true},
+	_, err = queries.ResolveDeviceControlLicense(ctx, db.ResolveDeviceControlLicenseParams{
+		DeviceID: playback.SpeakerDeviceID.Int64, GranteeUserID: userID,
+		EventID: pgtype.Int8{Int64: event.ID, Valid: true},
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -98,6 +111,24 @@ func (s *Service) canControlPlayback(ctx context.Context, queries *db.Queries, e
 		return false, databaseError(err)
 	}
 	return true, nil
+}
+
+// claimSpeaker fait de l'appareil de la session l'enceinte de l'événement
+// s'il n'en a pas encore (docs/todo.md §4, D1) -- seulement quand c'est
+// l'hôte qui appuie : un délégué pilote l'enceinte, il ne la déplace pas
+// chez lui. DeviceID vaut 0 tant que l'app n'a pas appelé RegisterDevice :
+// pas d'enceinte alors, et l'hôte reste seul à piloter.
+func (s *Service) claimSpeaker(ctx context.Context, queries *db.Queries, event db.Event, userID int64) error {
+	identity, _ := authn.FromContext(ctx)
+	if event.HostID != userID || identity.DeviceID <= 0 {
+		return nil
+	}
+	if err := queries.ClaimEventSpeaker(ctx, db.ClaimEventSpeakerParams{
+		EventID: event.ID, DeviceID: pgtype.Int8{Int64: identity.DeviceID, Valid: true},
+	}); err != nil {
+		return databaseError(err)
+	}
+	return nil
 }
 
 // requireVenueAndWindow vérifie, à la création d'un événement, que la

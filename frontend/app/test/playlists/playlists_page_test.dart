@@ -131,6 +131,17 @@ void main() {
     expect(playlists.calls.where((c) => c == 'library'), hasLength(1));
   });
 
+  testWidgets('the top bar\'s Refresh reloads the list of the pill shown', (tester) async {
+    await pumpPage(tester);
+    await tap(tester, find.byTooltip('Refresh'));
+    expect(playlists.calls, ['library', 'library']);
+
+    await tap(tester, pill('Public'));
+    playlists.calls.clear();
+    await tap(tester, find.byTooltip('Refresh'));
+    expect(playlists.calls, ['publicPlaylists()']);
+  });
+
   testWidgets('the address picks the pill; an old one opens the Library', (tester) async {
     await pumpPage(tester, location: '/playlists?filter=public');
     expect(selected(tester, 'Public'), isTrue);

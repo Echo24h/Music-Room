@@ -199,6 +199,31 @@ cancel/error handling), `core/models/auth/oauth_provider.dart` (endpoints and
 scopes), `SessionStore.signInWithProvider`, `OAuthButtons`. A closed window or
 "Deny" is `OAuthCancelledError`, which the login page does not report.
 
+### Linking a provider to an existing account
+
+Profile → *Linked accounts* (subject: "link their network account"). Same
+browser half as sign-in, a different RPC at step 4:
+`LinkOAuthAccount(provider, code, redirect_uri)` instead of `OAuthLogin`. So
+it needs nothing more from the providers: the redirect URI is the same one,
+and a provider that can sign in can be linked.
+
+- `ListOAuthAccounts` fills the screen: the linked providers and
+  `has_password`. An AuthService RPC rather than a `UserDTO` field, because
+  `UserDTO` is the profile *as another user sees it* (GetUser), and which
+  identities open an account is no one else's business.
+- **Unlink** is refused (`FailedPrecondition`) when it would leave no way in:
+  no password and one provider. The app greys the button and points at
+  Change password, which gives an OAuth-only account its first password
+  (the reset flow proves the inbox, so no current password is asked).
+- **Link** is refused (`AlreadyExists`) when that identity already opens
+  another account. Merging the two is out of scope.
+- Signing in with a provider whose email matches an account links it too
+  (`OAuthLogin`), so a row can show up linked without ever tapping Link.
+
+Files: `features/auth/presentation/stores/linked_accounts_store.dart`,
+`features/auth/presentation/widgets/linked_accounts_section.dart`,
+`LinkedAccountsApi` in `features/auth/data/auth_source.dart`.
+
 ### Turning a provider on
 
 1. Register an app with the provider: Google Cloud Console (OAuth client of
@@ -214,10 +239,9 @@ scopes), `SessionStore.signInWithProvider`, `OAuthButtons`. A closed window or
 
 Caveats:
 
-- **Platforms.** iOS, Android and macOS. Windows/Linux would need
-  flutter_web_auth_2's webview setup (`desktop_webview_window`), and web needs
-  an `auth.html` page plus the missing web half below; the buttons say "(not
-  available here)" there.
+- **Platforms.** iOS, Android, macOS and Linux (below). Windows would work
+  like Linux but has never been tried, and web needs an `auth.html` page plus
+  the missing web half below; the buttons say "(not available here)" there.
 - **Phones and emulators.** The redirect URI is opened by the phone's browser,
   where `localhost` is the phone. Use an address the phone can reach, and for
   Google (http allowed only for `localhost`) an https one, e.g. a tunnel to
@@ -241,9 +265,50 @@ exchange that reaches 42's real token endpoint and is refused.
   is no `auth_web_source.dart` to swap in by conditional import and a web build
   cannot sign in at all. Fixing it on the client is pointless until the server
   registers the service on the gateway (`todo.md` §8).
-- **No OAuth client IDs yet.** The flow is wired end to end (above) but no
-  provider app is registered, so every button is disabled.
+- **No Facebook app.** Google and 42 are registered (their IDs are in
+  `.env.example`, their secrets only in the root `.env`); Facebook's button
+  stays disabled.
 - **Streams carry no token.** The interceptor deliberately leaves them
   untouched: the server denies every stream today.
 - Only the session is connected. Playlists, events and the permissions page
   are still mock data and local state.
+
+### 42 and Google on the Linux phone
+
+The eval phone is the Linux build, where flutter_web_auth_2 opens the
+provider's page in a WebKit window of the app's own (desktop_webview_window)
+rather than a browser. That window reports every address it is sent to,
+redirects included, so it stops at the redirect URI itself
+(`http://localhost:8081/oauth/callback`) before loading it and hands the
+code back: `OAuthConfig.catchesRedirect`. The bounce page is not needed there,
+which matters because `localhost` inside the phone container is not the
+backend. One redirect URI registered with each provider therefore serves the
+Mac dev app (bounce page → `musicroom://`) and the phone (caught in the window).
+
+The window comes from desktop_webview_window, which the app pins to a
+patched copy (`frontend/app/third_party/desktop_webview_window`,
+`dependency_overrides`; `PATCHED.md` there). Upstream 0.3.0 crashed the app
+on every close of the window, the redirect caught or cancelled, so the
+phone restarted on the login page and OAuthLogin was never called:
+
+- its close handler read the window object after deleting it;
+- its title bar was a second Flutter engine (running `main` with
+  `web_view_title_bar <id>`), whose teardown raised a fatal GLX error on a
+  screen without a GPU (Xvfb).
+
+The copy fixes the first and draws the title bar with two GTK buttons, ✕
+(cancel) and ← (back). The ✕ is needed because the phone's window manager
+shows no title bars: it is the only way to abandon a login.
+
+Google is known to refuse embedded webviews ("disallowed_useragent"), but it
+serves its sign-in page to this one (WebKitGTK passes for a browser) and
+takes the email step. Two things on its side: the OAuth client must be of
+type *Web application* (Google allows http redirect URIs only for
+`localhost`, which is ours), and while its consent screen is in *Testing*
+only the Google accounts listed as test users can sign in, so add the
+evaluators' or publish the app.
+
+The phone image takes the client IDs from `APP_OAUTH_INTRA42_CLIENT_ID` and
+`APP_OAUTH_GOOGLE_CLIENT_ID` in the root `.env` at build time
+(`docker-compose.yaml` → `frontend/Dockerfile`), so `make phone-build` after
+filling them in.

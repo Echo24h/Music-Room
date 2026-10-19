@@ -4,6 +4,10 @@ import 'package:app/features/auth/data/auth_source.dart';
 import 'package:app/features/auth/data/oauth_browser_flow.dart';
 import 'package:app/features/auth/data/session_repository.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/core/device/device_info.dart';
+import 'package:app/core/storage/secure_token_storage.dart';
+import 'package:app/features/device/data/device_source.dart';
+import 'package:app/features/device/presentation/stores/device_store.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/music/playlist/data/playlist_source.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
@@ -26,25 +30,33 @@ Future<void> main() async {
   // Linux build is the demo phone (frontend/Dockerfile, target phone).
   JustAudioMediaKit.ensureInitialized(linux: true, windows: false);
 
-  // 2. Await network initialization
-  final appNetwork = await AppNetwork.connect();
+  // 2. Await network initialization. The device is read first: every call
+  //    reports its model (subject V.6), and the headers are fixed here.
+  final device = await DeviceInfo.load();
+  final appNetwork = await AppNetwork.connect(device: device);
 
   final userApi = UserGrpcSource.from(appNetwork);
   final eventApi = EventGrpcSource.from(appNetwork);
   final playlistApi = PlaylistGrpcSource.from(appNetwork);
   final songSearchApi = MusicProviderGrpcSource.from(appNetwork);
+  final authApi = AuthGrpcSource.from(appNetwork);
+  // Registers this install (DeviceStore) and manages its licences (the event
+  // player's Delegate controls sheet).
+  final deviceApi = DeviceGrpcSource.from(appNetwork);
+  // Shared by sign-in (SessionStore) and linking (Profile, Linked accounts).
+  final oauthFlow = OAuthBrowserFlow(OAuthConfig.fromEnvironment());
 
   // 3. Restore the session before the router exists, so its first redirect
   //    already knows whether someone is signed in (no flash of the login page).
   final sessionStore = SessionStore(
     SessionRepository(
-      api: AuthGrpcSource.from(appNetwork),
+      api: authApi,
       storage: TokenStorageService(),
       credentials: appNetwork.credentials,
     ),
     appNetwork.credentials,
     users: userApi,
-    oauth: OAuthBrowserFlow(OAuthConfig.fromEnvironment()),
+    oauth: oauthFlow,
   );
   await sessionStore.start();
 
@@ -52,11 +64,21 @@ Future<void> main() async {
   //    Follows the session: loads on sign-in, clears on sign-out.
   final currentUserStore = CurrentUserStore(userApi, sessionStore)..start();
 
-  // 5. Pass instances into MyApp
+  // 5. This install's device: registered once per session, which binds the
+  //    session to it on the backend (activity logs, control delegation).
+  final deviceStore = DeviceStore(
+    deviceApi,
+    sessionStore,
+    () => DeviceInfo.identifier(SecureTokenStorage()),
+    device,
+  )..start();
+
+  // 6. Pass instances into MyApp
   runApp(MyApp(
     appNetwork: appNetwork,
     sessionStore: sessionStore,
     currentUserStore: currentUserStore,
+    deviceStore: deviceStore,
     userApi: userApi,
     socialApi: userApi,
     eventApi: eventApi,
@@ -67,6 +89,9 @@ Future<void> main() async {
     playlistEditorApi: playlistApi,
     playlistSettingsApi: playlistApi,
     songSearchApi: songSearchApi,
+    linkedAccountsApi: authApi,
+    oauthFlow: oauthFlow,
+    delegationApi: deviceApi,
     router: createAppRouter(sessionStore),
   ));
 }
@@ -76,6 +101,7 @@ class MyApp extends StatelessWidget {
   final AppNetwork appNetwork;
   final SessionStore sessionStore;
   final CurrentUserStore currentUserStore;
+  final DeviceStore deviceStore;
   final UserApi userApi;
   final SocialApi socialApi;
   final EventApi eventApi;
@@ -86,6 +112,9 @@ class MyApp extends StatelessWidget {
   final PlaylistEditorApi playlistEditorApi;
   final PlaylistSettingsApi playlistSettingsApi;
   final SongSearchApi songSearchApi;
+  final LinkedAccountsApi linkedAccountsApi;
+  final OAuthBrowserFlow oauthFlow;
+  final DelegationApi delegationApi;
   final GoRouter router;
 
   const MyApp({
@@ -93,6 +122,7 @@ class MyApp extends StatelessWidget {
     required this.appNetwork,
     required this.sessionStore,
     required this.currentUserStore,
+    required this.deviceStore,
     required this.userApi,
     required this.socialApi,
     required this.eventApi,
@@ -103,6 +133,9 @@ class MyApp extends StatelessWidget {
     required this.playlistEditorApi,
     required this.playlistSettingsApi,
     required this.songSearchApi,
+    required this.linkedAccountsApi,
+    required this.oauthFlow,
+    required this.delegationApi,
     required this.router,
   });
 
@@ -114,6 +147,7 @@ class MyApp extends StatelessWidget {
         Provider<AppNetwork>.value(value: appNetwork),
         Provider<SessionStore>.value(value: sessionStore),
         Provider<CurrentUserStore>.value(value: currentUserStore),
+        Provider<DeviceStore>.value(value: deviceStore),
         // Transports, not state: page-level stores (ProfileStore, HomeStore) take them.
         Provider<UserApi>.value(value: userApi),
         Provider<SocialApi>.value(value: socialApi),
@@ -125,6 +159,9 @@ class MyApp extends StatelessWidget {
         Provider<PlaylistEditorApi>.value(value: playlistEditorApi),
         Provider<PlaylistSettingsApi>.value(value: playlistSettingsApi),
         Provider<SongSearchApi>.value(value: songSearchApi),
+        Provider<LinkedAccountsApi>.value(value: linkedAccountsApi),
+        Provider<OAuthBrowserFlow>.value(value: oauthFlow),
+        Provider<DelegationApi>.value(value: delegationApi),
 
         // Later we will have to pass the State Class that can fetch friends for example.
         // For now I will just use FutureBuilder to test the frontend backend connection.

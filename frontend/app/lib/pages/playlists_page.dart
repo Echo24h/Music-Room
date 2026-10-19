@@ -38,6 +38,10 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
   late final LibraryStore _store;
   final _search = TextEditingController();
 
+  /// The list's pull-to-refresh, which the top bar's button runs: the same
+  /// spinner, and the list of the pill shown (only one is built at a time).
+  final _refresh = GlobalKey<RefreshIndicatorState>();
+
   @override
   void initState() {
     super.initState();
@@ -99,7 +103,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
   Widget build(BuildContext context) {
     final public = widget.filter == LibraryFilter.public;
     return Scaffold(
-      appBar: const MainAppBar(),
+      appBar: MainAppBar(onRefresh: () => _refresh.currentState?.show()),
       body: Column(
         children: [
           FilterPills(
@@ -159,6 +163,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
       valueListenable: _store.library,
       builder: (context, state, _) {
         return AsyncListView<LibraryPlaylist>(
+          refreshKey: _refresh,
           state: state,
           items: state.data,
           emptyMessage: 'Your playlists, the ones shared with you and your friends\' show up here.',
@@ -176,6 +181,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
       builder: (context, state, _) {
         final query = _store.resultsQuery;
         return AsyncListView<LibraryPlaylist>(
+          refreshKey: _refresh,
           state: state,
           items: state.data,
           emptyMessage: _emptyPublicMessage(query, _store.myTaste),
@@ -199,4 +205,3 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
             'Your music preferences, in your profile, decide what matches.',
       };
 }
-

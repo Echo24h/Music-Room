@@ -32,10 +32,14 @@ COPY proto proto
 COPY backend backend
 RUN buf generate --template buf.gen.backend.yaml && cd backend && sqlc generate
 
-RUN cd backend && CGO_ENABLED=0 GOOS=linux go build -o /music-room-backend ./cmd
+# The seeder too (make seed runs it in this image): with Docker alone there is
+# no generated code on the host for a `go run`.
+RUN cd backend && CGO_ENABLED=0 GOOS=linux go build -o /music-room-backend ./cmd && \
+    CGO_ENABLED=0 GOOS=linux go build -o /music-room-seed ./cmd/seed
 
 FROM gcr.io/distroless/static-debian12
 WORKDIR /
 COPY --from=builder /music-room-backend /music-room-backend
+COPY --from=builder /music-room-seed /music-room-seed
 EXPOSE 50051
 ENTRYPOINT ["/music-room-backend"]

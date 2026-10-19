@@ -48,6 +48,21 @@ SET last_used_at = NOW()
 WHERE id = $1
   AND revoked_at IS NULL;
 
+-- Binds the current session to the device it runs on; called by RegisterDevice.
+--
+-- A session belongs to one install of the app, so its device is set once here
+-- and every later request reads it for free from GetSessionByHash -- no device
+-- header to resolve per request. user_id is in the WHERE so a session can only
+-- point at a device of its own user (the device row was just upserted for that
+-- user, but the guard costs nothing). Re-running it with the same device is a
+-- no-op write, which RegisterDevice on every app launch makes routine.
+-- name: AttachSessionDevice :exec
+UPDATE user_sessions
+SET device_id = sqlc.arg('device_id')
+WHERE id = sqlc.arg('session_id')
+  AND user_id = sqlc.arg('user_id')
+  AND revoked_at IS NULL;
+
 -- Logout of the current session. Keyed by hash because that is what the caller
 -- holds; the row is kept for audit rather than deleted.
 -- name: RevokeSessionByHash :exec

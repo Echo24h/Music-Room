@@ -53,8 +53,9 @@ extension EventPlaybackDTOMapping on EventPlaybackDTO {
   /// 30-second preview; a millisecond field is the fix if it ever matters.
   EventPlayback toPlayback() {
     final updatedAt = _time(this.updatedAt) ?? DateTime.now();
+    final speaker = speakerDeviceId == 0 ? null : speakerDeviceId.toInt();
     if (currentQueueEntryId == 0 || !hasCurrentSong()) {
-      return EventPlayback.idle(updatedAt);
+      return EventPlayback.idle(updatedAt, speakerDeviceId: speaker);
     }
     return EventPlayback(
       currentEntryId: currentQueueEntryId.toInt(),
@@ -62,6 +63,7 @@ extension EventPlaybackDTOMapping on EventPlaybackDTO {
       isPaused: isPaused,
       position: Duration(milliseconds: positionMs),
       updatedAt: updatedAt,
+      speakerDeviceId: speaker,
     );
   }
 }

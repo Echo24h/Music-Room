@@ -18,6 +18,7 @@ type UserStore interface {
 	CreateFromOAuth(ctx context.Context, displayName, email string, emailVerified bool) (user.Credentials, error)
 	LinkOAuthIdentity(ctx context.Context, userID int64, provider, providerUserID, providerEmail string) error
 	UnlinkOAuthIdentity(ctx context.Context, userID int64, provider string) error
+	ListOAuthIdentities(ctx context.Context, userID int64) ([]user.LinkedIdentity, bool, error)
 }
 
 type SessionCreator interface {
@@ -187,4 +188,12 @@ func (s *Service) Unlink(ctx context.Context, userID int64, providerName string)
 		return err
 	}
 	return s.users.UnlinkOAuthIdentity(ctx, userID, providerName)
+}
+
+// List : les identites liees, et si le compte a un mot de passe. Pas de
+// filtre sur les providers configures, contrairement a Link et Unlink : une
+// identite liee du temps ou Facebook l'etait reste en base, et l'ecran doit
+// dire la verite sur ce qui est rattache au compte.
+func (s *Service) List(ctx context.Context, userID int64) ([]user.LinkedIdentity, bool, error) {
+	return s.users.ListOAuthIdentities(ctx, userID)
 }

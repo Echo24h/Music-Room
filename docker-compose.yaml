@@ -208,6 +208,11 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
       target: phone
+      args:
+        # "Continue with 42 / Google" (public IDs; the secrets stay with the
+        # backend). Read from the root .env, like the backend's APP_OAUTH_* values.
+        OAUTH_INTRA42_CLIENT_ID: ${APP_OAUTH_INTRA42_CLIENT_ID:-}
+        OAUTH_GOOGLE_CLIENT_ID: ${APP_OAUTH_GOOGLE_CLIENT_ID:-}
     image: music-room-phone
     container_name: music-room-phone
     profiles: ["phone"]
@@ -233,6 +238,24 @@ services:
       - "6081:6080"
       - "6091:6090"
       - "6101:6100"
+
+  # --- Android emulator (make android) ---------------------------------------------------
+  # The real Android app (make apk's APK) on an emulator, in a browser through noVNC:
+  # http://localhost:6082. Needs /dev/kvm, so not on the evaluation machines: on a Linux
+  # laptop with hardware virtualisation, to show that the Android build works too. Under its
+  # own profile, so `make` never starts it. The APK reaches the backend at the machine's LAN
+  # address it was built with (make apk), through the ports published above.
+  android:
+    image: budtmo/docker-android:emulator_14.0_v3.7.0-p1
+    container_name: music-room-android
+    profiles: ["android"]
+    devices:
+      - /dev/kvm
+    environment:
+      EMULATOR_DEVICE: "Samsung Galaxy S10"
+      WEB_VNC: "true"
+    ports:
+      - "6082:6080"
 
   image-service:
     build:

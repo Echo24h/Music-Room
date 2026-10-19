@@ -23,28 +23,34 @@ Decisions: **D1** one speaker device per event, set when the host first presses 
 all or nothing · **D6** delegates see the player move through `WatchEvent` (§5, done) ·
 **D7** no volume RPC.
 
-Backend:
+The subject requirement is met (V.2.2: a licence per device, given to friends): the host
+delegates from the event player ("Delegate controls", one switch per friend, this event only), a
+delegate's licence is checked against the event's speaker device, and only that device plays the
+sound. `tests/control_delegation` and the event player tests cover it.
 
-- [ ] **Speaker device**: add `speaker_device_id` (migration; not `controller_device_id`), set it
-  on the host's first play (request carries `device_public_id`), return it in `EventPlaybackDTO`.
-  Check delegates against that device, not one named in the request.
-- [ ] **Move `canControlPlayback` to OpenFGA** (`internal/event/access.go`, still SQL): `Check`
-  `event#control_playback`, else the speaker device's `can_skip` (Next) / `can_play_pause` /
-  `can_seek`, with `current_time` + `request_event_id` context. Fix the `PlayNextInEventQueue`
-  residual (`can_change_song` → `can_skip`).
+- [x] **Speaker device**: `event_playback_states.speaker_device_id` (00020), claimed by the host's
+  first play from the session's device (`claimSpeaker`, `internal/event/access.go`), returned in
+  `EventPlaybackDTO.speaker_device_id`. `canControlPlayback` checks delegates against it;
+  `device_public_id` in the playback requests is ignored.
+- [x] **`viewer_can_control` for delegates**, in GetEventPlayback and every WatchEvent push. An
+  event-scoped grant or revoke wakes that event's streams (`delegation.Service.publishEvent`).
+- [x] **Audio keyed on the speaker device** (`LiveEventStore._isSpeaker`, `DeviceStore.deviceId`):
+  a delegate's phone is a remote, and its banner says where the music plays.
+- [x] **Grant / revoke screen** in the event player, for the host (`EventDelegatesStore`,
+  `showDelegateControlsSheet`). The top-bar Delegation button and its empty page are gone.
+
+Optional, not needed by the subject:
+
+- [ ] **Move `canControlPlayback` to OpenFGA** (still SQL): `Check` `event#control_playback`, else
+  the speaker device's `can_skip` (Next) / `can_play_pause` / `can_seek`, with `current_time` +
+  `request_event_id` context. Fix the `PlayNextInEventQueue` residual (`can_change_song` →
+  `can_skip`).
 - [ ] **`action` enum on `SetEventPlaybackRequest`** (D4); `position_ms` read only for `SEEK`.
 - [ ] **Grants write every capability** (D5): `GrantDeviceControl` sets `can_play_pause`,
-  `can_skip`, `can_seek` explicitly.
-- [ ] **`viewer_can_control` for delegates** (host-only today), once the speaker exists.
-
-Frontend:
-
-- [ ] **Device registration on first launch**: stable id in secure storage, `RegisterDevice`,
-  keep `device_public_id`, sent when the host presses play.
-- [ ] **Audio keyed on the speaker device** (`LiveEventStore._showPlayback`: today whoever is in
-  control plays the sound).
-- [ ] **Grant / revoke screen** from the live event: friend + scope (this event / always), list
-  and revoke licences (`ListDeviceControlLicenses`, `RevokeDeviceControl`).
+  `can_skip`, `can_seek` explicitly. Today the SQL lookup ignores the capability columns, so a
+  licence is all or nothing already.
+- [ ] **Standing grants in the app** ("in every event"): the API has them; the sheet only shows
+  one made elsewhere, and revoking one wakes no stream.
 
 ## 6. Securing
 
@@ -70,14 +76,10 @@ Frontend:
 - [ ] **Backend address configurable in the app** (settings field in `shared_preferences`, read
   before `AppNetwork.connect()`), not only `--dart-define`.
 - [ ] **Social sign-in**: register the three provider apps, fill client IDs / secrets.
-- [ ] **Link a network account** (subject: "once the user has an account […] link their network
-  account (Facebook or Google)"). Backend done (`LinkOAuthAccount` / `UnlinkOAuthAccount`,
-  `user_oauth_accounts`), app not: nothing calls them outside `lib/gen/`. Missing: an RPC or a
-  DTO field listing the linked providers (the screen cannot show linked / not linked without
-  it), then a profile / settings screen that runs the browser flow and calls `LinkOAuthAccount`,
-  with unlink and its errors (`AlreadyExists`, `FailedPrecondition` on the last sign-in method).
-- [ ] **Client metadata** (`x-platform`, `x-device-model`, `x-app-version`) via a second client
-  interceptor.
+- [x] **Link a network account** (subject: "once the user has an account […] link their network
+  account (Facebook or Google)"). Profile → Linked accounts: `ListOAuthAccounts` (new, with
+  `has_password`) + `LinkOAuthAccount` / `UnlinkOAuthAccount`, `LinkedAccountsStore`.
+  `docs/auth-client.md` "Linking a provider". Facebook lights up with its client ID like the rest.
 - [ ] **Show it on Android** (subject: "either for Android or iOS"). The `:6080` phone is the
   Linux build on a virtual screen, not an emulator: an evaluator who only sees it can say "a
   Linux app, not Android". Same Flutter code and gRPC layer, and `make apk`, `make emulator` and

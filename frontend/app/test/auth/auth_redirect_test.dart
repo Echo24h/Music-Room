@@ -14,8 +14,9 @@ void main() {
   group('authRedirect', () {
     test('signed out: everything leads to the login page', () {
       expect(authRedirect(const SignedOut(), homeRoute), loginRoute);
-      expect(authRedirect(const SignedOut(), '/delegation'), loginRoute);
+      expect(authRedirect(const SignedOut(), profileRoute), loginRoute);
       expect(authRedirect(const SignedOut(), verifyEmailRoute), loginRoute);
+      expect(authRedirect(const SignedOut(), changePasswordRoute), loginRoute);
       expect(authRedirect(const SignedOut(), loginRoute), isNull);
     });
 
@@ -35,7 +36,8 @@ void main() {
     test('signed in and verified: free to roam, but not back to the auth pages', () {
       final session = signedIn(verified: true);
       expect(authRedirect(session, homeRoute), isNull);
-      expect(authRedirect(session, '/delegation'), isNull);
+      expect(authRedirect(session, profileRoute), isNull);
+      expect(authRedirect(session, changePasswordRoute), isNull);
       expect(authRedirect(session, loginRoute), homeRoute);
       expect(authRedirect(session, verifyEmailRoute), homeRoute);
       expect(authRedirect(session, registerRoute), homeRoute);

@@ -198,12 +198,20 @@ original shape) meant a request that authenticated fine and was denied by a `Req
 further down logged with `user_id = NULL`, indistinguishable from a call that never
 authenticated at all — exactly the two cases this table most needs to tell apart.
 
-**`x-platform`/`x-device-model`/`x-app-version`** go straight into the `metadata` JSONB
-column, not into `platform_snapshot`/`app_version_snapshot`: those two columns are derived
-from `device_id` (`db/query/activity_logs.sql`), and this interceptor does not resolve which
-of a caller's devices made a given call — `device_id` is left NULL. Doing so would mean
-either trusting a client-supplied device id (the header value itself is not an id) or adding
-a lookup keyed on it, a bigger feature than logging three headers.
+**The device comes from the session, not from the request.** `RegisterDevice` upserts the
+device and binds the calling session to it (`AttachSessionDevice` sets
+`user_sessions.device_id`). The app calls it after each sign-in and on each launch. From then
+on `GetSessionByHash`, which runs on every authenticated call anyway, hands back the
+`device_id` with the session, `authn.Identity.DeviceID` carries it, and `logActivity` writes it.
+`CreateActivityLog` then snapshots `platform_snapshot`/`app_version_snapshot` from the device
+row in the same statement. There's no per-request device lookup, and nothing trusts a
+client-supplied device id: a session is one install of the app, so it can only name its own
+device.
+
+**`x-platform`/`x-device-model`/`x-app-version`** still go into the `metadata` JSONB column
+on every call. They're the only device information an unauthenticated call has (a failed
+login, an expired token), and the only information for a call made before the app registered
+its device, which logs with `device_id` NULL.
 
 grpc-gateway does **not** forward those three headers by default: `DefaultHeaderMatcher`
 only passes through IANA-permanent HTTP headers and ones prefixed `Grpc-Metadata-`, silently

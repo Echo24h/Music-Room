@@ -47,10 +47,18 @@ WHERE id = sqlc.arg('id')
 RETURNING *;
 
 -- "who currently has control of this device".
+--
+-- The public ids ride along because the app names users and events by them
+-- and never sees the internal ones: without them it could not tell which of
+-- its friends a licence belongs to, nor whether it is for the event on screen.
+-- LEFT JOIN on events: a standing grant has none (event_public_id NULL).
 -- name: ListDeviceControlLicensesByDevice :many
-SELECT * FROM device_control_licenses
-WHERE device_id = sqlc.arg('device_id') AND revoked_at IS NULL
-ORDER BY created_at DESC;
+SELECT l.*, u.public_id AS grantee_public_id, e.public_id AS event_public_id
+FROM device_control_licenses l
+JOIN users u ON u.id = l.grantee_user_id
+LEFT JOIN events e ON e.id = l.event_id
+WHERE l.device_id = sqlc.arg('device_id') AND l.revoked_at IS NULL
+ORDER BY l.created_at DESC;
 
 -- Revokes every live grant between two users, in both directions, and reports
 -- what it revoked.

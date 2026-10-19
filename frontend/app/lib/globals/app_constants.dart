@@ -38,6 +38,15 @@ class AppConstants {
       '${backendSecureCredentials ? 'https' : 'http'}://$backendHost:$backendHttpPort'
       '/media/$storageKey';
 
+  /// The app version this build reports (x-app-version, RegisterDevice), so
+  /// the backend's activity logs (V.6) say which version made each call.
+  ///
+  /// A dart-define rather than package_info_plus: one fewer plugin in the
+  /// Linux demo phone's build. Keep the default in step with `version:` in
+  /// pubspec.yaml, or pass `APP_VERSION=...` in `.env`.
+  static const String appVersion =
+      String.fromEnvironment('APP_VERSION', defaultValue: '1.0.0+1');
+
   /// Debug-only session token, used when no session is stored.
   ///
   /// Lets you work on screens behind login without logging in on every run:

@@ -1,6 +1,6 @@
-
 import 'package:app/core/mapping/auth.mapping.dart';
 import 'package:app/core/models/auth/auth_user.dart';
+import 'package:app/core/models/auth/linked_account.dart';
 import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/network/app_network.dart';
 import 'package:app/core/sources/grpc_source.dart';
@@ -38,7 +38,27 @@ abstract interface class AuthApi {
   });
 }
 
-/// Native gRPC implementation of [AuthApi].
+/// The providers linked to the signed-in account (Profile, Linked accounts).
+/// Apart from [AuthApi] because nothing about the session goes through it:
+/// the session store and its fakes have no use for these.
+abstract interface class LinkedAccountsApi {
+  Future<LinkedAccounts> listOAuthAccounts();
+
+  /// Links the identity behind [code] to the signed-in account. Throws
+  /// ConflictError if that identity belongs to another account, or the
+  /// account already has one from this provider.
+  Future<void> linkOAuthAccount({
+    required OAuthProvider provider,
+    required String code,
+    required String redirectUri,
+  });
+
+  /// Throws PreconditionFailedError if it is the account's last way to sign
+  /// in, NotFoundError if the provider was not linked.
+  Future<void> unlinkOAuthAccount(OAuthProvider provider);
+}
+
+/// Native gRPC implementation of [AuthApi] and [LinkedAccountsApi].
 ///
 /// Native only: AuthService has no REST mapping on the gateway, so there is
 /// no web half to swap in by conditional import yet.
@@ -46,7 +66,8 @@ abstract interface class AuthApi {
 /// The session token is not passed here. The client is built with the
 /// network's interceptors, which attach whatever token [SessionCredentials]
 /// holds (core/network/auth/auth_interceptor.dart).
-class AuthGrpcSource extends GrpcSource<AuthSession, AuthServiceClient> implements AuthApi {
+class AuthGrpcSource extends GrpcSource<AuthSession, AuthServiceClient>
+    implements AuthApi, LinkedAccountsApi {
   @override
   final AuthServiceClient client;
 
@@ -114,5 +135,27 @@ class AuthGrpcSource extends GrpcSource<AuthSession, AuthServiceClient> implemen
     await ResetPasswordCommand(
       ResetPasswordRequest(email: email, code: code, newPassword: newPassword),
     )(client);
+  }
+
+  @override
+  Future<LinkedAccounts> listOAuthAccounts() async {
+    final response = await ListOAuthAccountsCommand(ListOAuthAccountsRequest())(client);
+    return response.toDomain();
+  }
+
+  @override
+  Future<void> linkOAuthAccount({
+    required OAuthProvider provider,
+    required String code,
+    required String redirectUri,
+  }) async {
+    await LinkOAuthAccountCommand(
+      LinkOAuthAccountRequest(provider: provider.wireName, code: code, redirectUri: redirectUri),
+    )(client);
+  }
+
+  @override
+  Future<void> unlinkOAuthAccount(OAuthProvider provider) async {
+    await UnlinkOAuthAccountCommand(UnlinkOAuthAccountRequest(provider: provider.wireName))(client);
   }
 }

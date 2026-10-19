@@ -7,14 +7,17 @@ import 'package:app/core/widgets/playlist_cover.dart';
 import 'package:app/globals/app_router.dart';
 
 /// The Home "Your playlists" row: square covers, scrolling sideways. Which
-/// playlists and in what order is PlaylistApi.recentPlaylists' call.
+/// playlists and in what order is PlaylistApi.recentPlaylists' call. Opens a
+/// playlist, and calls [onReturn] once the user is back from it: it may have
+/// changed there, or gone (made private, deleted).
 class RecentPlaylists extends StatelessWidget {
   final List<PlaylistSummary> playlists;
+  final VoidCallback? onReturn;
 
   static const height = 196.0;
   static const _cover = 140.0;
 
-  const RecentPlaylists({super.key, required this.playlists});
+  const RecentPlaylists({super.key, required this.playlists, this.onReturn});
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +28,7 @@ class RecentPlaylists extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: playlists.length,
         separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (_, i) => _PlaylistCard(playlist: playlists[i]),
+        itemBuilder: (_, i) => _PlaylistCard(playlist: playlists[i], onReturn: onReturn),
       ),
     );
   }
@@ -33,8 +36,9 @@ class RecentPlaylists extends StatelessWidget {
 
 class _PlaylistCard extends StatelessWidget {
   final PlaylistSummary playlist;
+  final VoidCallback? onReturn;
 
-  const _PlaylistCard({required this.playlist});
+  const _PlaylistCard({required this.playlist, this.onReturn});
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +55,10 @@ class _PlaylistCard extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => context.push(playlistPath(playlist.publicId)),
+        onTap: () async {
+          await context.push(playlistPath(playlist.publicId));
+          onReturn?.call();
+        },
         child: SizedBox(
           width: RecentPlaylists._cover,
           child: Column(
