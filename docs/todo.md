@@ -21,11 +21,6 @@ Docker 29 (docker-in-docker, containerd image store, no `.env`), `make` then `ma
 (WebKit, Mesa) ~1 GB, buf/protoc-gen built from source ~1 GB. Re-measure after each step, same
 protocol.
 
-- [ ] **`make seed` fails with Docker only** (blocking, `make eval` too): it runs `go run` on the
-  host's source, which needs `backend/gen` and `db/sqlc`, generated only when buf and sqlc are
-  installed (`no required module provides package example.com/music-app/db/sqlc`). Build the
-  seeder into the backend image (`backend/Dockerfile`, like the server) and run that binary.
-  Also drops the `golang` image and the Go caches from the machine (~1.3 GB).
 - [ ] **Phone image without `cirruslabs/flutter`** (`frontend/Dockerfile`, `dart-gen` and
   `linux-build` stages): Ubuntu + the Flutter SDK precached for Linux only. ~5 GB less.
 - [ ] **`make` ends with only the final images** (~2.5 GB): build the images one after another,

@@ -420,30 +420,23 @@ activity-logs:
 # Demo data (backend/cmd/seed) -- docs/init_script_doc.md lists what it creates
 # ==============================================================================
 
-# DOCKER_GO_NET plus the image volume the backend serves /media from, so the
-# seeded avatars and covers land where the backend container reads them.
-DOCKER_GO_SEED = docker run --rm \
-	--network music-room_default \
-	-v "$(CURDIR):/work" \
-	-v $(GO_MOD_VOLUME):/go/pkg/mod \
-	-v $(GO_BUILD_CACHE):/root/.cache/go-build \
-	-v music-room_image_data:/data/images \
-	-e APP_DATABASE_URL=postgres://postgres:secret@postgres:5432/music_room?sslmode=disable \
-	-e APP_OPENFGA_API_URL=http://openfga:8080 \
-	-e APP_IMAGE_STORAGE_DIR=/data/images \
-	-w /work/$(BACKEND_DIR) $(GO_IMAGE)
+# The seeder built into the backend image (backend/Dockerfile), run as the
+# backend service: its environment and image volume, so it writes where the
+# backend reads, and its depends_on, so postgres and openfga-init are up first.
+# Docker only: no Go, no generated code on the host. The image is the one
+# `make` last built. -loadtest's fixtures go to loadtest/ on the host.
+SEED = docker compose run --rm -v "$(CURDIR)/loadtest:/loadtest" \
+	--entrypoint /music-room-seed backend -loadtest-out /loadtest/fixtures.json
 
 ## Fill the database, OpenFGA and the image volume with the demo world.
 ## Refuses if it is already there. SEED_ARGS=-offline skips Deezer.
-seed: openfga
-	docker compose up -d --wait postgres
-	$(DOCKER_GO_SEED) go run ./cmd/seed $(SEED_ARGS)
+seed:
+	$(SEED) $(SEED_ARGS)
 
 ## DESTRUCTIVE: empty every table, every OpenFGA tuple and the image folders,
 ## then seed again. Accounts made by hand go too.
-seed-reset: openfga
-	docker compose up -d --wait postgres
-	$(DOCKER_GO_SEED) go run ./cmd/seed -reset $(SEED_ARGS)
+seed-reset:
+	$(SEED) -reset $(SEED_ARGS)
 
 ## The same as `seed`, for a backend run on the host with `make backend`
 ## (localhost URLs, images in backend/data/images). Add SEED_ARGS=-reset to wipe.
@@ -612,7 +605,6 @@ docker-api-test: api-test-up
 ## `make eval-images-save` beforehand (after `make all`), carry
 ## dist/images.tar, `make eval-images-load` on the machine.
 EVAL_IMAGES = postgres:16-alpine redis:7-alpine $(FGA_IMAGE) $(FGA_CLI_IMAGE) \
-	golang:1.25-alpine \
 	music-room-backend music-room-image-service $(PHONE_IMAGE)
 eval-images-save:
 	docker compose --profile phone build
