@@ -10,8 +10,8 @@ import 'package:app/features/event/presentation/widgets/venue_map.dart';
 /// radius.
 const EventVenue defaultVenue = (latitude: 48.8566, longitude: 2.3522, radiusMeters: 500);
 
-/// Where a place-and-time event counts votes from, in the form itself: tap
-/// the map, or type the coordinates, or take the phone's position; then pick
+/// Where a place-and-time event counts votes from, in the form itself: drag
+/// or tap the map, or type the coordinates, or take the phone's position; then pick
 /// how far from it. Every change goes to [onChanged]: the venue, or null
 /// while the typed coordinates are not a place.
 ///
@@ -96,6 +96,17 @@ class _VenueEditorState extends State<VenueEditor> {
     }
   }
 
+  /// From dragging the map: the venue is its center, already under the pin.
+  void _dragged(LatLng center) {
+    setState(() {
+      _point = center;
+      _error = null;
+      _notice = null;
+      _fillFields();
+    });
+    _report();
+  }
+
   /// From the fields: the map follows once both are valid coordinates.
   void _typed() {
     final latitude = double.tryParse(_latitude.text.trim());
@@ -135,7 +146,8 @@ class _VenueEditorState extends State<VenueEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Tap the map, type the coordinates, or use your position.', style: hint),
+        Text('Drag the map under the pin, type the coordinates, or use your position.',
+            style: hint),
         const SizedBox(height: 8),
         if (widget.showMap) ...[
           VenueMap(
@@ -144,6 +156,8 @@ class _VenueEditorState extends State<VenueEditor> {
             height: 200,
             controller: _map,
             onTap: enabled ? _moveTo : null,
+            onDragged: enabled ? _dragged : null,
+            interactive: enabled,
           ),
           const SizedBox(height: 12),
         ],
