@@ -101,8 +101,8 @@ class _DelegateControlsSheetState extends State<DelegateControlsSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              'Friends switched on can play, pause, skip and seek the music this phone plays, '
-              'during this event.',
+              'Friends switched on can play, pause, skip and seek the music, on the device '
+              'that plays it, during this event.',
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
