@@ -94,8 +94,8 @@ class SessionStore {
     state.dispose();
   }
 
-  SignedIn? get signedIn => _signedIn;
-
+  /// The signed-in user; null when signed out. Pages behind the sign-in read
+  /// it through `context.currentUser` (session_context.dart).
   AuthUser? get currentUser => _signedIn?.user;
 
   SignedIn? get _signedIn => switch (state.value) {

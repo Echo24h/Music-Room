@@ -28,11 +28,7 @@ void main() {
         home: Scaffold(
           body: EventVotingSection(
             event: event,
-            vote: VoteChoice.everyone,
-            venue: null,
-            window: const Object(),
             canManage: true,
-            enabled: true,
             busy: false,
             placing: false,
             draft: null,
@@ -55,5 +51,46 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(selected, equals(VoteChoice.invited));
+  });
+
+  /// The section for [event], the host's unless [canManage] is false.
+  Widget section(EventSummary event, {bool canManage = true, bool busy = false, bool placing = false}) =>
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: Scaffold(
+          body: EventVotingSection(
+            event: event,
+            canManage: canManage,
+            busy: busy,
+            placing: placing,
+            draft: null,
+            positions: FakePositionSource(),
+            showMap: false,
+            onVoteChanged: (_) {},
+            onDraftChanged: (_) {},
+            onSavePlace: (_) {},
+          ),
+        ),
+      );
+
+  SegmentedButton<VoteChoice> buttons(WidgetTester tester) =>
+      tester.widget<SegmentedButton<VoteChoice>>(find.byType(SegmentedButton<VoteChoice>));
+
+  testWidgets('while a change is saved, the choices wait', (tester) async {
+    await tester.pumpWidget(section(event, busy: true));
+    expect(buttons(tester).onSelectionChanged, isNull);
+  });
+
+  testWidgets('an event with no times cannot use Place & time, and says why', (tester) async {
+    final untimed = EventSummary(publicId: 'e-2', name: 'Untimed', status: 'active', createdAt: now);
+    await tester.pumpWidget(section(untimed));
+
+    expect(buttons(tester).segments.last.enabled, isFalse);
+    expect(find.text("Place & time needs the event's start and end times."), findsOneWidget);
+  });
+
+  testWidgets('placing: Place & time shows as chosen before it is saved', (tester) async {
+    await tester.pumpWidget(section(event, placing: true));
+    expect(buttons(tester).selected, {VoteChoice.placeAndTime});
   });
 }

@@ -76,7 +76,9 @@ class AsyncListView<T> extends StatelessWidget {
           final row = i - fallback.length;
           if (row < rows.length) {
             final nearEnd = onNearEnd;
-            if (nearEnd != null && row >= rows.length - 5) {
+            // One row asks for more, the fifth from the end, when it is
+            // built; not each of the last five, and not while a page loads.
+            if (nearEnd != null && !state.isFetchingMore && row == (rows.length - 5).clamp(0, rows.length - 1)) {
               WidgetsBinding.instance.addPostFrameCallback((_) => nearEnd());
             }
             return itemBuilder(context, rows[row], row);

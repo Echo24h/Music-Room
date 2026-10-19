@@ -120,6 +120,34 @@ void main() {
     expect(nearEndCalled, isTrue);
   });
 
+  testWidgets('asks for more once per build, not once per row near the end', (tester) async {
+    var calls = 0;
+    const items = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    Widget list(SourceListState<String> state) => MaterialApp(
+          home: Scaffold(
+            body: AsyncListView<String>(
+              state: state,
+              items: items,
+              emptyMessage: 'No items',
+              onRefresh: () async {},
+              onNearEnd: () async => calls++,
+              itemBuilder: (context, item, index) => SizedBox(height: 50, child: Text(item)),
+            ),
+          ),
+        );
+
+    // All eight rows on screen: the last five used to ask five times.
+    await tester.pumpWidget(list(SourceListState.success(items)));
+    await tester.pump();
+    expect(calls, 1);
+
+    // A page already loading: no more asking.
+    calls = 0;
+    await tester.pumpWidget(list(SourceListState.fetchingMore(currentData: items)));
+    await tester.pump();
+    expect(calls, 0);
+  });
+
   testWidgets('shows footer loader when isFetchingMore is true', (tester) async {
     const items = ['Item 1', 'Item 2'];
 

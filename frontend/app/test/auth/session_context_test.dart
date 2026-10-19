@@ -51,6 +51,5 @@ void main() {
     expect(foundUser, equals(user));
     expect(foundUserId, equals('user-123'));
     expect(store.currentUser, equals(user));
-    expect(store.signedIn?.user, equals(user));
   });
 }

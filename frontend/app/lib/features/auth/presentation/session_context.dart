@@ -8,8 +8,9 @@ import 'package:app/features/auth/presentation/stores/session_store.dart';
 extension SessionContext on BuildContext {
   /// The currently signed-in user.
   ///
-  /// Expected to be called in route subtrees protected by authentication.
-  AuthUser get currentUser => (read<SessionStore>().state.value as SignedIn).user;
+  /// Only below the routes the router keeps for signed-in users: it throws
+  /// when signed out.
+  AuthUser get currentUser => read<SessionStore>().currentUser!;
 
   /// The public ID of the currently signed-in user.
   String get currentUserId => currentUser.publicId;
