@@ -554,6 +554,7 @@ erDiagram
         bigint current_entry_id FK "nullable -> event_queue_entries"
         bigint controller_user_id FK "nullable, see delegation"
         bigint controller_device_id FK "nullable"
+        bigint speaker_device_id FK "nullable, the device that plays (00020)"
         boolean is_paused "default true"
         integer position_ms "playhead at updated_at"
         timestamptz started_at

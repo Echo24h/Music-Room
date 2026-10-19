@@ -29,9 +29,13 @@ class DeviceStore {
   /// What RegisterDevice records: the same values the headers carry.
   final DeviceInfo _device;
 
-  /// The device's public id once registered. The event player needs it to
-  /// tell whether this app is the event's speaker (docs/todo.md §4).
+  /// The device's public id once registered: the device a host delegates
+  /// control of, in the event player (docs/todo.md §4).
   final ValueNotifier<String?> devicePublicId = ValueNotifier(null);
+
+  /// Its internal id, set with [devicePublicId]: the event player compares it
+  /// with the event's speaker to know whether this app plays the sound.
+  final ValueNotifier<int?> deviceId = ValueNotifier(null);
 
   /// The session registered or registering, so a session change that keeps
   /// the token (email verified) does not register again.
@@ -51,6 +55,7 @@ class DeviceStore {
     _stopped = true;
     _session.state.removeListener(_onSession);
     devicePublicId.dispose();
+    deviceId.dispose();
   }
 
   void _onSession() {
@@ -64,6 +69,7 @@ class DeviceStore {
     }
     _registeredFor = token;
     devicePublicId.value = null;
+    deviceId.value = null;
     if (signedIn != null) {
       _register(token!, signedIn.user.publicId);
     }
@@ -72,10 +78,11 @@ class DeviceStore {
   Future<void> _register(String token, String userPublicId) async {
     try {
       final identifier = await _identifier();
-      final publicId = await _devices.registerDevice(userPublicId, identifier, _device);
+      final registered = await _devices.registerDevice(userPublicId, identifier, _device);
       // Dropped if the session changed meanwhile.
       if (!_stopped && _registeredFor == token) {
-        devicePublicId.value = publicId;
+        deviceId.value = registered.id;
+        devicePublicId.value = registered.publicId;
       }
     } catch (error) {
       // AppError from the call, or a secure-storage failure reading the id:

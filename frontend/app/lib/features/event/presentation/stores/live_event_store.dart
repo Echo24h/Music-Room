@@ -13,7 +13,8 @@ import 'package:app/features/event/data/event_audio_output.dart';
 import 'package:app/features/event/data/event_source.dart';
 
 /// The live event screen: the event, what it plays, its queue, the votes and
-/// suggestions, and the playback buttons for the person in control.
+/// suggestions, and the playback buttons for the people in control: the host,
+/// and the friends they delegated control to (subject V.2.2).
 ///
 /// Page-level (built and stopped by LiveEventPage, see the note in
 /// globals/app_router.dart).
@@ -30,13 +31,21 @@ class LiveEventStore {
   final DateTime Function() _now;
   final PositionSource _positions;
 
+  /// This app's device (DeviceStore.deviceId), compared with the event's
+  /// speaker: only the speaker plays the sound. Null until registered.
+  final ValueListenable<int?> _device;
+
   final ValueNotifier<ItemState<EventSummary>> event = ValueNotifier(ItemState.initial());
   final ValueNotifier<ItemState<EventPlayback>> playback = ValueNotifier(ItemState.initial());
   final ValueNotifier<ListState<QueueEntry>> queue = ValueNotifier(ListState.initial());
 
-  /// Whether the signed-in user may press the buttons: they see the player
-  /// and, today, their app is the one that plays the sound.
+  /// Whether the signed-in user may press the buttons: the host, or a friend
+  /// holding a licence on the event's speaker device.
   final ValueNotifier<bool> canControl = ValueNotifier(false);
+
+  /// Whether this app plays the sound: it runs on the event's speaker
+  /// ([_isSpeaker]). A friend in control has the buttons, not the sound.
+  final ValueNotifier<bool> playsHere = ValueNotifier(false);
 
   /// Whether the signed-in user may vote and suggest songs (the licence,
   /// and for a place-and-time event its hours): the page shows the ballots
@@ -47,8 +56,8 @@ class LiveEventStore {
   /// or when the read failed (the page then just says "the host").
   final ValueNotifier<EventMember?> host = ValueNotifier(null);
 
-  /// The speaker, created the first time there is something to play and the
-  /// user is in control.
+  /// The sound, created the first time there is something to play and this
+  /// app is the event's speaker ([_isSpeaker]).
   AudioOutput? _audio;
 
   late final LiveStream<LiveEventView> _live;
@@ -71,9 +80,13 @@ class LiveEventStore {
     DateTime Function() now = DateTime.now,
     List<Duration> retryDelays = LiveStream.defaultRetryDelays,
     PositionSource? positions,
+    ValueListenable<int?>? device,
   })  : _newAudio = audio ?? (() => platformAudioOutput(now: now)),
         _now = now,
-        _positions = positions ?? platformPositionSource() {
+        _positions = positions ?? platformPositionSource(),
+        _device = device ?? ValueNotifier(null) {
+    // Registration can finish after the page opened: the sound may be ours.
+    _device.addListener(_onDevice);
     _live = LiveStream(
       () => _api.watch(_eventPublicId, _userPublicId),
       onState: (state) {
@@ -117,6 +130,7 @@ class LiveEventStore {
 
   void stop() {
     _stopped = true;
+    _device.removeListener(_onDevice);
     _live.stop();
     _audio?.dispose();
     event.dispose();
@@ -124,6 +138,7 @@ class LiveEventStore {
     queue.dispose();
     canControl.dispose();
     canVote.dispose();
+    playsHere.dispose();
     host.dispose();
   }
 
@@ -273,10 +288,9 @@ class LiveEventStore {
     }
     playback.value = ItemState.success(next);
 
-    // The person in control is the speaker for now. When delegates get
-    // control too (docs/todo.md §4.3) this must become "this device is the
-    // event's speaker device", or every delegate's phone plays as well.
-    if (canControl.value) {
+    final speaker = _isSpeaker(next);
+    playsHere.value = speaker;
+    if (speaker) {
       if (next.track != null) {
         _audio ??= _newAudio();
       }
@@ -284,6 +298,22 @@ class LiveEventStore {
     } else {
       _audio?.dispose();
       _audio = null;
+    }
+  }
+
+  /// Whether this app plays the sound: it runs on the event's speaker device,
+  /// the one the host first pressed play from. A delegate's phone is a
+  /// remote, and so is the host's second device. Before any speaker (the
+  /// host's app never registered its device), the host's app plays, as the
+  /// only one in control then.
+  bool _isSpeaker(EventPlayback playback) {
+    final speaker = playback.speakerDeviceId;
+    return speaker == null ? canControl.value : speaker == _device.value;
+  }
+
+  void _onDevice() {
+    if (playback.value.data case final current?) {
+      _showPlayback(current);
     }
   }
 

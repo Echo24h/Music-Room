@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/core/errors/app_error.dart';
@@ -145,6 +146,67 @@ void main() {
 
     expect(store.canControl.value, isFalse);
     expect(audiosCreated, 0);
+  });
+
+  group('the sound plays on the speaker device only', () {
+    final device = ValueNotifier<int?>(null);
+    setUp(() {
+      device.value = null;
+      store.stop();
+      store = LiveEventStore(api, 'e1', 'u1',
+          audio: () {
+            audiosCreated++;
+            return audio;
+          },
+          now: () => now,
+          device: device);
+    });
+
+    EventPlayback onSpeaker(int speaker) => EventPlayback(
+          currentEntryId: 1,
+          track: track('a'),
+          isPaused: false,
+          position: const Duration(seconds: 10),
+          updatedAt: updatedAt,
+          speakerDeviceId: speaker,
+        );
+
+    test('a delegate in control stays silent: another device plays it', () async {
+      device.value = 8;
+      api
+        ..current = onSpeaker(7)
+        ..canControl = true;
+      await store.start();
+      await store.togglePlay();
+
+      expect(store.canControl.value, isTrue);
+      expect(api.sent, hasLength(1), reason: 'the button still works');
+      expect(audiosCreated, 0);
+      expect(store.playsHere.value, isFalse, reason: 'the banner says where it plays');
+    });
+
+    test('the speaker device plays it', () async {
+      device.value = 7;
+      api
+        ..current = onSpeaker(7)
+        ..canControl = true;
+      await store.start();
+
+      expect(audiosCreated, 1);
+      expect(audio.followed.single.isPlaying, isTrue);
+      expect(store.playsHere.value, isTrue);
+    });
+
+    test('a device registered after the page opened takes up the sound', () async {
+      api
+        ..current = onSpeaker(7)
+        ..canControl = true;
+      await store.start();
+      expect(audiosCreated, 0);
+
+      device.value = 7;
+      expect(audiosCreated, 1);
+    });
   });
 
   test('a failed load is reported, and refresh recovers', () async {

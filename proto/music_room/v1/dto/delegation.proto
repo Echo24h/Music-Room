@@ -29,4 +29,6 @@ message DeviceControlLicenseDTO {
   int64 granted_by_id = 4; // internal id of the device owner.
   int64 event_id = 5; // internal id; 0 = standing grant.
   int64 created_at = 6; // unix seconds.
+  string grantee_user_public_id = 7; // the friend, as the app names them.
+  string event_public_id = 8; // empty = standing grant.
 }

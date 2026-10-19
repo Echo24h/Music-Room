@@ -59,6 +59,7 @@ void main() {
     expect(devices.registrations, hasLength(1));
     expect(devices.registrations.single.user, 'u-1');
     expect(store.devicePublicId.value, 'device-1');
+    expect(store.deviceId.value, 1);
 
     // Same token, new state (email verified): already bound.
     await session.verifyEmail('123456');
@@ -67,6 +68,7 @@ void main() {
 
     await session.logout();
     expect(store.devicePublicId.value, isNull);
+    expect(store.deviceId.value, isNull);
   });
 
   test('a new session registers again, with the same install id', () async {

@@ -88,6 +88,11 @@ message EventPlaybackDTO {
   int64 started_at = 6; // unix seconds; 0 = not started.
   int64 updated_at = 7; // unix seconds.
   SongDTO current_song = 8; // set only when current_queue_entry_id != 0.
+  // internal id of the device that plays the sound (docs/todo.md §4, D1);
+  // 0 = none yet. Set by the host's first play and never moved. A delegate's
+  // licence is checked against it, and only the app on this device plays the
+  // sound: the others compare it with their own DeviceDTO.id.
+  int64 speaker_device_id = 9;
 }
 
 // A song an event has played (or skipped), for its recap.

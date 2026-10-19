@@ -29,6 +29,7 @@ import 'package:app/pages/verify_email_page.dart';
 
 import 'auth/fake_auth_api.dart';
 import 'auth/fake_linked_accounts_api.dart';
+import 'device/fake_delegation_api.dart';
 import 'device/fake_device_api.dart';
 import 'events/fake_event_info_api.dart';
 import 'events/fake_live_event_api.dart';
@@ -128,6 +129,7 @@ void main() {
         songSearchApi: FakeSongSearchApi(),
         linkedAccountsApi: linkedAccounts,
         oauthFlow: linkFlow,
+        delegationApi: FakeDelegationApi(),
         router: createAppRouter(store),
       ),
     );

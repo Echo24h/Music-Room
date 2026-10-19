@@ -102,6 +102,7 @@ La "station de radio" : ce qui joue actuellement.
 | `started_at` | `string` *(int64)* | |
 | `updated_at` | `string` *(int64)* | |
 | `current_song` | [`SongDTO`](music-provider-service.md#songdto) | Présent seulement si `current_queue_entry_id != "0"`. |
+| `speaker_device_id` | `string` *(int64)* | L'enceinte : l'appareil du premier play de l'hôte, fixé une fois pour toutes. `"0"` = pas encore. Les délégations sont vérifiées contre lui, et seule l'app de cet appareil joue le son (elle compare avec son `DeviceDTO.id`). |
 
 ---
 
@@ -473,7 +474,7 @@ direct.
 | --- | --- | --- |
 | `event_public_id` | `string` (UUID, partie de l'URL) | |
 | `user_public_id` | `string` (UUID) | Devient le nouveau `controller_user_id`. Peut être omis (rempli depuis la session). |
-| `device_public_id` | `string` (UUID) | Requis **si l'appelant n'est pas l'hôte** : doit porter une délégation active pour cet événement ou permanente (V.2.2, voir [`delegation-service.md`](delegation-service.md)). |
+| `device_public_id` | `string` (UUID) | **Ignoré** : un délégué est vérifié contre l'enceinte de l'événement (`speaker_device_id`), pas contre un appareil qu'il nomme. Gardé pour la compatibilité. |
 
 **Response** (`PlayNextInEventQueueResponse`)
 
@@ -491,11 +492,19 @@ choix reste dans le handler (`policy.go`, Residual documenté).
 | Code | Quand |
 | --- | --- |
 | `NotFound` | `event_public_id` n'existe pas (vérifié par l'intercepteur, simple résolution). |
-| `PermissionDenied` | L'appelant n'est ni l'hôte ni porteur d'une délégation valide sur `device_public_id` — décidé par le **handler**, après la vérification d'existence ci-dessus. |
+| `PermissionDenied` | L'appelant n'est ni l'hôte ni porteur d'une délégation valide (pour cet événement, ou permanente) sur l'**enceinte** de l'événement — décidé par le **handler**, après la vérification d'existence ci-dessus. Sans enceinte (l'hôte n'a jamais appuyé sur lecture), seul l'hôte passe. |
 | `FailedPrecondition` | `status = 'ended'` (terminal, rien ne peut plus avancer), **ou** la file de vote est vide — rien à jouer. |
 
 La file avance aussi **automatiquement** : un minuteur serveur
 (`scheduler.go`) déclenche cette même logique à la fin de chaque morceau.
+
+**L'enceinte** (V.2.2, `docs/todo.md` §4 D1) : quand l'**hôte** appelle cette
+RPC ou `SetEventPlayback` et que l'événement n'a pas encore d'enceinte,
+l'appareil de sa session (lié par `RegisterDevice`) le devient, avant
+l'action — la réponse porte donc déjà `speaker_device_id`. Jamais déplacée
+ensuite : l'hôte qui appuie depuis un deuxième appareil pilote l'enceinte, il
+ne la déplace pas, et une délégation sur la première garde son sens. Un
+délégué ne la prend jamais, ni le minuteur.
 
 **Fait aussi partie du [state machine](#lifecycle-scheduled--live--paused--ended)** :
 démarrer effectivement un morceau — manuellement ici, ou par le minuteur
@@ -521,7 +530,7 @@ granularité différente (le morceau, pas la session) — voir
 | `user_public_id` | `string` (UUID) | Même garde que `PlayNextInEventQueue`. Peut être omis (rempli depuis la session). |
 | `is_paused` | `bool` | |
 | `position_ms` | `int32` | Nouvelle position de lecture (seek). |
-| `device_public_id` | `string` (UUID) | Requis si l'appelant n'est pas l'hôte. |
+| `device_public_id` | `string` (UUID) | Ignoré, comme pour `PlayNextInEventQueue`. |
 
 **Response** (`SetEventPlaybackResponse`)
 

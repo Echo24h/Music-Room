@@ -66,16 +66,22 @@ class EventPlayback {
   final Duration position;
   final DateTime updatedAt;
 
+  /// The device that plays the sound (the host's first play sets it); null
+  /// until then. Internal id, compared with this app's own device: only that
+  /// app plays the sound, the others are remotes.
+  final int? speakerDeviceId;
+
   const EventPlayback({
     required this.isPaused,
     required this.position,
     required this.updatedAt,
     this.currentEntryId,
     this.track,
+    this.speakerDeviceId,
   });
 
   /// Nothing playing.
-  const EventPlayback.idle(this.updatedAt)
+  const EventPlayback.idle(this.updatedAt, {this.speakerDeviceId})
       : currentEntryId = null,
         track = null,
         isPaused = true,
@@ -106,10 +112,12 @@ class EventPlayback {
       other.track == track &&
       other.isPaused == isPaused &&
       other.position == position &&
-      other.updatedAt == updatedAt;
+      other.updatedAt == updatedAt &&
+      other.speakerDeviceId == speakerDeviceId;
 
   @override
-  int get hashCode => Object.hash(currentEntryId, track, isPaused, position, updatedAt);
+  int get hashCode =>
+      Object.hash(currentEntryId, track, isPaused, position, updatedAt, speakerDeviceId);
 }
 
 /// One song waiting in an event's vote queue. The server sends the queue

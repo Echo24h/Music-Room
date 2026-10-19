@@ -521,13 +521,15 @@ var policies = map[string]Policy{
 	// not something this table can express, and collapsing it to one would
 	// either lock out delegates or ignore the licence -- so it stays in the
 	// handler, where the action is known. docs/permissions.md §12.
+	// The device is the event's speaker, read by the handler: device_public_id
+	// is ignored, still resolved so an old client naming one gets no surprise.
 	"/music_room.v1.EventService/PlayNextInEventQueue": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
 			{Type: authz.TypeEvent, IDField: "event_public_id", Resolve: true, NotFound: true},
 			{Type: authz.TypeDevice, IDField: "device_public_id", Optional: true, Resolve: true},
 		},
-		Residual: "event#can_control_playback OR device#can_change_song -- still the SQL licence lookup",
+		Residual: "event#can_control_playback OR a licence on the event's speaker device -- still the SQL licence lookup",
 	},
 	"/music_room.v1.EventService/SetEventPlayback": {
 		CallerPublicIDField: "user_public_id",
@@ -535,7 +537,7 @@ var policies = map[string]Policy{
 			{Type: authz.TypeEvent, IDField: "event_public_id", Resolve: true, NotFound: true},
 			{Type: authz.TypeDevice, IDField: "device_public_id", Optional: true, Resolve: true},
 		},
-		Residual: "event#can_control_playback OR device#can_play_pause/can_seek -- still the SQL licence lookup",
+		Residual: "event#can_control_playback OR a licence on the event's speaker device -- still the SQL licence lookup",
 	},
 	// Lifecycle transitions (docs/todo.md §3, docs/permissions.md §13):
 	// can_change_status says WHO (host or admin), the legal-edge check

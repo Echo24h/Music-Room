@@ -11,6 +11,7 @@ import (
 	db "example.com/music-app/db/sqlc"
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"example.com/music-app/internal/auth/authn"
+	"example.com/music-app/internal/realtime"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -23,12 +24,26 @@ type Service struct {
 	pb.UnimplementedDelegationServiceServer
 	pool *pgxpool.Pool
 	repo *Repository
+	hub  *realtime.Hub
 }
 
 // NewService : le pool pour les lectures, le repository pour les écritures qui
-// doivent des tuples au graphe de permissions (voir repository.go).
-func NewService(pool *pgxpool.Pool, repo *Repository) *Service {
-	return &Service{pool: pool, repo: repo}
+// doivent des tuples au graphe de permissions (voir repository.go), et le hub
+// des WatchEvent ouverts (nil dans les tests).
+func NewService(pool *pgxpool.Pool, repo *Repository, hub *realtime.Hub) *Service {
+	return &Service{pool: pool, repo: repo, hub: hub}
+}
+
+// publishEvent réveille les WatchEvent d'un événement après une délégation
+// limitée à lui, accordée ou retirée : viewer_can_control est recalculé pour
+// chaque spectateur, donc les boutons de l'ami apparaissent ou disparaissent
+// tout de suite, sans attendre le prochain vote ou morceau. Une licence
+// permanente ne réveille rien : elle vaut pour tous les événements de l'hôte,
+// et l'app ne propose que des licences par événement.
+func (s *Service) publishEvent(license db.DeviceControlLicense) {
+	if license.EventID.Valid {
+		s.hub.Publish(realtime.Event(license.EventID.Int64))
+	}
 }
 
 // RegisterDevice attache un appareil au compte de l'utilisateur (ré-appeler
@@ -109,7 +124,10 @@ func (s *Service) GrantDeviceControl(ctx context.Context, req *pb.GrantDeviceCon
 		}
 		return nil, databaseError(err)
 	}
-	return &pb.GrantDeviceControlResponse{License: licenseDTO(license)}, nil
+	s.publishEvent(license)
+	dto := licenseDTO(license)
+	dto.GranteeUserPublicId, dto.EventPublicId = req.GetGranteeUserPublicId(), req.GetEventPublicId()
+	return &pb.GrantDeviceControlResponse{License: dto}, nil
 }
 
 // RevokeDeviceControl retire une délégation. Seul le propriétaire de
@@ -118,7 +136,7 @@ func (s *Service) RevokeDeviceControl(ctx context.Context, req *pb.RevokeDeviceC
 	if req.GetDeviceId() <= 0 || req.GetLicenseId() <= 0 || req.GetRevokerUserId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "device_id, license_id and revoker_user_id are required")
 	}
-	_, err := s.repo.Revoke(ctx, db.RevokeDeviceControlParams{
+	license, err := s.repo.Revoke(ctx, db.RevokeDeviceControlParams{
 		ID: req.GetLicenseId(), DeviceID: req.GetDeviceId(), RevokerUserID: req.GetRevokerUserId(),
 	})
 	if err != nil {
@@ -127,6 +145,7 @@ func (s *Service) RevokeDeviceControl(ctx context.Context, req *pb.RevokeDeviceC
 		}
 		return nil, databaseError(err)
 	}
+	s.publishEvent(license)
 	return &pb.RevokeDeviceControlResponse{}, nil
 }
 
@@ -144,7 +163,11 @@ func (s *Service) ListDeviceControlLicenses(ctx context.Context, req *pb.ListDev
 	}
 	dtos := make([]*pb.DeviceControlLicenseDTO, len(licenses))
 	for i, l := range licenses {
-		dtos[i] = licenseDTO(l)
+		dtos[i] = licenseDTO(db.DeviceControlLicense{
+			ID: l.ID, DeviceID: l.DeviceID, GranteeUserID: l.GranteeUserID,
+			GrantedByID: l.GrantedByID, EventID: l.EventID, CreatedAt: l.CreatedAt,
+		})
+		dtos[i].GranteeUserPublicId, dtos[i].EventPublicId = l.GranteePublicID.String(), l.EventPublicID.String()
 	}
 	return &pb.ListDeviceControlLicensesResponse{Licenses: dtos}, nil
 }

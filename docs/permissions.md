@@ -334,7 +334,7 @@ The delegated path is a second `Check()` against the **device**, not the event. 
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
 | `event#can_control_playback` | `event_members.role` | `events.status = 'live'` or `'paused'`. |
-| `device#can_play_pause` / `#can_skip` / `#can_seek` / `#can_change_song` / `#can_set_volume` | `device_control_licenses.*` booleans | The device must be the one named in `event_playback_states.controller_device_id`. |
+| `device#can_play_pause` / `#can_skip` / `#can_seek` / `#can_change_song` / `#can_set_volume` | `device_control_licenses.*` booleans | The device must be the event's speaker, `event_playback_states.speaker_device_id` (the host's first play sets it). |
 | `queue_entry#can_remove` | `event_queue_entries.suggested_by_id` | Entry `status = 'queued'` — you cannot un-suggest a song that is already playing. |
 
 **Two objects, one action.** "Can this user press skip?" is

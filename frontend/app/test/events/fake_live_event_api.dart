@@ -193,6 +193,7 @@ class FakeLiveEventApi implements LiveEventApi {
       isPaused: isPaused,
       position: position,
       updatedAt: current.updatedAt,
+      speakerDeviceId: current.speakerDeviceId,
     );
     return current;
   }

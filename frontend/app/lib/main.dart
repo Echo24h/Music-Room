@@ -40,6 +40,9 @@ Future<void> main() async {
   final playlistApi = PlaylistGrpcSource.from(appNetwork);
   final songSearchApi = MusicProviderGrpcSource.from(appNetwork);
   final authApi = AuthGrpcSource.from(appNetwork);
+  // Registers this install (DeviceStore) and manages its licences (the event
+  // player's Delegate controls sheet).
+  final deviceApi = DeviceGrpcSource.from(appNetwork);
   // Shared by sign-in (SessionStore) and linking (Profile, Linked accounts).
   final oauthFlow = OAuthBrowserFlow(OAuthConfig.fromEnvironment());
 
@@ -64,7 +67,7 @@ Future<void> main() async {
   // 5. This install's device: registered once per session, which binds the
   //    session to it on the backend (activity logs, control delegation).
   final deviceStore = DeviceStore(
-    DeviceGrpcSource.from(appNetwork),
+    deviceApi,
     sessionStore,
     () => DeviceInfo.identifier(SecureTokenStorage()),
     device,
@@ -88,6 +91,7 @@ Future<void> main() async {
     songSearchApi: songSearchApi,
     linkedAccountsApi: authApi,
     oauthFlow: oauthFlow,
+    delegationApi: deviceApi,
     router: createAppRouter(sessionStore),
   ));
 }
@@ -110,6 +114,7 @@ class MyApp extends StatelessWidget {
   final SongSearchApi songSearchApi;
   final LinkedAccountsApi linkedAccountsApi;
   final OAuthBrowserFlow oauthFlow;
+  final DelegationApi delegationApi;
   final GoRouter router;
 
   const MyApp({
@@ -130,6 +135,7 @@ class MyApp extends StatelessWidget {
     required this.songSearchApi,
     required this.linkedAccountsApi,
     required this.oauthFlow,
+    required this.delegationApi,
     required this.router,
   });
 
@@ -155,6 +161,7 @@ class MyApp extends StatelessWidget {
         Provider<SongSearchApi>.value(value: songSearchApi),
         Provider<LinkedAccountsApi>.value(value: linkedAccountsApi),
         Provider<OAuthBrowserFlow>.value(value: oauthFlow),
+        Provider<DelegationApi>.value(value: delegationApi),
 
         // Later we will have to pass the State Class that can fetch friends for example.
         // For now I will just use FutureBuilder to test the frontend backend connection.

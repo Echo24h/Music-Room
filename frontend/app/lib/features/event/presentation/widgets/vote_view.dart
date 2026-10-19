@@ -48,11 +48,15 @@ class VoteView extends StatefulWidget {
   /// Opens the suggest sheet, searching the given text.
   final ValueChanged<String> onSuggest;
 
-  /// The player's buttons, for the person in control; null for everyone
-  /// else. This app is then the event's speaker; when it is not, the banner
-  /// says the sound plays on the host's device, so a guest hearing nothing
-  /// does not think the app is broken.
+  /// The player's buttons, for the people in control; null for everyone
+  /// else.
   final PlayerActions? controls;
+
+  /// Whether this app plays the sound (LiveEventStore.playsHere). When it
+  /// does not, the banner says it plays on the host's device, so a guest, or
+  /// a friend holding the controls, hearing nothing does not think the app is
+  /// broken. Defaults to "whoever has the buttons plays it".
+  final bool? playsHere;
 
   /// Who hosts it: a guest sees their face and name ("Waiting for Sarah to
   /// press play"). Null inside: not read yet, so "the host".
@@ -74,6 +78,7 @@ class VoteView extends StatefulWidget {
     required this.onRefresh,
     required this.onSuggest,
     this.controls,
+    this.playsHere,
     this.host,
     this.cannotVote,
     this.now = DateTime.now,
@@ -110,6 +115,7 @@ class _VoteViewState extends State<VoteView> {
           builder: (context, _) => _NowPlayingBanner(
             playback: widget.playback.value.data,
             controls: widget.controls,
+            playsHere: widget.playsHere ?? widget.controls != null,
             host: widget.host?.value,
             now: widget.now,
           ),
@@ -228,12 +234,14 @@ class PlayerActions {
 class _NowPlayingBanner extends StatelessWidget {
   final EventPlayback? playback;
   final PlayerActions? controls;
+  final bool playsHere;
   final EventMember? host;
   final DateTime Function() now;
 
   const _NowPlayingBanner({
     required this.playback,
     required this.controls,
+    required this.playsHere,
     required this.host,
     required this.now,
   });
@@ -244,7 +252,6 @@ class _NowPlayingBanner extends StatelessWidget {
     final playback = this.playback;
     final track = playback?.track;
     final controls = this.controls;
-    final playsHere = controls != null;
     final muted = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final host = this.host;
     final hostName = host?.displayName ?? 'the host';
@@ -306,7 +313,7 @@ class _NowPlayingBanner extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       // Nothing starts on its own: the host's play does.
-                      if (track == null && !playsHere)
+                      if (track == null && controls == null)
                         hostLine('Waiting for $hostName to press play')
                       else
                         Text(

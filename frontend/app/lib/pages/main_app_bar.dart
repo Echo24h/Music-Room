@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import 'package:app/features/user/presentation/widgets/profile_button.dart';
-import 'package:app/globals/app_router.dart';
 
-/// The top bar of each tab's first page: the user's profile on the left,
-/// delegation (who may control the music) on the right.
+/// The top bar of each tab's first page: the user's profile on the left.
+/// Delegating control of the music lives in the event player, the one place
+/// with a shared player.
 ///
 /// Each tab page puts it in its own Scaffold rather than MainShell owning one
 /// bar for all, so a page pushed inside a tab can have its own bar (with a
@@ -36,11 +35,6 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
             tooltip: 'Refresh',
             onPressed: onRefresh,
           ),
-        IconButton(
-          icon: const Icon(Icons.devices_rounded),
-          tooltip: 'Delegation',
-          onPressed: () => context.push(delegationRoute),
-        ),
       ],
     );
   }

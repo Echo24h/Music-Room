@@ -11,6 +11,9 @@ import 'package:app/core/models/event/event_summary.dart';
 import 'package:app/core/widgets/busy_state.dart';
 import 'package:app/globals/app_router.dart';
 import 'package:app/features/auth/presentation/stores/session_store.dart';
+import 'package:app/features/device/data/device_source.dart';
+import 'package:app/features/device/presentation/stores/device_store.dart';
+import 'package:app/features/device/presentation/widgets/delegate_controls_sheet.dart';
 import 'package:app/features/event/data/event_audio_output.dart';
 import 'package:app/features/event/data/event_source.dart';
 import 'package:app/features/event/presentation/live_event_error_messages.dart';
@@ -21,6 +24,7 @@ import 'package:app/features/event/presentation/widgets/suggest_song_sheet.dart'
 import 'package:app/features/event/presentation/widgets/vote_view.dart';
 import 'package:app/features/music/player/song_player.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
+import 'package:app/features/user/data/user_source.dart';
 
 /// The screen of an event (`/events/:id`), before it starts as while it
 /// runs: guests vote and suggest songs ahead of time, and the host can press
@@ -28,10 +32,11 @@ import 'package:app/features/music/song/data/song_search_source.dart';
 ///
 /// One page for everyone ([VoteView]): what plays, and the queue with a
 /// ballot button on each song, plus a floating + that opens a Deezer search
-/// to add songs to it ([showSuggestSongSheet]). The person in control (the
-/// host, for now: docs/todo.md §4) also gets the player's buttons in the
-/// "Now playing" banner, and their app plays the sound (the store holds the
-/// speaker).
+/// to add songs to it ([showSuggestSongSheet]). The people in control (the
+/// host, and the friends they delegate control to from the app bar) also get
+/// the player's buttons in the "Now playing" banner. Only the event's speaker
+/// device plays the sound: the host's, from their first play (the store
+/// decides).
 class LiveEventPage extends StatefulWidget {
   final String publicId;
 
@@ -76,6 +81,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
       audio: widget.audio,
       positions: widget.positions,
       now: widget.now,
+      device: context.read<DeviceStore?>()?.deviceId,
     )..start();
     _store.event.addListener(_leaveIfGone);
   }
@@ -116,9 +122,8 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
         initialQuery: query,
       );
 
-  /// The player's buttons, for the person in control (who is the speaker,
-  /// LiveEventStore._showPlayback); null for everyone else. One command at a
-  /// time.
+  /// The player's buttons, for the people in control (LiveEventStore.
+  /// canControl); null for everyone else. One command at a time.
   /// Ended (by the host, or by the server once it went quiet past its end):
   /// the page stays, read-only, with its banner saying so. The stream says
   /// it like any other change.
@@ -170,6 +175,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           builder: (context, state, _) => Text(state.data?.name ?? 'Live event'),
         ),
         actions: [
+          _DelegateButton(store: _store, eventPublicId: widget.publicId),
           IconButton(
             tooltip: 'Event settings',
             icon: const Icon(Icons.tune),
@@ -225,7 +231,8 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
   Widget _content() {
     return ListenableBuilder(
       listenable:
-          Listenable.merge([_store.canControl, _store.playback, _store.event, _store.canVote]),
+          Listenable.merge(
+              [_store.canControl, _store.playback, _store.event, _store.canVote, _store.playsHere]),
       builder: (context, _) {
         final playback = _store.playback.value;
         // Until the first answer, it is not known whether this user gets the
@@ -244,6 +251,7 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           onRefresh: _store.refresh,
           onSuggest: _openSuggest,
           controls: _controls,
+          playsHere: _store.playsHere.value,
           cannotVote: _cannotVote,
           host: _store.host,
           now: widget.now,
@@ -255,6 +263,45 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
 
 /// When the event starts, while it has not; when it ends, while it runs;
 /// that it is over, once it is. Ticks every minute so the countdown moves on.
+/// The host's "Delegate controls" button (subject V.2.2): which friends may
+/// control the music on this device during this event. Shown once this
+/// device is registered, since the licence names it, and not on an ended
+/// event.
+class _DelegateButton extends StatelessWidget {
+  final LiveEventStore store;
+  final String eventPublicId;
+
+  const _DelegateButton({required this.store, required this.eventPublicId});
+
+  @override
+  Widget build(BuildContext context) {
+    final device = context.read<DeviceStore?>()?.devicePublicId ?? ValueNotifier(null);
+    return ListenableBuilder(
+      listenable: Listenable.merge([store.event, device]),
+      builder: (context, _) {
+        final event = store.event.value.data;
+        final devicePublicId = device.value;
+        if (event == null || !event.viewerIsHost || event.status == 'ended' ||
+            devicePublicId == null) {
+          return const SizedBox.shrink();
+        }
+        return IconButton(
+          tooltip: 'Delegate controls',
+          icon: const Icon(Icons.devices_rounded),
+          onPressed: () => showDelegateControlsSheet(
+            context,
+            delegation: context.read<DelegationApi>(),
+            social: context.read<SocialApi>(),
+            devicePublicId: devicePublicId,
+            eventPublicId: eventPublicId,
+            userPublicId: (context.read<SessionStore>().state.value as SignedIn).user.publicId,
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _StartsBanner extends StatefulWidget {
   final EventSummary event;
   final DateTime Function() now;

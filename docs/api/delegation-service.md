@@ -34,7 +34,14 @@ permanente ou limitée à un événement. Implémenté dans
 
 `PlayNextInEventQueue`/`SetEventPlayback` (`EventService`) sont les
 consommateurs de ces délégations, voir
-[event-service.md](event-service.md#playnextineventqueue).
+[event-service.md](event-service.md#playnextineventqueue). Une délégation n'y
+compte que si elle porte sur l'**enceinte** de l'événement
+(`EventPlaybackDTO.speaker_device_id`, l'appareil du premier play de l'hôte) :
+c'est ce qui la rend propre à un appareil. Dans l'app, l'hôte la donne depuis
+le lecteur de l'événement (« Delegate controls »), pour cet événement et sur
+l'appareil qu'il tient. Une délégation limitée à un événement, accordée ou
+retirée, réveille les `WatchEvent` de cet événement : les boutons de l'ami
+apparaissent ou disparaissent aussitôt.
 
 ## Types
 
@@ -61,6 +68,8 @@ Une délégation de contrôle de lecture sur un appareil, à un ami.
 | `granted_by_id` | `string` *(int64)* | Le propriétaire de l'appareil qui l'a accordée. |
 | `event_id` | `string` *(int64)* | `"0"` = délégation permanente ("tu peux piloter ma enceinte"). Sinon, limitée à cet événement uniquement. |
 | `created_at` | `string` *(int64)* | |
+| `grantee_user_public_id` | `string` (UUID) | Le bénéficiaire, tel que l'app le nomme. |
+| `event_public_id` | `string` (UUID) | Vide = délégation permanente. |
 
 ---
 

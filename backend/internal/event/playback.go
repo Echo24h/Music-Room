@@ -34,14 +34,12 @@ func (s *Service) GetEventPlayback(ctx context.Context, req *pb.GetEventPlayback
 		return nil, err
 	}
 	// viewer_can_control : l'app n'affiche les commandes qu'à qui peut s'en
-	// servir. Appareil 0 : seul l'hôte répond oui pour l'instant -- un délégué
-	// tient sa licence sur un appareil, et l'appareil par lequel l'événement
-	// joue n'est pas encore enregistré (docs/todo.md §4.3).
+	// servir -- l'hôte, et un ami qui tient une licence sur l'enceinte.
 	event, err := queries.GetEventByID(ctx, req.GetEventId())
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	canControl, err := s.canControlPlayback(ctx, queries, event, req.GetViewerId(), 0)
+	canControl, err := s.canControlPlayback(ctx, queries, event, req.GetViewerId())
 	if err != nil {
 		return nil, err
 	}
@@ -60,12 +58,16 @@ func (s *Service) PlayNextInEventQueue(ctx context.Context, req *pb.PlayNextInEv
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	canControl, err := s.canControlPlayback(ctx, queries, event, req.GetUserId(), req.GetDeviceId())
+	canControl, err := s.canControlPlayback(ctx, queries, event, req.GetUserId())
 	if err != nil {
 		return nil, err
 	}
 	if !canControl {
 		return nil, status.Error(codes.PermissionDenied, "not allowed to control playback for this event")
+	}
+	// Avant playNext, pour que la réponse et le push portent déjà l'enceinte.
+	if err := s.claimSpeaker(ctx, queries, event, req.GetUserId()); err != nil {
+		return nil, err
 	}
 
 	playback, queueDto, err := s.playNext(ctx, req.GetEventId(), req.GetUserId())
@@ -195,7 +197,7 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	canControl, err := s.canControlPlayback(ctx, queries, event, req.GetUserId(), req.GetDeviceId())
+	canControl, err := s.canControlPlayback(ctx, queries, event, req.GetUserId())
 	if err != nil {
 		return nil, err
 	}
@@ -210,6 +212,9 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	// terminé (`ended`).
 	if event.Status != db.EventStatusLive && event.Status != db.EventStatusPaused {
 		return nil, status.Error(codes.FailedPrecondition, "this event is not open for playback control")
+	}
+	if err := s.claimSpeaker(ctx, queries, event, req.GetUserId()); err != nil {
+		return nil, err
 	}
 
 	if _, err := queries.SetEventPlaybackState(ctx, db.SetEventPlaybackStateParams{
@@ -305,7 +310,8 @@ func playbackStateDTO(p db.EventPlaybackState, eventStatus db.EventStatus, song 
 		EventId: p.EventID, CurrentQueueEntryId: p.CurrentEntryID.Int64,
 		IsPaused:   p.IsPaused || eventStatus != db.EventStatusLive,
 		PositionMs: p.PositionMs, ControllerUserId: p.ControllerUserID.Int64,
-		StartedAt: unixOrZero(p.StartedAt), UpdatedAt: unixOrZero(p.UpdatedAt),
+		SpeakerDeviceId: p.SpeakerDeviceID.Int64,
+		StartedAt:       unixOrZero(p.StartedAt), UpdatedAt: unixOrZero(p.UpdatedAt),
 	}
 	if song != nil {
 		dto.CurrentSong = songDTO(*song)
