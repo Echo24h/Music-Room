@@ -11,26 +11,6 @@ Quick, no design needed.
   imported) and `frontend/packages/protoc-gen-commands` (called by no Makefile target or
   `buf.gen*.yaml`). §5 shipped without them: delete them, or keep them — team decision.
 
-## Evaluation machine: Docker only, 5–10 GB of disk
-
-Everything is built there from the repo (no prebuilt images of our code). Measured on a fresh
-Docker 29 (docker-in-docker, containerd image store, no `.env`), `make` then `make seed`:
-**18.9 GB peak**, 18.5 GB after `make` (2.6 GB of final images + 17.5 GB of build cache),
-8 min 35 s. Biggest cache items: `cirruslabs/flutter` ~7.4 GB (Android SDK included), Rust +
-`cargo build` ~1.6 GB, the Linux build's apt (clang, cmake, GTK dev) ~1 GB, the phone's apt
-(WebKit, Mesa) ~1 GB, buf/protoc-gen built from source ~1 GB. Re-measure after each step, same
-protocol.
-
-With the seeder in the backend image and the phone built on a Linux-only Flutter (no
-`cirruslabs/flutter`): 13.6 GB peak, 13.2 GB after `make` (2.3 GB of images + 11.9 GB of build
-cache), 9 min 40 s.
-
-Under 20 GB free for Docker, `make` now builds one image at a time, drops the build cache after
-each, and builds the phone in two (`phone-build-lean`: the app alone, then the image around it).
-On a disk limited to 7 GB (loop-mounted ext4 under a fresh Docker), `make` then `make seed`:
-**5.6 GB peak, 2.4 GB at the end, everything up**. 5 GB still fails, in the Flutter SDK's
-`precache` (`flutter-linux` stage); the build cache it leaves is not dropped on failure.
-
 ## 4. Control Delegation — the event player
 
 Scope: the shared player exists only inside an event. Local playlist playback (`SongPlayer`,
