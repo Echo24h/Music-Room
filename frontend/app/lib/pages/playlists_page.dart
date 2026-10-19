@@ -119,33 +119,37 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
               onChanged: _store.search,
               hintText: 'Search public playlists',
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppDimens.spacingM,
-                0,
-                AppDimens.spacingM,
-                AppDimens.spacingXXS,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                // V.2.3: "people with the same musical tastes".
-                child: FilterChip(
-                  avatar: const Icon(Icons.auto_awesome, size: 18),
-                  // The icon stays: a check over it reads as a grey blot.
-                  showCheckmark: false,
-                  label: const Text('My taste'),
-                  tooltip: 'Only playlists by people who like a genre you like',
-                  selected: _store.myTaste,
-                  onSelected: (on) {
-                    setState(() {}); // the chip and the empty text follow
-                    _store.setMyTaste(on);
-                  },
-                ),
-              ),
-            ),
+            _tasteFilterChip(),
           ],
           Expanded(child: public ? _publicList() : _libraryList()),
         ],
+      ),
+    );
+  }
+
+  Widget _tasteFilterChip() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.spacingM,
+        0,
+        AppDimens.spacingM,
+        AppDimens.spacingXXS,
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        // V.2.3: "people with the same musical tastes".
+        child: FilterChip(
+          avatar: const Icon(Icons.auto_awesome, size: 18),
+          // The icon stays: a check over it reads as a grey blot.
+          showCheckmark: false,
+          label: const Text('My taste'),
+          tooltip: 'Only playlists by people who like a genre you like',
+          selected: _store.myTaste,
+          onSelected: (on) {
+            setState(() {}); // the chip and the empty text follow
+            _store.setMyTaste(on);
+          },
+        ),
       ),
     );
   }
@@ -174,14 +178,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
         return AsyncListView<LibraryPlaylist>(
           state: state,
           items: state.data,
-          emptyMessage: switch ((query.isEmpty, _store.myTaste)) {
-            (true, false) => 'No public playlists yet.',
-            (false, false) => 'No public playlist matches “$query”.',
-            // Also what someone sees who picked no genres: say where to.
-            (_, true) => 'No public playlist by someone with your taste'
-                '${query.isEmpty ? '' : ' matches “$query”'}. '
-                'Your music preferences, in your profile, decide what matches.',
-          },
+          emptyMessage: _emptyPublicMessage(query, _store.myTaste),
           onRefresh: _store.reloadPublic,
           onRetry: _store.retryPublic,
           onNearEnd: _store.loadMorePublic,
@@ -191,5 +188,15 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
       },
     );
   }
+
+  static String _emptyPublicMessage(String query, bool myTaste) =>
+      switch ((query.isEmpty, myTaste)) {
+        (true, false) => 'No public playlists yet.',
+        (false, false) => 'No public playlist matches “$query”.',
+        // Also what someone sees who picked no genres: say where to.
+        (_, true) => 'No public playlist by someone with your taste'
+            '${query.isEmpty ? '' : ' matches “$query”'}. '
+            'Your music preferences, in your profile, decide what matches.',
+      };
 }
 

@@ -163,6 +163,19 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
     }
   }
 
+  Widget _buildFab() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([_store.playback, _store.event, _store.canVote]),
+      builder: (context, _) => _store.playback.value.hasData && _cannotVote == null
+          ? FloatingActionButton(
+              tooltip: 'Suggest a song',
+              onPressed: _openSuggest,
+              child: const Icon(Icons.add),
+            )
+          : const SizedBox.shrink(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -179,49 +192,15 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           ),
         ],
       ),
-      floatingActionButton: ListenableBuilder(
-        listenable: Listenable.merge([_store.playback, _store.event, _store.canVote]),
-        builder: (context, _) => _store.playback.value.hasData && _cannotVote == null
-            ? FloatingActionButton(
-                tooltip: 'Suggest a song',
-                onPressed: _openSuggest,
-                child: const Icon(Icons.add),
-              )
-            : const SizedBox.shrink(),
-      ),
+      floatingActionButton: _buildFab(),
       body: Column(
         children: [
           ValueListenableBuilder(
             valueListenable: _store.event,
-            builder: (context, state, _) {
-              final event = state.data;
-              if (event == null) {
-                return const SizedBox.shrink();
-              }
-              final description = event.description;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _StartsBanner(event: event, now: widget.now),
-                  // What the host wrote about it, when they did.
-                  if (description != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppDimens.spacingM,
-                        10,
-                        AppDimens.spacingM,
-                        0,
-                      ),
-                      child: Text(
-                        description,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-              );
-            },
+            builder: (context, state, _) => _LiveEventHeader(
+              event: state.data,
+              now: widget.now,
+            ),
           ),
           Expanded(child: _content()),
         ],
@@ -260,6 +239,47 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
           now: widget.now,
         );
       },
+    );
+  }
+}
+
+class _LiveEventHeader extends StatelessWidget {
+  final EventSummary? event;
+  final DateTime Function() now;
+
+  const _LiveEventHeader({
+    required this.event,
+    required this.now,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final currentEvent = event;
+    if (currentEvent == null) {
+      return const SizedBox.shrink();
+    }
+    final description = currentEvent.description;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _StartsBanner(event: currentEvent, now: now),
+        // What the host wrote about it, when they did.
+        if (description != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.spacingM,
+              10,
+              AppDimens.spacingM,
+              0,
+            ),
+            child: Text(
+              description,
+              style: Theme.of(context).textTheme.bodyMedium,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
     );
   }
 }
