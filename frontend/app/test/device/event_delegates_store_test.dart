@@ -48,6 +48,23 @@ void main() {
     expect([for (final (id, _, _) in shown()) id], ['noah', 'mia', 'sarah']);
   });
 
+  test('beforeGrant runs once, before the first grant only', () async {
+    store.stop();
+    var ran = 0;
+    store = EventDelegatesStore(delegation, social, 'phone', 'e1', 'alex', beforeGrant: () async {
+      ran++;
+      delegation.calls.add('before');
+    });
+    await store.start();
+
+    await store.toggle(store.state.value.data![0]);
+    await store.toggle(store.state.value.data![1]);
+
+    expect(ran, 1);
+    expect(delegation.calls.where((c) => !c.startsWith('licenses')),
+        ['before', 'grant phone sarah e1', 'grant phone noah e1']);
+  });
+
   test('a standing licence counts, and is marked so', () async {
     final standing = delegation.seed('phone', 'noah');
 

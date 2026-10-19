@@ -13,9 +13,10 @@ import 'package:app/features/user/data/user_source.dart';
 /// V.2.2): the device that plays it, named, and one switch per friend.
 ///
 /// The licences are on that device, the event's speaker: the server checks a
-/// delegate against it. Before the host's first play there is none yet, and
-/// this device stands in: playing from here makes it the speaker, and picking
-/// another one later moves the licences along (SetEventSpeaker).
+/// delegate against it, and with no speaker lets only the host control.
+/// Before the host's first play there is none yet: this device stands in, and
+/// the first friend switched on makes it the speaker (SetEventSpeaker).
+/// Picking another one later moves the licences along.
 class MusicControlSection extends StatefulWidget {
   final DelegationApi delegation;
   final SocialApi social;
@@ -45,13 +46,16 @@ class MusicControlSection extends StatefulWidget {
 }
 
 class _MusicControlSectionState extends State<MusicControlSection> {
-  late Future<UserDevice?> _speaker = _findSpeaker();
+  late Future<({UserDevice device, bool standsIn})?> _speaker = _findSpeaker();
 
-  Future<UserDevice?> _findSpeaker() async {
+  /// The event's speaker, or this device standing in ([standsIn]) while it
+  /// has none.
+  Future<({UserDevice device, bool standsIn})?> _findSpeaker() async {
     final (:playback, canControl: _) = await widget.live.playback(widget.eventPublicId, widget.userPublicId);
     final devices = await widget.delegation.myDevices(widget.userPublicId);
-    final id = playback.speakerDeviceId ?? widget.thisDeviceId;
-    return devices.where((d) => d.id == id).firstOrNull;
+    final speakerId = playback.speakerDeviceId;
+    final device = devices.where((d) => d.id == (speakerId ?? widget.thisDeviceId)).firstOrNull;
+    return device == null ? null : (device: device, standsIn: speakerId == null);
   }
 
   @override
@@ -83,19 +87,24 @@ class _MusicControlSectionState extends State<MusicControlSection> {
             child: Center(child: CircularProgressIndicator()),
           );
         }
-        final speaker = snapshot.data;
-        if (speaker == null) {
+        final found = snapshot.data;
+        if (found == null) {
           return Text('Open the event on one of your devices and press play first.', style: hint);
         }
         // A store of its own for another speaker or other invited people;
         // the same one otherwise, whatever rebuilds the page.
+        final (device: speaker, :standsIn) = found;
         final invited = (widget.invited.toList()..sort()).join(',');
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Friends switched on can play, pause, skip and seek the music on '
-              '${speaker.name}, the device that plays it, during this event.',
+              standsIn
+                  ? 'Friends switched on can play, pause, skip and seek the music during this '
+                      'event. Nothing plays it yet: switching one on makes ${speaker.name}, this '
+                      'device, the one that does.'
+                  : 'Friends switched on can play, pause, skip and seek the music on '
+                      '${speaker.name}, the device that plays it, during this event.',
               style: hint,
             ),
             DelegateControls(
@@ -107,6 +116,9 @@ class _MusicControlSectionState extends State<MusicControlSection> {
                 widget.eventPublicId,
                 widget.userPublicId,
                 invited: widget.invited,
+                beforeGrant: standsIn
+                    ? () => widget.delegation.setSpeaker(widget.eventPublicId, speaker.publicId)
+                    : null,
               ),
             ),
           ],

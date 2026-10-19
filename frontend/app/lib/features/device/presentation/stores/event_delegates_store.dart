@@ -39,6 +39,12 @@ class EventDelegatesStore {
   final String _userPublicId;
   final Set<String> _invited;
 
+  /// Run once before the first grant: with no speaker yet, it makes the
+  /// device the licences name the speaker, without which the server lets
+  /// only the host control (SetEventSpeaker). Null once run, or when there is
+  /// a speaker.
+  Future<void> Function()? _beforeGrant;
+
   final ValueNotifier<ItemState<List<EventDelegate>>> state = ValueNotifier(ItemState.initial());
 
   /// Set by [stop]: a toggle can outlive the sheet.
@@ -51,7 +57,9 @@ class EventDelegatesStore {
     this._eventPublicId,
     this._userPublicId, {
     Set<String> invited = const {},
-  }) : _invited = invited;
+    Future<void> Function()? beforeGrant,
+  })  : _invited = invited,
+        _beforeGrant = beforeGrant;
 
   Future<void> start() => reload();
 
@@ -103,6 +111,10 @@ class EventDelegatesStore {
   Future<void> toggle(EventDelegate delegate) async {
     final licenseId = delegate.licenseId;
     if (licenseId == null) {
+      if (_beforeGrant case final before?) {
+        await before();
+        _beforeGrant = null;
+      }
       await _delegation.grant(_devicePublicId, delegate.friend.publicId, _eventPublicId);
     } else {
       await _delegation.revoke(_devicePublicId, licenseId);

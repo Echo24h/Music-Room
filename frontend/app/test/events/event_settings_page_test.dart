@@ -369,15 +369,24 @@ void main() {
       expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Sarah')).value, isTrue);
     });
 
-    testWidgets('before the first play, this device stands in for the speaker', (tester) async {
+    testWidgets('before the first play, the first friend switched on makes this device the speaker',
+        (tester) async {
       musicControl();
-      social.friendList = [sarah];
+      social.friendList = [sarah, bob];
       await pumpPage(tester, [member('u-1', 'owner')]);
 
-      expect(find.textContaining('on Pixel, the device that plays it'), findsOneWidget);
+      expect(find.textContaining('makes Pixel, this device, the one that does'), findsOneWidget);
       await tester.tap(find.widgetWithText(SwitchListTile, 'Sarah'));
       await tester.pumpAndSettle();
-      expect(delegation.calls, contains('grant device-1 sarah e1'));
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Bob'));
+      await tester.pumpAndSettle();
+
+      // The speaker first, once: without one the server lets only the host
+      // control, whatever the licence.
+      expect(
+        delegation.calls.where((c) => c.startsWith('speaker') || c.startsWith('grant')),
+        ['speaker e1 device-1', 'grant device-1 sarah e1', 'grant device-1 u-2 e1'],
+      );
     });
 
     testWidgets('an invited person does not see it', (tester) async {
