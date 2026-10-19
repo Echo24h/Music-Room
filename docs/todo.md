@@ -7,11 +7,6 @@ removed (see git history).
 
 Optional, not needed by the subject:
 
-- [ ] **A delegate who leaves the event keeps their licence**: the app only offers control to the
-  host's friends among the invited people (event settings), but the server does not take a
-  licence back when its grantee leaves or is removed from the event. Revoke the event's licences
-  of a member on the way out.
-
 - [ ] **Move `canControlPlayback` to OpenFGA** (still SQL): `Check` `event#control_playback`, else
   the speaker device's `can_skip` (Next) / `can_play_pause` / `can_seek`, with `current_time` +
   `request_event_id` context. Fix the `PlayNextInEventQueue` residual (`can_change_song` →
