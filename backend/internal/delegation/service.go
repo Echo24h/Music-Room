@@ -172,6 +172,39 @@ func (s *Service) ListDeviceControlLicenses(ctx context.Context, req *pb.ListDev
 	return &pb.ListDeviceControlLicensesResponse{Licenses: dtos}, nil
 }
 
+// SetEventSpeaker fait d'un appareil de l'hôte celui qui joue la musique de
+// l'événement (son enceinte), à la place de celui de son premier play. Les
+// licences de l'événement suivent l'enceinte (Repository.SetEventSpeaker) :
+// un ami qui pilotait l'ancienne pilote la nouvelle.
+//
+// event#can_change_settings (l'hôte) et device#can_grant_control (le
+// propriétaire) sont déjà vérifiés : l'hôte, sur un appareil à lui. Reste
+// l'événement terminé, que rien ne joue plus.
+func (s *Service) SetEventSpeaker(ctx context.Context, req *pb.SetEventSpeakerRequest) (*pb.SetEventSpeakerResponse, error) {
+	if req.GetEventId() <= 0 || req.GetDeviceId() <= 0 || req.GetHostUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "event_id, device_id and host_user_id are required")
+	}
+	queries := db.New(s.pool)
+	event, err := queries.GetEventByID(ctx, req.GetEventId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if event.Status == db.EventStatusEnded {
+		return nil, status.Error(codes.FailedPrecondition, "the event has ended")
+	}
+	device, err := queries.GetDeviceByID(ctx, req.GetDeviceId())
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if err := s.repo.SetEventSpeaker(ctx, req.GetEventId(), req.GetDeviceId(), req.GetHostUserId()); err != nil {
+		return nil, databaseError(err)
+	}
+	// L'enceinte a changé : chaque app ouverte sur l'événement doit savoir
+	// si c'est elle qui joue, et les délégués si leur licence a suivi.
+	s.hub.Publish(realtime.Event(req.GetEventId()))
+	return &pb.SetEventSpeakerResponse{Device: deviceDTO(device)}, nil
+}
+
 func deviceDTO(d db.Device) *pb.DeviceDTO {
 	return &pb.DeviceDTO{
 		Id: d.ID, PublicId: d.PublicID.String(), UserId: d.UserID, DeviceIdentifier: d.DeviceIdentifier,

@@ -1,7 +1,8 @@
 -- L'appareil qui joue le son d'un evenement : l'enceinte (docs/todo.md §4, D1).
 --
 -- Fixe la premiere fois que l'hote appuie sur lecture, depuis l'appareil de sa
--- session (RegisterDevice le rattache), et plus jamais ensuite. C'est contre
+-- session (RegisterDevice le rattache) ; ensuite seul l'hote la change
+-- (SetEventSpeaker, qui deplace aussi les licences de l'evenement). C'est contre
 -- lui qu'une delegation est verifiee (V.2.2 : la licence est propre a chaque
 -- appareil) : un ami pilote l'enceinte de l'hote, pas l'hote.
 --

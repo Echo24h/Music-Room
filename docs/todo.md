@@ -9,7 +9,7 @@ Scope: the shared player exists only inside an event. Local playlist playback (`
 mini player bar) is client-only and out of the delegation model. The server holds the playback
 state, one app (the speaker) plays the sound, every other app is a remote.
 
-Decisions: **D1** one speaker device per event, set when the host first presses play ·
+Decisions: **D1** one speaker device per event, set when the host first presses play, then chosen by the host (`SetEventSpeaker`, the event's licences follow it) ·
 **D2** Previous = `SEEK` to 0 · **D3** the radio starts only when the host presses play ·
 **D4** `SetEventPlayback` gets an `action` (`PAUSE` / `RESUME` / `SEEK`) · **D5** a licence is
 all or nothing · **D6** delegates see the player move through `WatchEvent` (§5, done) ·

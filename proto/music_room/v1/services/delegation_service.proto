@@ -69,6 +69,19 @@ service DelegationService {
   rpc ListDeviceControlLicenses(ListDeviceControlLicensesRequest) returns (ListDeviceControlLicensesResponse) {
     option (google.api.http) = {get: "/v1/devices/{device_public_id}/control-licenses"};
   }
+  // Makes one of the host's devices the one that plays an event's music (its
+  // speaker), in place of the device of their first play.
+  //
+  // The event's host only, on a device of their own, and not on an ended
+  // event. The event's licences move with it: a friend given control of the
+  // speaker for this event keeps it on the new one, and loses it on the old
+  // one. Every open WatchEvent stream gets the new speaker.
+  rpc SetEventSpeaker(SetEventSpeakerRequest) returns (SetEventSpeakerResponse) {
+    option (google.api.http) = {
+      put: "/v1/events/{event_public_id}/speaker"
+      body: "*"
+    };
+  }
 }
 
 // A device to attach to the caller's account.
@@ -142,4 +155,19 @@ message ListDeviceControlLicensesRequest {
 // The device's active delegations.
 message ListDeviceControlLicensesResponse {
   repeated DeviceControlLicenseDTO licenses = 1;
+}
+
+// The event, and the device to play its music.
+message SetEventSpeakerRequest {
+  int64 event_id = 1; // Filled by the server; clients leave it unset.
+  int64 device_id = 2; // Filled by the server; clients leave it unset.
+  int64 host_user_id = 3; // Filled by the server; clients leave it unset.
+  string event_public_id = 4;
+  string device_public_id = 5; // one of the host's devices.
+  string host_user_public_id = 6; // the caller, the event's host; may be omitted.
+}
+
+// The event's new speaker.
+message SetEventSpeakerResponse {
+  DeviceDTO device = 1;
 }
