@@ -67,7 +67,7 @@ class _EventSettingsPageState extends State<EventSettingsPage> with BusyState<Ev
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    _userPublicId = (context.read<SessionStore>().state.value as SignedIn).user.publicId;
+    _userPublicId = context.currentUserId;
     _store = EventSettingsStore(
       context.read<EventInfoApi>(),
       context.read<EventSettingsApi>(),

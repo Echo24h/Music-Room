@@ -21,8 +21,7 @@ import 'package:app/pages/main_shell.dart';
 /// The list holds every event the user may see: theirs, the ones they were
 /// invited to, and public ones (GetMusicEvents, ListObjects(can_view)).
 class EventsPage extends StatefulWidget {
-  /// Where "now" is, which sorts events into the pills. A parameter for
-  /// tests.
+  /// Where "now" is, which sorts events into the pills. A parameter for tests.
   final DateTime Function() now;
 
   const EventsPage({super.key, this.now = DateTime.now});
@@ -46,11 +45,7 @@ class _EventsPageState extends State<EventsPage> with ReloadWhenShown<EventsPage
   @override
   void initState() {
     super.initState();
-    // The router only lets a signed-in user reach the tabs.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    _store = MyEventsStore(context.read<EventApi>(), user.publicId)..start();
-    // Back on the tab, what changed elsewhere shows: an event ended from
-    // Home, one the user was invited to. The pill stays.
+    _store = MyEventsStore(context.read<EventApi>(), context.currentUserId)..start();
     watchTab();
   }
 

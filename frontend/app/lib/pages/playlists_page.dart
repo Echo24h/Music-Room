@@ -42,7 +42,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with ReloadWhenShown<Play
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach the tabs.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
+    final user = context.currentUser;
     _store = LibraryStore(context.read<PlaylistApi>(), user.publicId, user.displayName)..start();
     _onFilter();
     // Back on the tab, what changed elsewhere shows: a playlist deleted from

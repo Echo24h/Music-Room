@@ -61,7 +61,7 @@ class _ProfilePageState extends State<ProfilePage> with BusyState<ProfilePage> {
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
+    final user = context.currentUser;
     _email = user.email;
     _store = ProfileStore(
       context.read<UserApi>(),

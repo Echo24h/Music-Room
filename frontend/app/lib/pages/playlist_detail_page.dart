@@ -48,12 +48,12 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    _me = user.publicId;
+    final myId = context.currentUserId;
+    _me = myId;
     _store = PlaylistEditorStore(
       context.read<PlaylistEditorApi>(),
       widget.publicId,
-      user.publicId,
+      myId,
     )..start();
     _store.details.addListener(_leaveIfGone);
     _loadOwner();

@@ -56,8 +56,7 @@ class _UserPageState extends State<UserPage> with BusyState<UserPage> {
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    _store = UserPageStore(context.read<SocialApi>(), user.publicId, widget.publicId)..start();
+    _store = UserPageStore(context.read<SocialApi>(), context.currentUserId, widget.publicId)..start();
   }
 
   @override

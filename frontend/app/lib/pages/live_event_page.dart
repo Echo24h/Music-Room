@@ -67,14 +67,13 @@ class _LiveEventPageState extends State<LiveEventPage> with BusyState<LiveEventP
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
     // One sound at a time: the event's speaker takes over from a playlist
     // song playing on this device. Nullable: tests provide no SongPlayer.
     context.read<SongPlayer?>()?.pause();
     _store = LiveEventStore(
       context.read<LiveEventApi>(),
       widget.publicId,
-      user.publicId,
+      context.currentUserId,
       audio: widget.audio,
       positions: widget.positions,
       now: widget.now,

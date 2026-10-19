@@ -38,12 +38,11 @@ class _HomePageState extends State<HomePage> with ReloadWhenShown<HomePage> {
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach the tabs.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
     _store = HomeStore(
       context.read<EventApi>(),
       context.read<UserApi>(),
       context.read<PlaylistApi>(),
-      user.publicId,
+      context.currentUserId,
       now: widget.now,
     )..start();
     // Kept alive by the tabs: back on Home, what changed elsewhere (an event

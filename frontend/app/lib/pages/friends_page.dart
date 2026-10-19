@@ -52,8 +52,7 @@ class _FriendsPageState extends State<FriendsPage> with BusyState<FriendsPage> {
   void initState() {
     super.initState();
     // The router only lets a signed-in user reach this page.
-    final user = (context.read<SessionStore>().state.value as SignedIn).user;
-    _store = FriendsStore(context.read<SocialApi>(), user.publicId)..start();
+    _store = FriendsStore(context.read<SocialApi>(), context.currentUserId)..start();
   }
 
   @override
