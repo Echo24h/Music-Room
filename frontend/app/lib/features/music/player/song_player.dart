@@ -197,7 +197,7 @@ class SongPlayer extends ChangeNotifier {
   /// before the first) when already near the start, as most players do.
   Future<void> previous() async {
     if (_player.position < const Duration(seconds: 3) && _queue.isNotEmpty) {
-      await _load((_index - 1 + _queue.length) % _queue.length);
+      await _load(previousIndex(_keys, _index, _currentKey));
     } else {
       await seek(Duration.zero);
     }
@@ -234,6 +234,14 @@ int followedIndex(List<int> oldKeys, int index, int currentKey, List<int> newKey
     if (there >= 0) return there - 1;
   }
   return -1;
+}
+
+/// The song before the one playing ([currentKey], at [index]), the last one
+/// before the first. Once [followedIndex] removed the current song, [index]
+/// is already the song before it: that one, not the one before again.
+int previousIndex(List<int> keys, int index, int? currentKey) {
+  final playingIsThere = index >= 0 && index < keys.length && keys[index] == currentKey;
+  return ((playingIsThere ? index - 1 : index) + keys.length) % keys.length;
 }
 
 /// Whether [track] can be played: it has a preview link, or a Deezer id to

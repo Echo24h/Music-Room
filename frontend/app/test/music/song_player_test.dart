@@ -70,6 +70,26 @@ void main() {
     });
   });
 
+  group('previousIndex: back from the song playing', () {
+    test('the song before it, the last one before the first', () {
+      expect(previousIndex([10, 20, 30], 1, 20), 0);
+      expect(previousIndex([10, 20, 30], 0, 10), 2);
+    });
+
+    test('removed while playing: the song that was before it, not the one before that', () {
+      // 10, 20, 30, 40, 30 playing, then removed: followedIndex leaves index 1 (20).
+      final keys = [10, 20, 40];
+      final at = followedIndex([10, 20, 30, 40], 2, 30, keys);
+      expect(keys[previousIndex(keys, at, 30)], 20);
+    });
+
+    test('the first one removed while playing: back to the last', () {
+      final keys = [20, 30];
+      final at = followedIndex([10, 20, 30], 0, 10, keys);
+      expect(keys[previousIndex(keys, at, 10)], 30);
+    });
+  });
+
   group('drop: a playlist the user may no longer see stops playing', () {
     TestWidgetsFlutterBinding.ensureInitialized();
     // No audio plugin under `flutter test`: its global channel answers
