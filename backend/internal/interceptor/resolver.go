@@ -20,13 +20,14 @@ var ErrUnknownObject = errors.New("unknown object")
 // One indexed lookup per object named in a request. That cost is the price of
 // an API whose request bodies speak internal ids while the graph speaks public
 // UUIDs, and it buys the invariant that matters: the handler's id is derived
-// from the id that was checked, so the two cannot drift apart. The end state
-// with no lookup at all is a handler whose own loading query keys on public_id
-// -- worth doing, one query at a time, and noted in docs/todo.md.
+// from the id that was checked, so the two cannot drift apart. The cost is an
+// indexed single-row read, and it is not where the load test saturates
+// (OpenFGA is, docs/load-testing.md).
 //
-// Not cached, on purpose for now. The mapping is immutable (an id never changes
-// hands) so a cache is safe, and it is also a second place for "does this still
-// exist" to be wrong. Correct first.
+// Not cached, on purpose. The mapping is immutable (an id never changes hands)
+// so a cache would be safe for it, but each query also answers "is this still
+// there" (deleted_at), and a cache would be a second place for that to be
+// wrong.
 type Resolver struct {
 	queries *sqlc.Queries
 }

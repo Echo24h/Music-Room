@@ -7,7 +7,6 @@ removed (see git history).
 
 - [ ] **Threat write-up** (graded): session theft, brute force, enumeration, IDOR, injection,
   upload abuse, secrets.
-- [ ] Minor: one SQL round-trip per object in `internal/interceptor/resolver.go` (relevant to §9).
 
 ## 9. Ramp-up
 
