@@ -33,16 +33,9 @@ func relationsOf(tuples []Tuple) map[Relation]Tuple {
 // visible in review.
 func allConstructors() map[string]Change {
 	return map[string]Change{
-		"NewUser": NewUser(ownerID, map[VisibilityField]Scope{
-			FieldBio: ScopePublic, FieldPhone: ScopeFriends, FieldLastName: ScopePrivate,
-		}),
-		"ProfileVisibilityChange": ProfileVisibilityChange(ownerID, map[VisibilityField]Scope{
-			FieldBio: ScopeFriends,
-		}),
-		"Friendship":         Friendship(ownerID, memberID),
+		"NewUser":            NewUser(ownerID),
 		"Block":              Block(ownerID, memberID),
 		"Unblock":            Unblock(ownerID, memberID),
-		"Unfriend":           Unfriend(ownerID, memberID),
 		"NewPlaylist":        NewPlaylist(objectID, ownerID, VisibilityPublic, EditLicenseEveryone),
 		"PlaylistVisibility": PlaylistVisibility(objectID, VisibilityPrivate),
 		"PlaylistMember":     PlaylistMember(objectID, memberID, RoleEditor),
@@ -59,8 +52,8 @@ func allConstructors() map[string]Change {
 }
 
 // Enqueue rejects a Change with no ObjectKey, because the worker cannot order it
-// -- and an unorderable change is how a stale visibility flag survives a newer
-// one. Origin is not enforced there, so it is enforced here: it is the only
+// -- and an unorderable change is how a stale tuple (a block, a playlist's
+// visibility) survives a newer one. Origin is not enforced there, so it is enforced here: it is the only
 // column that says which handler is responsible for a stuck row.
 func TestEveryChangeCarriesObjectKeyAndOrigin(t *testing.T) {
 	for name, change := range allConstructors() {
@@ -231,18 +224,17 @@ func TestVoteWindowValidate(t *testing.T) {
 	}
 }
 
-// One friendships row, one directed relation, so both directions are owed. One
-// direction only lets A read B's friends-only fields while B cannot read A's.
-func TestFriendshipIsSymmetric(t *testing.T) {
-	change := Friendship(ownerID, memberID)
+// One user_blocks row, both directions: a one-way block is a mute.
+func TestBlockIsSymmetric(t *testing.T) {
+	change := Block(ownerID, memberID)
 
-	if len(change.Writes) != 2 {
-		t.Fatalf("want two tuples, got %#v", change.Writes)
+	if len(change.Writes) != 2 || len(change.Deletes) != 0 {
+		t.Fatalf("want the block in both directions and nothing else, got %#v", change)
 	}
 	seen := map[string]bool{}
 	for _, tuple := range change.Writes {
-		if tuple.Relation != RelFriend {
-			t.Errorf("unexpected relation %q", tuple.Relation)
+		if tuple.Relation != RelBlocked {
+			t.Errorf("write of %q, want blocked", tuple.Relation)
 		}
 		seen[tuple.User+"->"+tuple.Object] = true
 	}
@@ -251,92 +243,12 @@ func TestFriendshipIsSymmetric(t *testing.T) {
 	}
 }
 
-// BlockUser deletes the friendships row before inserting the block, so the graph
-// owes both halves -- and owes them together, since `friend` grants the
-// friends-only scope that `blocked` is what subtracts from.
-func TestBlockWritesTheBlockAndClearsTheFriendship(t *testing.T) {
-	change := Block(ownerID, memberID)
-
-	if len(change.Writes) != 2 {
-		t.Errorf("want the block in both directions, got %#v", change.Writes)
-	}
-	for _, tuple := range change.Writes {
-		if tuple.Relation != RelBlocked {
-			t.Errorf("write of %q, want blocked", tuple.Relation)
-		}
-	}
-	if len(change.Deletes) != 2 {
-		t.Fatalf("want the friendship cleared in both directions, got %#v", change.Deletes)
-	}
-	for _, tuple := range change.Deletes {
-		if tuple.Relation != RelFriend {
-			t.Errorf("delete of %q, want friend", tuple.Relation)
-		}
-	}
-}
-
 // Ordering in the outbox is per-object, so a change concerning a PAIR needs a key
-// that is the same whichever user initiated it. Otherwise two changes to one
-// friendship can be ordered against different keys and applied out of order.
+// that is the same whichever user initiated it. Otherwise a block and an
+// unblock can be ordered against different keys and applied out of order.
 func TestPairChangesShareAStableObjectKey(t *testing.T) {
-	forward := Friendship(ownerID, memberID)
-	backward := Friendship(memberID, ownerID)
-
-	if forward.ObjectKey != backward.ObjectKey {
-		t.Errorf("ObjectKey depends on argument order: %q vs %q", forward.ObjectKey, backward.ObjectKey)
-	}
 	if Block(ownerID, memberID).ObjectKey != Unblock(memberID, ownerID).ObjectKey {
 		t.Error("block and unblock of the same pair must share an ObjectKey, or they can be reordered")
-	}
-	if forward.ObjectKey != Unfriend(memberID, ownerID).ObjectKey {
-		t.Error("accept and unfriend of the same pair must share an ObjectKey, or they can be reordered")
-	}
-}
-
-// RemoveFriend deletes the friendships row, so the graph must lose `friend` in
-// both directions -- one would leave half the pair reading the other's
-// friends-only fields.
-func TestUnfriendDeletesBothDirections(t *testing.T) {
-	change := Unfriend(ownerID, memberID)
-
-	if len(change.Writes) != 0 {
-		t.Errorf("unfriend writes nothing, got %#v", change.Writes)
-	}
-	if len(change.Deletes) != 2 {
-		t.Fatalf("want friend deleted in both directions, got %#v", change.Deletes)
-	}
-	for _, tuple := range change.Deletes {
-		if tuple.Relation != RelFriend {
-			t.Errorf("delete of %q, want friend", tuple.Relation)
-		}
-	}
-}
-
-// Both flags present reads as PUBLIC -- a fail-open state -- so a visibility
-// change must always carry the delete of the flag it is replacing.
-func TestProfileVisibilityChangeAlwaysCarriesItsDeletes(t *testing.T) {
-	change := ProfileVisibilityChange(ownerID, map[VisibilityField]Scope{FieldBio: ScopeFriends})
-
-	var bioWrites, bioDeletes int
-	for _, tuple := range change.Writes {
-		if tuple.Relation == FieldBio.friendsRelation() {
-			bioWrites++
-		}
-	}
-	for _, tuple := range change.Deletes {
-		if tuple.Relation == FieldBio.publicRelation() {
-			bioDeletes++
-		}
-	}
-	if bioWrites != 1 || bioDeletes != 1 {
-		t.Errorf("bio -> friends must write bio_friends and delete bio_public; got %d/%d", bioWrites, bioDeletes)
-	}
-
-	// Every field, not just the one asked for: this is the only path that can
-	// repair a profile whose flags have drifted.
-	if len(change.Writes)+len(change.Deletes) != len(AllVisibilityFields)*2 {
-		t.Errorf("want two tuples per field over %d fields, got %d writes and %d deletes",
-			len(AllVisibilityFields), len(change.Writes), len(change.Deletes))
 	}
 }
 

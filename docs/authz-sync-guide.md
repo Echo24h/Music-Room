@@ -129,35 +129,25 @@ moments:
 
 **1. Mutually exclusive flags: delete the others in the same `Change`.**
 
-The model spells a tri-state as flag pairs. Profile visibility: neither flag present means
-private, **both present reads as public**. Vote licence: exactly one of `open_vote` /
-`invited_vote` / `window_vote`. Splitting the delete and the write across two `Change`
-values reintroduces a window where the graph is wrong in the *permissive* direction.
-
-`authz.ProfileVisibility` already returns both halves — use it:
+The vote licence is exactly one of `open_vote` / `invited_vote` / `window_vote`. Splitting
+the delete and the write across two `Change` values reintroduces a window where the graph is
+wrong in the *permissive* direction. `authz.EventVoteLicense` already returns both halves —
+use it:
 
 ```go
-writes, deletes := authz.ProfileVisibility(userPublicID, authz.FieldBio, authz.ScopeFriends)
-change := authz.Change{ObjectKey: object, Origin: authz.OriginProfileUpdate,
-	Writes: writes, Deletes: deletes}
+change := authz.EventVoteLicense(eventPublicID, authz.VoteLicenseInvitedOnly, nil)
 ```
 
 **2. Derive from the row, not from the defaults.**
 
-Read the value you just wrote and map it, rather than restating the column defaults in Go.
-`visibilityOf(profile)` in `user/repository.go` does this. A default changed in a migration
-must not be able to silently disagree with the graph.
+Read the value you just wrote and map it, rather than restating the column defaults in Go. A
+default changed in a migration must not be able to silently disagree with the graph.
 
 **3. Some deletions have no trigger in the model — the handler must do them.**
 
-FGA has no friendship precondition to re-evaluate. If you write code for any of these, the
-tuple deletion is *your* job:
-
-- **Unfriending** must delete that user's `device_control_licenses` tuples, or a revoked
-  friend keeps driving the speaker forever.
-- **Revoking a licence** sets `revoked_at` **and** deletes the tuple. Revocation is not a
-  condition parameter.
-- **Blocking** — same cascade (`permissions.md` §5).
+Friendships, profile visibility and control licences are not in the graph: they are read
+from Postgres. **Blocking** is: it writes `blocked` in both directions, and the friendship and
+licences it ends are removed from Postgres in the same transaction (`permissions.md` §5).
 
 **4. A `Check` passing is necessary, never sufficient.**
 

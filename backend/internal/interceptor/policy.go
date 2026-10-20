@@ -138,7 +138,7 @@ var policies = map[string]Policy{
 			{Type: authz.TypeUser, IDField: "public_id", Permission: authz.PermUserViewProfile,
 				Resolve: true, NotFound: true},
 		},
-		Residual: "per-field redaction: the seven can_view_<field> permissions are not checked yet",
+		Residual: "per-field redaction, in Go from user_profiles and friendships (user/access.go)",
 	},
 	"/music_room.v1.UserService/UpdateUserProfile": {
 		CallerPublicIDField: "user_public_id",

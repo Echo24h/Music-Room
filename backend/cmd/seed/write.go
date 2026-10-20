@@ -311,7 +311,7 @@ func insertAll(ctx context.Context, tx pgx.Tx, w *World, sizes map[string][3]int
 		}
 		in.add("users", "id, public_id:uuid, display_name, email:citext, password_hash, status:user_status, email_verified_at, last_login_at, created_at, updated_at",
 			id.users[u.Idx], u.PublicID, u.DisplayName, u.Email, hashValue, u.Status, verified, at(u.LastLoginAt), u.CreatedAt, u.CreatedAt)
-		changes = append(changes, authz.NewUser(u.PublicID, u.Profile.Visibility))
+		changes = append(changes, authz.NewUser(u.PublicID))
 	}
 	for _, img := range w.Images {
 		owner := w.Users[img.Owner]
@@ -349,9 +349,7 @@ func insertAll(ctx context.Context, tx pgx.Tx, w *World, sizes map[string][3]int
 			"preferences_visibility:visibility_scope, created_at, updated_at",
 			id.users[u.Idx], text(p.FirstName), text(p.LastName), text(p.Bio), text(p.BirthDate), text(p.City), text(p.Country),
 			text(p.Phone), avatar,
-			string(v[authz.FieldFirstName]), string(v[authz.FieldLastName]), string(v[authz.FieldBio]),
-			string(v[authz.FieldBirthDate]), string(v[authz.FieldLocation]), string(v[authz.FieldPhone]),
-			string(v[authz.FieldPreferences]), u.CreatedAt, u.CreatedAt)
+			v[0], v[1], v[2], v[3], v[4], v[5], v[6], u.CreatedAt, u.CreatedAt)
 		for _, o := range u.OAuth {
 			in.add("user_oauth_accounts", "user_id, provider:oauth_provider, provider_user_id, provider_email:citext, linked_at",
 				id.users[u.Idx], o.Provider, o.ProviderUserID, u.Email, u.CreatedAt)
@@ -377,7 +375,6 @@ func insertAll(ctx context.Context, tx pgx.Tx, w *World, sizes map[string][3]int
 			from = id.requests[f.FromRequest.Idx]
 		}
 		in.add("friendships", "user_a_id, user_b_id, created_from_request_id, created_at", a, b, from, f.Since)
-		changes = append(changes, authz.Friendship(w.Users[f.A].PublicID, w.Users[f.B].PublicID))
 	}
 	for _, b := range w.Blocks {
 		in.add("user_blocks", "blocker_id, blocked_id, created_at", id.users[b.Blocker], id.users[b.Blocked], b.At)

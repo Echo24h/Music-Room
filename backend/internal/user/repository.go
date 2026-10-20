@@ -118,13 +118,12 @@ func (r *Repository) Create(ctx context.Context, displayName, email, passwordHas
 				return User{}, nil, translateError(err)
 			}
 
-			profile, err := queries.CreateUserProfile(ctx, row.ID)
-			if err != nil {
+			if _, err := queries.CreateUserProfile(ctx, row.ID); err != nil {
 				return User{}, nil, fmt.Errorf("création du profil : %w", err)
 			}
 
 			publicID := row.PublicID.String()
-			change := authz.NewUser(publicID, visibilityOf(profile))
+			change := authz.NewUser(publicID)
 
 			return User{
 				ID:          row.ID,
@@ -133,21 +132,6 @@ func (r *Repository) Create(ctx context.Context, displayName, email, passwordHas
 				Email:       row.Email,
 			}, []authz.Change{change}, nil
 		})
-}
-
-// visibilityOf lit les scopes sur la ligne plutôt que de redire les valeurs par
-// défaut du schéma. C'est volontaire : changer une valeur par défaut dans la
-// migration ne doit pas pouvoir désaccorder silencieusement le graphe.
-func visibilityOf(profile sqlc.UserProfile) map[authz.VisibilityField]authz.Scope {
-	return map[authz.VisibilityField]authz.Scope{
-		authz.FieldFirstName:   authz.Scope(profile.FirstNameVisibility),
-		authz.FieldLastName:    authz.Scope(profile.LastNameVisibility),
-		authz.FieldBio:         authz.Scope(profile.BioVisibility),
-		authz.FieldBirthDate:   authz.Scope(profile.BirthDateVisibility),
-		authz.FieldLocation:    authz.Scope(profile.LocationVisibility),
-		authz.FieldPhone:       authz.Scope(profile.PhoneVisibility),
-		authz.FieldPreferences: authz.Scope(profile.PreferencesVisibility),
-	}
 }
 
 // translateError examine l'erreur retournée par pgx et renvoie une erreur métier
@@ -299,32 +283,10 @@ func (r *Repository) ListOAuthIdentities(ctx context.Context, userID int64) ([]L
 
 // --- profile -----------------------------------------------------------------
 
-// UpdateProfile applies a partial profile update and re-syncs every visibility
-// flag.
-//
-// All seven fields, not just the ones the request touched. The writes are
-// idempotent and deleting an absent tuple is free, so the cost is nothing -- and
-// the payoff is that this is the one code path able to bring a drifted profile
-// back into line. A partial update can only preserve drift, and drift here means
-// a field whose two flags both survived an earlier half-applied change, which the
-// model reads as PUBLIC.
+// UpdateProfile applies a partial profile update. The per-field visibility is
+// applied when the profile is read (GetUser), from this same row.
 func (r *Repository) UpdateProfile(ctx context.Context, params sqlc.UpsertUserProfileParams) (sqlc.UserProfile, error) {
-	return outbox.InTx(ctx, r.outbox, r.db,
-		func(ctx context.Context, tx pgx.Tx) (sqlc.UserProfile, []authz.Change, error) {
-			queries := sqlc.New(tx)
-
-			userPublicID, err := queries.GetUserPublicID(ctx, params.UserID)
-			if err != nil {
-				return sqlc.UserProfile{}, nil, err
-			}
-			profile, err := queries.UpsertUserProfile(ctx, params)
-			if err != nil {
-				return sqlc.UserProfile{}, nil, err
-			}
-
-			change := authz.ProfileVisibilityChange(userPublicID.String(), visibilityOf(profile))
-			return profile, []authz.Change{change}, nil
-		})
+	return r.q.UpsertUserProfile(ctx, params)
 }
 
 // --- avatar ------------------------------------------------------------------
@@ -439,47 +401,28 @@ func (r *Repository) ClearAvatar(ctx context.Context, userID int64, avatarImageI
 
 // --- social ------------------------------------------------------------------
 
-// AcceptFriendRequest answers the request, creates the friendship row, and
-// writes the friend tuple in both directions.
-//
-// Both directions because friendships stores one canonical row per pair while
-// `friend` is a directed relation. One direction only would let A read B's
-// friends-only fields while B could not read A's -- a failure that looks like a
-// visibility bug anywhere except here.
-//
-// Written on ACCEPT, not on send: `friend` gates the friends-only visibility
-// scope, and a pending request grants nothing.
+// AcceptFriendRequest answers the request and creates the friendship row, in
+// one transaction.
 func (r *Repository) AcceptFriendRequest(ctx context.Context, requestID, addresseeID int64) (sqlc.AcceptFriendRequestRow, error) {
-	return outbox.InTx(ctx, r.outbox, r.db,
-		func(ctx context.Context, tx pgx.Tx) (sqlc.AcceptFriendRequestRow, []authz.Change, error) {
-			queries := sqlc.New(tx)
+	var accepted sqlc.AcceptFriendRequestRow
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		queries := sqlc.New(tx)
 
-			accepted, err := queries.AcceptFriendRequest(ctx, sqlc.AcceptFriendRequestParams{
-				ID: requestID, AddresseeID: addresseeID,
-			})
-			if err != nil {
-				return sqlc.AcceptFriendRequestRow{}, nil, err
-			}
-			if _, err := queries.CreateFriendship(ctx, sqlc.CreateFriendshipParams{
-				UserID:    accepted.RequesterID,
-				FriendID:  accepted.AddresseeID,
-				RequestID: pgtype.Int8{Int64: accepted.ID, Valid: true},
-			}); err != nil {
-				return sqlc.AcceptFriendRequestRow{}, nil, err
-			}
-
-			requester, err := queries.GetUserPublicID(ctx, accepted.RequesterID)
-			if err != nil {
-				return sqlc.AcceptFriendRequestRow{}, nil, err
-			}
-			addressee, err := queries.GetUserPublicID(ctx, accepted.AddresseeID)
-			if err != nil {
-				return sqlc.AcceptFriendRequestRow{}, nil, err
-			}
-
-			change := authz.Friendship(requester.String(), addressee.String())
-			return accepted, []authz.Change{change}, nil
+		var err error
+		accepted, err = queries.AcceptFriendRequest(ctx, sqlc.AcceptFriendRequestParams{
+			ID: requestID, AddresseeID: addresseeID,
 		})
+		if err != nil {
+			return err
+		}
+		_, err = queries.CreateFriendship(ctx, sqlc.CreateFriendshipParams{
+			UserID:    accepted.RequesterID,
+			FriendID:  accepted.AddresseeID,
+			RequestID: pgtype.Int8{Int64: accepted.ID, Valid: true},
+		})
+		return err
+	})
+	return accepted, err
 }
 
 // Block breaks the friendship, cancels pending requests, blocks the user, and
@@ -576,40 +519,26 @@ func (r *Repository) Unblock(ctx context.Context, blockerID, blockedID int64) er
 	return err
 }
 
-// Unfriend ends a friendship and revokes every device grant between the two.
+// Unfriend ends a friendship and revokes every device grant between the two,
+// in one transaction.
 //
 // The grants for the same reason as Block: delegation is friends-only at grant
 // time, and nothing re-checks the friendship afterwards, so a grant to an
 // ex-friend would stay live (docs/permissions.md §11). Idempotent: with no
-// friendship there is nothing to delete, and the friend tuples are deleted
-// anyway, which is free.
+// friendship there is nothing to delete.
 func (r *Repository) Unfriend(ctx context.Context, userID, friendID int64) error {
-	_, err := outbox.InTx(ctx, r.outbox, r.db,
-		func(ctx context.Context, tx pgx.Tx) (struct{}, []authz.Change, error) {
-			queries := sqlc.New(tx)
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		queries := sqlc.New(tx)
 
-			user, err := queries.GetUserPublicID(ctx, userID)
-			if err != nil {
-				return struct{}{}, nil, err
-			}
-			friend, err := queries.GetUserPublicID(ctx, friendID)
-			if err != nil {
-				return struct{}{}, nil, err
-			}
-
-			if err := queries.DeleteFriendship(ctx, sqlc.DeleteFriendshipParams{
-				UserID: userID, OtherUserID: friendID,
-			}); err != nil {
-				return struct{}{}, nil, err
-			}
-			if err := queries.RevokeDeviceGrantsBetween(ctx, sqlc.RevokeDeviceGrantsBetweenParams{
-				UserID: userID, OtherUserID: friendID,
-			}); err != nil {
-				return struct{}{}, nil, err
-			}
-			return struct{}{}, []authz.Change{authz.Unfriend(user.String(), friend.String())}, nil
+		if err := queries.DeleteFriendship(ctx, sqlc.DeleteFriendshipParams{
+			UserID: userID, OtherUserID: friendID,
+		}); err != nil {
+			return err
+		}
+		return queries.RevokeDeviceGrantsBetween(ctx, sqlc.RevokeDeviceGrantsBetweenParams{
+			UserID: userID, OtherUserID: friendID,
 		})
-	return err
+	})
 }
 
 func (r *Repository) ResetPassword(ctx context.Context, userID int64, passwordHash string) error {

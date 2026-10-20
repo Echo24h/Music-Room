@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"example.com/music-app/internal/authz"
 )
 
 // Accounts: 8 personas to log in as, 6 edge accounts that each show one state
@@ -40,14 +38,9 @@ var (
 	visPrivate = vis("private", "private", "private", "private", "private", "private", "private")
 )
 
-// vis builds a visibility map in authz.AllVisibilityFields order: first name,
-// last name, bio, birth date, location, phone, preferences.
-func vis(scopes ...string) map[authz.VisibilityField]authz.Scope {
-	out := map[authz.VisibilityField]authz.Scope{}
-	for i, f := range authz.AllVisibilityFields {
-		out[f] = authz.Scope(scopes[i])
-	}
-	return out
+// vis builds a profile's visibility, in Profile.Visibility order.
+func vis(scopes ...string) [7]string {
+	return [7]string(scopes)
 }
 
 func (w *World) addUser(local, display string, created time.Time) *User {

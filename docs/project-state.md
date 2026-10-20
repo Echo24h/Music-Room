@@ -263,8 +263,8 @@ single event or as a standing grant, revoke a grant, and list who holds what.
   (`canViewPlaylist`, `canEditPlaylist`, `canViewEvent`, `canVoteInEvent`) are deleted.
 
 What is still decided in Go, on purpose or for now: the venue radius (CEL has no geospatial
-functions), per-field profile redaction (needs a `BatchCheck`), delegated playback (a Check on
-the event OR one on the device, with the relation depending on the button pressed), and
+functions), per-field profile redaction (from the profile row: what a response contains, not
+whether it is sent), delegated playback (a licence per device and event, read in SQL), and
 `events.status`, which nothing checks at all. Each one has its code sketched in `docs/todo.md`
 §4 and §6, and `grep -rn PLACEHOLDER backend/internal` finds the spots.
 
@@ -440,7 +440,7 @@ In rough order of importance:
    check is written, and it needs to drop subscribers who *lose* the permission mid-stream, not
    just check them at the handshake. (`todo.md` §5.)
 3. **Finish the residual checks.** Four of them, all with the code sketched in `todo.md` §4 and §6:
-   the per-field profile `BatchCheck`, the delegated-playback Check pair, `events.status`, and
+   `events.status` and
    `ListObjects` for anything that returns a list.
 4. **Password reset and activity logging** — both explicitly required, both small.
 5. **Connect the rest of the Flutter app to the API.** Login is done and is the template for

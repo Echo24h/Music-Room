@@ -5,8 +5,6 @@ removed (see git history).
 
 ## 6. Securing
 
-- [ ] **Profile redaction through the graph**: one `BatchCheck` over `can_view_*` in `GetUser`
-  instead of Go redaction from `*_visibility` columns.
 - [ ] **Threat write-up** (graded): session theft, brute force, enumeration, IDOR, injection,
   upload abuse, secrets.
 - [ ] Minor: one SQL round-trip per object in `internal/interceptor/resolver.go` (relevant to §9).

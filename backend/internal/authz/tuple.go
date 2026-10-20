@@ -64,7 +64,6 @@ const (
 	// --- user ---------------------------------------------------------------
 	RelAccountOwner Relation = "account_owner"
 	RelAnyone       Relation = "anyone"
-	RelFriend       Relation = "friend"
 	RelBlocked      Relation = "blocked"
 
 	// --- playlist -----------------------------------------------------------
@@ -155,14 +154,11 @@ func (c Change) IsEmpty() bool {
 // this is the only column that says which handler put it there. Reusing a label
 // across two handlers costs exactly the thing it exists to provide.
 const (
-	OriginRegister      = "register"
-	OriginProfileUpdate = "profile_update"
-	OriginFriendAccept  = "friend_accept"
-	OriginUnfriend      = "unfriend"
-	OriginBlock         = "block"
-	OriginUnblock       = "unblock"
-	OriginAvatarUpload  = "avatar_upload"
-	OriginAvatarDelete  = "avatar_delete"
+	OriginRegister     = "register"
+	OriginBlock        = "block"
+	OriginUnblock      = "unblock"
+	OriginAvatarUpload = "avatar_upload"
+	OriginAvatarDelete = "avatar_delete"
 
 	OriginPlaylistCreate     = "playlist_create"
 	OriginPlaylistVisibility = "playlist_visibility"
@@ -181,82 +177,9 @@ const (
 	OriginDeviceRegister = "device_register"
 )
 
-// Scope mirrors the visibility_scope Postgres enum. Duplicated rather than
-// imported so this package stays free of the persistence layer; the values are
-// strings on both sides, so callers convert with a cast.
-type Scope string
-
-const (
-	ScopePublic  Scope = "public"
-	ScopeFriends Scope = "friends"
-	ScopePrivate Scope = "private"
-)
-
-// VisibilityField is a profile field that carries a *_public / *_friends flag
-// pair in the model.
-//
-// The relation names are derived by suffix rather than enumerated as 14 more
-// constants. That is the same rule the model file itself follows, and
-// TestVisibilityRelationsExistInModel parses authz/model.fga to prove every
-// derived name is really declared there -- which is the guarantee the constants
-// would have bought, at a fraction of the noise.
-type VisibilityField string
-
-const (
-	FieldFirstName   VisibilityField = "first_name"
-	FieldLastName    VisibilityField = "last_name"
-	FieldBio         VisibilityField = "bio"
-	FieldBirthDate   VisibilityField = "birth_date"
-	FieldLocation    VisibilityField = "location"
-	FieldPhone       VisibilityField = "phone"
-	FieldPreferences VisibilityField = "preferences"
-)
-
-// AllVisibilityFields is the canonical iteration order. Fixed so that the tuples
-// a given profile produces are deterministic and therefore testable.
-var AllVisibilityFields = []VisibilityField{
-	FieldFirstName,
-	FieldLastName,
-	FieldBio,
-	FieldBirthDate,
-	FieldLocation,
-	FieldPhone,
-	FieldPreferences,
-}
-
-func (f VisibilityField) publicRelation() Relation  { return Relation(string(f) + "_public") }
-func (f VisibilityField) friendsRelation() Relation { return Relation(string(f) + "_friends") }
-
-// ProfileVisibility returns the writes and deletes that make one field's
-// visibility match scope.
-//
-// It always returns the deletes for the flags that must NOT survive, even when
-// the caller believes they are absent. Deleting an absent tuple is free (the
-// client swallows that error, see client.go) and the alternative is trusting the
-// caller's model of current state, which is the assumption the whole outbox
-// exists because we cannot make.
-//
-// An unrecognised scope falls through to private: no flags, no access. Failing
-// closed on a value we do not understand is the only safe default here, since the
-// permissive states are the ones spelled with tuples.
-func ProfileVisibility(userPublicID string, field VisibilityField, scope Scope) (writes, deletes []Tuple) {
-	object := UserRef(userPublicID)
-	public := Tuple{User: Everyone, Relation: field.publicRelation(), Object: object}
-	friends := Tuple{User: Everyone, Relation: field.friendsRelation(), Object: object}
-
-	switch scope {
-	case ScopePublic:
-		return []Tuple{public}, []Tuple{friends}
-	case ScopeFriends:
-		return []Tuple{friends}, []Tuple{public}
-	default:
-		return nil, []Tuple{public, friends}
-	}
-}
-
 // NewUser is the tuple set an account needs from the moment it exists.
 //
-// Two of these are easy to overlook and both fail in ways that look like bugs
+// Both are easy to overlook and both fail in ways that look like bugs
 // somewhere else:
 //
 //   - account_owner is a DIRECT relation in the model, so without the self-tuple
@@ -266,25 +189,15 @@ func ProfileVisibility(userPublicID string, field VisibilityField, scope Scope) 
 //     can_receive_invitation are all `anyone but not blocked`, so without this
 //     tuple the account is invisible to every other user in the system.
 //
-// visibility comes from the user_profiles row rather than from constants
-// restating its column defaults, so the defaults live in one place. A field
-// absent from the map is treated as private.
-//
-// Deletes are omitted: nothing exists yet for this user, so there is nothing to
-// clear. This is the one caller allowed to skip them.
-func NewUser(userPublicID string, visibility map[VisibilityField]Scope) Change {
+// The per-field profile visibility is not in the graph: GetUser applies it from
+// the user_profiles row (internal/user/access.go).
+func NewUser(userPublicID string) Change {
 	object := UserRef(userPublicID)
-
-	change := Change{ObjectKey: object, Origin: OriginRegister}
-	change.Writes = append(change.Writes,
-		Tuple{User: object, Relation: RelAccountOwner, Object: object},
-		Tuple{User: Everyone, Relation: RelAnyone, Object: object},
-	)
-
-	for _, field := range AllVisibilityFields {
-		writes, _ := ProfileVisibility(userPublicID, field, visibility[field])
-		change.Writes = append(change.Writes, writes...)
+	return Change{
+		ObjectKey: object, Origin: OriginRegister,
+		Writes: []Tuple{
+			{User: object, Relation: RelAccountOwner, Object: object},
+			{User: Everyone, Relation: RelAnyone, Object: object},
+		},
 	}
-
-	return change
 }

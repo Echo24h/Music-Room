@@ -25,13 +25,13 @@ deleted on success, so an empty table means the graph is in sync.
 - **Public UUIDs as object ids**, never the `BIGSERIAL` keys — a check must be answerable
   from the request alone. `devices`, `images` and `event_queue_entries` got theirs in
   `00017_public_ids.sql`; without it, half the model was unwritable.
-- **Writes and deletes travel together.** Profile visibility is two wildcard flags where
-  neither present means private and *both* present reads as public. Applying a delete and
-  its write separately passes through a wrong state, and one order is wrong in the
-  permissive direction.
+- **Writes and deletes travel together.** An event's vote licence is one of three mutually
+  exclusive tuples. Applying the delete of the old one and the write of the new one
+  separately passes through a wrong state, and one order is wrong in the permissive
+  direction.
 - **Per-object ordering.** The claim query will not hand out a row while an older row for
   the same object is unfinished. Otherwise a failed change can retry *after* a newer one
-  and win, leaving the graph stale — and for visibility flags, stale means public.
+  and win, leaving the graph stale — and for a visibility tuple, stale can mean public.
 - **Idempotent by necessity.** OpenFGA rejects a whole batch if one tuple already exists
   (`on_duplicate_writes` is ignored by server v1.18.3). So `Apply` falls back to
   tuple-by-tuple, deletes first, treating "already exists" and "does not exist" as success.
@@ -68,8 +68,7 @@ that document.
 
 **Still not built:** the periodic full reconciliation sweep, and tuple sync for soft deletes
 (no `DeletePlaylist` / `DeleteEvent` / unfriend RPC exists to hook). On the read side,
-[`todo.md`](./todo.md) §4–§6 has the list — the per-field profile `BatchCheck`, the delegated
-playback `Check` pair, `ListObjects` for listings, and `/ws`, which no interceptor sees.
+[`todo.md`](./todo.md) §6 has what is left.
 
 Delivery is *eventual* — a `Check` can lag a mutation by the retry backoff.
 

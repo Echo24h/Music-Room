@@ -5,8 +5,6 @@ import (
 	"math/big"
 	"math/rand/v2"
 	"time"
-
-	"example.com/music-app/internal/authz"
 )
 
 // The world is the whole demo dataset, built in memory before anything touches
@@ -108,7 +106,9 @@ type User struct {
 type Profile struct {
 	FirstName, LastName, Bio, City, Country, Phone string
 	BirthDate                                      string // YYYY-MM-DD, "" when unset
-	Visibility                                     map[authz.VisibilityField]authz.Scope
+	// public | friends | private, in this order: first name, last name, bio,
+	// birth date, location, phone, preferences.
+	Visibility [7]string
 }
 
 type Pref struct {

@@ -71,25 +71,11 @@ func (s *Service) GetUser(ctx context.Context, req *pb.GetUserRequest) (*pb.GetU
 		return nil, databaseError(err, "user not found")
 	}
 
-	// PLACEHOLDER -- la redaction champ par champ n'interroge pas encore le
-	// graphe. user#can_view_profile a été vérifié en amont (la carte de base :
-	// display_name et avatar, refusée si l'un a bloqué l'autre), mais les sept
-	// champs à visibilité propre sont encore décidés ici, en Go, depuis
-	// user_profiles.*_visibility et un AreFriends.
-	//
-	// Ce que ça devrait devenir : UN BatchCheck des sept relations
-	// can_view_first_name / _last_name / _bio / _birth_date / _location /
-	// _phone / _preferences sur user:<uuid> de la cible, et un champ vidé pour
-	// chaque `false`. Sept Check séparés seraient sept allers-retours sur un
-	// chemin de lecture ; c'est le seul endroit de l'API qui a besoin d'un
-	// BatchCheck, et c'est pourquoi internal/authz n'en expose pas encore un
-	// (docs/permissions.md §2, docs/todo.md).
-	//
-	// Les deux répondent la même chose aujourd'hui : les tuples *_public /
-	// *_friends sont écrits depuis ces mêmes colonnes à chaque changement de
-	// profil (internal/user/repository.go). C'est une duplication, pas une
-	// divergence -- mais c'en est une, et elle ne se règle qu'en supprimant ce
-	// côté-ci.
+	// user#can_view_profile a été vérifié en amont (la carte de base :
+	// display_name et avatar, refusée si l'un a bloqué l'autre). Les sept
+	// champs à visibilité propre sont triés ici, depuis user_profiles.*_visibility
+	// et la ligne friendships : ce n'est pas un contrôle d'accès mais une
+	// rédaction, qui décide ce que la réponse contient (voir access.go).
 	rel, err := s.relationFor(ctx, queries, req.GetViewerId(), req.GetId())
 	if err != nil {
 		return nil, err

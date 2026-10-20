@@ -25,8 +25,10 @@ func TestWorldKeepsTheDatabaseRules(t *testing.T) {
 			if c := u.Profile.Country; c != "" && (len(c) != 2 || strings.ToUpper(c) != c) {
 				t.Errorf("%s: country %q is not an ISO code", u.Email, c)
 			}
-			if len(u.Profile.Visibility) != 7 {
-				t.Errorf("%s: %d visibility fields", u.Email, len(u.Profile.Visibility))
+			for _, scope := range u.Profile.Visibility {
+				if scope != "public" && scope != "friends" && scope != "private" {
+					t.Errorf("%s: visibility %q", u.Email, scope)
+				}
 			}
 		}
 		if len(w.Users) != 122 {

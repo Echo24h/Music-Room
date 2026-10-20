@@ -86,26 +86,18 @@ Seven fields, each with its own `public` / `friends` / `private` setting (§6).
 > A user can **edit any field of a profile, and change any field's visibility setting**, on
 > **their own user** **IF** they are that user.
 
-The tri-state column is encoded as two wildcard flags per field: `<field>_public` present
-means public, `<field>_friends` present means friends-only, neither present means private.
-
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
-| `user#can_view_first_name` | `user_profiles.first_name_visibility` | — |
-| `user#can_view_last_name` | `user_profiles.last_name_visibility` | — |
-| `user#can_view_bio` | `user_profiles.bio_visibility` | — |
-| `user#can_view_birth_date` | `user_profiles.birth_date_visibility` | — |
-| `user#can_view_location` | `user_profiles.location_visibility` | city + country_code, one setting |
-| `user#can_view_phone` | `user_profiles.phone_visibility` | — |
 | `user#can_view_profile` | account existence | Base card: `display_name` + avatar. Always visible unless blocked. |
 | `user#can_edit_profile` | `account_owner` tuple | — |
 
-**Sync invariant.** At most one of `<field>_public` / `<field>_friends` may exist per field
-per user. Both present is not an error FGA will report — it silently reads as public, which
-is the wrong direction to fail in. The sync must delete before it writes.
-
-**Reading a profile is one `BatchCheck`, not seven `Check`s.** The handler asks for all
-seven field relations in one call and redacts the ones that come back false.
+**The seven fields are redacted in Go, not in the graph.** First name, last name, bio, birth
+date, location (city + country code, one setting), phone and music preferences each have a
+`user_profiles.*_visibility` column: public, friends or private. `GetUser` reads the row and
+the `friendships` row, and empties each field the viewer may not see
+(`internal/user/access.go`). It is a redaction, not an access check: `can_view_profile`
+decides whether the profile is returned at all, blocks included; this decides what it
+contains, from data the handler has already read.
 
 ---
 

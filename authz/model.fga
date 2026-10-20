@@ -22,7 +22,6 @@ type user
     # `self` is a reserved keyword in the DSL, hence `account_owner`. It means "is this user".
     define account_owner: [user]
     define anyone: [user:*]
-    define friend: [user]
 
     # One `user_blocks` row is written as TWO tuples, one per direction. This is the single place
     # tuples are not a transcription of Postgres: a one-way block is a mute, not a harassment
@@ -43,38 +42,9 @@ type user
     define can_send_friend_request: anyone but not blocked
     define can_receive_invitation: anyone but not blocked   # add to a playlist/event invite list
 
-    # --- per-field profile visibility (§6) ------------------------------------------------
-    # `visibility_scope` is tri-state; FGA has no enums, so each field gets two wildcard flags
-    # and "neither present" means private. Invariant the sync layer must hold: at most one of
-    # <field>_public / <field>_friends exists per field per user. Both present silently reads as
-    # public — a fail-OPEN direction, so a visibility change must delete before it writes.
-    define first_name_public: [user:*]
-    define first_name_friends: [user:*]
-    define can_view_first_name: (account_owner or first_name_public or (friend and first_name_friends)) but not blocked
-
-    define last_name_public: [user:*]
-    define last_name_friends: [user:*]
-    define can_view_last_name: (account_owner or last_name_public or (friend and last_name_friends)) but not blocked
-
-    define bio_public: [user:*]
-    define bio_friends: [user:*]
-    define can_view_bio: (account_owner or bio_public or (friend and bio_friends)) but not blocked
-
-    define birth_date_public: [user:*]
-    define birth_date_friends: [user:*]
-    define can_view_birth_date: (account_owner or birth_date_public or (friend and birth_date_friends)) but not blocked
-
-    define location_public: [user:*]
-    define location_friends: [user:*]
-    define can_view_location: (account_owner or location_public or (friend and location_friends)) but not blocked
-
-    define phone_public: [user:*]
-    define phone_friends: [user:*]
-    define can_view_phone: (account_owner or phone_public or (friend and phone_friends)) but not blocked
-
-    define preferences_public: [user:*]
-    define preferences_friends: [user:*]
-    define can_view_preferences: (account_owner or preferences_public or (friend and preferences_friends)) but not blocked
+    # Per-field profile visibility (§6) is not here: GetUser applies it from the
+    # user_profiles row and the friendships row (internal/user/access.go). It
+    # decides what a response contains, not whether it is sent.
 
 type playlist
   relations

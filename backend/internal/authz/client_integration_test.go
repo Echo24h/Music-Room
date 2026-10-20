@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	openfga "github.com/openfga/go-sdk"
 	"github.com/openfga/go-sdk/client"
 )
 
@@ -57,8 +58,12 @@ func uniqueUser(t *testing.T) string {
 func check(t *testing.T, raw *client.OpenFgaClient, user, relation, object string) bool {
 	t.Helper()
 
+	// HIGHER_CONSISTENCY skips the server's check cache: a test that checks,
+	// writes, then checks again must see its own write.
 	response, err := raw.Check(context.Background()).Body(client.ClientCheckRequest{
 		User: user, Relation: relation, Object: object,
+	}).Options(client.ClientCheckOptions{
+		Consistency: openfga.CONSISTENCYPREFERENCE_HIGHER_CONSISTENCY.Ptr(),
 	}).Execute()
 	if err != nil {
 		t.Fatalf("check %s#%s@%s: %v", object, relation, user, err)
@@ -84,7 +89,7 @@ func TestApplyIsIdempotent(t *testing.T) {
 	userID := uniqueUser(t)
 	object := UserRef(userID)
 
-	change := NewUser(userID, map[VisibilityField]Scope{FieldBio: ScopePublic})
+	change := NewUser(userID)
 	cleanup(t, authzClient, change.Writes...)
 
 	ctx := context.Background()
@@ -98,8 +103,8 @@ func TestApplyIsIdempotent(t *testing.T) {
 	if !check(t, raw, object, "can_edit_profile", object) {
 		t.Error("account_owner did not take effect: the user cannot edit their own profile")
 	}
-	if !check(t, raw, UserRef("stranger"), "can_view_bio", object) {
-		t.Error("bio_public did not take effect")
+	if !check(t, raw, UserRef("stranger"), "can_view_profile", object) {
+		t.Error("anyone did not take effect: the profile is invisible to a stranger")
 	}
 }
 
@@ -149,40 +154,41 @@ func TestDeletingAbsentTupleIsTolerated(t *testing.T) {
 	object := UserRef(uniqueUser(t))
 
 	err := authzClient.Apply(context.Background(), Change{
-		Deletes: []Tuple{{User: Everyone, Relation: "bio_public", Object: object}},
+		Deletes: []Tuple{{User: Everyone, Relation: RelAnyone, Object: object}},
 	})
 	if err != nil {
 		t.Fatalf("deleting an absent tuple must be a no-op, got: %v", err)
 	}
 }
 
-// A visibility change is a delete and a write that have to end up in the right
-// final state. Public -> friends must actually close access to a stranger; the
-// failure this guards against is the delete being dropped, which leaves both
-// flags present and reads as public.
-func TestVisibilityChangeClosesAccess(t *testing.T) {
+// A block must close the profile to the blocked user, and an unblock open it
+// again: a write, then a delete, each reaching the computed relation.
+func TestBlockClosesAndUnblockReopensTheProfile(t *testing.T) {
 	authzClient, raw := testClient(t)
-	userID := uniqueUser(t)
-	object := UserRef(userID)
-	stranger := UserRef("stranger")
+	userID, otherID := uniqueUser(t), uniqueUser(t)+"b"
+	object, other := UserRef(userID), UserRef(otherID)
 
 	ctx := context.Background()
-	toPublic, _ := ProfileVisibility(userID, FieldBio, ScopePublic)
-	toFriends, dropPublic := ProfileVisibility(userID, FieldBio, ScopeFriends)
-	cleanup(t, authzClient, append(toPublic, toFriends...)...)
+	account := NewUser(userID)
+	block := Block(userID, otherID)
+	cleanup(t, authzClient, append(account.Writes, block.Writes...)...)
 
-	if err := authzClient.Apply(ctx, Change{Writes: toPublic}); err != nil {
-		t.Fatalf("set public: %v", err)
+	if err := authzClient.Apply(ctx, account); err != nil {
+		t.Fatalf("new user: %v", err)
 	}
-	if !check(t, raw, stranger, "can_view_bio", object) {
-		t.Fatal("precondition failed: a public bio should be visible to a stranger")
+	if !check(t, raw, other, "can_view_profile", object) {
+		t.Fatal("precondition failed: a profile should be visible to anyone")
 	}
-
-	if err := authzClient.Apply(ctx, Change{Writes: toFriends, Deletes: dropPublic}); err != nil {
-		t.Fatalf("set friends: %v", err)
+	if err := authzClient.Apply(ctx, block); err != nil {
+		t.Fatalf("block: %v", err)
 	}
-	if check(t, raw, stranger, "can_view_bio", object) {
-		t.Error("bio still visible to a stranger after public -> friends: the " +
-			"delete was dropped, and both flags present reads as public")
+	if check(t, raw, other, "can_view_profile", object) {
+		t.Error("the profile is still visible to the user it blocked")
+	}
+	if err := authzClient.Apply(ctx, Unblock(userID, otherID)); err != nil {
+		t.Fatalf("unblock: %v", err)
+	}
+	if !check(t, raw, other, "can_view_profile", object) {
+		t.Error("the profile stayed closed after the unblock")
 	}
 }
