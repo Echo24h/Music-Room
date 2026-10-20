@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"example.com/music-app/internal/clientip"
 	"log"
 
 	pb "example.com/music-app/gen/go/music_room/v1"
@@ -98,7 +99,7 @@ func toGRPCError(err error) error {
 }
 
 func (s *AuthServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.LoginResponse, error) {
-	res, err := s.login.Login(ctx, req.GetEmail(), req.GetPassword())
+	res, err := s.login.Login(ctx, req.GetEmail(), req.GetPassword(), clientip.FromContext(ctx))
 	if err != nil {
 		return nil, toGRPCError(err)
 	}

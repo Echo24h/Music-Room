@@ -59,14 +59,19 @@ type attempt struct {
 }
 
 type fakeAttempts struct {
-	failures  int64
-	countedAt time.Time
-	recorded  []attempt
+	failures       int64
+	failuresFromIP int64
+	countedAt      time.Time
+	recorded       []attempt
 }
 
-func (f *fakeAttempts) Record(ctx context.Context, email string, succeeded bool, reason string) error {
+func (f *fakeAttempts) Record(ctx context.Context, email, ip string, succeeded bool, reason string) error {
 	f.recorded = append(f.recorded, attempt{succeeded, reason})
 	return nil
+}
+
+func (f *fakeAttempts) CountRecentFailuresFromIP(ctx context.Context, ip string, since time.Time) (int64, error) {
+	return f.failuresFromIP, nil
 }
 
 func (f *fakeAttempts) CountRecentFailures(ctx context.Context, email string, since time.Time) (int64, error) {
@@ -100,7 +105,7 @@ func TestLoginCreatesSession(t *testing.T) {
 	attempts := &fakeAttempts{}
 
 	res, err := newTestService(&fakeFinder{creds: activeCreds()}, sessions, verifier, attempts, DefaultSessionTTL).
-		Login(context.Background(), " neo@matrix.io ", "hunter2hunter2")
+		Login(context.Background(), " neo@matrix.io ", "hunter2hunter2", "")
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
@@ -150,7 +155,7 @@ func TestLoginFailuresAreIndistinguishable(t *testing.T) {
 			attempts := &fakeAttempts{}
 
 			_, err := newTestService(tc.finder, sessions, tc.verifier, attempts, DefaultSessionTTL).
-				Login(context.Background(), "neo@matrix.io", "peu-importe")
+				Login(context.Background(), "neo@matrix.io", "peu-importe", "")
 			if !errors.Is(err, ErrInvalidCredentials) {
 				t.Fatalf("attendu ErrInvalidCredentials, got %v", err)
 			}
@@ -173,7 +178,7 @@ func TestLoginBlockedAfterMaxFailures(t *testing.T) {
 	attempts := &fakeAttempts{failures: MaxFailures}
 
 	_, err := newTestService(&fakeFinder{creds: activeCreds()}, sessions, verifier, attempts, DefaultSessionTTL).
-		Login(context.Background(), "neo@matrix.io", "hunter2hunter2")
+		Login(context.Background(), "neo@matrix.io", "hunter2hunter2", "")
 	if !errors.Is(err, ErrTooManyAttempts) {
 		t.Fatalf("attendu ErrTooManyAttempts, got %v", err)
 	}
@@ -188,11 +193,34 @@ func TestLoginBlockedAfterMaxFailures(t *testing.T) {
 	}
 }
 
+func TestTooManyFailuresFromOneAddressBlocks(t *testing.T) {
+	verifier := &fakeVerifier{}
+	attempts := &fakeAttempts{failuresFromIP: MaxFailuresPerIP}
+
+	_, err := newTestService(&fakeFinder{creds: activeCreds()}, &fakeSessions{}, verifier, attempts, DefaultSessionTTL).
+		Login(context.Background(), "neo@matrix.io", "hunter2hunter2", "198.51.100.1")
+	if !errors.Is(err, ErrTooManyAttempts) {
+		t.Fatalf("attendu ErrTooManyAttempts, got %v", err)
+	}
+	if verifier.called {
+		t.Error("mot de passe verifie malgre le blocage")
+	}
+}
+
+func TestUnknownAddressSkipsTheAddressLimit(t *testing.T) {
+	attempts := &fakeAttempts{failuresFromIP: MaxFailuresPerIP}
+
+	if _, err := newTestService(&fakeFinder{creds: activeCreds()}, &fakeSessions{}, &fakeVerifier{}, attempts, DefaultSessionTTL).
+		Login(context.Background(), "neo@matrix.io", "hunter2hunter2", ""); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+}
+
 func TestZeroTTLFallsBackToDefault(t *testing.T) {
 	sessions := &fakeSessions{}
 
 	if _, err := newTestService(&fakeFinder{creds: activeCreds()}, sessions, &fakeVerifier{}, &fakeAttempts{}, 0).
-		Login(context.Background(), "neo@matrix.io", "hunter2hunter2"); err != nil {
+		Login(context.Background(), "neo@matrix.io", "hunter2hunter2", ""); err != nil {
 		t.Fatalf("Login: %v", err)
 	}
 	if !sessions.gotExpiresAt.Equal(fixedNow.Add(DefaultSessionTTL)) {

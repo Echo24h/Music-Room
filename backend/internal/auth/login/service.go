@@ -20,6 +20,11 @@ const (
 
 	MaxFailures   = 5
 	FailureWindow = 15 * time.Minute
+
+	// MaxFailuresPerIP caps the failures from one address in FailureWindow,
+	// whatever the email: MaxFailures alone lets one machine try a password on
+	// every account. High enough for a shared network (a school, a café).
+	MaxFailuresPerIP = 20
 )
 
 type Verifier interface {
@@ -39,8 +44,9 @@ type SessionCreator interface {
 }
 
 type AttemptStore interface {
-	Record(ctx context.Context, email string, succeeded bool, reason string) error
+	Record(ctx context.Context, email, ip string, succeeded bool, reason string) error
 	CountRecentFailures(ctx context.Context, email string, since time.Time) (int64, error)
+	CountRecentFailuresFromIP(ctx context.Context, ip string, since time.Time) (int64, error)
 }
 
 type Result struct {
@@ -77,9 +83,20 @@ func NewService(users CredentialsFinder, sessions SessionCreator, verifier Verif
 	}
 }
 
-func (s *Service) Login(ctx context.Context, email, password string) (Result, error) {
+// Login signs in with email and password. ip is the caller's address
+// (clientip), "" when unknown: then only the per-email limit applies.
+func (s *Service) Login(ctx context.Context, email, password, ip string) (Result, error) {
 	email = strings.TrimSpace(email)
 	now := s.now()
+	if ip != "" {
+		failures, err := s.attempts.CountRecentFailuresFromIP(ctx, ip, now.Add(-FailureWindow))
+		if err != nil {
+			return Result{}, err
+		}
+		if failures >= MaxFailuresPerIP {
+			return Result{}, ErrTooManyAttempts
+		}
+	}
 
 	failures, err := s.attempts.CountRecentFailures(ctx, email, now.Add(-FailureWindow))
 	if err != nil {
@@ -91,23 +108,23 @@ func (s *Service) Login(ctx context.Context, email, password string) (Result, er
 
 	creds, err := s.users.FindCredentialsByEmail(ctx, email)
 	if errors.Is(err, user.ErrNotFound) {
-		return Result{}, s.fail(ctx, email, "unknown_email")
+		return Result{}, s.fail(ctx, email, ip, "unknown_email")
 	}
 	if err != nil {
 		return Result{}, err
 	}
 
 	if !creds.HasPassword {
-		return Result{}, s.fail(ctx, email, "no_password")
+		return Result{}, s.fail(ctx, email, ip, "no_password")
 	}
 	if creds.Status != "active" {
-		return Result{}, s.fail(ctx, email, "inactive")
+		return Result{}, s.fail(ctx, email, ip, "inactive")
 	}
 	if err := s.verifier.Verify(password, creds.PasswordHash); err != nil {
-		return Result{}, s.fail(ctx, email, "bad_password")
+		return Result{}, s.fail(ctx, email, ip, "bad_password")
 	}
 
-	if err := s.attempts.Record(ctx, email, true, ""); err != nil {
+	if err := s.attempts.Record(ctx, email, ip, true, ""); err != nil {
 		return Result{}, err
 	}
 
@@ -131,8 +148,8 @@ func (s *Service) Login(ctx context.Context, email, password string) (Result, er
 	}, nil
 }
 
-func (s *Service) fail(ctx context.Context, email, reason string) error {
-	if err := s.attempts.Record(ctx, email, false, reason); err != nil {
+func (s *Service) fail(ctx context.Context, email, ip, reason string) error {
+	if err := s.attempts.Record(ctx, email, ip, false, reason); err != nil {
 		return err
 	}
 	return ErrInvalidCredentials
