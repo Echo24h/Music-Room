@@ -16,7 +16,6 @@ type config struct {
 	clientSecret string
 	tokenURL     string
 	userInfoURL  string
-	scopes       string
 }
 
 func (c config) isComplete() bool {

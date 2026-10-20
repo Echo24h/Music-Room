@@ -40,11 +40,6 @@ func PlaylistCoverAttachment(playlistPublicID string) ImageAttachment {
 	return ImageAttachment{PlaylistPublicID: playlistPublicID}
 }
 
-// EventCoverAttachment is the event equivalent.
-func EventCoverAttachment(eventPublicID string) ImageAttachment {
-	return ImageAttachment{EventPublicID: eventPublicID}
-}
-
 // VariantAttachment is for a resized derivative: it inherits from its source and
 // carries no audience of its own.
 func VariantAttachment(originalPublicID string) ImageAttachment {

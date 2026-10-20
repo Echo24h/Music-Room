@@ -71,15 +71,6 @@ SET revoked_at = NOW(), revoked_reason = $2
 WHERE token_hash = $1
   AND revoked_at IS NULL;
 
--- "Sign out that device" from the active-sessions screen. Scoped by user_id as
--- well as public_id so a leaked UUID cannot revoke someone else's session.
--- name: RevokeSessionByPublicID :execrows
-UPDATE user_sessions
-SET revoked_at = NOW(), revoked_reason = $3
-WHERE public_id = $1
-  AND user_id = $2
-  AND revoked_at IS NULL;
-
 -- Mass revocation: password change, credential unlink, account suspension, or the
 -- user pressing "sign out everywhere". except_session_id keeps the caller's own
 -- session alive -- pass 0 to kill every session including it.
@@ -89,24 +80,3 @@ SET revoked_at = NOW(), revoked_reason = sqlc.arg('revoked_reason')
 WHERE user_id = sqlc.arg('user_id')
   AND id <> sqlc.arg('except_session_id')
   AND revoked_at IS NULL;
-
--- Backs the active-sessions screen. Expiry is filtered here rather than in the
--- service because this is a display query, not an authorization decision: a row
--- that is live-but-expired is simply not shown.
--- name: ListActiveSessionsForUser :many
-SELECT s.public_id, s.device_id, s.user_agent, s.ip_address, s.expires_at,
-       s.last_used_at, s.created_at,
-       d.name AS device_name, d.platform AS device_platform
-FROM user_sessions s
-LEFT JOIN devices d ON d.id = s.device_id
-WHERE s.user_id = $1
-  AND s.revoked_at IS NULL
-  AND s.expires_at > NOW()
-ORDER BY s.last_used_at DESC;
-
--- Pruning cron. Revoked and expired rows are audit evidence for a while, so the
--- cutoff is a retention window the caller passes in, not NOW().
--- name: DeleteExpiredSessions :execrows
-DELETE FROM user_sessions
-WHERE expires_at < sqlc.arg('cutoff')
-   OR (revoked_at IS NOT NULL AND revoked_at < sqlc.arg('cutoff'));

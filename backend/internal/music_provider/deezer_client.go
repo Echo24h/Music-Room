@@ -34,7 +34,6 @@ type deezerArtist struct {
 type deezerAlbum struct {
 	ID          int64  `json:"id"`
 	Title       string `json:"title"`
-	CoverSmall  string `json:"cover_small"`
 	CoverMedium string `json:"cover_medium"`
 	CoverBig    string `json:"cover_big"`
 }
@@ -195,14 +194,6 @@ func (c *DeezerClient) mapTracks(tracks []deezerTrack) []*pb.SongDTO {
 		result = append(result, c.mapTrack(&track))
 	}
 	return result
-}
-
-// formatDuration converts a duration in seconds (Deezer's format) into a
-// "MM:SS" string (e.g. 185 -> "03:05").
-func formatDuration(seconds int) string {
-	minutes := seconds / 60
-	remaining := seconds % 60
-	return fmt.Sprintf("%02d:%02d", minutes, remaining)
 }
 
 // firstNonEmpty returns the first non-empty (after trimming) string among

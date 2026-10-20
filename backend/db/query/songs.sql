@@ -29,23 +29,6 @@ SET title            = EXCLUDED.title,
     synced_at        = NOW()
 RETURNING *;
 
--- Batch hydration. = ANY($1::BIGINT[]) takes a Go []int64 as a single parameter,
--- so a 40-song playlist is one round trip instead of 40 -- and unlike an IN list
--- built with fmt.Sprintf, the query text is constant, so Postgres reuses the plan
--- and there is no injection surface.
---
--- Note the caller cannot assume order or completeness: the rows come back in
--- whatever order the scan produces, and an id that is not cached is simply
--- absent. Index them by id in Go and fetch the misses from Deezer.
--- name: GetSongsByIDs :many
-SELECT * FROM songs
-WHERE id = ANY($1::BIGINT[]);
-
--- name: DeleteSong :execrows
-DELETE FROM songs
-WHERE id = $1;
-
-
 -- name: GetSongByDeezerID :one
 SELECT * FROM songs
 WHERE deezer_song_id = $1;

@@ -20,22 +20,6 @@ INSERT INTO playlists (owner_id, name, description, cover_image_id,
 VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
--- The single authorization read: one query answers "does it exist, may this user
--- see it, and may they edit it?".
---
--- The LEFT JOIN is what makes it one query -- viewer_role comes back NULL for a
--- non-member, which is a legitimate answer (they may still read a public
--- playlist), not a missing row. The handler then decides from three values:
--- visibility, edit_license, and viewer_role.
--- name: GetPlaylistForUser :one
-SELECT sqlc.embed(p), m.role AS viewer_role
-FROM playlists p
-LEFT JOIN playlist_members m
-       ON m.playlist_id = p.id
-      AND m.user_id = sqlc.arg('viewer_id')
-WHERE p.id = sqlc.arg('playlist_id')
-  AND p.deleted_at IS NULL;
-
 -- Step 1 of every mutation. UPDATE ... RETURNING takes an exclusive row lock and
 -- reads the new value in one statement, so two concurrent editors cannot be handed
 -- the same revision number: the second blocks here until the first commits.
@@ -47,34 +31,6 @@ SET revision = revision + 1
 WHERE id = $1
   AND deleted_at IS NULL
 RETURNING revision;
-
--- Step 2, for an insertion. position is NUMERIC and the caller passes the midpoint
--- of the two neighbours (or max+1 to append), so adding a song writes exactly one
--- row and never renumbers the rest -- two users inserting in different places do
--- not conflict at all.
---
--- No uniqueness on (playlist_id, song_id): the same song twice is legitimate.
--- name: AddSongToPlaylist :one
-INSERT INTO playlist_songs (playlist_id, song_id, position, added_by_id)
-VALUES ($1, $2, $3, $4)
-RETURNING *;
-
--- The playlist read. Ordered by position, which is exactly what
--- playlist_songs_playlist_position_idx serves, so no sort node.
---
--- sqlc.embed(s) yields a whole db.Song struct in the row rather than 15 flattened
--- fields, so the handler maps it to a response DTO directly.
--- name: ListPlaylistSongs :many
-SELECT ps.id,
-       ps.position,
-       ps.created_at AS added_at,
-       sqlc.embed(s),
-       adder.display_name AS added_by_display_name
-FROM playlist_songs ps
-JOIN songs s        ON s.id = ps.song_id
-LEFT JOIN users adder ON adder.id = ps.added_by_id
-WHERE ps.playlist_id = $1
-ORDER BY ps.position;
 
 -- Step 3. revision is the value BumpPlaylistRevision returned; the
 -- playlist_ops_revision_key unique constraint is the backstop that catches any

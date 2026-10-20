@@ -66,17 +66,6 @@ func (s *Service) AddSong(ctx context.Context, input FromDeezer) (sqlc.Song, err
 	})
 }
 
-func (s *Service) RemoveSong(ctx context.Context, id int64) error {
-	rows, err := s.q.DeleteSong(ctx, id)
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
 func (s *Service) AddSongFromDeezer(ctx context.Context, deezerSongID int64) (sqlc.Song, error) {
 	deezerSong, err := s.deezer.GetTrack(ctx, strconv.FormatInt(deezerSongID, 10))
 	if err != nil {

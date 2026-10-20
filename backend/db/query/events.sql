@@ -32,12 +32,6 @@ RETURNING *;
 INSERT INTO event_members (event_id, user_id, role)
 VALUES (sqlc.arg('event_id'), sqlc.arg('user_id'), 'owner');
 
--- name: EventMemberExists :one
-SELECT EXISTS(
-    SELECT 1 FROM event_members
-    WHERE event_id = sqlc.arg('event_id') AND user_id = sqlc.arg('user_id')
-);
-
 -- Which of these events the user is a member of (host or invited), for
 -- MusicEventDTO.viewer_is_member.
 -- name: ListUserEventMemberships :many
@@ -90,11 +84,6 @@ RETURNING *;
 -- name: CreateEventPlaybackState :exec
 INSERT INTO event_playback_states (event_id)
 VALUES (sqlc.arg('event_id'));
-
--- name: EventExists :one
-SELECT EXISTS(
-    SELECT 1 FROM events WHERE id = sqlc.arg('id') AND deleted_at IS NULL
-);
 
 -- name: GetEventByID :one
 SELECT * FROM events
@@ -297,21 +286,6 @@ WHERE e.event_id = sqlc.arg('event_id')
   AND e.status = 'queued'
 ORDER BY e.vote_count DESC, e.score_reached_at;
 
--- Play, pause and seek all reduce to this: a pause flag plus a playhead.
---
--- The client does not need ticks pushed to it. position_ms is the playhead as of
--- updated_at (maintained by the event_playback_states_set_updated_at trigger), so
--- a joining client computes where the song is now as
--- position_ms + (now - updated_at) when not paused. That is why this table is
--- separate from events: it is rewritten several times per song, while events is
--- nearly static.
--- name: UpdateEventPlayback :one
-UPDATE event_playback_states
-SET is_paused   = sqlc.arg('is_paused'),
-    position_ms = sqlc.arg('position_ms')
-WHERE event_id = sqlc.arg('event_id')
-RETURNING *;
-
 -- The radio station read path: current playback state, no join. A fresh
 -- event has current_entry_id NULL, which the LEFT JOIN version of this query
 -- used to scan into a non-nullable embedded Song and crash -- fetch the song
@@ -394,6 +368,14 @@ WHERE event_id = sqlc.arg('event_id')
   AND speaker_device_id IS NULL;
 
 -- Pause, resume or seek the song currently playing.
+--
+-- Play, pause and seek all reduce to this: a pause flag plus a playhead.
+-- The client does not need ticks pushed to it. position_ms is the playhead as of
+-- updated_at (maintained by the event_playback_states_set_updated_at trigger), so
+-- a joining client computes where the song is now as
+-- position_ms + (now - updated_at) when not paused. That is why this table is
+-- separate from events: it is rewritten several times per song, while events is
+-- nearly static.
 -- name: SetEventPlaybackState :one
 UPDATE event_playback_states
 SET is_paused           = sqlc.arg('is_paused'),
