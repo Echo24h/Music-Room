@@ -93,12 +93,8 @@ const (
 	RelSuggester Relation = "suggester"
 
 	// --- device -------------------------------------------------------------
-	RelDeviceOwner     Relation = "owner"
-	RelPlayPauseGrant  Relation = "play_pause_grant"
-	RelSkipGrant       Relation = "skip_grant"
-	RelSeekGrant       Relation = "seek_grant"
-	RelChangeSongGrant Relation = "change_song_grant"
-	RelVolumeGrant     Relation = "volume_grant"
+	RelDeviceOwner  Relation = "owner"
+	RelControlGrant Relation = "control_grant"
 
 	// --- image --------------------------------------------------------------
 	RelImageOwner    Relation = "owner"

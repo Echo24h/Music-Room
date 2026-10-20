@@ -262,7 +262,7 @@ func BuildLoad(now time.Time, cfg LoadConfig, demo *World) (*World, *LoadFixture
 				continue
 			}
 			w.Grants = append(w.Grants, &Grant{Device: d.Idx, Grantee: u, Event: e.Idx,
-				PlayPause: true, Skip: true, Seek: true, ChangeSong: true, SetVolume: true, CreatedAt: w.ago(day)})
+				CreatedAt: w.ago(day)})
 			circle.Delegates = append(circle.Delegates, u)
 		}
 		fx.Circles = append(fx.Circles, circle)

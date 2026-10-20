@@ -64,7 +64,7 @@ func requireVoteResiduals(event db.Event, lat, lon float64) error {
 
 // canControlPlayback implémente V.2.2 Music Control Delegation pour la
 // radio d'un événement : l'hôte peut toujours piloter la lecture ; sinon il
-// faut une délégation active -- permanente ou limitée à cet événement -- sur
+// faut une licence active pour cet événement sur
 // l'enceinte de l'événement (event_playback_states.speaker_device_id),
 // l'appareil du premier play de l'hôte.
 //
@@ -77,9 +77,8 @@ func requireVoteResiduals(event db.Event, lat, lon float64) error {
 // PLACEHOLDER -- celle-ci RESTE en SQL, et c'est le seul contrôle d'accès
 // encore décidé ici.
 // La règle est un OU entre deux objets (docs/permissions.md §12) :
-// Check(event#can_control_playback) OU Check(device#can_skip) -- et laquelle
-// des cinq relations de l'appareil dépend du bouton pressé. La table de
-// politique ne sait pas exprimer ça, et la réduire à un seul des deux termes
+// Check(event#can_control_playback) OU Check(device#can_control), une seule
+// licence pour tous les boutons du lecteur. La table de politique ne sait pas exprimer ça, et la réduire à un seul des deux termes
 // enfermerait dehors soit les délégués, soit la licence. À porter vers deux
 // Check dans ce handler, avec request_event_id dans le contexte de condition :
 // c'est la dernière lecture de permission qui n'interroge pas le graphe

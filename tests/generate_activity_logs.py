@@ -268,7 +268,7 @@ def main():
             7,
             lambda: requests.post(
                 f"{BASE_URL}/v1/devices/{uuid.uuid4()}/control-licenses",
-                json={"grantee_user_public_id": second_public_id, "can_play_pause": True},
+                json={"grantee_user_public_id": second_public_id},
                 headers=auth,
                 timeout=10,
             ),

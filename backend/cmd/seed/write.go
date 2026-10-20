@@ -509,13 +509,13 @@ func insertAll(ctx context.Context, tx pgx.Tx, w *World, sizes map[string][3]int
 	// --- delegation ----------------------------------------------------------
 	for _, g := range w.Grants {
 		d := w.Devices[g.Device]
-		in.add("device_control_licenses", "device_id, grantee_user_id, granted_by_id, event_id, can_play_pause, can_skip, can_seek, can_change_song, can_set_volume, expires_at, revoked_at, created_at",
+		in.add("device_control_licenses", "device_id, grantee_user_id, granted_by_id, event_id, expires_at, revoked_at, created_at",
 			id.devices[g.Device], id.users[g.Grantee], id.users[d.Owner], ref(id.events, g.Event),
-			g.PlayPause, g.Skip, g.Seek, g.ChangeSong, g.SetVolume, at(g.ExpiresAt), at(g.RevokedAt), g.CreatedAt)
+			at(g.ExpiresAt), at(g.RevokedAt), g.CreatedAt)
 		if g.RevokedAt != nil {
 			continue // revocation deletes the tuples; a revoked grant never had live ones here
 		}
-		grant := authz.ControlGrant{PlayPause: g.PlayPause, Skip: g.Skip, Seek: g.Seek, ChangeSong: g.ChangeSong, SetVolume: g.SetVolume}
+		var grant authz.ControlGrant
 		if g.ExpiresAt != nil {
 			grant.ExpiresAt = *g.ExpiresAt
 		}

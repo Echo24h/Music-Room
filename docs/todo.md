@@ -7,14 +7,10 @@ removed (see git history).
 
 Optional, not needed by the subject:
 
-- [ ] **Move `canControlPlayback` to OpenFGA** (still SQL): `Check` `event#control_playback`, else
-  the speaker device's `can_skip` (Next) / `can_play_pause` / `can_seek`, with `current_time` +
-  `request_event_id` context. Fix the `PlayNextInEventQueue` residual (`can_change_song` →
-  `can_skip`).
+- [ ] **Move `canControlPlayback` to OpenFGA** (still SQL): `Check` `event#can_control_playback`,
+  else the speaker device's `can_control` (one licence, the whole player), with `current_time` +
+  `request_event_id` context.
 - [ ] **`action` enum on `SetEventPlaybackRequest`** (D4); `position_ms` read only for `SEEK`.
-- [ ] **Grants write every capability** (D5): `GrantDeviceControl` sets `can_play_pause`,
-  `can_skip`, `can_seek` explicitly. Today the SQL lookup ignores the capability columns, so a
-  licence is all or nothing already.
 
 ## 6. Securing
 

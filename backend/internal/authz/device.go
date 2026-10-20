@@ -5,9 +5,10 @@ import "time"
 // Tuple constructors for the device type — control delegation.
 //
 // This is the only place in the model where a tuple carries a lifetime. A
-// device_control_licenses row has five independent boolean columns, an optional
-// expiry and an optional event scope, and the model spells each boolean as its
-// own relation carrying the license_active condition.
+// device_control_licenses row is one licence -- the whole player of one event:
+// play / pause, next, seek -- with an optional expiry and its event scope, and
+// the model spells it as one control_grant tuple carrying the license_active
+// condition.
 //
 // Two things about that condition are easy to get wrong and both fail open:
 //
@@ -18,10 +19,6 @@ import "time"
 //     model: there is nothing for a Check to re-evaluate. So unfriending and
 //     blocking must delete these tuples too, or a revoked friend keeps driving
 //     the speaker forever. RevokeAllDeviceGrants exists for that cascade.
-
-var grantRelations = []Relation{
-	RelPlayPauseGrant, RelSkipGrant, RelSeekGrant, RelChangeSongGrant, RelVolumeGrant,
-}
 
 // neverExpires is the sentinel for a NULL expires_at.
 //
@@ -36,24 +33,8 @@ const neverExpires = "9999-12-31T23:59:59Z"
 // the condition reads "" as "not scoped to one event", so an empty string here is
 // meaningful data and not a missing value.
 type ControlGrant struct {
-	PlayPause  bool
-	Skip       bool
-	Seek       bool
-	ChangeSong bool
-	SetVolume  bool
-
 	ExpiresAt     time.Time
 	EventPublicID string
-}
-
-func (g ControlGrant) relations() map[Relation]bool {
-	return map[Relation]bool{
-		RelPlayPauseGrant:  g.PlayPause,
-		RelSkipGrant:       g.Skip,
-		RelSeekGrant:       g.Seek,
-		RelChangeSongGrant: g.ChangeSong,
-		RelVolumeGrant:     g.SetVolume,
-	}
 }
 
 func (g ControlGrant) condition() *Condition {
@@ -82,39 +63,20 @@ func NewDevice(devicePublicID, ownerPublicID string) Change {
 	}
 }
 
-// GrantDeviceControl transcribes one licence row: a conditioned write for each
-// permitted action, a delete for each of the rest.
-//
-// The deletes are what makes this usable for an UPDATE as well as an insert. A
-// licence edited from skip=true to skip=false must remove the tuple; leaving it
-// and relying on the condition would not help, because the condition knows
-// nothing about which actions were granted.
-//
-// Every write carries the same condition instance's data, built once — the
-// licence's expiry and scope apply to all five actions, since they are columns on
-// one row.
+// GrantDeviceControl transcribes one licence row: one conditioned write, the
+// licence's expiry and event scope in its condition.
 func GrantDeviceControl(devicePublicID, granteePublicID string, grant ControlGrant) Change {
 	object := Object(TypeDevice, devicePublicID)
-	subject := UserRef(granteePublicID)
-	condition := grant.condition()
-	permitted := grant.relations()
-
-	change := Change{ObjectKey: object, Origin: OriginGrantControl}
-	for _, relation := range grantRelations {
-		if permitted[relation] {
-			change.Writes = append(change.Writes, Tuple{
-				User: subject, Relation: relation, Object: object, Condition: condition,
-			})
-		} else {
-			change.Deletes = append(change.Deletes, Tuple{
-				User: subject, Relation: relation, Object: object,
-			})
-		}
+	return Change{
+		ObjectKey: object, Origin: OriginGrantControl,
+		Writes: []Tuple{{
+			User: UserRef(granteePublicID), Relation: RelControlGrant, Object: object,
+			Condition: grant.condition(),
+		}},
 	}
-	return change
 }
 
-// RevokeDeviceControl deletes all five grant tuples for one grantee.
+// RevokeDeviceControl deletes the grant tuple of one grantee.
 //
 // Called when revoked_at is set, and also when a friendship ends. It is not
 // optional and it is not deferred to an expiry: the condition has no revocation
@@ -133,14 +95,6 @@ func RevokeDeviceControl(devicePublicID, granteePublicID, origin string) Change 
 	object := Object(TypeDevice, devicePublicID)
 	return Change{
 		ObjectKey: object, Origin: origin,
-		Deletes: grantDeletes(object, UserRef(granteePublicID)),
+		Deletes: []Tuple{{User: UserRef(granteePublicID), Relation: RelControlGrant, Object: object}},
 	}
-}
-
-func grantDeletes(object, subject string) []Tuple {
-	deletes := make([]Tuple, 0, len(grantRelations))
-	for _, relation := range grantRelations {
-		deletes = append(deletes, Tuple{User: subject, Relation: relation, Object: object})
-	}
-	return deletes
 }

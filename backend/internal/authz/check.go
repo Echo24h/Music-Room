@@ -156,8 +156,8 @@ func (c *Client) ListObjects(ctx context.Context, subject string, permission Per
 // reads it only makes every key unique and the cache useless. And a
 // permission missing from this set fails closed, not open -- the conditional
 // tuple cannot be evaluated without its parameter, which reads as a denial.
-// The device grants (`license_active`) belong here the day a Check of
-// can_play_pause & co. gets a call site (event/access.go).
+// The device grant (`license_active`) belongs here the day a Check of
+// device#can_control gets a call site (event/access.go).
 func NeedsRequestTime(objectType ObjectType, permission Permission) bool {
 	return conditionalPermissions[objectType][permission]
 }

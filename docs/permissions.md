@@ -332,12 +332,12 @@ The delegated path is a second `Check()` against the **device**, not the event. 
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
 | `event#can_control_playback` | `event_members.role` | `events.status = 'live'`. |
-| `device#can_play_pause` / `#can_skip` / `#can_seek` / `#can_change_song` / `#can_set_volume` | `device_control_licenses.*` booleans | The device must be the event's speaker, `event_playback_states.speaker_device_id` (the host's first play sets it). |
+| `device#can_control` | `device_control_licenses` (one licence: play / pause, next, seek) | The device must be the event's speaker, `event_playback_states.speaker_device_id` (the host's first play sets it). |
 | `queue_entry#can_remove` | `event_queue_entries.suggested_by_id` | Entry `status = 'queued'` — you cannot un-suggest a song that is already playing. |
 
-**Two objects, one action.** "Can this user press skip?" is
+**Two objects, one action.** "Can this user drive the player?" is
 `Check(user, can_control_playback, event:X)` **OR**
-`Check(user, can_skip, device:Y)` with `request_event_id` in the context. Both are legitimate
+`Check(user, can_control, device:Y)` with `request_event_id` in the context. Both are legitimate
 routes and the handler must try both; the delegated one exists precisely so a non-member
 friend can drive the speaker.
 
@@ -396,7 +396,7 @@ living-room tablet says nothing about the phone.
 | --- | --- | --- |
 | `device#can_manage_*` (via `owner`) | `devices.user_id` | — |
 | `device#can_grant_control` | `devices.user_id` | **Friendship**: a `friendships` row must exist between grantor and grantee. This is a write-time precondition, not a check-time question, so it is not in the model. |
-| `device#can_skip` etc. | `device_control_licenses` booleans, `expires_at`, `event_id` | Expiry and event scope are the `license_active` condition — Go supplies `current_time` and `request_event_id` as context. |
+| `device#can_control` | `device_control_licenses`: `expires_at`, `event_id` | Expiry and event scope are the `license_active` condition — Go supplies `current_time` and `request_event_id` as context. |
 | `device#can_revoke_control` | `devices.user_id` | Revocation sets `revoked_at` **and deletes the tuple**. Revocation is not a condition parameter; it must land on the grantee's next request. |
 
 **Three ways a grant dies, and only one of them is automatic.** `expires_at` passing is

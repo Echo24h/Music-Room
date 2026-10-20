@@ -33,26 +33,26 @@ func (w *World) buildGrants() {
 	}
 	type g = Grant
 	grants := []Grant{
-		{Device: devAlexSoundbar, Grantee: uSarah, Event: summer, PlayPause: true, Skip: true, Seek: true, ChangeSong: true,
+		{Device: devAlexSoundbar, Grantee: uSarah, Event: summer,
 			Note: "Scoped to Summer Festival: Sarah drives it now"},
-		{Device: devAlexPhone, Grantee: uLiam, Event: summer, PlayPause: true, Skip: true, Seek: true, ChangeSong: true, SetVolume: true,
-			ExpiresAt: ptr(w.in(7 * day)), Note: "All five actions, expires in 7 days"},
-		{Device: dev(uAlex, "MacBook Air"), Grantee: uEmma, Event: summer, PlayPause: true, Skip: true,
+		{Device: devAlexPhone, Grantee: uLiam, Event: summer,
+			ExpiresAt: ptr(w.in(7 * day)), Note: "Expires in 7 days"},
+		{Device: dev(uAlex, "MacBook Air"), Grantee: uEmma, Event: summer,
 			ExpiresAt: ptr(w.ago(10 * day)), Note: "Expired 10 days ago"},
-		{Device: devAlexSoundbar, Grantee: uGoogle, Event: summer, PlayPause: true, Skip: true, SetVolume: true,
+		{Device: devAlexSoundbar, Grantee: uGoogle, Event: summer,
 			RevokedAt: ptr(w.ago(20 * day)), Note: "Revoked 20 days ago"},
-		{Device: devSarahPhone, Grantee: uAlex, Event: rooftop, PlayPause: true, Skip: true, Seek: true, ChangeSong: true, SetVolume: true,
-			Note: "Sarah lets Alex drive her phone at Rooftop Sessions, everything allowed"},
-		{Device: dev(uSarah, "Studio PC"), Grantee: uAlex, Event: rooftop, PlayPause: true, Skip: true, SetVolume: true,
+		{Device: devSarahPhone, Grantee: uAlex, Event: rooftop,
+			Note: "Sarah lets Alex drive her phone at Rooftop Sessions"},
+		{Device: dev(uSarah, "Studio PC"), Grantee: uAlex, Event: rooftop,
 			Note: "Scoped to Rooftop Sessions #13"},
-		{Device: devLiamPhone, Grantee: uAlex, Event: campfire, PlayPause: true, Skip: true,
+		{Device: devLiamPhone, Grantee: uAlex, Event: campfire,
 			Note: "Scoped to Campfire Night"},
-		{Device: dev(uEmma, "Emma's iPad"), Grantee: uAlex, Event: hostedBy(uEmma), PlayPause: true, Skip: true,
+		{Device: dev(uEmma, "Emma's iPad"), Grantee: uAlex, Event: hostedBy(uEmma),
 			RevokedAt: ptr(w.ago(3 * day)), Note: "Revoked by Emma"},
-		{Device: dev(uIntra42, "42 iMac e1r2p3"), Grantee: uAlex, Event: hostedBy(uIntra42), PlayPause: true, Skip: true, Seek: true,
+		{Device: dev(uIntra42, "42 iMac e1r2p3"), Grantee: uAlex, Event: hostedBy(uIntra42),
 			ExpiresAt: ptr(w.in(2 * day)), Note: "Expires in 2 days"},
-		{Device: dev(uSarah, "Chrome on Linux"), Grantee: uLiam, Event: rooftop, PlayPause: true, Skip: true},
-		{Device: dev(uEmma, "Galaxy S24"), Grantee: uSarah, Event: hostedBy(uEmma), PlayPause: true, Skip: true, Seek: true,
+		{Device: dev(uSarah, "Chrome on Linux"), Grantee: uLiam, Event: rooftop},
+		{Device: dev(uEmma, "Galaxy S24"), Grantee: uSarah, Event: hostedBy(uEmma),
 			ExpiresAt: ptr(w.in(30 * day))},
 	}
 	for i := range grants {
@@ -79,8 +79,8 @@ func (w *World) buildGrants() {
 		if friend < 0 {
 			continue
 		}
-		gr := g{Device: d.Idx, Grantee: friend, Event: hostedBy(d.Owner), PlayPause: true, Skip: w.rng.IntN(2) == 0,
-			Seek: w.rng.IntN(3) == 0, SetVolume: w.rng.IntN(3) == 0, CreatedAt: w.between(w.ago(90*day), w.ago(day))}
+		gr := g{Device: d.Idx, Grantee: friend, Event: hostedBy(d.Owner),
+			CreatedAt: w.between(w.ago(90*day), w.ago(day))}
 		if len(grants)%3 == 0 {
 			gr.ExpiresAt = ptr(w.in(time.Duration(1+w.rng.IntN(20)) * day))
 		}

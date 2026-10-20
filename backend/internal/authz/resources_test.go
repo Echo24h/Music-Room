@@ -49,13 +49,11 @@ func allConstructors() map[string]Change {
 		"PlaylistMember":     PlaylistMember(objectID, memberID, RoleEditor),
 		"NewEvent": NewEvent(objectID, ownerID, VisibilityPublic, VoteLicenseLocationTime,
 			&VoteWindow{StartMinutes: 960, EndMinutes: 1320, Timezone: "Europe/Paris"}),
-		"EventVoteLicense": EventVoteLicense(objectID, VoteLicenseEveryone, nil),
-		"EventMember":      EventMember(objectID, memberID, RoleViewer),
-		"NewQueueEntry":    NewQueueEntry(objectID, eventObjID, memberID),
-		"NewDevice":        NewDevice(objectID, ownerID),
-		"GrantDeviceControl": GrantDeviceControl(objectID, granteeID, ControlGrant{
-			PlayPause: true, Skip: true,
-		}),
+		"EventVoteLicense":    EventVoteLicense(objectID, VoteLicenseEveryone, nil),
+		"EventMember":         EventMember(objectID, memberID, RoleViewer),
+		"NewQueueEntry":       NewQueueEntry(objectID, eventObjID, memberID),
+		"NewDevice":           NewDevice(objectID, ownerID),
+		"GrantDeviceControl":  GrantDeviceControl(objectID, granteeID, ControlGrant{EventPublicID: eventObjID}),
 		"RevokeDeviceControl": RevokeDeviceControl(objectID, granteeID, OriginRevokeControl),
 		"NewImage":            NewImage(objectID, ownerID, AvatarAttachment(), OriginAvatarUpload),
 		"DeleteImage": DeleteImage(objectID, ownerID,
@@ -236,31 +234,19 @@ func TestVoteWindowValidate(t *testing.T) {
 	}
 }
 
-// The licence row's five booleans have non-uniform defaults, so a grant is a mix
-// of writes and deletes -- and the deletes are what make this usable for an
-// update, where an action has been taken away.
-func TestGrantWritesOnlyThePermittedActions(t *testing.T) {
-	change := GrantDeviceControl(objectID, granteeID, ControlGrant{PlayPause: true, Skip: true})
+// One licence, one tuple: the whole player, under the license_active condition.
+func TestGrantWritesOneConditionedTuple(t *testing.T) {
+	change := GrantDeviceControl(objectID, granteeID, ControlGrant{EventPublicID: eventObjID})
 
-	written := relationsOf(change.Writes)
-	if len(written) != 2 {
-		t.Fatalf("want two writes, got %#v", change.Writes)
+	if len(change.Writes) != 1 || len(change.Deletes) != 0 {
+		t.Fatalf("want one write and no delete, got %#v", change)
 	}
-	for _, relation := range []Relation{RelPlayPauseGrant, RelSkipGrant} {
-		tuple, ok := written[relation]
-		if !ok {
-			t.Fatalf("%q was granted but not written", relation)
-		}
-		if tuple.Condition == nil || tuple.Condition.Name != "license_active" {
-			t.Errorf("%q must carry the license_active condition, got %#v", relation, tuple.Condition)
-		}
+	tuple := change.Writes[0]
+	if tuple.Relation != RelControlGrant {
+		t.Errorf("relation is %q, want %q", tuple.Relation, RelControlGrant)
 	}
-
-	deleted := relationsOf(change.Deletes)
-	for _, relation := range []Relation{RelSeekGrant, RelChangeSongGrant, RelVolumeGrant} {
-		if _, ok := deleted[relation]; !ok {
-			t.Errorf("%q was not granted and not deleted; an edit that removes it would leave it in force", relation)
-		}
+	if tuple.Condition == nil || tuple.Condition.Name != "license_active" {
+		t.Errorf("the grant must carry the license_active condition, got %#v", tuple.Condition)
 	}
 }
 
@@ -268,7 +254,7 @@ func TestGrantWritesOnlyThePermittedActions(t *testing.T) {
 // grant_event_id is meaningful data -- "not scoped to one event" -- not a missing
 // value.
 func TestGrantExpiryAndScopeSentinels(t *testing.T) {
-	standing := GrantDeviceControl(objectID, granteeID, ControlGrant{PlayPause: true})
+	standing := GrantDeviceControl(objectID, granteeID, ControlGrant{})
 	context := standing.Writes[0].Condition.Context
 	if context["expires_at"] != neverExpires {
 		t.Errorf("a grant with no expiry must use the sentinel, got %v", context["expires_at"])
@@ -279,7 +265,7 @@ func TestGrantExpiryAndScopeSentinels(t *testing.T) {
 
 	expiry := time.Date(2030, 6, 1, 20, 30, 0, 0, time.UTC)
 	scoped := GrantDeviceControl(objectID, granteeID, ControlGrant{
-		PlayPause: true, ExpiresAt: expiry, EventPublicID: eventObjID,
+		ExpiresAt: expiry, EventPublicID: eventObjID,
 	})
 	context = scoped.Writes[0].Condition.Context
 	if context["expires_at"] != "2030-06-01T20:30:00Z" {
@@ -292,14 +278,14 @@ func TestGrantExpiryAndScopeSentinels(t *testing.T) {
 
 // Revocation deletes the tuple -- the condition has no revoked_at parameter, so a
 // surviving tuple is a live permission nothing will re-evaluate.
-func TestRevokeDeletesEveryGrantRelation(t *testing.T) {
+func TestRevokeDeletesTheGrant(t *testing.T) {
 	change := RevokeDeviceControl(objectID, granteeID, OriginRevokeControl)
 
 	if len(change.Writes) != 0 {
 		t.Errorf("a revocation must write nothing, got %#v", change.Writes)
 	}
-	if len(change.Deletes) != len(grantRelations) {
-		t.Errorf("want all %d grant relations deleted, got %d", len(grantRelations), len(change.Deletes))
+	if len(change.Deletes) != 1 || change.Deletes[0].Relation != RelControlGrant {
+		t.Errorf("want the control_grant tuple deleted, got %#v", change.Deletes)
 	}
 }
 

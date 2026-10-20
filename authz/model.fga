@@ -161,17 +161,10 @@ type device
     # Friends-only delegation is a WRITE-time precondition, not modelled here: there is nothing
     # to re-evaluate at check time. Consequence: unfriending must delete these tuples, or a
     # revoked friend keeps driving the speaker.
-    define play_pause_grant: [user with license_active]
-    define skip_grant: [user with license_active]
-    define seek_grant: [user with license_active]
-    define change_song_grant: [user with license_active]
-    define volume_grant: [user with license_active]
+    # One licence drives the whole player of its event: play / pause, next, seek.
+    define control_grant: [user with license_active]
 
-    define can_play_pause: owner or play_pause_grant
-    define can_skip: owner or skip_grant
-    define can_seek: owner or seek_grant
-    define can_change_song: owner or change_song_grant
-    define can_set_volume: owner or volume_grant
+    define can_control: owner or control_grant
 
     define can_view: owner
     define can_rename: owner

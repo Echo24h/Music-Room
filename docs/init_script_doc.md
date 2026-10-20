@@ -54,10 +54,10 @@ that and the songs keep no preview.
 | Playback states | 40 |
 | Devices | 70 |
 | Control grants | 11 |
-| Sessions | 200 |
-| Sign-in attempts | 280 |
-| One-time codes | 71 |
-| Audit log lines | 3641 |
+| Sessions | 202 |
+| Sign-in attempts | 281 |
+| One-time codes | 72 |
+| Audit log lines | 3646 |
 
 ## Personas
 
@@ -396,26 +396,26 @@ Event invitations: 96 accepted, 5 declined, 2 expired, 8 pending, 2 revoked. The
 
 70 devices (26 android, 12 desktop, 17 ios, 15 web). Alex's: Alex's iPhone 15 Pro, Living Room Soundbar, MacBook Air, Old Pixel 6 (inactive).
 
-| Device | Owner | Granted to | Scope | Actions | State | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| Living Room Soundbar | Alex Martin | Sarah Chen | event: Summer Festival 2026 — 3 Days | play/pause, skip, seek, change song | active | Scoped to Summer Festival: Sarah drives it now |
-| Alex's iPhone 15 Pro | Alex Martin | Liam O'Connor | event: Summer Festival 2026 — 3 Days | play/pause, skip, seek, change song, volume | expires in 7 days | All five actions, expires in 7 days |
-| MacBook Air | Alex Martin | Emma Rossi | event: Summer Festival 2026 — 3 Days | play/pause, skip | expired | Expired 10 days ago |
-| Living Room Soundbar | Alex Martin | Gabrielle Moreau | event: Summer Festival 2026 — 3 Days | play/pause, skip, volume | revoked | Revoked 20 days ago |
-| Sarah's Pixel 8 | Sarah Chen | Alex Martin | event: Rooftop Sessions #13 — Live | play/pause, skip, seek, change song, volume | active | Sarah lets Alex drive her phone at Rooftop Sessions, everything allowed |
-| Studio PC | Sarah Chen | Alex Martin | event: Rooftop Sessions #13 — Live | play/pause, skip, volume | active | Scoped to Rooftop Sessions #13 |
-| Liam's iPhone 13 | Liam O'Connor | Alex Martin | event: Campfire Night | play/pause, skip | active | Scoped to Campfire Night |
-| Emma's iPad | Emma Rossi | Alex Martin | event: Piano Recital Afterparty | play/pause, skip | revoked | Revoked by Emma |
-| 42 iMac e1r2p3 | ytanaka | Alex Martin | event: 42 Game Jam Radio | play/pause, skip, seek | expires in 2 days | Expires in 2 days |
-| Chrome on Linux | Sarah Chen | Liam O'Connor | event: Rooftop Sessions #13 — Live | play/pause, skip | active |  |
-| Galaxy S24 | Emma Rossi | Sarah Chen | event: Piano Recital Afterparty | play/pause, skip, seek | expires in 30 days |  |
+| Device | Owner | Granted to | Scope | State | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Living Room Soundbar | Alex Martin | Sarah Chen | event: Summer Festival 2026 — 3 Days | active | Scoped to Summer Festival: Sarah drives it now |
+| Alex's iPhone 15 Pro | Alex Martin | Liam O'Connor | event: Summer Festival 2026 — 3 Days | expires in 7 days | Expires in 7 days |
+| MacBook Air | Alex Martin | Emma Rossi | event: Summer Festival 2026 — 3 Days | expired | Expired 10 days ago |
+| Living Room Soundbar | Alex Martin | Gabrielle Moreau | event: Summer Festival 2026 — 3 Days | revoked | Revoked 20 days ago |
+| Sarah's Pixel 8 | Sarah Chen | Alex Martin | event: Rooftop Sessions #13 — Live | active | Sarah lets Alex drive her phone at Rooftop Sessions |
+| Studio PC | Sarah Chen | Alex Martin | event: Rooftop Sessions #13 — Live | active | Scoped to Rooftop Sessions #13 |
+| Liam's iPhone 13 | Liam O'Connor | Alex Martin | event: Campfire Night | active | Scoped to Campfire Night |
+| Emma's iPad | Emma Rossi | Alex Martin | event: Piano Recital Afterparty | revoked | Revoked by Emma |
+| 42 iMac e1r2p3 | ytanaka | Alex Martin | event: 42 Game Jam Radio | expires in 2 days | Expires in 2 days |
+| Chrome on Linux | Sarah Chen | Liam O'Connor | event: Rooftop Sessions #13 — Live | active |  |
+| Galaxy S24 | Emma Rossi | Sarah Chen | event: Piano Recital Afterparty | expires in 30 days |  |
 
 ## Sessions, sign-ins, codes and the audit log
 
-- 200 sessions; revoked ones by reason: 8 admin, 10 logout, 10 password_change, 13 suspected_theft, 7 user_revoked. Their tokens are random and unknown, except Alex's dev session above.
-- 280 sign-in attempts; failures by reason: 50 bad_password, 3 inactive, 3 no_password, 26 unknown_email. All failures are over an hour old, so nobody starts locked out.
-- 71 one-time codes: 63 email_verification, 8 password_reset. Only the unverified account's is still usable (`424242`).
-- 3641 audit log lines over the last 90 days: 84 auth.login, 4 auth.logout, 31 device.register, 39 event.create, 633 event.song.suggest, 1438 event.vote.cast, 685 playlist.add_song, 17 playlist.create, 146 playlist.move_song, 58 playlist.remove_song, 6 social.block, 214 social.friend_request.accepted, 6 social.friend_request.cancelled, 9 social.friend_request.declined, 271 social.friend_request.send.
+- 202 sessions; revoked ones by reason: 8 admin, 12 logout, 11 password_change, 8 suspected_theft, 6 user_revoked. Their tokens are random and unknown, except Alex's dev session above.
+- 281 sign-in attempts; failures by reason: 50 bad_password, 3 inactive, 3 no_password, 26 unknown_email. All failures are over an hour old, so nobody starts locked out.
+- 72 one-time codes: 64 email_verification, 8 password_reset. Only the unverified account's is still usable (`424242`).
+- 3646 audit log lines over the last 90 days: 87 auth.login, 6 auth.logout, 31 device.register, 39 event.create, 633 event.song.suggest, 1438 event.vote.cast, 685 playlist.add_song, 17 playlist.create, 146 playlist.move_song, 58 playlist.remove_song, 6 social.block, 214 social.friend_request.accepted, 6 social.friend_request.cancelled, 9 social.friend_request.declined, 271 social.friend_request.send.
 
 ## Known limits
 

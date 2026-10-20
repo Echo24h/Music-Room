@@ -72,13 +72,7 @@ func (r *Repository) RegisterDevice(ctx context.Context, params sqlc.UpsertDevic
 		})
 }
 
-// Grant inserts the licence and writes one conditioned tuple per permitted
-// action.
-//
-// The grant is built from the RETURNED row, never from the request. The five
-// boolean columns have non-uniform defaults (play_pause and skip default TRUE,
-// the rest FALSE) and GrantDeviceControl does not set them, so the request simply
-// does not know what was granted -- only the row does.
+// Grant inserts the licence and writes its conditioned tuple.
 //
 // The event scope is resolved to the event's PUBLIC id, because the condition
 // compares grant_event_id against the request_event_id a client will supply at
@@ -110,13 +104,7 @@ func grantChange(ctx context.Context, queries *sqlc.Queries, license sqlc.Device
 	if err != nil {
 		return authz.Change{}, err
 	}
-	grant := authz.ControlGrant{
-		PlayPause:  license.CanPlayPause,
-		Skip:       license.CanSkip,
-		Seek:       license.CanSeek,
-		ChangeSong: license.CanChangeSong,
-		SetVolume:  license.CanSetVolume,
-	}
+	var grant authz.ControlGrant
 	if license.ExpiresAt.Valid {
 		grant.ExpiresAt = license.ExpiresAt.Time
 	}
@@ -130,12 +118,7 @@ func grantChange(ctx context.Context, queries *sqlc.Queries, license sqlc.Device
 	return authz.GrantDeviceControl(device.PublicID.String(), granteePublicID.String(), grant), nil
 }
 
-// Revoke stamps revoked_at and deletes all five grant tuples.
-//
-// All five, not the ones the licence granted. The row is already revoked by the
-// time the tuples are named, so reading which actions it permitted would be
-// reading a row that no longer means anything -- and naming a tuple that was
-// never written costs nothing.
+// Revoke stamps revoked_at and deletes the grant tuple.
 func (r *Repository) Revoke(ctx context.Context, params sqlc.RevokeDeviceControlParams) (sqlc.DeviceControlLicense, error) {
 	return outbox.InTx(ctx, r.outbox, r.db,
 		func(ctx context.Context, tx pgx.Tx) (sqlc.DeviceControlLicense, []authz.Change, error) {
@@ -153,7 +136,7 @@ func (r *Repository) Revoke(ctx context.Context, params sqlc.RevokeDeviceControl
 		})
 }
 
-// revokeChange deletes [license]'s tuples: all five, as Revoke explains.
+// revokeChange deletes [license]'s tuple.
 func revokeChange(ctx context.Context, queries *sqlc.Queries, license sqlc.DeviceControlLicense) (authz.Change, error) {
 	device, err := queries.GetDeviceByID(ctx, license.DeviceID)
 	if err != nil {
@@ -173,8 +156,8 @@ func revokeChange(ctx context.Context, queries *sqlc.Queries, license sqlc.Devic
 // again on deviceID, unless the friend already controls deviceID for this
 // event. One transaction, so the speaker and its licences never disagree.
 //
-// Revoking deletes all five of the friend's tuples on the old device, as
-// RevokeDeviceControl does: those of their licences there for other events
+// Revoking deletes the friend's tuple on the old device, as
+// RevokeDeviceControl does: the one of their licences there for other events
 // too. They decide nothing, canControlPlayback reads the licence in SQL.
 func (r *Repository) SetEventSpeaker(ctx context.Context, eventID, deviceID, hostID int64) error {
 	_, err := outbox.InTx(ctx, r.outbox, r.db,

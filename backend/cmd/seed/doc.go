@@ -271,21 +271,12 @@ func renderDoc(w *World) string {
 		}
 	}
 	p("%s.\n\n", strings.Join(alexDevices, ", "))
-	p("| Device | Owner | Granted to | Scope | Actions | State | Notes |\n| --- | --- | --- | --- | --- | --- | --- |\n")
+	p("| Device | Owner | Granted to | Scope | State | Notes |\n| --- | --- | --- | --- | --- | --- |\n")
 	for _, g := range w.Grants {
 		d := w.Devices[g.Device]
 		scope := "standing"
 		if g.Event >= 0 {
 			scope = "event: " + esc(w.Events[g.Event].Name)
-		}
-		var actions []string
-		for _, a := range []struct {
-			on   bool
-			name string
-		}{{g.PlayPause, "play/pause"}, {g.Skip, "skip"}, {g.Seek, "seek"}, {g.ChangeSong, "change song"}, {g.SetVolume, "volume"}} {
-			if a.on {
-				actions = append(actions, a.name)
-			}
 		}
 		state := "active"
 		switch {
@@ -296,8 +287,8 @@ func renderDoc(w *World) string {
 		case g.ExpiresAt != nil:
 			state = "expires in " + span(g.ExpiresAt.Sub(w.Now))
 		}
-		p("| %s | %s | %s | %s | %s | %s | %s |\n", esc(d.Name), esc(w.Users[d.Owner].DisplayName),
-			esc(w.Users[g.Grantee].DisplayName), scope, strings.Join(actions, ", "), state, esc(g.Note))
+		p("| %s | %s | %s | %s | %s | %s |\n", esc(d.Name), esc(w.Users[d.Owner].DisplayName),
+			esc(w.Users[g.Grantee].DisplayName), scope, state, esc(g.Note))
 	}
 	p("\n")
 

@@ -680,11 +680,6 @@ erDiagram
         bigint grantee_user_id FK "the friend receiving control"
         bigint granted_by_id FK "device owner at grant time"
         bigint event_id FK "nullable: null = always, set = during this event"
-        boolean can_play_pause "default true"
-        boolean can_skip "default true"
-        boolean can_seek "default false"
-        boolean can_change_song "default false"
-        boolean can_set_volume "default false"
         timestamptz expires_at "nullable"
         timestamptz revoked_at "nullable"
         timestamptz created_at
@@ -696,7 +691,7 @@ erDiagram
 - The license hangs off `devices`, not off `users` — that is the subject's requirement ("specific for each device attached to the user's account"). Granting a friend control of the living-room tablet says nothing about the phone.
 - Unlike invitations, delegation *is* friends-only: the subject says "give the music control to different **friends**". The service layer requires a `friendships` row between `granted_by_id` and `grantee_user_id`.
 - `event_id` nullable gives both delegation shapes for free: a standing grant to a friend, or "you can drive my speaker for tonight's party only".
-- Capability booleans rather than a role enum. Delegation is genuinely a set of independent permissions ("skip but don't change the song"), and booleans keep `sqlc` output readable. If the set grows past ~6, switch to a `TEXT[]` or a bitmask.
+- One licence, no per-action columns: a delegate drives the whole player of the event (play / pause, next, seek). The per-action booleans were dropped in `00023`.
 - Partial unique index `(device_id, grantee_user_id, COALESCE(event_id, 0)) WHERE revoked_at IS NULL` so there is at most one live grant per (device, friend, scope).
 - Revocation is `revoked_at`, not a delete — who could control what, and when, is exactly the kind of thing you need after an incident.
 - `devices.platform` / `model` / `app_version` also satisfy the V.6 logging requirement; `activity_logs` references the device instead of duplicating those three strings on every row.

@@ -324,14 +324,13 @@ type Device struct {
 }
 
 type Grant struct {
-	Device                                       int
-	Grantee                                      int
-	Event                                        int // the event it is for: there is no grant for every event
-	PlayPause, Skip, Seek, ChangeSong, SetVolume bool
-	ExpiresAt                                    *time.Time
-	RevokedAt                                    *time.Time
-	CreatedAt                                    time.Time
-	Note                                         string
+	Device    int
+	Grantee   int
+	Event     int // the event it is for: there is no grant for every event
+	ExpiresAt *time.Time
+	RevokedAt *time.Time
+	CreatedAt time.Time
+	Note      string
 }
 
 // --- auth and audit ---------------------------------------------------------
