@@ -174,8 +174,8 @@ service EventService {
   }
   // Pauses, resumes or seeks the current song.
   //
-  // The music's pause, not the event's: the event stays `live` (an event has
-  // no paused status). Same callers as PlayNextInEventQueue. The event must
+  // The music's pause: the event stays `live`. Same callers as
+  // PlayNextInEventQueue. The event must
   // be `live`: this never starts an event or a song, so a `scheduled` one is
   // FailedPrecondition. To start it, call PlayNextInEventQueue
   // (POST /v1/events/{event_public_id}/playback/next).

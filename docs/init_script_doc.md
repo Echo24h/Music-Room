@@ -91,7 +91,7 @@ Sign in as these to see each part of the app. Password: `musicroom42`.
 - **User pages** (`/users/<id>`): Noah (wants to be your friend, shares more with friends), Ghost Mode (nothing shared),
   Mallory Quinn (has blocked Alex: not available), Sarah (friends, everything public), the long-name account.
 - **Events** (`/events`): every pill filled. Open *Friday Warm-up — Live* (playing, Alex voted for 4),
-  *Late Night Session* (paused), *Open Mic Warm-up* (live but idle), *42 Paris Hackathon Radio* (votes refused),
+  *Late Night Session* (live, its music paused), *Open Mic Warm-up* (live but idle), *42 Paris Hackathon Radio* (votes refused),
   *Rooftop Sessions #12* (the big recap), *New Year's Eve 2027* (45 guests).
 - **Playlists**: the tab is stubbed until `ListLibraryPlaylists` exists (`docs/todo.md` §2). Open them by id:
   `/playlists/<id>` below. *Duplicates Welcome* has the same song three times; *42 Coding Lo-fi* is read-only.

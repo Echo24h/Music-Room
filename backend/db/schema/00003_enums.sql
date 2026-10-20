@@ -18,6 +18,7 @@ CREATE TYPE vote_license           AS ENUM ('everyone', 'invited_only', 'locatio
 CREATE TYPE member_role            AS ENUM ('owner', 'admin', 'editor', 'viewer');
 CREATE TYPE invitation_status      AS ENUM ('pending', 'accepted', 'declined', 'revoked', 'expired');
 CREATE TYPE friend_request_status  AS ENUM ('pending', 'accepted', 'declined', 'cancelled');
+-- 'paused' is gone since 00022: pausing is the music's (event_playback_states).
 CREATE TYPE event_status           AS ENUM ('scheduled', 'live', 'paused', 'ended');
 CREATE TYPE queue_entry_status     AS ENUM ('queued', 'playing', 'played', 'skipped');
 CREATE TYPE device_platform        AS ENUM ('ios', 'android', 'web', 'desktop');

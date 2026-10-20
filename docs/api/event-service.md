@@ -93,7 +93,7 @@ La "station de radio" : ce qui joue actuellement.
 | --- | --- | --- |
 | `event_id` | `string` *(int64)* | |
 | `current_queue_entry_id` | `string` *(int64)* | `"0"` = rien ne joue actuellement. |
-| `is_paused` | `bool` | **Dérivé**, pas un miroir brut de `event_playback_states.is_paused` : vrai aussi dès que l'événement n'est pas `live` (`scheduled`/`paused`/`ended`) — voir [§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée). |
+| `is_paused` | `bool` | **Dérivé**, pas un miroir brut de `event_playback_states.is_paused` : vrai aussi dès que l'événement n'est pas `live` (`scheduled` ou `ended`) — voir [§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée). |
 | `position_ms` | `int32` | Position de lecture **au moment de `updated_at`**, pas en temps réel — voir [§Radio](#radio-qui-joue-en-ce-moment). |
 | `controller_user_id` | `string` *(int64)* | `"0"` = personne n'a encore pris le contrôle. |
 | `started_at` | `string` *(int64)* | |
@@ -515,8 +515,8 @@ Aucune autre requête ne le fait (testé :
 
 ## `SetEventPlayback`
 
-Pause, reprend ou déplace la lecture du morceau courant. C'est la seule
-pause : l'événement lui-même ne se met plus en pause — voir
+Pause, reprend ou déplace la lecture du morceau courant : la pause est
+celle de la musique, l'événement reste `live` — voir
 [§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée).
 
 **Request** (`SetEventPlaybackRequest`)
@@ -555,8 +555,7 @@ requête SQL (`db/query/events.sql`) est son propre compare-and-swap sur les
 statuts source légaux.
 
 Légal depuis tout statut sauf `ended` : l'app a « End event », pas « Delete »,
-donc un événement jamais démarré se termine aussi. Il n'y a pas de statut
-« en pause » : la pause est celle de la musique (`SetEventPlayback`).
+donc un événement jamais démarré se termine aussi.
 
 `EndEvent` ne touche **jamais** `event_playback_states` : voir
 [§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée).
@@ -667,7 +666,7 @@ Ce qu'un client voit en pause vient de deux endroits, volontairement
 | | Granularité | Ce qu'elle change |
 | --- | --- | --- |
 | `SetEventPlayback` | Le **morceau** courant | `event_playback_states.is_paused`/`position_ms` — pause/reprise/seek, comme le bouton pause d'un lecteur. |
-| Le statut de l'événement | La **session** | `events.status` : `scheduled` (pas encore commencé), `live` ou `ended`. Il n'a pas de valeur « en pause » (00022). |
+| Le statut de l'événement | La **session** | `events.status` : `scheduled` (pas encore commencé), `live` ou `ended`. |
 
 Le champ `is_paused` que **la réponse** de `GetEventPlayback`/
 `SetEventPlayback`/`PlayNextInEventQueue` affiche est **dérivé à la

@@ -96,8 +96,8 @@ WHERE id = sqlc.arg('id')
 -- (host or admin) says WHO; the status in the WHERE clause doubles as a
 -- compare-and-swap, so two transitions racing each other can't both land: the
 -- second UPDATE affects zero rows once the first has committed, surfaced by
--- the caller as FailedPrecondition, never silently overwritten. There is no
--- `paused` status (00022): pausing is the music's, SetEventPlayback.
+-- the caller as FailedPrecondition, never silently overwritten. Pausing is the
+-- music's (SetEventPlayback): the event stays live.
 --
 -- End is legal from any status but ended: one whose event never started ends
 -- it too (the app has End event, not Delete).

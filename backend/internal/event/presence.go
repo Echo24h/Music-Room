@@ -81,9 +81,10 @@ func (p *presence) keepOnly(playing map[int64]bool) {
 	}
 }
 
-// PauseAbsentSpeakers met en pause chaque événement qui joue alors que son
-// hôte n'a plus la page ouverte depuis speakerGrace. Après un redémarrage, la
-// mémoire est vide : un hôte qui ne revient pas est mis en pause pareil.
+// PauseAbsentSpeakers met en pause la musique de chaque événement qui joue
+// alors que son hôte n'a plus la page ouverte depuis speakerGrace. Après un
+// redémarrage, la mémoire est vide : la musique d'un hôte qui ne revient pas
+// est mise en pause pareil.
 // Renvoie combien l'ont été.
 func (s *Service) PauseAbsentSpeakers(ctx context.Context) (int, error) {
 	queries := db.New(s.pool)

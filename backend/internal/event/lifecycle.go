@@ -6,7 +6,6 @@
 // its own compare-and-swap on the legal source state(s), so a rejected
 // transition surfaces as FailedPrecondition -- the request was well-formed
 // and allowed, the event just is not in a state where it makes sense.
-// There is no `paused` status (00022).
 package event
 
 import (

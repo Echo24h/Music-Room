@@ -364,7 +364,7 @@ friend can drive the speaker.
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
 | `event#can_change_settings` | `event_members.role` | A change to `vote_license` rewrites the license flag tuples — **delete the other two**, since exactly one must exist. A change to `location_time` requires the venue/window columns to be present (the `CHECK` in §10.3). |
-| `event#can_change_status` | `event_members.role` | Legal transitions only: `scheduled → live → ended`, and `ended` is terminal. The host's first play makes an event live; EndEvent ends it. There is no paused status: pausing is the music's (`SetEventPlayback`). State machines are not relationships. |
+| `event#can_change_status` | `event_members.role` | Legal transitions only: `scheduled → live → ended`, and `ended` is terminal. The host's first play makes an event live; EndEvent ends it. Pausing is the music's (`SetEventPlayback`): the event stays live. State machines are not relationships. |
 | `event#can_invite` + `user#can_receive_invitation` | `event_members.role`, `user_blocks` | Two checks, two objects. Invitees need not be friends. |
 | `event#can_manage_members` | `event_members.role` | Cannot demote or remove the host. |
 | `event#can_delete`, `#can_transfer_ownership` | `events.host_id` | — |

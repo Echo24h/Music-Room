@@ -20,8 +20,8 @@ message MusicEventDTO {
   string vote_license = 8; // everyone | invited_only | location_time
   // scheduled | live | ended. scheduled -> live on the host's first play
   // (PlayNextInEventQueue), even before starts_at; -> ended by EndEvent, or
-  // by the server once past ends_at with the music stopped. No paused
-  // status: pausing is the music's (EventPlaybackDTO.is_paused).
+  // by the server once past ends_at with the music stopped. Pausing is the
+  // music's (EventPlaybackDTO.is_paused): the event stays live.
   string status = 9;
   int64 revision = 10; // bumped on every change to the event.
   int64 created_at = 11; // unix seconds.
