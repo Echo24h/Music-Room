@@ -343,7 +343,7 @@ tools:
 	@echo "Done. If 'make doctor' still reports them missing, add to ~/.bashrc:"
 	@echo '  export PATH="$$PATH:$$(go env GOPATH)/bin:$$HOME/.pub-cache/bin"'
 
-## Check that every tool the install guide (INSTALLATION.md) needs is reachable.
+## Check that every tool the install (README.md) needs is reachable.
 doctor:
 	@ok=1; \
 	check() { if command -v "$$1" >/dev/null 2>&1; then printf '  ok       %s\n' "$$1"; \
@@ -363,7 +363,7 @@ doctor:
 	check avdmanager "Android Studio > SDK Manager > Android SDK Command-line Tools"; \
 	if [ -w /dev/kvm ]; then echo "  ok       /dev/kvm (emulator acceleration)"; \
 		else echo "  WARN     /dev/kvm not writable: the emulator will be very slow (sudo usermod -aG kvm \$$USER), or use make frontend-linux"; fi; \
-	[ $$ok = 1 ] && echo "All good." || { echo "Some tools are missing, see INSTALLATION.md."; exit 1; }
+	[ $$ok = 1 ] && echo "All good." || { echo "Some tools are missing, see README.md."; exit 1; }
 
 ## Regenerate everything `make generate` does, in containers: the Go protobuf
 ## stubs, the served OpenAPI spec and db/sqlc (golang image, buf.gen.backend.yaml,
@@ -495,7 +495,7 @@ api-test: api-test-up api-test-deps
 	$(API_TESTS_VENV)/bin/pytest $(API_TESTS_DIR) -v
 
 # ==============================================================================
-# Evaluation -- Docker only (INSTALLATION.md, "Évaluation")
+# Evaluation -- Docker only (README.md, "Installation")
 # ==============================================================================
 # The evaluation machines have Docker and nothing else: no Go, Flutter, Android
 # SDK or Python. Everything below runs in containers, from a fresh clone.
