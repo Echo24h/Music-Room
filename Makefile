@@ -127,6 +127,8 @@ help:
 	@echo "  apk                   Android APK for a real phone -> dist/music-room.apk"
 	@echo "                        (APK_BACKEND_HOST=<this machine's LAN IP>, guessed by default)"
 	@echo "  docker-api-test       Python API suite in a container (PYTEST_ARGS=... to narrow)"
+	@echo "  docker-app-test       Flutter app tests in a container (APP_TEST_ARGS=... to narrow)"
+	@echo "  docker-app-test-live  The app's test/live, in a container, against the stack"
 	@echo "  docker-generate       All generated code (Go, sqlc, Dart, OpenAPI client) via Docker"
 	@echo "  eval-images-save/load Carry every image in dist/images.tar for an offline machine"
 	@echo ""
@@ -659,6 +661,20 @@ docker-api-test: api-test-up
 		-e GRPC_ADDR=backend:50051 \
 		-e PYTHONDONTWRITEBYTECODE=1 \
 		$(TESTS_IMAGE) pytest -p no:cacheprovider $(PYTEST_ARGS)
+
+## The app's tests, in a container (frontend/Dockerfile, target app-test): no
+## Flutter on the host. APP_TEST_ARGS narrows it, e.g. APP_TEST_ARGS=test/events.
+## The -live one runs test/live against the stack, on the compose network.
+APP_TEST_ARGS  ?=
+APP_TEST_IMAGE := music-room-app-test
+app-test-image:
+	docker build -f frontend/Dockerfile --target app-test -t $(APP_TEST_IMAGE) .
+docker-app-test: app-test-image
+	docker run --rm $(APP_TEST_IMAGE) flutter test $(APP_TEST_ARGS)
+docker-app-test-live: app-test-image api-test-up
+	$(MAKE) wait-backend
+	docker run --rm --network music-room_default $(APP_TEST_IMAGE) \
+		flutter test test/live --dart-define=LIVE_GRPC_HOST=backend
 
 ## Every image eval day needs, in one tarball, for a slow or offline network:
 ## `make eval-images-save` beforehand (after `make all`), carry

@@ -12,6 +12,8 @@
 # Targets (`docker build --target <t> --output <dir>`):
 #   gen      lib/gen/ alone: the Dart stubs, the merged spec and the OpenAPI
 #            client, what `make generate` puts there on a host with the tools
+#   app-test the app's sources and Flutter, to run its tests in
+#            (`make docker-app-test`)
 #   apk-out  music-room.apk alone, release mode, arm64 (real phones) + x86_64
 #            (emulators), `make apk`, BACKEND_HOST = the machine's LAN address
 #   phone    the Linux build of the app on a virtual screen, in a browser
@@ -90,6 +92,18 @@ RUN write_api_barrel.sh /work/gen
 
 FROM scratch AS gen
 COPY --from=openapi /work/gen/ /
+
+# --- The app's tests -------------------------------------------------------------
+# `make docker-app-test` runs `flutter test` in it, `make docker-app-test-live`
+# runs test/live against the stack, on the compose network.
+FROM flutter-linux AS app-test
+WORKDIR /src/frontend/app
+COPY frontend/app/pubspec.yaml frontend/app/pubspec.lock ./
+COPY frontend/app/third_party ./third_party
+RUN flutter pub get
+COPY frontend/app ./
+COPY --from=gen / lib/gen/
+CMD ["flutter", "test"]
 
 # --- The APK -------------------------------------------------------------------
 FROM ${FLUTTER_IMAGE} AS apk

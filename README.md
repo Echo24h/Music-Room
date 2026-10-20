@@ -69,10 +69,14 @@ ont ce mot de passe ; la liste est dans
 ## 🧪 Tests
 
 ```bash
-make docker-api-test     # suite Python de l'API, dans un conteneur
-make docker-backend-test # tests unitaires Go
-make loadtest            # test de charge (docs/load-testing.md)
+make docker-api-test      # suite Python de l'API
+make docker-backend-test  # tests unitaires Go
+make docker-app-test      # tests de l'app Flutter (unitaires et widgets)
+make docker-app-test-live # tests de l'app contre le backend lancé
+make loadtest             # test de charge (docs/load-testing.md)
 ```
+
+Tout tourne dans des conteneurs : seul Docker est nécessaire.
 
 ## 📚 Documentation
 
