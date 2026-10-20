@@ -3,12 +3,6 @@
 Gap list against the subject (`en.subject.pdf`), checked against the code. Done items are
 removed (see git history).
 
-## 4. Control Delegation — the event player
-
-Optional, not needed by the subject:
-
-- [ ] **`action` enum on `SetEventPlaybackRequest`** (D4); `position_ms` read only for `SEEK`.
-
 ## 6. Securing
 
 - [ ] **Brute force**: per-IP backoff and a coarse rate limit on the HTTP gateway (per-account
