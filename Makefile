@@ -673,8 +673,9 @@ docker-app-test: app-test-image
 	docker run --rm $(APP_TEST_IMAGE) flutter test $(APP_TEST_ARGS)
 docker-app-test-live: app-test-image api-test-up
 	$(MAKE) wait-backend
-	docker run --rm --network music-room_default $(APP_TEST_IMAGE) \
-		flutter test test/live --dart-define=LIVE_GRPC_HOST=backend
+	docker run --rm --network music-room_default \
+		-v /var/run/docker.sock:/var/run/docker.sock $(APP_TEST_IMAGE) \
+		flutter test test/live --dart-define=LIVE_GRPC_HOST=backend --dart-define=BACKEND_HOST=backend
 
 ## Every image eval day needs, in one tarball, for a slow or offline network:
 ## `make eval-images-save` beforehand (after `make all`), carry

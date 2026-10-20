@@ -103,6 +103,9 @@ COPY frontend/app/third_party ./third_party
 RUN flutter pub get
 COPY frontend/app ./
 COPY --from=gen / lib/gen/
+# test/live reads the mailed codes with `docker logs music-room-backend`: the
+# CLI here, the host's daemon through its socket (docker-app-test-live).
+COPY --from=docker:27.5.1-cli /usr/local/bin/docker /usr/local/bin/docker
 CMD ["flutter", "test"]
 
 # --- The APK -------------------------------------------------------------------
