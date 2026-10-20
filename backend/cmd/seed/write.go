@@ -497,9 +497,13 @@ func insertAll(ctx context.Context, tx pgx.Tx, w *World, sizes map[string][3]int
 		if pb.Current != nil {
 			current = id.entries[pb.Current.Idx]
 		}
-		in.add("event_playback_states", "event_id, current_entry_id, controller_user_id, controller_device_id, is_paused, position_ms, started_at, created_at, updated_at",
+		var speaker any
+		if pb.Speaker != nil {
+			speaker = id.devices[*pb.Speaker]
+		}
+		in.add("event_playback_states", "event_id, current_entry_id, controller_user_id, controller_device_id, speaker_device_id, is_paused, position_ms, started_at, created_at, updated_at",
 			id.events[e.Idx], current, ref(id.users, pb.ControllerUser), ref(id.devices, pb.ControllerDevice),
-			pb.Paused, pb.PositionMs, at(pb.StartedAt), e.CreatedAt, pb.UpdatedAt)
+			speaker, pb.Paused, pb.PositionMs, at(pb.StartedAt), e.CreatedAt, pb.UpdatedAt)
 	}
 
 	// --- delegation ----------------------------------------------------------

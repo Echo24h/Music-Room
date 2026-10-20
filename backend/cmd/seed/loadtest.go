@@ -251,6 +251,9 @@ func BuildLoad(now time.Time, cfg LoadConfig, demo *World) (*World, *LoadFixture
 		}
 		w.Devices = append(w.Devices, d)
 		e := liveEvent(owner, fmt.Sprintf("Load Circle %04d", gi+1), g)
+		// The owner's device plays it, as after their first play: the
+		// delegates' licences are checked against it.
+		e.Playback.Speaker = &d.Idx
 		circle := LoadCircle{Owner: owner, Device: d.PublicID, Event: e.PublicID, Spare: -1}
 		for i, u := range g[1:] {
 			w.Friendships = append(w.Friendships, &Friendship{A: owner, B: u, Since: w.ago(day)})

@@ -297,10 +297,13 @@ type Playback struct {
 	Current          *QueueEntry
 	ControllerUser   int // -1 for none
 	ControllerDevice int // -1 for none
-	Paused           bool
-	PositionMs       int
-	StartedAt        *time.Time
-	UpdatedAt        time.Time
+	// The device that plays the sound, which a delegate's licence is checked
+	// against (speaker_device_id); nil for none yet: the host's first play sets it.
+	Speaker    *int
+	Paused     bool
+	PositionMs int
+	StartedAt  *time.Time
+	UpdatedAt  time.Time
 }
 
 // --- delegation -------------------------------------------------------------
