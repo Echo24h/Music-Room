@@ -76,6 +76,9 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		authorized, err := i.authorize(ctx, info.FullMethod, req)
 		identity, ok := authn.FromContext(authorized)
+		if err == nil && ok {
+			err = throttle(info.FullMethod, identity.UserID)
+		}
 		if err != nil {
 			i.logActivity(authorized, info.FullMethod, req, identity, ok, err)
 			return nil, err

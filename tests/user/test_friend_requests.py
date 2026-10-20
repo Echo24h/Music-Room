@@ -151,3 +151,19 @@ def test_list_friend_requests_incoming_vs_outgoing(send_friend_request, list_fri
     status, body = list_friend_requests(bob, direction="incoming")
     assert status == 200
     assert len(body["requests"]) == 1
+
+
+def test_too_many_friend_requests_in_a_row_are_refused(send_friend_request, make_user):
+    """Limite par utilisateur sur les routes sociales (interceptor/throttle.go) :
+    10 demandes d'affilée, puis une toutes les 6 s. La 11e immédiate est
+    refusée (RESOURCE_EXHAUSTED -> 429), un autre utilisateur n'est pas touché."""
+    spammer = make_user()
+    for _ in range(10):
+        status, body = send_friend_request(spammer, make_user())
+        assert status == 200, body
+
+    status, body = send_friend_request(spammer, make_user())
+    assert status == 429, body
+
+    status, body = send_friend_request(make_user(), make_user())
+    assert status == 200, body

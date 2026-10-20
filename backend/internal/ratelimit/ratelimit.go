@@ -1,9 +1,9 @@
-// Package ratelimit caps how fast one IP address may call the REST gateway.
+// Package ratelimit caps how fast one key -- an IP address, a user -- may
+// call: each key gets a token bucket, refilled at a rate and holding burst.
+// In memory: there is one backend.
 //
-// A coarse guard against one machine flooding the API, not a quota: each
-// address gets a token bucket, refilled at perSecond and holding burst. The
-// app talks native gRPC (:50051), which does not go through here; the REST
-// gateway is for Swagger, scripts and tests. In memory: there is one backend.
+// Middleware puts it in front of the REST gateway, per IP address (cmd/main.go);
+// the gRPC interceptor uses it per user on the social routes.
 package ratelimit
 
 import (
@@ -16,52 +16,54 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// idleAfter is how long an address keeps its bucket without calling. A bucket
+// idleAfter is how long a key keeps its bucket without calling. A bucket
 // left alone that long is full again anyway, so forgetting it changes nothing.
 const idleAfter = 10 * time.Minute
 
 type Limiter struct {
-	perSecond rate.Limit
-	burst     int
+	limit rate.Limit
+	burst int
 
-	mu        sync.Mutex
-	addresses map[string]*address
-	swept     time.Time
-	now       func() time.Time
+	mu    sync.Mutex
+	keys  map[string]*entry
+	swept time.Time
+	now   func() time.Time
 }
 
-type address struct {
+type entry struct {
 	bucket *rate.Limiter
 	seen   time.Time
 }
 
-func New(perSecond, burst int) *Limiter {
+// New refills each key's bucket at limit tokens a second (rate.Every for
+// less than one), up to burst.
+func New(limit rate.Limit, burst int) *Limiter {
 	return &Limiter{
-		perSecond: rate.Limit(perSecond),
-		burst:     burst,
-		addresses: map[string]*address{},
-		now:       time.Now,
+		limit: limit,
+		burst: burst,
+		keys:  map[string]*entry{},
+		now:   time.Now,
 	}
 }
 
-// Allow takes one token from ip's bucket.
-func (l *Limiter) Allow(ip string) bool {
+// Allow takes one token from key's bucket.
+func (l *Limiter) Allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	now := l.now()
 	if now.Sub(l.swept) > idleAfter {
-		for key, a := range l.addresses {
+		for key, a := range l.keys {
 			if now.Sub(a.seen) > idleAfter {
-				delete(l.addresses, key)
+				delete(l.keys, key)
 			}
 		}
 		l.swept = now
 	}
-	a, ok := l.addresses[ip]
+	a, ok := l.keys[key]
 	if !ok {
-		a = &address{bucket: rate.NewLimiter(l.perSecond, l.burst)}
-		l.addresses[ip] = a
+		a = &entry{bucket: rate.NewLimiter(l.limit, l.burst)}
+		l.keys[key] = a
 	}
 	a.seen = now
 	return a.bucket.AllowN(now, 1)

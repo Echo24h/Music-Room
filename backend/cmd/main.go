@@ -12,6 +12,7 @@ import (
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"github.com/joho/godotenv"
 	"github.com/redis/go-redis/v9"
+	"golang.org/x/time/rate"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection" // For debugging with grpcurl
 
@@ -325,7 +326,7 @@ func main() {
 	// 0 turns it off (the load test, whose k6 sends everything from one address).
 	var api http.Handler = gwmux
 	if perSecond := config.Getenv("APP_RATE_LIMIT_RPS", 50); perSecond > 0 {
-		api = ratelimit.New(perSecond, 2*perSecond).Middleware(gwmux)
+		api = ratelimit.New(rate.Limit(perSecond), 2*perSecond).Middleware(gwmux)
 	}
 	topMux.Handle("/", api)
 

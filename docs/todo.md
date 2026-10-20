@@ -5,10 +5,6 @@ removed (see git history).
 
 ## 6. Securing
 
-- [ ] **Social rate limiting**: per-user limit on `SendFriendRequest`, `RemoveFriend`,
-  `BlockUser`, `UnblockUser`, `SearchUsers` (`RESOURCE_EXHAUSTED`), plus a minimum delay per pair
-  after decline / unfriend / block. Unfriend and unblock delete their row: store the time in
-  Redis (TTL) or `activity_logs`.
 - [ ] **Profile redaction through the graph**: one `BatchCheck` over `can_view_*` in `GetUser`
   instead of Go redaction from `*_visibility` columns.
 - [ ] **Threat write-up** (graded): session theft, brute force, enumeration, IDOR, injection,

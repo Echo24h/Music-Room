@@ -41,7 +41,7 @@ func TestIdleAddressesAreForgotten(t *testing.T) {
 	l.Allow("198.51.100.1")
 	now = now.Add(idleAfter + time.Second)
 	l.Allow("198.51.100.2")
-	if _, ok := l.addresses["198.51.100.1"]; ok {
+	if _, ok := l.keys["198.51.100.1"]; ok {
 		t.Error("an idle address kept its bucket")
 	}
 }
