@@ -75,7 +75,7 @@ message PlaylistOpDTO {
   int64 playlist_id = 2; // internal id.
   int64 revision = 3; // the playlist revision this op produced.
   int64 actor_id = 4; // 0 if not recorded.
-  string op_type = 5; // create | rename | add_song | remove_song | move_song | visibility_change | license_change | member_change | ownership_transfer
+  string op_type = 5; // rename | add_song | remove_song | move_song | visibility_change | license_change | ownership_transfer
   string payload = 6; // JSON text; shape depends on op_type.
   int64 created_at = 7; // unix seconds.
 }

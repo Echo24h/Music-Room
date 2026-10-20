@@ -207,11 +207,12 @@ service PlaylistService {
 
   // Replays the playlist's change log after a given revision.
   //
-  // Reconnect replay (docs/todo.md §2): a client that was at since_revision
-  // asks for everything after it and applies it in order -- revisions are
-  // gapless, so receiving N+1..N+k proves nothing was missed. Same
-  // visibility gate as GetPlaylist: the op log is not more exposed than the
-  // playlist itself.
+  // A client that was at since_revision asks for everything after it and
+  // applies it in order: revisions are gapless, so receiving N+1..N+k proves
+  // nothing was missed. The app does not use it: WatchPlaylist sends it the
+  // whole playlist after every change. Covers and members are not journaled.
+  // Same visibility gate as GetPlaylist: the op log is not more exposed than
+  // the playlist itself.
   rpc ListPlaylistOpsSince(ListPlaylistOpsSinceRequest) returns (ListPlaylistOpsSinceResponse) {
     option (google.api.http) = {get: "/v1/playlists/{playlist_public_id}/ops"};
   }
