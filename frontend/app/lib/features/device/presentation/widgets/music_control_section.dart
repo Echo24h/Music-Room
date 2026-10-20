@@ -107,7 +107,7 @@ class _MusicControlSectionState extends State<MusicControlSection> {
         return _Controls(
           // Another speaker: a store of its own.
           key: ValueKey(speaker.publicId),
-          store: EventDelegatesStore(
+          createStore: () => EventDelegatesStore(
             widget.delegation,
             widget.social,
             speaker.publicId,
@@ -135,10 +135,12 @@ class _MusicControlSectionState extends State<MusicControlSection> {
   }
 }
 
-/// The list with its switches, once the speaker is known. Owns [store]:
-/// starts it, and stops it when it goes.
+/// The list with its switches, once the speaker is known. Owns its store:
+/// makes it once, with [createStore], starts it, and stops it when it goes.
+/// Once, not on every build: the page rebuilds on any setting change, and a
+/// store made then would never be started -- the switches would vanish.
 class _Controls extends StatefulWidget {
-  final EventDelegatesStore store;
+  final EventDelegatesStore Function() createStore;
   final Widget hint;
   final List<EventMember> members;
   final String userPublicId;
@@ -146,7 +148,7 @@ class _Controls extends StatefulWidget {
 
   const _Controls({
     super.key,
-    required this.store,
+    required this.createStore,
     required this.hint,
     required this.members,
     required this.userPublicId,
@@ -158,6 +160,8 @@ class _Controls extends StatefulWidget {
 }
 
 class _ControlsState extends State<_Controls> {
+  late final EventDelegatesStore _store = widget.createStore();
+
   /// The friend whose switch is in flight: one at a time.
   String? _busyFor;
 
@@ -167,12 +171,12 @@ class _ControlsState extends State<_Controls> {
   @override
   void initState() {
     super.initState();
-    widget.store.start();
+    _store.start();
   }
 
   @override
   void dispose() {
-    widget.store.stop();
+    _store.stop();
     super.dispose();
   }
 
@@ -185,7 +189,7 @@ class _ControlsState extends State<_Controls> {
       _error = null;
     });
     try {
-      await widget.store.toggle(delegate);
+      await _store.toggle(delegate);
     } on AppError catch (error) {
       if (mounted) setState(() => _error = delegationErrorMessage(error));
     } finally {
@@ -197,7 +201,7 @@ class _ControlsState extends State<_Controls> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ValueListenableBuilder(
-      valueListenable: widget.store.state,
+      valueListenable: _store.state,
       builder: (context, ItemState<List<EventDelegate>> state, _) {
         // Friends only: the server delegates to no one else.
         final byFriend = {for (final d in state.data ?? const <EventDelegate>[]) d.friend.publicId: d};
@@ -209,7 +213,7 @@ class _ControlsState extends State<_Controls> {
               Row(
                 children: [
                   Expanded(child: Text(delegationErrorMessage(error))),
-                  TextButton(onPressed: widget.store.reload, child: const Text('Retry')),
+                  TextButton(onPressed: _store.reload, child: const Text('Retry')),
                 ],
               ),
             if (_error case final error?)

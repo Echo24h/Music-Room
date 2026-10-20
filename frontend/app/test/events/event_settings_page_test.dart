@@ -396,6 +396,19 @@ void main() {
       );
     });
 
+    testWidgets('the switches stay after another setting changes', (tester) async {
+      musicControl(speaker: 2);
+      social.friendList = [u2];
+      await pumpPage(tester, [member('u-1', 'owner'), member('u-2', 'viewer')]);
+      expect(switchOf('Name u-2'), findsOneWidget);
+
+      await tester.tap(find.text('Private'));
+      await tester.pumpAndSettle();
+
+      expect(api.calls, contains('visibility private'));
+      expect(switchOf('Name u-2'), findsOneWidget);
+    });
+
     testWidgets('an invited person sees the people, with no switch', (tester) async {
       musicControl(speaker: 2);
       social.friendList = [const FriendSummary(publicId: 'u-9', displayName: 'Name u-9')];
