@@ -2,7 +2,6 @@ package authz
 
 import (
 	"testing"
-	"time"
 )
 
 // Test ids. Any non-empty string works -- nothing in this package parses them --
@@ -49,13 +48,11 @@ func allConstructors() map[string]Change {
 		"PlaylistMember":     PlaylistMember(objectID, memberID, RoleEditor),
 		"NewEvent": NewEvent(objectID, ownerID, VisibilityPublic, VoteLicenseLocationTime,
 			&VoteWindow{StartMinutes: 960, EndMinutes: 1320, Timezone: "Europe/Paris"}),
-		"EventVoteLicense":    EventVoteLicense(objectID, VoteLicenseEveryone, nil),
-		"EventMember":         EventMember(objectID, memberID, RoleViewer),
-		"NewQueueEntry":       NewQueueEntry(objectID, eventObjID, memberID),
-		"NewDevice":           NewDevice(objectID, ownerID),
-		"GrantDeviceControl":  GrantDeviceControl(objectID, granteeID, ControlGrant{EventPublicID: eventObjID}),
-		"RevokeDeviceControl": RevokeDeviceControl(objectID, granteeID, OriginRevokeControl),
-		"NewImage":            NewImage(objectID, ownerID, AvatarAttachment(), OriginAvatarUpload),
+		"EventVoteLicense": EventVoteLicense(objectID, VoteLicenseEveryone, nil),
+		"EventMember":      EventMember(objectID, memberID, RoleViewer),
+		"NewQueueEntry":    NewQueueEntry(objectID, eventObjID, memberID),
+		"NewDevice":        NewDevice(objectID, ownerID),
+		"NewImage":         NewImage(objectID, ownerID, AvatarAttachment(), OriginAvatarUpload),
 		"DeleteImage": DeleteImage(objectID, ownerID,
 			PlaylistCoverAttachment("playlist-6"), OriginPlaylistCoverClear),
 	}
@@ -231,61 +228,6 @@ func TestVoteWindowValidate(t *testing.T) {
 		if (err != nil) != testCase.wantErr {
 			t.Errorf("%s: Validate() error = %v, wantErr %v", testCase.name, err, testCase.wantErr)
 		}
-	}
-}
-
-// One licence, one tuple: the whole player, under the license_active condition.
-func TestGrantWritesOneConditionedTuple(t *testing.T) {
-	change := GrantDeviceControl(objectID, granteeID, ControlGrant{EventPublicID: eventObjID})
-
-	if len(change.Writes) != 1 || len(change.Deletes) != 0 {
-		t.Fatalf("want one write and no delete, got %#v", change)
-	}
-	tuple := change.Writes[0]
-	if tuple.Relation != RelControlGrant {
-		t.Errorf("relation is %q, want %q", tuple.Relation, RelControlGrant)
-	}
-	if tuple.Condition == nil || tuple.Condition.Name != "license_active" {
-		t.Errorf("the grant must carry the license_active condition, got %#v", tuple.Condition)
-	}
-}
-
-// CEL has no null, so an absent expiry is a date that will not arrive. An empty
-// grant_event_id is meaningful data -- "not scoped to one event" -- not a missing
-// value.
-func TestGrantExpiryAndScopeSentinels(t *testing.T) {
-	standing := GrantDeviceControl(objectID, granteeID, ControlGrant{})
-	context := standing.Writes[0].Condition.Context
-	if context["expires_at"] != neverExpires {
-		t.Errorf("a grant with no expiry must use the sentinel, got %v", context["expires_at"])
-	}
-	if context["grant_event_id"] != "" {
-		t.Errorf("a standing grant must have an empty scope, got %v", context["grant_event_id"])
-	}
-
-	expiry := time.Date(2030, 6, 1, 20, 30, 0, 0, time.UTC)
-	scoped := GrantDeviceControl(objectID, granteeID, ControlGrant{
-		ExpiresAt: expiry, EventPublicID: eventObjID,
-	})
-	context = scoped.Writes[0].Condition.Context
-	if context["expires_at"] != "2030-06-01T20:30:00Z" {
-		t.Errorf("expires_at is %v, want RFC3339 UTC", context["expires_at"])
-	}
-	if context["grant_event_id"] != eventObjID {
-		t.Errorf("grant_event_id is %v, want the event's public id", context["grant_event_id"])
-	}
-}
-
-// Revocation deletes the tuple -- the condition has no revoked_at parameter, so a
-// surviving tuple is a live permission nothing will re-evaluate.
-func TestRevokeDeletesTheGrant(t *testing.T) {
-	change := RevokeDeviceControl(objectID, granteeID, OriginRevokeControl)
-
-	if len(change.Writes) != 0 {
-		t.Errorf("a revocation must write nothing, got %#v", change.Writes)
-	}
-	if len(change.Deletes) != 1 || change.Deletes[0].Relation != RelControlGrant {
-		t.Errorf("want the control_grant tuple deleted, got %#v", change.Deletes)
 	}
 }
 

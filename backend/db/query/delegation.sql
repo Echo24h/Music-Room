@@ -54,29 +54,19 @@ LEFT JOIN events e ON e.id = l.event_id
 WHERE l.device_id = sqlc.arg('device_id') AND l.revoked_at IS NULL
 ORDER BY l.created_at DESC;
 
--- Revokes every live grant between two users, in both directions, and reports
--- what it revoked.
+-- Revokes every live grant between two users, in both directions.
 --
--- For the friendship cascade. Delegation is friends-only at WRITE time and the
--- authorization model has no friendship precondition to re-evaluate, so ending
--- the relationship has to actively take the permission back -- in Postgres AND in
--- the graph. Leaving either one behind means a blocked ex-friend keeps driving the
--- speaker: the row still resolves through ResolveDeviceControlLicense, or the
--- tuple still answers a Check.
---
--- Both directions, because either user may have granted the other. The UPDATE ...
--- FROM is what lets RETURNING hand back public ids instead of the internal ones
--- the tuple layer cannot use.
--- name: RevokeDeviceGrantsBetween :many
-UPDATE device_control_licenses l
+-- For the friendship cascade. Delegation is friends-only at WRITE time and
+-- nothing re-checks the friendship when a licence is used, so ending the
+-- relationship has to take the permission back: otherwise a blocked ex-friend
+-- keeps driving the speaker. Both directions, because either user may have
+-- granted the other.
+-- name: RevokeDeviceGrantsBetween :exec
+UPDATE device_control_licenses
 SET revoked_at = NOW()
-FROM devices d, users g
-WHERE d.id = l.device_id
-  AND g.id = l.grantee_user_id
-  AND l.revoked_at IS NULL
-  AND ((l.granted_by_id = sqlc.arg('user_id')       AND l.grantee_user_id = sqlc.arg('other_user_id'))
-    OR (l.granted_by_id = sqlc.arg('other_user_id') AND l.grantee_user_id = sqlc.arg('user_id')))
-RETURNING d.public_id AS device_public_id, g.public_id AS grantee_public_id;
+WHERE revoked_at IS NULL
+  AND ((granted_by_id = sqlc.arg('user_id')       AND grantee_user_id = sqlc.arg('other_user_id'))
+    OR (granted_by_id = sqlc.arg('other_user_id') AND grantee_user_id = sqlc.arg('user_id')));
 
 -- Resolution for the authorization interceptor. See GetUserIDByPublicID.
 --

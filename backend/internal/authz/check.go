@@ -73,7 +73,7 @@ const (
 // Context carries the CEL condition parameters the *request* supplies, as
 // opposed to those frozen onto the tuple when it was written. The split is
 // listed in docs/authz-sync-guide.md; in practice it is current_time for
-// within_vote_window, plus request_event_id for license_active.
+// within_vote_window.
 type CheckRequest struct {
 	Subject    string
 	Permission Permission
@@ -146,7 +146,7 @@ func (c *Client) ListObjects(ctx context.Context, subject string, permission Per
 // conditional tuple, and so needs current_time in its request context.
 //
 // The set is every (type, permission) whose computation in authz/model.fga
-// reaches `within_vote_window` or `license_active` AND has a call site. Keyed
+// reaches `within_vote_window` AND has a call site. Keyed
 // by type as well, because the same name means different things on different
 // types: event#can_vote reaches the vote window, playlist#can_view reaches
 // nothing.
@@ -156,8 +156,6 @@ func (c *Client) ListObjects(ctx context.Context, subject string, permission Per
 // reads it only makes every key unique and the cache useless. And a
 // permission missing from this set fails closed, not open -- the conditional
 // tuple cannot be evaluated without its parameter, which reads as a denial.
-// The device grant (`license_active`) belongs here the day a Check of
-// device#can_control gets a call site (event/access.go).
 func NeedsRequestTime(objectType ObjectType, permission Permission) bool {
 	return conditionalPermissions[objectType][permission]
 }
@@ -176,10 +174,7 @@ var conditionalPermissions = map[ObjectType]map[Permission]bool{
 //
 // Truncated to the minute, so that every check of the same question within a
 // minute has the same context and can share a cache entry. Exact for
-// within_vote_window, which only reads hours and minutes. For license_active
-// (`current_time < expires_at`) it lets a grant outlive its expiry by up to 59
-// seconds -- accepted: revocation deletes the tuple and is immediate, only
-// natural expiry is this coarse.
+// within_vote_window, which only reads hours and minutes.
 func RequestTime(now time.Time) string {
 	return now.UTC().Truncate(time.Minute).Format(time.RFC3339)
 }

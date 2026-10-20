@@ -62,32 +62,20 @@ func requireVoteResiduals(event db.Event, lat, lon float64) error {
 	return nil
 }
 
-// canControlPlayback implémente V.2.2 Music Control Delegation pour la
-// radio d'un événement : l'hôte peut toujours piloter la lecture ; sinon il
-// faut une licence active pour cet événement sur
-// l'enceinte de l'événement (event_playback_states.speaker_device_id),
-// l'appareil du premier play de l'hôte.
+// canControlPlayback : l'hôte pilote toujours la lecture ; un ami, s'il a une
+// licence active pour cet événement sur l'enceinte (speaker_device_id,
+// l'appareil du premier play de l'hôte). Une licence donne tout le lecteur :
+// pause / reprise, suivant, position.
 //
-// L'enceinte, pas un appareil nommé dans la requête : la licence est propre
-// à un appareil (V.2.2), et l'appareil qui compte est celui qui joue le son.
-// Un délégué n'a pas à savoir lequel c'est, et ne peut pas en choisir un
-// autre. Sans enceinte (l'hôte n'a jamais appuyé sur lecture, ou depuis un
-// appareil non enregistré), seul l'hôte pilote : il n'y a rien à déléguer.
+// L'enceinte, pas un appareil nommé dans la requête : la licence est propre à
+// un appareil (V.2.2), celui qui joue le son, et un délégué ne peut pas en
+// choisir un autre. Sans enceinte, seul l'hôte pilote.
 //
-// PLACEHOLDER -- celle-ci RESTE en SQL, et c'est le seul contrôle d'accès
-// encore décidé ici.
-// La règle est un OU entre deux objets (docs/permissions.md §12) :
-// Check(event#can_control_playback) OU Check(device#can_control), une seule
-// licence pour tous les boutons du lecteur. La table de politique ne sait pas exprimer ça, et la réduire à un seul des deux termes
-// enfermerait dehors soit les délégués, soit la licence. À porter vers deux
-// Check dans ce handler, avec request_event_id dans le contexte de condition :
-// c'est la dernière lecture de permission qui n'interroge pas le graphe
-// (docs/todo.md).
-//
-// Ce que l'appel SQL fait déjà correctement et que le graphe ferait autrement :
-// revoked_at et expires_at sont dans la requête (voir
-// ResolveDeviceControlLicense), là où le graphe les traite par suppression de
-// tuple et par la condition license_active.
+// En SQL, pas dans OpenFGA : une licence est propre à un couple (appareil,
+// événement), et un ami peut en avoir une par événement sur le même appareil,
+// alors qu'un tuple est unique par (ami, appareil). La requête
+// (ResolveDeviceControlLicense) écarte elle-même les licences révoquées ou
+// expirées.
 func (s *Service) canControlPlayback(ctx context.Context, queries *db.Queries, event db.Event, userID int64) (bool, error) {
 	if event.HostID == userID {
 		return true, nil

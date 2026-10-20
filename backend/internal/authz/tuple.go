@@ -93,8 +93,7 @@ const (
 	RelSuggester Relation = "suggester"
 
 	// --- device -------------------------------------------------------------
-	RelDeviceOwner  Relation = "owner"
-	RelControlGrant Relation = "control_grant"
+	RelDeviceOwner Relation = "owner"
 
 	// --- image --------------------------------------------------------------
 	RelImageOwner    Relation = "owner"
@@ -180,8 +179,6 @@ const (
 	OriginQueueSuggest = "queue_suggest"
 
 	OriginDeviceRegister = "device_register"
-	OriginGrantControl   = "grant_control"
-	OriginRevokeControl  = "revoke_control"
 )
 
 // Scope mirrors the visibility_scope Postgres enum. Duplicated rather than

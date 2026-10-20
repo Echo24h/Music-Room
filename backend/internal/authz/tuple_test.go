@@ -64,7 +64,7 @@ func TestRelationConstantsExistInModel(t *testing.T) {
 		RelEventHost, RelEventAdmin, RelEventEditor, RelEventViewer, RelEventPublic,
 		RelOpenVote, RelInvitedVote, RelWindowVote,
 		RelParent, RelSuggester,
-		RelDeviceOwner, RelControlGrant,
+		RelDeviceOwner,
 		RelImageOwner, RelImagePublic, RelPlaylistCover, RelEventCover, RelOriginalImage,
 	} {
 		if !relations[string(relation)] {

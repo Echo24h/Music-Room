@@ -7,9 +7,6 @@ removed (see git history).
 
 Optional, not needed by the subject:
 
-- [ ] **Move `canControlPlayback` to OpenFGA** (still SQL): `Check` `event#can_control_playback`,
-  else the speaker device's `can_control` (one licence, the whole player), with `current_time` +
-  `request_event_id` context.
 - [ ] **`action` enum on `SetEventPlaybackRequest`** (D4); `position_ms` read only for `SEEK`.
 
 ## 6. Securing

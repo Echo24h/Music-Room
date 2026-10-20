@@ -512,17 +512,6 @@ func insertAll(ctx context.Context, tx pgx.Tx, w *World, sizes map[string][3]int
 		in.add("device_control_licenses", "device_id, grantee_user_id, granted_by_id, event_id, expires_at, revoked_at, created_at",
 			id.devices[g.Device], id.users[g.Grantee], id.users[d.Owner], ref(id.events, g.Event),
 			at(g.ExpiresAt), at(g.RevokedAt), g.CreatedAt)
-		if g.RevokedAt != nil {
-			continue // revocation deletes the tuples; a revoked grant never had live ones here
-		}
-		var grant authz.ControlGrant
-		if g.ExpiresAt != nil {
-			grant.ExpiresAt = *g.ExpiresAt
-		}
-		if g.Event >= 0 {
-			grant.EventPublicID = w.Events[g.Event].PublicID
-		}
-		changes = append(changes, authz.GrantDeviceControl(d.PublicID, w.Users[g.Grantee].PublicID, grant))
 	}
 
 	// --- auth and audit ------------------------------------------------------

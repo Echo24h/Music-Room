@@ -116,27 +116,12 @@ are derived by the server and cannot be written.
 
 ### Conditions
 
-Two relations carry a CEL condition. The parameters split across two moments:
+One relation carries a CEL condition, `event#window_vote`. Its parameters split across two
+moments:
 
 | Condition | Written on the tuple | Supplied at `Check` time |
 | --- | --- | --- |
-| `license_active` | `expires_at`, `grant_event_id` | `current_time`, `request_event_id` |
 | `within_vote_window` | `window_start_minutes`, `window_end_minutes`, `venue_timezone` | `current_time` |
-
-```go
-authz.Tuple{
-	User:     authz.UserRef(granteeID),
-	Relation: authz.RelSkipGrant,
-	Object:   authz.Object(authz.TypeDevice, devicePublicID),
-	Condition: &authz.Condition{
-		Name: "license_active",
-		Context: map[string]any{
-			"expires_at":     "9999-12-31T23:59:59Z", // sentinel: CEL has no null
-			"grant_event_id": "",                     // "" = standing grant
-		},
-	},
-}
-```
 
 ---
 

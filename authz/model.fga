@@ -158,13 +158,9 @@ type device
   relations
     define owner: [user]
 
-    # Friends-only delegation is a WRITE-time precondition, not modelled here: there is nothing
-    # to re-evaluate at check time. Consequence: unfriending must delete these tuples, or a
-    # revoked friend keeps driving the speaker.
-    # One licence drives the whole player of its event: play / pause, next, seek.
-    define control_grant: [user with license_active]
-
-    define can_control: owner or control_grant
+    # A control licence is not here: the device_control_licenses row is the permission
+    # (event/access.go canControlPlayback). A tuple is unique per (friend, device), and a
+    # friend may hold one licence per event on the same device.
 
     define can_view: owner
     define can_rename: owner
@@ -198,13 +194,6 @@ type image
 #      "invalid Condition.Expression: value length must be at most 512 bytes". Keep these short.
 #   2. CEL has no local bindings, so a repeated subexpression cannot be factored out; the only
 #      way to stay under the cap is to need it once.
-
-# `expires_at` NULL in Postgres becomes the sentinel 9999-12-31T23:59:59Z, because CEL has no
-# null. `revoked_at` is NOT a parameter: revocation deletes the tuple, so there is nothing to
-# evaluate. `grant_event_id == ""` means a standing grant, not scoped to one event.
-condition license_active(current_time: timestamp, expires_at: timestamp, grant_event_id: string, request_event_id: string) {
-    current_time < expires_at && (grant_event_id == "" || grant_event_id == request_event_id)
-}
 
 # Daily wall-clock window, in minutes since local midnight. Minutes rather than "16:00" because
 # CEL cannot parse a clock string; the timezone is a parameter because getHours/getMinutes need

@@ -326,20 +326,20 @@ its own relation and only its definition changes.
 > A user can **remove a track from the queue** **IF** they suggested it, **or** they are the
 > event's host or admin.
 
-The delegated path is a second `Check()` against the **device**, not the event. Details in
-§13.
+The delegated path is a licence on the event's speaker device, read in SQL. Details in §13.
 
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
 | `event#can_control_playback` | `event_members.role` | `events.status = 'live'`. |
-| `device#can_control` | `device_control_licenses` (one licence: play / pause, next, seek) | The device must be the event's speaker, `event_playback_states.speaker_device_id` (the host's first play sets it). |
 | `queue_entry#can_remove` | `event_queue_entries.suggested_by_id` | Entry `status = 'queued'` — you cannot un-suggest a song that is already playing. |
 
-**Two objects, one action.** "Can this user drive the player?" is
-`Check(user, can_control_playback, event:X)` **OR**
-`Check(user, can_control, device:Y)` with `request_event_id` in the context. Both are legitimate
-routes and the handler must try both; the delegated one exists precisely so a non-member
-friend can drive the speaker.
+**Two routes, one action.** "Can this user drive the player?" is: they host the event, **or**
+they hold a live licence for this event on its speaker device
+(`event_playback_states.speaker_device_id`, set by the host's first play). One licence drives
+the whole player: play / pause, next, seek. Both are checked in SQL, in
+`event/access.go:canControlPlayback`: a licence is per (device, event), and a friend may hold
+one per event on the same device, while an OpenFGA tuple is unique per (friend, device). So
+licences are not in the graph at all.
 
 ---
 
@@ -396,8 +396,7 @@ living-room tablet says nothing about the phone.
 | --- | --- | --- |
 | `device#can_manage_*` (via `owner`) | `devices.user_id` | — |
 | `device#can_grant_control` | `devices.user_id` | **Friendship**: a `friendships` row must exist between grantor and grantee. This is a write-time precondition, not a check-time question, so it is not in the model. |
-| `device#can_control` | `device_control_licenses`: `expires_at`, `event_id` | Expiry and event scope are the `license_active` condition — Go supplies `current_time` and `request_event_id` as context. |
-| `device#can_revoke_control` | `devices.user_id` | Revocation sets `revoked_at` **and deletes the tuple**. Revocation is not a condition parameter; it must land on the grantee's next request. |
+| `device#can_revoke_control` | `devices.user_id` | Revocation sets `revoked_at`; the licence lookup ignores revoked rows, so it lands on the grantee's next request. |
 
 **Three ways a grant dies, and only one of them is automatic.** `expires_at` passing is
 handled by the condition. `revoked_at` being set requires the revoke handler to delete the
@@ -431,7 +430,8 @@ Collected so nobody has to reconstruct the reasoning from an absence.
 | --- | --- | --- |
 | Venue radius (`location_time`) | Go handler, after `Check()` | CEL has no geospatial functions. The time half of the same license *is* a condition. |
 | `events.status`, `queue_entry.status`, `deleted_at` | The query that loads the row | Changes on every pause/skip. Tuples would mean a write per playback event. |
-| Delegation's friends-only rule | Write-time precondition | It gates the creation of the grant, not the use of it. Consequence: unfriending must delete grant tuples. |
+| Control licences | `device_control_licenses`, read in SQL | Per (device, event), which a tuple per (friend, device) cannot hold. |
+| Delegation's friends-only rule | Write-time precondition | It gates the creation of the grant, not the use of it. Consequence: unfriending and blocking revoke the licences between the two. |
 | Friend requests, friendships, sessions, logs | Row ownership (`WHERE user_id = $me`) | Two named parties on the row. FGA is for questions with a graph in them. |
 | Songs | Nothing | No per-user distinction exists. |
 | Platform admin / moderator | Nothing | Decided: per-resource roles only. `session_revoked_reason = 'admin'` is an ops action over SQL, not an in-app role. |

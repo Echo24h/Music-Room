@@ -510,14 +510,14 @@ var policies = map[string]Policy{
 		Require: []Requirement{
 			{Type: authz.TypeEvent, IDField: "event_public_id", Resolve: true, NotFound: true},
 		},
-		Residual: "event#can_control_playback OR a licence on the event's speaker device -- still the SQL licence lookup",
+		Residual: "the host, or a licence for this event on its speaker device -- in SQL (event/access.go)",
 	},
 	"/music_room.v1.EventService/SetEventPlayback": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
 			{Type: authz.TypeEvent, IDField: "event_public_id", Resolve: true, NotFound: true},
 		},
-		Residual: "event#can_control_playback OR a licence on the event's speaker device -- still the SQL licence lookup",
+		Residual: "the host, or a licence for this event on its speaker device -- in SQL (event/access.go)",
 	},
 	// The one lifecycle transition left to a request (docs/permissions.md
 	// §13; the host's first play makes an event live): can_change_status

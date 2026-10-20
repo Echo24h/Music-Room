@@ -486,14 +486,10 @@ func (r *Repository) AcceptFriendRequest(ctx context.Context, requestID, address
 // revokes every device grant between the two.
 //
 // That last step is the one worth reading twice. Control delegation is
-// friends-only as a WRITE-time precondition and the authorization model has no
-// friendship relation to re-evaluate, so the grant does not lapse when the
-// friendship does -- it has to be taken back explicitly, in Postgres AND in the
-// graph. Without it, blocking someone leaves them driving your speaker.
-//
-// One Change per device plus one for the pair: each is its own object, and outbox
-// ordering is per-object. A single Change covering all of them would order
-// correctly against none of them.
+// friends-only as a WRITE-time precondition and nothing re-checks the
+// friendship when a licence is used, so the grant does not lapse when the
+// friendship does -- it has to be taken back explicitly. Without it, blocking
+// someone leaves them driving your speaker.
 func (r *Repository) Block(ctx context.Context, blockerID, blockedID int64) error {
 	_, err := outbox.InTx(ctx, r.outbox, r.db,
 		func(ctx context.Context, tx pgx.Tx) (struct{}, []authz.Change, error) {
@@ -524,22 +520,12 @@ func (r *Repository) Block(ctx context.Context, blockerID, blockedID int64) erro
 				return struct{}{}, nil, err
 			}
 
-			revoked, err := queries.RevokeDeviceGrantsBetween(ctx, sqlc.RevokeDeviceGrantsBetweenParams{
+			if err := queries.RevokeDeviceGrantsBetween(ctx, sqlc.RevokeDeviceGrantsBetweenParams{
 				UserID: blockerID, OtherUserID: blockedID,
-			})
-			if err != nil {
+			}); err != nil {
 				return struct{}{}, nil, err
 			}
-
-			changes := []authz.Change{authz.Block(blocker.String(), blocked.String())}
-			for _, grant := range revoked {
-				changes = append(changes, authz.RevokeDeviceControl(
-					grant.DevicePublicID.String(),
-					grant.GranteePublicID.String(),
-					authz.OriginBlock,
-				))
-			}
-			return struct{}{}, changes, nil
+			return struct{}{}, []authz.Change{authz.Block(blocker.String(), blocked.String())}, nil
 		})
 	return err
 }
@@ -616,22 +602,12 @@ func (r *Repository) Unfriend(ctx context.Context, userID, friendID int64) error
 			}); err != nil {
 				return struct{}{}, nil, err
 			}
-			revoked, err := queries.RevokeDeviceGrantsBetween(ctx, sqlc.RevokeDeviceGrantsBetweenParams{
+			if err := queries.RevokeDeviceGrantsBetween(ctx, sqlc.RevokeDeviceGrantsBetweenParams{
 				UserID: userID, OtherUserID: friendID,
-			})
-			if err != nil {
+			}); err != nil {
 				return struct{}{}, nil, err
 			}
-
-			changes := []authz.Change{authz.Unfriend(user.String(), friend.String())}
-			for _, grant := range revoked {
-				changes = append(changes, authz.RevokeDeviceControl(
-					grant.DevicePublicID.String(),
-					grant.GranteePublicID.String(),
-					authz.OriginUnfriend,
-				))
-			}
-			return struct{}{}, changes, nil
+			return struct{}{}, []authz.Change{authz.Unfriend(user.String(), friend.String())}, nil
 		})
 	return err
 }
