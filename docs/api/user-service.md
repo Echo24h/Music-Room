@@ -20,8 +20,8 @@ visibilité et la validation d'upload). Distinct de
 > rempli depuis la session ; y mettre l'UUID de quelqu'un d'autre est refusé
 > en `PermissionDenied`. Deux routes gardent un id entier **non converti**,
 > parce que l'objet qu'elles nomment n'est vérifié par aucune permission
-> (juste scopé par la requête SQL) : le `id` de [`GetFriend`](#getfriend) et
-> le `request_id` d'[`AcceptFriendRequest`](#acceptfriendrequest)/[`DeclineFriendRequest`](#declinefriendrequest).
+> (juste scopé par la requête SQL) : le `request_id`
+> d'[`AcceptFriendRequest`](#acceptfriendrequest)/[`DeclineFriendRequest`](#declinefriendrequest).
 
 | RPC | REST | Sujet |
 | --- | --- | --- |
@@ -31,7 +31,6 @@ visibilité et la validation d'upload). Distinct de
 | [`UploadAvatar`](#uploadavatar) | `POST /v1/users/{user_public_id}/avatar` | Pose/remplace l'avatar |
 | [`DeleteAvatar`](#deleteavatar) | `DELETE /v1/users/{user_public_id}/avatar` | Retire l'avatar |
 | [`GetFriends`](#getfriends) | `GET /v1/users/{user_public_id}/friends` | Liste d'amis |
-| [`GetFriend`](#getfriend) | `GET /v1/friends/{id}` | Détail d'un ami |
 | [`SendFriendRequest`](#sendfriendrequest) | `POST /v1/users/{requester_public_id}/friend-requests` | Envoie une demande d'ami |
 | [`ListFriendRequests`](#listfriendrequests) | `GET /v1/users/{user_public_id}/friend-requests` | Demandes en attente |
 | [`AcceptFriendRequest`](#acceptfriendrequest) | `POST /v1/friend-requests/{request_id}/accept` | Accepte une demande |
@@ -81,7 +80,7 @@ par sa visibilité revient à sa valeur zéro plutôt que d'être omis (voir
 
 ### `FriendDTO`
 
-Renvoyé par `GetFriends` et `GetFriend`. Toujours entièrement rempli (pas de
+Renvoyé par `GetFriends` et `AcceptFriendRequest`. Toujours entièrement rempli (pas de
 filtrage par visibilité entre amis confirmés).
 
 | Champ | Type | Description |
@@ -364,43 +363,6 @@ mentionnait est refermé).
 
 ---
 
-## `GetFriend`
-
-Détail d'**un** ami, scopé aux propres amitiés du viewer — "pas mon ami" et
-"n'existe pas" reviennent tous les deux en `NotFound`, comme
-`PlaylistService.GetPlaylist` confond "playlist privée" et "playlist
-inexistante".
-
-**La seule route de ce service dont l'id "objet" n'est pas un `*_public_id`** :
-`id` reste l'id interne de l'AMI consulté, en clair dans le chemin — parce
-qu'aucune permission OpenFGA ne le vérifie (`policy.go` : pas de `Require`,
-juste `viewer_public_id` en `CallerPublicIDField`), la portée vient
-entièrement de la requête SQL ("cette amitié appartient-elle au viewer ?"),
-qui n'a pas besoin de l'UUID public pour ça.
-
-**Request** (`GetFriendRequest`)
-
-| Champ | Type | Requis | Description |
-| --- | --- | --- | --- |
-| `id` | `int64` (partie de l'URL) | oui | L'ami consulté — id interne, **pas** un `*_public_id` (voir ci-dessus). |
-| `viewer_public_id` | `string` (UUID, `?viewer_public_id=`) | non | Celui qui consulte ; peut être omis (rempli depuis la session). |
-
-**Response** (`GetFriendResponse`)
-
-| Champ | Type | Description |
-| --- | --- | --- |
-| `friend` | `FriendDTO` | |
-
-**Erreurs**
-
-| Code | Quand |
-| --- | --- |
-| `InvalidArgument` | `id <= 0`. |
-| `PermissionDenied` | `viewer_public_id` fourni ne correspond pas à la session. |
-| `NotFound` | `id` n'existe pas, ou n'est pas ami avec le viewer. |
-
----
-
 ## `SendFriendRequest`
 
 Envoie une demande d'ami. Vérifie, dans l'ordre : pas déjà amis, pas de
@@ -463,8 +425,7 @@ partiel `friend_requests_one_open_per_pair` rejeter une demande croisée
 Accepte une demande **encore pending**, adressée à l'appelant — deux
 opérations dans la même transaction : marquer la demande acceptée, puis
 créer la ligne `friendships` canonique (`user_a_id < user_b_id`). `request_id`
-reste un id interne en clair dans le chemin, même raison que
-[`GetFriend`](#getfriend) : pas de `Require` OpenFGA dessus, la portée vient
+reste un id interne en clair dans le chemin : pas de `Require` OpenFGA dessus, la portée vient
 de la requête SQL ("cette demande est-elle adressée à l'appelant ?").
 
 **Request** (`AcceptFriendRequestRequest`)

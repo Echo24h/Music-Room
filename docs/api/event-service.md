@@ -37,10 +37,7 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 | [`GetEventPlayback`](#geteventplayback) | `GET /v1/events/{event_public_id}/playback` | Radio : ce qui joue |
 | [`PlayNextInEventQueue`](#playnextineventqueue) | `POST /v1/events/{event_public_id}/playback/next` | Avance à la file |
 | [`SetEventPlayback`](#seteventplayback) | `PATCH /v1/events/{event_public_id}/playback` | Pause/reprise/seek |
-| [`StartEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/start` | scheduled → live |
-| [`PauseEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/pause` | live → paused |
-| [`ResumeEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/resume` | paused → live |
-| [`EndEvent`](#starteventpauseeventresumeeventendevent) | `POST /v1/events/{event_public_id}/end` | live/paused → ended |
+| [`EndEvent`](#endevent) | `POST /v1/events/{event_public_id}/end` | → ended |
 | [`DeleteEvent`](#deleteevent) | `DELETE /v1/events/{event_public_id}` | Supprime (soft-delete) |
 
 ## Types
@@ -474,7 +471,9 @@ direct.
 | --- | --- | --- |
 | `event_public_id` | `string` (UUID, partie de l'URL) | |
 | `user_public_id` | `string` (UUID) | Devient le nouveau `controller_user_id`. Peut être omis (rempli depuis la session). |
-| `device_public_id` | `string` (UUID) | **Ignoré** : un délégué est vérifié contre l'enceinte de l'événement (`speaker_device_id`), pas contre un appareil qu'il nomme. Gardé pour la compatibilité. |
+
+Pas d'appareil dans la requête : un délégué est vérifié contre l'enceinte de
+l'événement (`speaker_device_id`).
 
 **Response** (`PlayNextInEventQueueResponse`)
 
@@ -492,7 +491,7 @@ choix reste dans le handler (`policy.go`, Residual documenté).
 | Code | Quand |
 | --- | --- |
 | `NotFound` | `event_public_id` n'existe pas (vérifié par l'intercepteur, simple résolution). |
-| `PermissionDenied` | L'appelant n'est ni l'hôte ni porteur d'une délégation valide (pour cet événement, ou permanente) sur l'**enceinte** de l'événement — décidé par le **handler**, après la vérification d'existence ci-dessus. Sans enceinte (l'hôte n'a jamais appuyé sur lecture), seul l'hôte passe. |
+| `PermissionDenied` | L'appelant n'est ni l'hôte ni porteur d'une délégation valide pour cet événement sur l'**enceinte** de l'événement — décidé par le **handler**, après la vérification d'existence ci-dessus. Sans enceinte (l'hôte n'a jamais appuyé sur lecture), seul l'hôte passe. |
 | `FailedPrecondition` | `status = 'ended'` (terminal, rien ne peut plus avancer), **ou** la file de vote est vide — rien à jouer. |
 
 La file avance aussi **automatiquement** : un minuteur serveur
@@ -501,25 +500,23 @@ La file avance aussi **automatiquement** : un minuteur serveur
 **L'enceinte** (V.2.2, `docs/todo.md` §4 D1) : quand l'**hôte** appelle cette
 RPC ou `SetEventPlayback` et que l'événement n'a pas encore d'enceinte,
 l'appareil de sa session (lié par `RegisterDevice`) le devient, avant
-l'action — la réponse porte donc déjà `speaker_device_id`. Jamais déplacée
-ensuite : l'hôte qui appuie depuis un deuxième appareil pilote l'enceinte, il
-ne la déplace pas, et une délégation sur la première garde son sens. Un
-délégué ne la prend jamais, ni le minuteur.
+l'action — la réponse porte donc déjà `speaker_device_id`. Appuyer depuis un
+deuxième appareil ne la déplace pas : seul l'hôte la change, explicitement
+(`DelegationService.SetEventSpeaker`, qui déplace aussi les licences de
+l'événement). Un délégué ne la prend jamais, ni le minuteur.
 
-**Fait aussi partie du [state machine](#lifecycle-scheduled--live--paused--ended)** :
-démarrer effectivement un morceau — manuellement ici, ou par le minuteur
-d'auto-advance — promeut
-`scheduled`/`paused` vers `live` tout seul, sans qu'un appel séparé à
-[`StartEvent`](#starteventpauseeventresumeeventendevent) soit nécessaire
-(testé : `tests/track_vote/test_status_residuals.py::test_first_play_promotes_scheduled_to_live`).
+**C'est aussi ce qui fait passer l'événement en `live`** : démarrer
+effectivement un morceau — manuellement ici, ou par le minuteur
+d'auto-advance — promeut `scheduled` (ou un `paused` du seed) vers `live`.
+Aucune autre requête ne le fait (testé :
+`tests/track_vote/test_status_residuals.py::test_first_play_promotes_scheduled_to_live`).
 
 ---
 
 ## `SetEventPlayback`
 
-Pause, reprend ou déplace la lecture du morceau courant. Pas de doublon
-avec [`PauseEvent`/`ResumeEvent`](#starteventpauseeventresumeeventendevent) :
-granularité différente (le morceau, pas la session) — voir
+Pause, reprend ou déplace la lecture du morceau courant. C'est la seule
+pause : l'événement lui-même ne se met plus en pause — voir
 [§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée).
 
 **Request** (`SetEventPlaybackRequest`)
@@ -530,7 +527,6 @@ granularité différente (le morceau, pas la session) — voir
 | `user_public_id` | `string` (UUID) | Même garde que `PlayNextInEventQueue`. Peut être omis (rempli depuis la session). |
 | `is_paused` | `bool` | |
 | `position_ms` | `int32` | Nouvelle position de lecture (seek). |
-| `device_public_id` | `string` (UUID) | Ignoré, comme pour `PlayNextInEventQueue`. |
 
 **Response** (`SetEventPlaybackResponse`)
 
@@ -548,41 +544,31 @@ granularité différente (le morceau, pas la session) — voir
 
 ---
 
-## `StartEvent`/`PauseEvent`/`ResumeEvent`/`EndEvent`
+## `EndEvent`
 
-Lifecycle : `scheduled -> live -> paused <-> live -> ended`, `ended`
-terminal (`docs/permissions.md` §13). `can_change_status` (hôte ou admin)
-est déjà vérifié par l'intercepteur ; chaque requête SQL
-(`db/query/events.sql`) est son propre compare-and-swap sur le ou les
-statuts source légaux — c'est elle qui décide si CETTE transition précise
-est permise, pas une `Requirement`.
+Lifecycle : `scheduled -> live -> ended`, `ended` terminal
+(`docs/permissions.md` §13). Le premier play de l'hôte fait passer
+l'événement en `live` ([`PlayNextInEventQueue`](#playnextineventqueue)) ;
+`EndEvent` est la seule transition qu'une requête demande.
+`can_change_status` (hôte ou admin) est déjà vérifié par l'intercepteur ; la
+requête SQL (`db/query/events.sql`) est son propre compare-and-swap sur les
+statuts source légaux.
 
-Pas de transition `scheduled -> ended` : annuler un événement qui n'a
-jamais démarré, c'est [`DeleteEvent`](#deleteevent), pas une transition de
-statut — `ended` signifie "une session live qui s'est terminée", pas
-"annulée avant même d'avoir commencé".
+Légal depuis tout statut sauf `ended` : l'app a « End event », pas « Delete »,
+donc un événement jamais démarré se termine aussi. Le statut `paused` existe
+encore en base (seed, données d'avant) et se termine pareil, mais plus rien
+ne le met en place (`docs/todo.md`).
 
-`EndEvent` est légal depuis `live` **ou** `paused` (pas besoin de repasser
-par `ResumeEvent` avant de terminer).
+`EndEvent` ne touche **jamais** `event_playback_states` : voir
+[§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée).
 
-Démarrer effectivement un morceau (voir
-[`PlayNextInEventQueue`](#playnextineventqueue)) promeut aussi
-`scheduled`/`paused` vers `live` de son côté — c'est le versant automatique
-du même état, pas une RPC séparée.
-
-Ces quatre RPC ne touchent **jamais** `event_playback_states` — pas de
-doublon avec [`SetEventPlayback`](#seteventplayback), voir
-[§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée) pour
-l'explication complète de pourquoi les deux se combinent sans jamais avoir
-besoin d'être synchronisés.
-
-**Request** (`StartEventRequest`/`PauseEventRequest`/`ResumeEventRequest`/`EndEventRequest`, identiques)
+**Request** (`EndEventRequest`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
 | `event_public_id` | `string` (UUID, partie de l'URL) | |
 
-**Response** (`*EventResponse`, identiques)
+**Response** (`EndEventResponse`)
 
 | Champ | Type | Description |
 | --- | --- | --- |
@@ -593,7 +579,7 @@ besoin d'être synchronisés.
 | Code | Quand |
 | --- | --- |
 | `PermissionDenied` | L'appelant n'est ni l'hôte ni admin de cet événement, **ou** l'événement n'existe pas. |
-| `FailedPrecondition` | L'événement n'est pas dans le statut source requis (`scheduled` pour `StartEvent`, `live` pour `PauseEvent`, `paused` pour `ResumeEvent`, `live` ou `paused` pour `EndEvent`). |
+| `FailedPrecondition` | L'événement est déjà `ended`. |
 
 ---
 
@@ -605,7 +591,7 @@ les transitions au quotidien mais ne peut pas faire disparaître
 l'événement.
 
 **Légal depuis n'importe quel statut** — `scheduled`, `live`, `paused` ou
-même `ended` — contrairement à `StartEvent`/`PauseEvent`/`ResumeEvent`/`EndEvent` :
+même `ended` — contrairement à `EndEvent` :
 `docs/permissions.md` §13 ne pose aucune restriction sur `can_delete`.
 
 Pas de cascade : aucune ligne `event_queue_entries`/`event_members`/`event_ops`
@@ -676,22 +662,13 @@ websocket ni de polling serveur→client pour cette valeur).
 
 ### `is_paused` : deux notions, une seule valeur affichée
 
-`SetEventPlayback` et `StartEvent`/`PauseEvent`/`ResumeEvent`/`EndEvent` ne
-font **pas doublon** — ce n'est pas évident à première lecture du tableau
-en tête de ce document, d'où cette section :
+Ce qu'un client voit en pause vient de deux endroits, volontairement
+**non synchronisés à l'écriture** :
 
 | | Granularité | Ce qu'elle change |
 | --- | --- | --- |
-| `SetEventPlayback` | Le **morceau** courant | `event_playback_states.is_paused`/`position_ms` — pause/reprise/seek fins, comme le bouton pause d'un lecteur. |
-| `PauseEvent`/`ResumeEvent` | La **session** | `events.status` (`live` ↔ `paused`) — bloque aussi les suggestions/votes pendant la pause (`requireVoteResiduals`, §11), ce que `SetEventPlayback` ne fait jamais. |
-
-Deux colonnes distinctes, dans deux tables distinctes — et volontairement
-**non synchronisées à l'écriture**. `PauseEvent`/`ResumeEvent`/`EndEvent`
-(`internal/event/lifecycle.go`) ne touchent jamais
-`event_playback_states` : la première version le faisait à l'écriture
-(`PauseEvent` posait `is_paused = true`, etc.), et c'était plus fragile,
-pas plus clair — trois RPC de plus à faire penser à garder deux tables
-d'accord entre elles.
+| `SetEventPlayback` | Le **morceau** courant | `event_playback_states.is_paused`/`position_ms` — pause/reprise/seek, comme le bouton pause d'un lecteur. |
+| Le statut de l'événement | La **session** | `events.status` : `scheduled` (pas encore commencé), `live`, `ended`, et `paused` que seuls le seed et les données d'avant ont encore. |
 
 Le champ `is_paused` que **la réponse** de `GetEventPlayback`/
 `SetEventPlayback`/`PlayNextInEventQueue` affiche est **dérivé à la
@@ -702,33 +679,16 @@ un miroir brut de la colonne :
 is_paused affiché = event_playback_states.is_paused OR events.status != 'live'
 ```
 
-Une seule source de vérité par préoccupation (la colonne = "ce morceau
-précis a été explicitement mis en pause" ; `events.status` = "la session
-est en pause/pas encore commencée/terminée"), combinées seulement au
-moment de construire la réponse. Conséquence directe : mettre l'événement
-en pause (`PauseEvent`) fait apparaître `isPaused: true` sur
-`GetEventPlayback` même si personne n'a appelé `SetEventPlayback` — et
-comme il n'y a rien à garder synchronisé, il est structurellement
-impossible que les deux se désaccordent. Vérifié :
+Une seule source de vérité par préoccupation, combinées seulement au moment
+de construire la réponse : un événement pas encore commencé, terminé ou en
+`paused` apparaît en pause sans que personne n'ait appelé `SetEventPlayback`,
+et il est structurellement impossible que les deux se désaccordent. Vérifié :
 `tests/track_vote/test_playback_status_sync.py`.
 
-**Cette dérivation ne suffit pas à elle seule** : `SetEventPlayback` reste
-légal quand `events.status == 'paused'` (la garde autorise `live`
-**ou** `paused`), donc un client peut appeler
-`SetEventPlayback(is_paused=false)` — "reprendre le morceau" — pendant que
-la SESSION, elle, reste en pause. Ce cas est réel (un client obsolète, ou
-un contrôle de lecture délégué à un appareil qui ignore le statut de
-l'événement) et sa mauvaise gestion a produit un deuxième bug, trouvé en
-auditant la branche : la décision de reprogrammer le minuteur
-d'auto-advance (`scheduler.go`) lisait `row.IsPaused` (la colonne brute,
-maintenant `false` après cet appel) au lieu de la même dérivation que la
-réponse. Le minuteur se reprogrammait donc quand même, et à son
-déclenchement, `playNext` trouvait l'événement seulement `paused` (pas
-`ended`) et le promouvait tout seul vers `live` via `MarkEventLive` —
-défaisant silencieusement `PauseEvent` sans que personne n'appelle
-`ResumeEvent`. Corrigé en appliquant la **même** dérivation à la décision
-de programmation qu'à la réponse (`event.Status != Live`, pas seulement
-`row.IsPaused`) : `internal/event/playback.go`, `SetEventPlayback`. Vérifié
-en reproduisant le bug avant correctif (minuteur court, 1s, deuxième
-morceau en file pour que `playNext` ait quelque chose vers quoi avancer) :
-`tests/track_vote/test_playback_pause_race.py`.
+**Cette dérivation sert aussi au minuteur** : sur un événement `paused` (du
+seed), `SetEventPlayback(is_paused=false)` reprend la session elle-même
+(`MarkEventLive`), puisque l'app n'a qu'un bouton lecture. La décision de
+reprogrammer le minuteur d'auto-advance (`scheduler.go`) applique la même
+dérivation que la réponse (`event.Status != Live`, pas seulement
+`row.IsPaused`) : sans ça, un minuteur pouvait remettre l'événement en
+`live` tout seul. Vérifié : `tests/track_vote/test_playback_pause_race.py`.

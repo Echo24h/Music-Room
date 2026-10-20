@@ -332,7 +332,7 @@ Playlist invitations: 6 accepted, 2 declined, 2 expired, 8 pending, 2 revoked.
 
 ## Events (40)
 
-Open one at `/events/<id>` (upcoming), `/events/<id>/live` or `/events/<id>/recap`; the app picks the right one.
+Open one at `/events/<id>`: the same page, whatever its phase.
 *When* is relative to the moment of seeding. *Queue* is played (skipped) / queued.
 
 ### Hosted by Alex (18)

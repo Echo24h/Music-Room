@@ -208,7 +208,7 @@ func renderDoc(w *World) string {
 
 	// --- events -----------------------------------------------------------------
 	p("## Events (%d)\n\n", len(w.Events))
-	p("Open one at `/events/<id>` (upcoming), `/events/<id>/live` or `/events/<id>/recap`; the app picks the right one.\n")
+	p("Open one at `/events/<id>`: the same page, whatever its phase.\n")
 	p("*When* is relative to the moment of seeding. *Queue* is played (skipped) / queued.\n\n")
 	for _, group := range []string{groupAlex, groupNotAlex, groupOthersOnly} {
 		var list []*Event

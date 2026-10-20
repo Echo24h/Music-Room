@@ -31,7 +31,6 @@ visibilité/licence/upload de cover).
 | [`ListPlaylists`](#listplaylists) | `GET /v1/playlists` | Toutes les playlists visibles par l'appelant |
 | [`DeletePlaylist`](#deleteplaylist) | `DELETE /v1/playlists/{playlist_public_id}` | Supprime (soft-delete) |
 | [`InviteToPlaylist`](#invitetoplaylist) | `POST /v1/playlists/{playlist_public_id}/members` | Invite à une playlist privée/`invited_only` |
-| [`SetPlaylistMemberRole`](#setplaylistmemberrole) | `PATCH /v1/playlists/{playlist_public_id}/members/{member_user_public_id}` | Change le rôle d'un membre |
 | [`TransferPlaylistOwnership`](#transferplaylistownership) | `POST /v1/playlists/{playlist_public_id}/ownership-transfer` | Passe la propriété à un membre existant |
 | [`SetPlaylistCover`](#setplaylistcover) | `POST /v1/playlists/{playlist_public_id}/cover` | Pose/remplace la cover |
 | [`DeletePlaylistCover`](#deleteplaylistcover) | `DELETE /v1/playlists/{playlist_public_id}/cover` | Retire la cover |
@@ -71,7 +70,7 @@ visibilité/licence/upload de cover).
 
 ### `PlaylistMemberDTO`
 
-Renvoyé par [`SetPlaylistMemberRole`](#setplaylistmemberrole).
+Renvoyé par [`ListPlaylistMembers`](#listplaylistmembers).
 
 | Champ | Type | Description |
 | --- | --- | --- |
@@ -90,9 +89,9 @@ Renvoyé par [`ListPlaylistOpsSince`](#listplaylistopssince).
 | `id` | `string` *(int64)* | |
 | `playlist_id` | `string` *(int64)* | |
 | `revision` | `string` *(int64)* | |
-| `actor_id` | `string` *(int64)* | `"0"` si non renseigné — `SetPlaylistVisibility`/`SetPlaylistEditLicense`/`SetPlaylistMemberRole` n'ont pas de `CallerPublicIDField` (`policy.go`), donc l'intercepteur ne sait pas qui a appelé. |
-| `op_type` | `string` (`rename`\|`add_song`\|`remove_song`\|`move_song`\|`visibility_change`\|`license_change`\|`member_change`\|`ownership_transfer`) | `create` existe dans l'enum Postgres mais n'est jamais écrit : `CreatePlaylist` ne journalise pas sa propre création (rien à rejouer avant qu'un client ait pu s'abonner). Pas de valeur `delete` non plus, volontairement — voir `DeletePlaylist` plus bas. |
-| `payload` | `string` (JSON) | Forme dépendante de `op_type`, clés en `snake_case` (ce n'est **pas** du JSON protobuf) : `add_song`/`remove_song`/`move_song` → voir `appendPlaylistOp` (`internal/playlist/service.go`) ; `rename` → `{"name"}` (voir `RenamePlaylist`, même fichier) ; `visibility_change` → `{"visibility"}` ; `license_change` → `{"edit_license"}` ; `member_change` → `{"member_user_id","role"}` ; `ownership_transfer` → `{"new_owner_user_id","previous_owner_user_id"}` — ces quatre derniers via `appendOp` (`internal/playlist/repository.go`). |
+| `actor_id` | `string` *(int64)* | `"0"` si non renseigné — `SetPlaylistVisibility`/`SetPlaylistEditLicense` n'ont pas de `CallerPublicIDField` (`policy.go`), donc l'intercepteur ne sait pas qui a appelé. |
+| `op_type` | `string` (`rename`\|`add_song`\|`remove_song`\|`move_song`\|`visibility_change`\|`license_change`\|`member_change`\|`ownership_transfer`) | `create` existe dans l'enum Postgres mais n'est jamais écrit : `CreatePlaylist` ne journalise pas sa propre création (rien à rejouer avant qu'un client ait pu s'abonner). `member_change` n'est plus écrit non plus : il venait de `SetPlaylistMemberRole`, retiré, et le seul changement de rôle restant est celui de `TransferPlaylistOwnership` (`ownership_transfer`). Pas de valeur `delete` non plus, volontairement — voir `DeletePlaylist` plus bas. |
+| `payload` | `string` (JSON) | Forme dépendante de `op_type`, clés en `snake_case` (ce n'est **pas** du JSON protobuf) : `add_song`/`remove_song`/`move_song` → voir `appendPlaylistOp` (`internal/playlist/service.go`) ; `rename` → `{"name"}` (voir `RenamePlaylist`, même fichier) ; `visibility_change` → `{"visibility"}` ; `license_change` → `{"edit_license"}` ; `ownership_transfer` → `{"new_owner_user_id","previous_owner_user_id"}` — ces trois derniers via `appendOp` (`internal/playlist/repository.go`). |
 | `created_at` | `string` *(int64)* | |
 
 ---
@@ -488,40 +487,6 @@ Propriétaire seulement ; pas de flux d'acceptation séparé (comme
 | Code | Quand |
 | --- | --- |
 | `PermissionDenied` | L'appelant n'est pas le propriétaire (ou la playlist n'existe pas), **ou** `invitee_user_public_id` n'existe pas — les deux `Requirement` de cette RPC (`policy.go`) ne portent pas `NotFound:true` : une playlist ou un invité inconnu remonte comme un refus, pas comme un 404 (même raisonnement que `UserService.SendFriendRequest`). |
-
----
-
-## `SetPlaylistMemberRole`
-
-Change le rôle d'un membre **existant** (`admin`\|`editor`\|`viewer` —
-jamais `owner`, voir Erreurs). Propriétaire ou admin
-(`can_manage_members`) ; la requête SQL exclut délibérément la ligne
-`owner` (`db/query/playlists.sql`), donc **personne** ne peut changer le
-rôle du propriétaire par cette route, pas même lui-même — réassigner la
-propriété est `can_transfer_ownership`, une opération séparée réservée au
-propriétaire (pas encore de RPC, [`docs/todo.md`](../todo.md)).
-
-**Request** (`SetPlaylistMemberRoleRequest`)
-
-| Champ | Type | Description |
-| --- | --- | --- |
-| `playlist_public_id` | `string` (UUID, partie de l'URL) | |
-| `member_user_public_id` | `string` (UUID, partie de l'URL) | Le membre dont on change le rôle. Doit exister. |
-| `role` | `string` (`admin`\|`editor`\|`viewer`) | |
-
-**Response** (`SetPlaylistMemberRoleResponse`)
-
-| Champ | Type | Description |
-| --- | --- | --- |
-| `member` | `PlaylistMemberDTO` | |
-
-**Erreurs**
-
-| Code | Quand |
-| --- | --- |
-| `InvalidArgument` | `role` vaut `owner`, ou une autre valeur hors de la liste. |
-| `PermissionDenied` | L'appelant n'est ni propriétaire ni admin de cette playlist (ou la playlist n'existe pas). |
-| `NotFound` | `member_user_public_id` n'existe pas (cette `Requirement`-là porte `NotFound:true`, contrairement à celle sur la playlist), **ou** la cible n'est pas membre de cette playlist, **ou** la cible est le propriétaire — ces trois cas sont indistinguables : la requête SQL les traite tous comme "aucune ligne à mettre à jour". |
 
 ---
 
