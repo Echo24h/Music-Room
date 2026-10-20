@@ -31,7 +31,7 @@ def test_delegated_device_can_control_playback_but_only_for_its_scope(
     play_next(other_event_id, host)
 
     # No delegation yet: the friend cannot touch either event's playback.
-    status, _ = set_event_playback(event_id, friend, device_id=device_id, is_paused=True)
+    status, _ = set_event_playback(event_id, friend, is_paused=True)
     assert status == 403
 
     # Grant scoped to `event_id` only (not a standing grant).
@@ -41,12 +41,12 @@ def test_delegated_device_can_control_playback_but_only_for_its_scope(
     # Fonctionne sur l'event ciblé par la délégation (la tuple du don passe
     # par l'outbox, asynchrone -- voir tests/conftest.py:eventually)...
     status, body = eventually(
-        lambda: set_event_playback(event_id, friend, device_id=device_id, is_paused=True),
+        lambda: set_event_playback(event_id, friend, is_paused=True),
         lambda status, _: status == 200,
     )
     assert status == 200
     assert body["playback"]["isPaused"] is True
 
     # The grant does not carry over to a different event.
-    status, _ = set_event_playback(other_event_id, friend, device_id=device_id, is_paused=True)
+    status, _ = set_event_playback(other_event_id, friend, is_paused=True)
     assert status == 403

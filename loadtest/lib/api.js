@@ -83,10 +83,10 @@ export function playNext(token, event) {
     [200, 400]);
 }
 
-export function setPlayback(token, event, isPaused, device) {
-  const body = { is_paused: isPaused };
-  if (device) body.device_public_id = device;
-  return call('PATCH', `/v1/events/${event}/playback`, body, token, 'SetEventPlayback', 'write');
+// A delegate's licence is checked against the event's speaker: no device named.
+export function setPlayback(token, event, isPaused) {
+  return call('PATCH', `/v1/events/${event}/playback`, { is_paused: isPaused }, token,
+    'SetEventPlayback', 'write');
 }
 
 // --- Playlist Editor --------------------------------------------------------------

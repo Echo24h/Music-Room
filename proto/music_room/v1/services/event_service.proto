@@ -372,9 +372,10 @@ message CreateEventRequest {
 message CreateEventResponse {
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
-  // Always absent: an event starts silent, even seeded from a playlist, until
-  // the host presses play (PlayNextInEventQueue). Kept for wire compatibility.
-  EventPlaybackDTO playback = 3;
+  // The playback, once: an event starts silent, even seeded from a playlist,
+  // until the host presses play (PlayNextInEventQueue).
+  reserved 3;
+  reserved "playback";
 }
 
 // Request for SuggestSong.
@@ -397,9 +398,10 @@ message SuggestSongRequest {
 message SuggestSongResponse {
   MusicEventDTO event = 1;
   repeated EventQueueEntryDTO queue = 2;
-  // Always absent: a suggestion never starts the radio, the host's play does
-  // (PlayNextInEventQueue). Kept for wire compatibility.
-  EventPlaybackDTO playback = 3;
+  // The playback, once: a suggestion never starts the radio, the host's play
+  // does (PlayNextInEventQueue).
+  reserved 3;
+  reserved "playback";
 }
 
 // Request for CastVote.
@@ -495,12 +497,12 @@ message GetEventPlaybackResponse {
 message PlayNextInEventQueueRequest {
   int64 event_id = 1; // Filled by the server; clients leave it unset.
   int64 user_id = 2; // Filled by the server; clients leave it unset. Becomes the new controller_user_id.
-  int64 device_id = 3; // Filled by the server from device_public_id; ignored.
   string event_public_id = 4;
   string user_public_id = 5; // the caller; must match the session.
-  // Ignored: a delegate's licence is checked against the event's speaker
-  // device, not one the caller names. Kept for wire compatibility.
-  string device_public_id = 6;
+  // A device the caller named, once: a delegate's licence is checked against
+  // the event's speaker device instead (SetEventSpeaker).
+  reserved 3, 6;
+  reserved "device_id", "device_public_id";
 }
 
 // Response for PlayNextInEventQueue: the new playback and the remaining queue.
@@ -515,10 +517,12 @@ message SetEventPlaybackRequest {
   int64 user_id = 2; // Filled by the server; clients leave it unset.
   bool is_paused = 3; // true pauses, false resumes.
   int32 position_ms = 4; // playback position to seek to, in milliseconds.
-  int64 device_id = 5; // Filled by the server from device_public_id; ignored.
   string event_public_id = 6;
   string user_public_id = 7; // the caller; must match the session.
-  string device_public_id = 8; // ignored: checked against the speaker device, as PlayNextInEventQueue.
+  // A device the caller named, once: checked against the speaker device
+  // instead, as PlayNextInEventQueue.
+  reserved 5, 8;
+  reserved "device_id", "device_public_id";
 }
 
 // Response for SetEventPlayback: the updated playback.

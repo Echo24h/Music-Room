@@ -178,10 +178,10 @@ def play_next(api, auth_headers, event_public_id_of):
 
 
 @pytest.fixture
-def set_event_playback(api, auth_headers, event_public_id_of, device_public_id_of):
-    def _set(event_id, user_id, device_id=None, **fields):
-        if device_id is not None:
-            fields["device_public_id"] = device_public_id_of(device_id)
+def set_event_playback(api, auth_headers, event_public_id_of):
+    """Pas d'appareil dans la requête : la licence d'un délégué est vérifiée
+    contre l'enceinte de l'événement (SetEventSpeaker)."""
+    def _set(event_id, user_id, **fields):
         return api.patch(
             f"/v1/events/{event_public_id_of(event_id)}/playback",
             json=fields,

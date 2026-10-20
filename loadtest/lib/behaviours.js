@@ -88,7 +88,7 @@ export function delegation() {
   } else {
     api.getPlayback(u.token, circle.event);
     if (circle.delegates.includes(i) && Math.random() < PLAYBACK_RATE) {
-      api.setPlayback(u.token, circle.event, Math.random() < 0.5, circle.device);
+      api.setPlayback(u.token, circle.event, Math.random() < 0.5);
     }
   }
   think();
