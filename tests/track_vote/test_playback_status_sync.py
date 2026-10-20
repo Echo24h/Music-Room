@@ -4,8 +4,7 @@ n'est pas 'live' (scheduled, ended) -- dérivé à la lecture
 (playbackStateDTO, internal/event/playback.go), pas synchronisé à
 l'écriture. Sans ça, un event terminé afficherait isPaused=false, laissant
 un client extrapoler la position du morceau indéfiniment
-(docs/api/event-service.md §Radio : "position_ms + (now - updated_at) quand
-!is_paused")."""
+(EventPlaybackDTO : "position_ms + (now - updated_at) when not paused")."""
 
 
 def test_ending_the_event_reports_playback_as_paused(

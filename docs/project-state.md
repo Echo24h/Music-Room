@@ -3,7 +3,7 @@
 A snapshot of where the project stands, written to be read after time away.
 Detail lives in the linked documents; this file is the map, not the territory.
 
-- [`docs/api/`](api/README.md) — the API, RPC by RPC
+- Swagger, served by the backend at `http://localhost:8081/docs/` — the API, RPC by RPC, generated from the `.proto` comments
 - [`docs/data-model.md`](data-model.md) — the database schema and why it looks like that
 - [`docs/permissions.md`](permissions.md) — the permission rules in plain language
 - [`docs/authz-sync-summary.md`](authz-sync-summary.md) — how Postgres and OpenFGA stay in step
@@ -189,7 +189,7 @@ the void fails much later with no visible cause. Configuration is environment va
 
 ## 3. What works today
 
-Six gRPC services, all also reachable as REST/JSON, all documented in `docs/api/` and covered
+Six gRPC services, all also reachable as REST/JSON, all documented in the Swagger (`/docs/`) and covered
 by the Python test suite.
 
 **Accounts** (`AuthService`) — register with email/password (Argon2 hashing), log in, log out,

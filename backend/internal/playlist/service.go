@@ -997,8 +997,7 @@ func playlistDTO(ctx context.Context, queries *db.Queries, p db.Playlist) *pb.Pl
 		// DeletedAt/CreatedAt/UpdatedAt manquaient ici avant DeletePlaylist --
 		// invisible tant que rien ne posait jamais deleted_at, mais
 		// CreatedAt/UpdatedAt étaient tout autant absents pour toute autre
-		// RPC malgré docs/api/playlist-service.md qui les documente comme de
-		// vrais champs. Corrigé au passage plutôt que de laisser
+		// RPC malgré le .proto qui les documente comme de vrais champs. Corrigé au passage plutôt que de laisser
 		// DeletePlaylist être la seule RPC à s'en soucier.
 		DeletedAt: unixOrZero(p.DeletedAt), CreatedAt: unixOrZero(p.CreatedAt), UpdatedAt: unixOrZero(p.UpdatedAt),
 	}

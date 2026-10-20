@@ -1,5 +1,4 @@
-"""Helpers propres à AuthService (V.1 compte). Seul service gRPC-only du
-projet (pas de mapping REST, voir docs/api.md §1) : ces tests passent par
+"""Helpers propres à AuthService (V.1 compte). Ces tests passent par
 `grpcurl` en sous-processus plutôt que par le client `requests` partagé
 (tests/conftest.py). grpcurl s'appuie sur la réflexion serveur
 (grpc.reflection, activée dans cmd/main.go), donc aucun stub Python généré

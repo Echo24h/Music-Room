@@ -19,7 +19,7 @@ import (
 //
 // is_paused dans la réponse n'est PAS un simple miroir de la colonne
 // event_playback_states.is_paused -- voir playbackStateDTO plus bas pour
-// pourquoi, et docs/api/event-service.md §Radio pour la version longue.
+// pourquoi.
 func (s *Service) GetEventPlayback(ctx context.Context, req *pb.GetEventPlaybackRequest) (*pb.GetEventPlaybackResponse, error) {
 	if req.GetEventId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "event_id is required")
@@ -283,8 +283,7 @@ func (s *Service) loadPlaybackDTO(ctx context.Context, queries *db.Queries, even
 // jamais event_playback_states, et n'ont pas besoin de le faire : is_paused
 // affiché est toujours recalculé ici à partir de la colonne ET du statut, ce
 // qui rend une désynchronisation entre les deux structurellement impossible
-// (il n'y a rien à garder synchronisé). Documenté en détail dans
-// docs/api/event-service.md, §Radio.
+// (il n'y a rien à garder synchronisé).
 func playbackStateDTO(p db.EventPlaybackState, eventStatus db.EventStatus, song *db.Song) *pb.EventPlaybackDTO {
 	dto := &pb.EventPlaybackDTO{
 		EventId: p.EventID, CurrentQueueEntryId: p.CurrentEntryID.Int64,

@@ -1,7 +1,7 @@
 # The auth client — how the Flutter app holds a session
 
 The client half of authentication. Companion to
-[`api/auth-service.md`](api/auth-service.md) (the RPCs themselves) and
+the Swagger at `http://localhost:8081/docs/` (the RPCs themselves) and
 [`authz-enforcement.md`](authz-enforcement.md) (what the server does with the
 token once it arrives).
 

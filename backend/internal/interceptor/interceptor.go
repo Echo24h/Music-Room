@@ -71,7 +71,7 @@ func New(auth Authenticator, checker Checker, ids IDResolver, activityLog Activi
 // interceptor: it has to see every outcome, denials included, and a denial
 // from authorize below never reaches a handler positioned after it in a
 // chain -- only whatever wraps the whole authorize-then-handle sequence
-// does. See docs/api/README.md's activity logging note.
+// does.
 func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		authorized, err := i.authorize(ctx, info.FullMethod, req)
