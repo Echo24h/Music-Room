@@ -209,12 +209,10 @@ distinction, so a type would mean one tuple per cached song to express "everyone
 | --- | --- | --- |
 | `playlist#can_view` | `playlists.visibility`, `playlist_members` | `deleted_at IS NULL`. |
 
-**The stream is where this gets missed.** `ListPlaylistOpsSince` and the gRPC/WebSocket
-subscription must run the same `can_view` check as the snapshot read, *and* re-run it if the
-playlist's visibility changes mid-stream — a subscriber who was allowed in while the playlist
-was public keeps receiving ops after it goes private unless something drops them. WebSocket
-connections currently bypass interceptors entirely (`/ws` is a bespoke handler in
-`main.go`); that is called out in `notes20261108.md` and it is a real hole, not a detail.
+**The stream is where this gets missed.** `ListPlaylistOpsSince` runs the same `can_view`
+check as the snapshot read. `WatchPlaylist` runs it when the stream opens (interceptor), then
+again before every send and on a timer (`accessRecheck`): a subscriber who was allowed in
+while the playlist was public gets `NotFound` and the stream ends once it goes private.
 
 ---
 
@@ -259,7 +257,7 @@ tool and requiring an admin round-trip to add a collaborator defeats it.
 
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
-| `playlist#can_rename`, `#can_set_cover`, `#can_change_visibility`, `#can_change_license` | `playlist_members.role` | Each writes a `playlist_ops` row (`rename`, `visibility_change`, `license_change`). A visibility change must also rewrite the `public` tuple. |
+| `playlist#can_rename`, `#can_set_cover`, `#can_change_visibility`, `#can_change_license` | `playlist_members.role` | A rename, visibility or licence change writes a `playlist_ops` row (`rename`, `visibility_change`, `license_change`); a cover change writes none. A visibility change must also rewrite the `public` tuple. |
 | `playlist#can_invite` + `user#can_receive_invitation` | `playlist_members.role`, `user_blocks` | **Two checks, on two objects** — one on the playlist, one on the invitee. No pending invitation already open (partial unique index, §9.1). Invitees need not be friends: that is the point (§9.1). |
 | — | `playlist_invitations.invitee_user_id` | Row ownership; plus `status = 'pending'` and `expires_at` not passed. |
 | `playlist#can_manage_members` | `playlist_members.role` | An admin may not demote or remove the owner. Rank comparison is Go's job — FGA answers "may you manage members", not "may you outrank this one". |

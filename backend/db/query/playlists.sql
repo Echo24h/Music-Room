@@ -3,7 +3,7 @@
 -- Every mutation below follows the same three steps, in one transaction:
 --
 --   1. BumpPlaylistRevision  -- takes the row lock, returns the new revision
---   2. the actual change     -- AddSongToPlaylist, a rename, a member change...
+--   2. the actual change     -- AppendSongToPlaylist, a move, a removal...
 --   3. AppendPlaylistOp      -- journals it at that revision
 --
 -- Step 1 first is not a style choice. It serialises concurrent writers on the

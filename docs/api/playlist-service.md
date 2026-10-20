@@ -612,18 +612,19 @@ correctement les rôles `admin`/`editor` que le modèle distingue.
 
 ## Concurrence
 
-Exigence explicite du sujet. Chaque mutation (`AddSongToPlaylist`,
-`RemoveSongFromPlaylist`, `MoveSongInPlaylist`) verrouille d'abord la ligne `playlists`
-(`BumpPlaylistRevision`, `UPDATE ... RETURNING revision`), ce qui sérialise
-les éditeurs concurrents et rend `revision` sans trou, puis journalise le
-changement dans `playlist_ops` (`AppendPlaylistOp`) à cette revision —
-exactement le schéma documenté en tête de `db/query/playlists.sql`.
-`ListPlaylistOpsSince` (déjà en SQL) permettrait à un client reconnecté de
-rejouer la queue plutôt que de tout recharger ; pas encore exposé en RPC
-(pas demandé par le sujet, qui ne décrit pas de mode hors-ligne/reconnexion
-pour ce service).
+Exigence explicite du sujet. Chaque mutation verrouille d'abord la ligne
+`playlists` en montant sa `revision`, ce qui sérialise les éditeurs
+concurrents et rend `revision` sans trou, puis journalise le changement dans
+`playlist_ops` (`AppendPlaylistOp`) à cette revision — le schéma documenté en
+tête de `db/query/playlists.sql`. `AddSongToPlaylist`,
+`RemoveSongFromPlaylist` et `MoveSongInPlaylist` montent la revision par
+`BumpPlaylistRevision` ; `RenamePlaylist`, `SetPlaylistVisibility`,
+`SetPlaylistEditLicense` et `TransferPlaylistOwnership` dans leur propre
+`UPDATE`. La cover et les membres ne touchent ni à la revision ni au journal.
+[`ListPlaylistOpsSince`](#listplaylistopssince) rend ce journal.
 
-Les trois mutations répondent avec **toute** la playlist, et l'app la relit
-toutes les 5 s tant que sa page est ouverte (pas encore de flux, `docs/todo.md`
-§5). Une réponse plus ancienne que ce que l'app affiche (sa `revision` est
-plus petite) est ignorée, ce qui règle l'ordre d'arrivée des réponses.
+Les mutations répondent avec **toute** la playlist, et l'app reçoit la
+nouvelle à chaque changement de quiconque par le flux `WatchPlaylist` : elle
+n'appelle pas `ListPlaylistOpsSince`.
+Une réponse plus ancienne que ce que l'app affiche (sa `revision` est plus
+petite) est ignorée, ce qui règle l'ordre d'arrivée des réponses.

@@ -48,7 +48,7 @@ CREATE TYPE friend_request_status AS ENUM ('pending', 'accepted', 'declined', 'c
 CREATE TYPE event_status        AS ENUM ('scheduled', 'live', 'ended');
 CREATE TYPE queue_entry_status  AS ENUM ('queued', 'playing', 'played', 'skipped');
 CREATE TYPE device_platform     AS ENUM ('ios', 'android', 'web', 'desktop');
-CREATE TYPE playlist_op_type    AS ENUM ('create', 'rename', 'add_song', 'remove_song', 'move_song', 'visibility_change', 'license_change', 'member_change');
+CREATE TYPE playlist_op_type    AS ENUM ('create', 'rename', 'add_song', 'remove_song', 'move_song', 'visibility_change', 'license_change', 'member_change', 'ownership_transfer');
 CREATE TYPE event_op_type       AS ENUM ('create', 'suggest_song', 'vote', 'play', 'pause', 'skip', 'seek', 'status_change', 'member_change', 'control_change');
 ```
 
