@@ -54,7 +54,7 @@ Implémenté dans `internal/event/*.go` (`queue.go` file de vote, `playback.go`
 | `description` | `string` | |
 | `visibility` | `string` (`public`\|`private`) | |
 | `vote_license` | `string` (`everyone`\|`invited_only`\|`location_time`) | |
-| `status` | `string` (`scheduled`\|`live`\|`paused`\|`ended`) | |
+| `status` | `string` (`scheduled`\|`live`\|`ended`) | La pause est celle de la musique (`EventPlaybackDTO.is_paused`), pas un statut. |
 | `revision` | `string` *(int64)* | |
 | `deleted_at` | `string` *(int64)* | `"0"` = pas supprimé. Posé par [`DeleteEvent`](#deleteevent) ; une fois non-`"0"`, l'événement est inatteignable par toute autre RPC (voir cette section). |
 | `created_at` | `string` *(int64)* | |
@@ -330,7 +330,7 @@ une fenêtre `location_time` qui exclut l'appelant échouerait aussi.
 | --- | --- |
 | `InvalidArgument` | `deezer_song_id <= 0`. |
 | `PermissionDenied` | L'appelant ne satisfait pas `can_vote` (visibilité, licence de vote, **ou l'événement n'existe pas**) — pas de `NotFound:true` sur cette `Requirement`, contrairement aux lectures (`GetMusicEvent`, `ListEventQueue`...) : vérifié, `tests/track_vote/test_visibility.py::test_private_event_is_hidden_from_non_member`. |
-| `FailedPrecondition` | `status` n'est ni `scheduled` ni `live` (`paused` ou `ended`) — pas un tuple, vérifié en Go (`requireVoteResiduals`, `internal/event/access.go`) : le statut change à chaque pause, ce serait une écriture de tuple par action de lecture. Testé : `tests/track_vote/test_status_residuals.py`. |
+| `FailedPrecondition` | L'événement est `ended` — pas un tuple, vérifié en Go (`requireVoteResiduals`, `internal/event/access.go`) : le statut change au cours de la vie de l'événement, ce serait une écriture de tuple par transition. Testé : `tests/track_vote/test_status_residuals.py`. |
 | `AlreadyExists` | Ce morceau est déjà dans la file. |
 | `Internal` | Échec de récupération du morceau depuis Deezer. |
 
@@ -507,7 +507,7 @@ l'événement). Un délégué ne la prend jamais, ni le minuteur.
 
 **C'est aussi ce qui fait passer l'événement en `live`** : démarrer
 effectivement un morceau — manuellement ici, ou par le minuteur
-d'auto-advance — promeut `scheduled` (ou un `paused` du seed) vers `live`.
+d'auto-advance — promeut `scheduled` vers `live`.
 Aucune autre requête ne le fait (testé :
 `tests/track_vote/test_status_residuals.py::test_first_play_promotes_scheduled_to_live`).
 
@@ -540,7 +540,7 @@ pause : l'événement lui-même ne se met plus en pause — voir
 | --- | --- |
 | `NotFound` | `event_public_id` n'existe pas. |
 | `PermissionDenied` | Même garde que `PlayNextInEventQueue`, décidée par le handler. |
-| `FailedPrecondition` | `status` n'est ni `live` ni `paused` — contrairement à `PlayNextInEventQueue`, cette RPC ne démarre jamais rien elle-même : rien à mettre en pause ou repositionner sur un événement jamais démarré (`scheduled`) ou terminé (`ended`). |
+| `FailedPrecondition` | `status` n'est pas `live` — contrairement à `PlayNextInEventQueue`, cette RPC ne démarre jamais rien elle-même : rien à mettre en pause ou repositionner sur un événement jamais démarré (`scheduled`) ou terminé (`ended`). |
 
 ---
 
@@ -555,9 +555,8 @@ requête SQL (`db/query/events.sql`) est son propre compare-and-swap sur les
 statuts source légaux.
 
 Légal depuis tout statut sauf `ended` : l'app a « End event », pas « Delete »,
-donc un événement jamais démarré se termine aussi. Le statut `paused` existe
-encore en base (seed, données d'avant) et se termine pareil, mais plus rien
-ne le met en place (`docs/todo.md`).
+donc un événement jamais démarré se termine aussi. Il n'y a pas de statut
+« en pause » : la pause est celle de la musique (`SetEventPlayback`).
 
 `EndEvent` ne touche **jamais** `event_playback_states` : voir
 [§`is_paused`](#is_paused--deux-notions-une-seule-valeur-affichée).
@@ -590,8 +589,8 @@ Soft-delete (`deleted_at`). **Hôte seulement** : `can_delete` n'inclut pas
 les transitions au quotidien mais ne peut pas faire disparaître
 l'événement.
 
-**Légal depuis n'importe quel statut** — `scheduled`, `live`, `paused` ou
-même `ended` — contrairement à `EndEvent` :
+**Légal depuis n'importe quel statut** — `scheduled`, `live` ou même
+`ended` — contrairement à `EndEvent` :
 `docs/permissions.md` §13 ne pose aucune restriction sur `can_delete`.
 
 Pas de cascade : aucune ligne `event_queue_entries`/`event_members`/`event_ops`
@@ -668,7 +667,7 @@ Ce qu'un client voit en pause vient de deux endroits, volontairement
 | | Granularité | Ce qu'elle change |
 | --- | --- | --- |
 | `SetEventPlayback` | Le **morceau** courant | `event_playback_states.is_paused`/`position_ms` — pause/reprise/seek, comme le bouton pause d'un lecteur. |
-| Le statut de l'événement | La **session** | `events.status` : `scheduled` (pas encore commencé), `live`, `ended`, et `paused` que seuls le seed et les données d'avant ont encore. |
+| Le statut de l'événement | La **session** | `events.status` : `scheduled` (pas encore commencé), `live` ou `ended`. Il n'a pas de valeur « en pause » (00022). |
 
 Le champ `is_paused` que **la réponse** de `GetEventPlayback`/
 `SetEventPlayback`/`PlayNextInEventQueue` affiche est **dérivé à la
@@ -680,15 +679,11 @@ is_paused affiché = event_playback_states.is_paused OR events.status != 'live'
 ```
 
 Une seule source de vérité par préoccupation, combinées seulement au moment
-de construire la réponse : un événement pas encore commencé, terminé ou en
-`paused` apparaît en pause sans que personne n'ait appelé `SetEventPlayback`,
+de construire la réponse : un événement pas encore commencé ou terminé
+apparaît en pause sans que personne n'ait appelé `SetEventPlayback`,
 et il est structurellement impossible que les deux se désaccordent. Vérifié :
 `tests/track_vote/test_playback_status_sync.py`.
 
-**Cette dérivation sert aussi au minuteur** : sur un événement `paused` (du
-seed), `SetEventPlayback(is_paused=false)` reprend la session elle-même
-(`MarkEventLive`), puisque l'app n'a qu'un bouton lecture. La décision de
-reprogrammer le minuteur d'auto-advance (`scheduler.go`) applique la même
-dérivation que la réponse (`event.Status != Live`, pas seulement
-`row.IsPaused`) : sans ça, un minuteur pouvait remettre l'événement en
-`live` tout seul. Vérifié : `tests/track_vote/test_playback_pause_race.py`.
+Le minuteur d'auto-advance (`scheduler.go`) suit la pause de la musique :
+`SetEventPlayback` ne s'applique qu'à un événement `live`, et le minuteur
+tourne tant que la musique n'est pas en pause.

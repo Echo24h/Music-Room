@@ -14,9 +14,8 @@ DateTime hours(int h) => now.add(Duration(hours: h));
 
 void main() {
   group('phaseAt', () {
-    test('a live or paused event is current, an ended one past, whatever its times', () {
+    test('a live event is current, an ended one past, whatever its times', () {
       expect(event('a', status: 'live', startsAt: hours(5)).phaseAt(now), EventPhase.current);
-      expect(event('b', status: 'paused').phaseAt(now), EventPhase.current);
       expect(event('c', status: 'ended', startsAt: hours(5)).phaseAt(now), EventPhase.past);
     });
 

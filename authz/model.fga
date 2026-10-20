@@ -139,7 +139,7 @@ type event
     define can_control_playback: host or admin
     define can_manage_queue: host or admin      # skip, remove someone else's entry, reorder
     define can_change_settings: host or admin   # name, visibility, license, venue, window
-    define can_change_status: host or admin     # scheduled -> live -> paused -> ended
+    define can_change_status: host or admin     # scheduled -> live -> ended
     define can_invite: host or admin or editor
     define can_manage_members: host or admin
     define can_delete: host

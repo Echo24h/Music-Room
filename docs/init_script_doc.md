@@ -345,7 +345,7 @@ Open one at `/events/<id>`: the same page, whatever its phase.
 | 42 Paris Piscine Closing Party | `5eed0003-0000-4000-8000-000000000004` | Alex Martin | ended 45 days ago | ended | public | location_time | 8 | 12 (0) / 2 | 59 | idle | Location + time licence at 42 Paris; votes carry coordinates |
 | Garden Party | `5eed0003-0000-4000-8000-000000000005` | Alex Martin | ended 5 days ago | ended | public | everyone | 5 | 6 (0) / 0 | 25 | idle | Ended: the server ends an event left quiet past its end |
 | Friday Warm-up — Live | `5eed0003-0000-4000-8000-000000000006` | Alex Martin | started 1 h 0 min ago, ends in 3 h | live | public | everyone | 19 | 15 (0) / 20 | 223 | playing | Live, a song playing, 20 in the queue; Alex already voted for 4 |
-| Late Night Session | `5eed0003-0000-4000-8000-000000000007` | Alex Martin | started 2 h ago, ends in 2 h | paused | private | invited_only | 8 | 5 (0) / 8 | 43 | paused | Paused 14 s into a song |
+| Late Night Session | `5eed0003-0000-4000-8000-000000000007` | Alex Martin | started 2 h ago, ends in 2 h | live | private | invited_only | 8 | 5 (0) / 8 | 43 | paused | Live, the music paused 14 s into a song |
 | Open Mic Warm-up | `5eed0003-0000-4000-8000-000000000008` | Alex Martin | started 20 min ago, ends in 3 h | scheduled | public | everyone | 3 | 0 (0) / 6 | 15 | idle | `scheduled` but under way: opens live, “Nothing is playing yet” |
 | 42 Paris Hackathon Radio | `5eed0003-0000-4000-8000-000000000009` | Alex Martin | started 3 h ago, ends in 5 h | live | public | location_time | 10 | 7 (0) / 12 | 74 | playing | Location + time licence: votes from the app are refused (it sends no position) |
 | Summer Festival 2026 — 3 Days | `5eed0003-0000-4000-8000-00000000000a` | Alex Martin | started 30 h ago, ends in 2 days | live | public | everyone | 40 | 120 (6) / 30 | 1490 | playing | Spans 3 days; Sarah drives Alex's Living Room Soundbar (delegated control) |
@@ -364,7 +364,7 @@ Open one at `/events/<id>`: the same page, whatever its phase.
 | --- | --- | --- | --- | --- | --- | --- | ---: | --- | ---: | --- | --- |
 | Rooftop Sessions #13 — Live | `5eed0003-0000-4000-8000-000000000013` | Sarah Chen | started 1 h 30 min ago, ends in 3 h | live | public | invited_only | 12 | 20 (0) / 15 | 201 | playing | Alex is invited to someone else's live event |
 | Campfire Night | `5eed0003-0000-4000-8000-000000000014` | Liam O'Connor | started 40 min ago, ends in 3 h | live | public | everyone | 4 | 4 (0) / 9 | 29 | playing | Alex is a guest: the vote-only view |
-| Piano Recital Afterparty | `5eed0003-0000-4000-8000-000000000015` | Emma Rossi | started 1 h 0 min ago, ends in 2 h | paused | private | invited_only | 4 | 3 (0) / 6 | 13 | paused | Paused; Alex is editor |
+| Piano Recital Afterparty | `5eed0003-0000-4000-8000-000000000015` | Emma Rossi | started 1 h 0 min ago, ends in 2 h | live | private | invited_only | 4 | 3 (0) / 6 | 13 | paused | Live, the music paused; Alex is editor |
 | Jazz Brunch Live | `5eed0003-0000-4000-8000-000000000016` | Sarah Chen | in 2 days, lasts 3 h | scheduled | public | everyone | 2 | 0 (0) / 5 | 5 | idle | Upcoming; Alex is a guest |
 | Basement Techno | `5eed0003-0000-4000-8000-000000000017` | riley.brown | ended 9 days ago | ended | public | everyone | 12 | 26 (1) / 0 | 116 | idle | Past; Alex was a guest |
 | Noah's Housewarming | `5eed0003-0000-4000-8000-000000000018` | Noah Dubois | in 5 days, lasts 5 h | scheduled | private | invited_only | 2 | 0 (0) / 3 | 1 | idle | Invited by someone who isn't Alex's friend yet |

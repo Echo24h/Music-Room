@@ -20,7 +20,7 @@ void main() {
     final events = [
       event('ends-late', startsAt: hours(-1), endsAt: hours(5)),
       event('ends-soon', startsAt: hours(-2), endsAt: hours(1)),
-      event('paused', status: 'paused', createdAt: DateTime(2026)),
+      event('undated-live', status: 'live', createdAt: DateTime(2026)),
       event('next-week', startsAt: hours(24 * 7), endsAt: hours(24 * 7 + 3)),
       event('tomorrow', startsAt: hours(24), endsAt: hours(27)),
       event('undated', createdAt: DateTime(2026, 10, 1)),
@@ -33,7 +33,7 @@ void main() {
 
     test('Current: what runs now, the one ending soonest first', () {
       // An undated live event sorts by when it was created.
-      expect(ids(EventFilter.current), ['paused', 'ends-soon', 'ends-late']);
+      expect(ids(EventFilter.current), ['undated-live', 'ends-soon', 'ends-late']);
     });
 
     test('Upcoming: what has not started, the soonest first', () {

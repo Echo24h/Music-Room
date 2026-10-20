@@ -16,7 +16,7 @@ void main() {
       );
 
   test('a running event says until when, whatever plays: no status to read', () {
-    for (final status in ['live', 'paused', 'scheduled']) {
+    for (final status in ['live', 'scheduled']) {
       expect(EventTile.when(live(status: status), now), 'Until 23:00', reason: status);
     }
   });

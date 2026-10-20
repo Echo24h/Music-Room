@@ -425,7 +425,7 @@ func (w *World) memberList(members []Member) string {
 // phase mirrors EventSummary.phaseAt in the app.
 func (w *World) phase(e *Event) string {
 	switch {
-	case e.Status == "live" || e.Status == "paused":
+	case e.Status == "live":
 		return "current"
 	case e.Status == "ended":
 		return "past"

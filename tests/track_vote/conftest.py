@@ -223,10 +223,9 @@ def remove_queue_entry(api, auth_headers, create_event, event_public_id_of):
 
 @pytest.fixture
 def set_event_status(db_conn):
-    """Met l'événement dans [status] directement en base, comme le seed : plus
-    aucune requête ne fait passer un événement en `paused`, et seul le premier
-    play le fait passer en `live` (PlayNextInEventQueue). Les données d'avant,
-    et le seed, en ont encore : le backend doit toujours les traiter."""
+    """Met l'événement dans [status] directement en base, comme le seed : seul
+    le premier play le fait passer en `live` (PlayNextInEventQueue), et un
+    test qui veut juste un événement en cours n'a pas besoin d'une file."""
     def _set(event_id, status):
         with db_conn.cursor() as cur:
             cur.execute("UPDATE events SET status = %s WHERE id = %s", (status, event_id))

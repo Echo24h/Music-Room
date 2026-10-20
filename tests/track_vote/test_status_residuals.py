@@ -2,32 +2,11 @@
 graphe ne peut pas porter (events.status change à chaque pause, ce serait
 une écriture de tuple par action de lecture) --
 
-  - can_vote / can_suggest_song : events.status IN ('scheduled', 'live', 'paused')
-  - can_control_playback : events.status = 'live' OR 'paused'
+  - can_vote / can_suggest_song : events.status IN ('scheduled', 'live')
+  - can_control_playback : events.status = 'live'
 
 Chacun avait un placeholder (internal/event/access.go) ou n'était vérifié
 nulle part (internal/event/playback.go) avant docs/todo.md §3."""
-
-
-def test_can_suggest_and_vote_while_paused(
-    make_user, make_song, create_event, set_event_status, suggest, vote):
-    host = make_user()
-    _, body = create_event(host)
-    event_id = int(body["event"]["id"])
-    set_event_status(event_id, "live")
-    suggest(event_id, host, make_song())  # live: works, and starts playback (auto-start).
-    status, body = suggest(event_id, host, make_song())  # second song: stays queued, not playing.
-    assert status == 200
-    entry_id = int(body["queue"][0]["id"])
-
-    set_event_status(event_id, "paused")
-
-    # A pause is a good time to line up what comes next.
-    status, _ = suggest(event_id, host, make_song())
-    assert status == 200
-
-    status, _ = vote(event_id, entry_id, host)
-    assert status == 200
 
 
 def test_cannot_suggest_or_vote_in_an_ended_event(make_user, make_song, create_event, set_event_status, end_event, suggest):
@@ -86,27 +65,6 @@ def test_first_play_promotes_scheduled_to_live(
     assert body["event"]["status"] == "scheduled"
 
     status, body = play_next(event_id, host)
-    assert status == 200
-
-    status, body = get_event(event_id, host)
-    assert status == 200
-    assert body["event"]["status"] == "live"
-
-
-def test_skip_while_paused_resumes(
-    make_user, make_song, create_event, set_event_status, suggest, play_next, get_event):
-    """Un event en pause (le seed en a) n'arrête pas la file : un skip
-    explicite relance la lecture, et fait donc repasser l'event en 'live'
-    (MarkEventLive, db/query/events.sql)."""
-    host = make_user()
-    _, body = create_event(host)
-    event_id = int(body["event"]["id"])
-    set_event_status(event_id, "live")
-    suggest(event_id, host, make_song())
-    suggest(event_id, host, make_song())
-    set_event_status(event_id, "paused")
-
-    status, _ = play_next(event_id, host)
     assert status == 200
 
     status, body = get_event(event_id, host)

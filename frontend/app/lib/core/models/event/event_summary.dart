@@ -13,7 +13,7 @@ class EventSummary {
   final String name;
   final String? description;
 
-  /// scheduled | live | paused | ended, as the server sends it.
+  /// scheduled | live | ended, as the server sends it.
   final String status;
 
   /// When the event is planned to run. Null when not set: the app always sets
@@ -62,13 +62,13 @@ class EventSummary {
   });
 
 
-  /// The status wins when it is decisive (live or paused is happening, ended
+  /// The status wins when it is decisive (live is happening, ended
   /// is over); otherwise the planned times decide, and an event with no times
   /// that has not started is upcoming. The server does not move `status` on
   /// its own yet, so a scheduled event whose window has come is current.
   EventPhase phaseAt(DateTime now) {
     switch (status) {
-      case 'live' || 'paused':
+      case 'live':
         return EventPhase.current;
       case 'ended':
         return EventPhase.past;

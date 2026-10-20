@@ -45,7 +45,7 @@ CREATE TYPE vote_license        AS ENUM ('everyone', 'invited_only', 'location_t
 CREATE TYPE member_role         AS ENUM ('owner', 'admin', 'editor', 'viewer');
 CREATE TYPE invitation_status   AS ENUM ('pending', 'accepted', 'declined', 'revoked', 'expired');
 CREATE TYPE friend_request_status AS ENUM ('pending', 'accepted', 'declined', 'cancelled');
-CREATE TYPE event_status        AS ENUM ('scheduled', 'live', 'paused', 'ended');
+CREATE TYPE event_status        AS ENUM ('scheduled', 'live', 'ended');  -- 'paused' dropped in 00022
 CREATE TYPE queue_entry_status  AS ENUM ('queued', 'playing', 'played', 'skipped');
 CREATE TYPE device_platform     AS ENUM ('ios', 'android', 'web', 'desktop');
 CREATE TYPE playlist_op_type    AS ENUM ('create', 'rename', 'add_song', 'remove_song', 'move_song', 'visibility_change', 'license_change', 'member_change');

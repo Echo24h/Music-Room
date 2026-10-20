@@ -6,9 +6,6 @@ EndEvent est la seule transition demandée par une requête. can_change_status
 depuis lesquels EndEvent est légal (la comparaison de statut dans la requête
 SQL)."""
 
-import pytest
-
-
 def test_a_scheduled_event_can_be_ended(make_user, create_event, end_event):
     """The app has End event, not Delete: it also closes an event that
     never started."""
@@ -21,14 +18,11 @@ def test_a_scheduled_event_can_be_ended(make_user, create_event, end_event):
     assert body["event"]["status"] == "ended"
 
 
-@pytest.mark.parametrize("from_status", ["live", "paused"])
-def test_end_is_legal_from_live_and_paused(make_user, create_event, set_event_status, end_event, from_status):
-    """`paused` : plus aucune requête n'y mène, mais le seed et les données
-    d'avant en ont ; un host doit pouvoir les terminer."""
+def test_end_is_legal_from_live(make_user, create_event, set_event_status, end_event):
     host = make_user()
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
-    set_event_status(event_id, from_status)
+    set_event_status(event_id, "live")
 
     status, body = end_event(event_id, host)
     assert status == 200

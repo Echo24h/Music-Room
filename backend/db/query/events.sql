@@ -96,8 +96,8 @@ WHERE id = sqlc.arg('id')
 -- (host or admin) says WHO; the status in the WHERE clause doubles as a
 -- compare-and-swap, so two transitions racing each other can't both land: the
 -- second UPDATE affects zero rows once the first has committed, surfaced by
--- the caller as FailedPrecondition, never silently overwritten. `paused` is
--- still in the enum, set by nothing any more.
+-- the caller as FailedPrecondition, never silently overwritten. There is no
+-- `paused` status (00022): pausing is the music's, SetEventPlayback.
 --
 -- End is legal from any status but ended: one whose event never started ends
 -- it too (the app has End event, not Delete).
@@ -107,7 +107,7 @@ SET status = 'ended',
     revision = revision + 1
 WHERE id = $1
   AND deleted_at IS NULL
-  AND status IN ('scheduled', 'live', 'paused')
+  AND status IN ('scheduled', 'live')
 RETURNING *;
 
 -- Soft delete. Legal from ANY status (docs/permissions.md §13 states no
@@ -133,16 +133,15 @@ RETURNING *;
 -- scheduler -- is itself what makes an event "live" the first
 -- time, same as a radio station going live the moment it starts
 -- broadcasting rather than requiring the host to flip a separate switch
--- first. Covers both `scheduled` (first song ever) and `paused` (skipping
--- while paused resumes, same as pressing play on a paused player) --
--- `live` itself never reaches here, playNext checks that before calling.
+-- first: `scheduled` (first song ever) -- `live` itself never reaches here,
+-- playNext checks that before calling.
 -- name: MarkEventLive :one
 UPDATE events
 SET status = 'live',
     revision = revision + 1
 WHERE id = $1
   AND deleted_at IS NULL
-  AND status IN ('scheduled', 'paused')
+  AND status = 'scheduled'
 RETURNING *;
 
 -- GetMusicEvents (docs/todo.md §3): the authorization question -- which ids
@@ -456,7 +455,7 @@ WHERE event_id = ANY(sqlc.arg('event_ids')::BIGINT[]);
 UPDATE events e
 SET status = 'ended',
     revision = revision + 1
-WHERE e.status IN ('scheduled', 'live', 'paused')
+WHERE e.status IN ('scheduled', 'live')
   AND e.ends_at IS NOT NULL
   AND e.deleted_at IS NULL
   AND e.ends_at <= NOW()

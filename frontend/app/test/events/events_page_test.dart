@@ -30,7 +30,7 @@ void main() {
 
   final all = [
     event('live', status: 'live', startsAt: at(15, 19), endsAt: at(15, 23)),
-    event('paused', status: 'paused', visibility: EventVisibility.private, host: true),
+    event('undated-live', status: 'live', visibility: EventVisibility.private, host: true),
     event('later', startsAt: at(20, 18), endsAt: at(21, 2)),
     event('next', startsAt: at(16, 20), endsAt: at(16, 23)),
     event('past', startsAt: at(14, 20), endsAt: at(14, 23)),
@@ -89,8 +89,8 @@ void main() {
       (tester) async {
     await pumpPage(tester);
 
-    expect(shown(tester), ['paused', 'live']);
-    // No status (live, paused): when it runs until, that's all.
+    expect(shown(tester), ['undated-live', 'live']);
+    // No status: when it runs until, that's all.
     expect(find.text('Until 23:00'), findsOneWidget);
     expect(find.text('Now'), findsOneWidget); // no end time
     expect(find.textContaining('Paused'), findsNothing);
@@ -122,7 +122,7 @@ void main() {
 
     events.failure = null;
     await tap(tester, find.text('Try again'));
-    expect(shown(tester), ['paused', 'live']);
+    expect(shown(tester), ['undated-live', 'live']);
   });
 
   testWidgets('the top bar\'s Refresh reloads the list', (tester) async {
@@ -178,7 +178,7 @@ void main() {
 
       final rect = tester.getRect(createButton());
       expect(rect.top, greaterThanOrEqualTo(tester.getRect(find.text('Upcoming')).bottom));
-      expect(rect.bottom, lessThanOrEqualTo(tester.getRect(find.text('Event paused')).top));
+      expect(rect.bottom, lessThanOrEqualTo(tester.getRect(find.text('Event undated-live')).top));
     });
 
     testWidgets('it starts at the next full hour and lasts 3 hours', (tester) async {

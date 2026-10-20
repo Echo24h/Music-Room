@@ -303,7 +303,7 @@ functions, so the distance test stays in the Go handler and runs after `Check()`
 
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
-| `event#can_vote` / `#can_suggest_song` | `events.vote_license`, `event_members` | `events.status <> 'ended'` (scheduled, live or paused); entry `status = 'queued'`. |
+| `event#can_vote` / `#can_suggest_song` | `events.vote_license`, `event_members` | `events.status <> 'ended'` (scheduled or live); entry `status = 'queued'`. |
 | `event#can_vote_window` (condition) | `vote_window_start/_end/_timezone` | **Venue radius**: distance from `(venue_latitude, venue_longitude)` ≤ `venue_radius_meters`, using coordinates the client sends with the vote and which are persisted on `event_queue_votes` as the audit trail. |
 | — | `event_queue_votes` unique `(queue_entry_id, user_id)` | One vote per user per entry, `ON CONFLICT DO NOTHING`. Votes are final; there is no unvote (§10.2). |
 
@@ -333,7 +333,7 @@ The delegated path is a second `Check()` against the **device**, not the event. 
 
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
-| `event#can_control_playback` | `event_members.role` | `events.status = 'live'` or `'paused'`. |
+| `event#can_control_playback` | `event_members.role` | `events.status = 'live'`. |
 | `device#can_play_pause` / `#can_skip` / `#can_seek` / `#can_change_song` / `#can_set_volume` | `device_control_licenses.*` booleans | The device must be the event's speaker, `event_playback_states.speaker_device_id` (the host's first play sets it). |
 | `queue_entry#can_remove` | `event_queue_entries.suggested_by_id` | Entry `status = 'queued'` — you cannot un-suggest a song that is already playing. |
 
@@ -364,7 +364,7 @@ friend can drive the speaker.
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
 | `event#can_change_settings` | `event_members.role` | A change to `vote_license` rewrites the license flag tuples — **delete the other two**, since exactly one must exist. A change to `location_time` requires the venue/window columns to be present (the `CHECK` in §10.3). |
-| `event#can_change_status` | `event_members.role` | Legal transitions only: `scheduled → live → paused ⇄ live → ended`, and `ended` is terminal. State machines are not relationships. |
+| `event#can_change_status` | `event_members.role` | Legal transitions only: `scheduled → live → ended`, and `ended` is terminal. The host's first play makes an event live; EndEvent ends it. There is no paused status: pausing is the music's (`SetEventPlayback`). State machines are not relationships. |
 | `event#can_invite` + `user#can_receive_invitation` | `event_members.role`, `user_blocks` | Two checks, two objects. Invitees need not be friends. |
 | `event#can_manage_members` | `event_members.role` | Cannot demote or remove the host. |
 | `event#can_delete`, `#can_transfer_ownership` | `events.host_id` | — |

@@ -6,10 +6,7 @@
 // its own compare-and-swap on the legal source state(s), so a rejected
 // transition surfaces as FailedPrecondition -- the request was well-formed
 // and allowed, the event just is not in a state where it makes sense.
-//
-// The `paused` status is still in the enum (00004) and still promoted back
-// to live by playNext, but nothing sets it any more: dropping it is a
-// migration of its own (docs/todo.md).
+// There is no `paused` status (00022).
 package event
 
 import (
@@ -24,7 +21,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// EndEvent is legal from scheduled, live or paused (db/query/events.sql):
+// EndEvent is legal from scheduled or live (db/query/events.sql):
 // the app's End event also closes an event that never started.
 func (s *Service) EndEvent(ctx context.Context, req *pb.EndEventRequest) (*pb.EndEventResponse, error) {
 	if req.GetEventId() <= 0 {

@@ -136,11 +136,6 @@ void main() {
       await pumpHome(tester);
       expect(find.textContaining('Until '), findsOneWidget);
       expect(find.byIcon(Icons.lock_outline), findsOneWidget);
-
-      events.events = [event('paused', status: 'paused')];
-      await pumpHome(tester);
-      expect(find.textContaining('Paused'), findsNothing);
-      expect(find.byIcon(Icons.circle), findsNothing); // no red dot
     });
 
     testWidgets('with nothing live, the middle card says so', (tester) async {

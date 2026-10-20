@@ -7,12 +7,6 @@ removed (see git history).
 
 Optional, not needed by the subject:
 
-- [ ] **Drop the `paused` event status**: StartEvent/PauseEvent/ResumeEvent are gone (the host's
-  first play makes an event live, pausing is the music's: `SetEventPlayback`), so nothing sets
-  `paused` any more. Only seeded or older rows have it, and the backend still handles them
-  (`MarkEventLive`, `playbackStateDTO`, the vote/suggest/playback guards). Dropping it means
-  migrating those rows and the `event_status` enum, then removing its branches.
-
 - [ ] **Move `canControlPlayback` to OpenFGA** (still SQL): `Check` `event#control_playback`, else
   the speaker device's `can_skip` (Next) / `can_play_pause` / `can_seek`, with `current_time` +
   `request_event_id` context. Fix the `PlayNextInEventQueue` residual (`can_change_song` →
