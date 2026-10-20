@@ -192,6 +192,12 @@ func main() {
 	authenticator := authn.NewAuthenticator(sessionRepo, tokenGen,
 		time.Duration(sessionIdleDays)*24*time.Hour)
 	permissions := interceptor.New(authenticator, fgaClient, interceptor.NewResolver(pool), sqlc.New(pool))
+	// Every call from one IP address, gRPC or REST: APP_RATE_LIMIT_RPS a
+	// second on average, twice that in a burst; 0 turns it off (the load test,
+	// whose k6 sends everything from one address).
+	if perSecond := config.Getenv("APP_RATE_LIMIT_RPS", 100); perSecond > 0 {
+		permissions.LimitPerIP(ratelimit.New(rate.Limit(perSecond), 2*perSecond))
+	}
 
 	// Sans MaxRecvMsgSize, gRPC-Go refuse tout message de plus de 4 Mio avec
 	// RESOURCE_EXHAUSTED, avant le handler : un avatar de 4,5 Mio, accepté par
@@ -321,14 +327,7 @@ func main() {
 		log.Fatalf("OAuth callback: %v", err)
 	}
 	topMux.Handle(oauth.CallbackPath, oauthCallback)
-	// gRPC-Gateway REST routes, rate-limited per IP address (internal/ratelimit):
-	// APP_RATE_LIMIT_RPS requests a second on average, twice that in a burst;
-	// 0 turns it off (the load test, whose k6 sends everything from one address).
-	var api http.Handler = gwmux
-	if perSecond := config.Getenv("APP_RATE_LIMIT_RPS", 50); perSecond > 0 {
-		api = ratelimit.New(rate.Limit(perSecond), 2*perSecond).Middleware(gwmux)
-	}
-	topMux.Handle("/", api)
+	topMux.Handle("/", gwmux) // gRPC-Gateway REST routes
 
 	log.Printf("HTTP Gateway listening on %s", httpAddr)
 	if err := http.ListenAndServe(httpAddr, topMux); err != nil {

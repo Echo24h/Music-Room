@@ -8,6 +8,7 @@ import (
 
 	"example.com/music-app/internal/auth/authn"
 	"example.com/music-app/internal/authz"
+	"example.com/music-app/internal/ratelimit"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -49,6 +50,7 @@ type Interceptor struct {
 	checker     Checker
 	ids         IDResolver
 	activityLog ActivityLogger
+	perIP       *ratelimit.Limiter // LimitPerIP; nil = no limit
 
 	now          func() time.Time
 	checkTimeout time.Duration
@@ -74,10 +76,13 @@ func New(auth Authenticator, checker Checker, ids IDResolver, activityLog Activi
 // does.
 func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		if err := i.throttleIP(ctx); err != nil {
+			return nil, err
+		}
 		authorized, err := i.authorize(ctx, info.FullMethod, req)
 		identity, ok := authn.FromContext(authorized)
 		if err == nil && ok {
-			err = throttle(info.FullMethod, identity.UserID)
+			err = throttleUser(info.FullMethod, identity.UserID)
 		}
 		if err != nil {
 			i.logActivity(authorized, info.FullMethod, req, identity, ok, err)
@@ -104,6 +109,11 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 // the state changed.
 func (i *Interceptor) Stream() grpc.StreamServerInterceptor {
 	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		if i.perIP != nil {
+			if err := i.throttleIP(stream.Context()); err != nil {
+				return err
+			}
+		}
 		if allowedWithoutPolicy[info.FullMethod] {
 			return handler(srv, stream)
 		}

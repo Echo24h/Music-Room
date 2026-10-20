@@ -1,8 +1,6 @@
 package ratelimit
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -43,29 +41,5 @@ func TestIdleAddressesAreForgotten(t *testing.T) {
 	l.Allow("198.51.100.2")
 	if _, ok := l.keys["198.51.100.1"]; ok {
 		t.Error("an idle address kept its bucket")
-	}
-}
-
-func TestMiddlewareAnswers429(t *testing.T) {
-	l := New(1, 1)
-	handler := l.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-
-	call := func() *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodGet, "/v1/events", nil)
-		r.RemoteAddr = "198.51.100.1:51000"
-		r.Header.Set("X-Forwarded-For", "203.0.113.9") // not trusted
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
-		return w
-	}
-	if code := call().Code; code != http.StatusOK {
-		t.Fatalf("first request: %d", code)
-	}
-	w := call()
-	if w.Code != http.StatusTooManyRequests {
-		t.Fatalf("second request: %d, want 429", w.Code)
-	}
-	if w.Header().Get("Retry-After") == "" {
-		t.Error("no Retry-After")
 	}
 }

@@ -43,9 +43,9 @@ Three things are deliberately left out of the measured traffic:
 - **Deezer.** Songs come only from the seeded catalogue, which is already in `songs`,
   so no request under load leaves the machine. A Deezer quota is not our server's
   capacity.
-- **The per-IP rate limit.** k6 sends every request from one address, so the REST
-  gateway's limit (`APP_RATE_LIMIT_RPS`, 50 a second by default) would cap the run
-  at 50 req/s. `loadtest/compose.yaml` turns it off (`APP_RATE_LIMIT_RPS=0`).
+- **The per-IP rate limit.** k6 sends every request from one address, so the
+  backend's limit per address (`APP_RATE_LIMIT_RPS`, 100 a second by default, gRPC and
+  REST alike) would cap the run at 100 req/s. `loadtest/compose.yaml` turns it off (`APP_RATE_LIMIT_RPS=0`).
 
 ## The server: a declared budget
 
@@ -143,7 +143,7 @@ Everything lands in `loadtest/results/<date>-<scenario>-<profile>/`:
 At the evaluation, `make loadtest-demo` runs on the main stack instead: 100 bots vote in
 "Friday Warm-up — Live" while Alex has that event open on the phone, so the queue
 reorders on screen with the dashboard next to it. The rate limit is on there: 100 bots
-make about 27 req/s from one address, under the 50 allowed. Past ~180 bots
+make about 27 req/s from one address, under the 100 allowed. Past ~350 bots
 (`DEMO_VUS`), raise `APP_RATE_LIMIT_RPS` in `.env` first.
 
 ## Results

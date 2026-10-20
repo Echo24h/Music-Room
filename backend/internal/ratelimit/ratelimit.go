@@ -2,14 +2,11 @@
 // call: each key gets a token bucket, refilled at a rate and holding burst.
 // In memory: there is one backend.
 //
-// Middleware puts it in front of the REST gateway, per IP address (cmd/main.go);
-// the gRPC interceptor uses it per user on the social routes.
+// The gRPC interceptor uses it per IP address on every call, and per user on
+// the social routes (internal/interceptor/throttle.go).
 package ratelimit
 
 import (
-	"io"
-	"net"
-	"net/http"
 	"sync"
 	"time"
 
@@ -67,25 +64,4 @@ func (l *Limiter) Allow(key string) bool {
 	}
 	a.seen = now
 	return a.bucket.AllowN(now, 1)
-}
-
-// Middleware answers 429 to an address past its rate, with the body
-// grpc-gateway gives any error (code 8, RESOURCE_EXHAUSTED). The address is
-// the connection's: the backend is not behind a proxy, so X-Forwarded-For
-// would only be what the client chose to write.
-func (l *Limiter) Middleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			ip = r.RemoteAddr
-		}
-		if !l.Allow(ip) {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Retry-After", "1")
-			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = io.WriteString(w, `{"code":8,"message":"too many requests","details":[]}`)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }

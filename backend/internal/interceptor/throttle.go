@@ -1,9 +1,11 @@
 package interceptor
 
 import (
+	"context"
 	"strconv"
 	"time"
 
+	"example.com/music-app/internal/clientip"
 	"example.com/music-app/internal/ratelimit"
 	"golang.org/x/time/rate"
 	"google.golang.org/grpc/codes"
@@ -29,14 +31,38 @@ var userLimits = map[string]*ratelimit.Limiter{
 	"/music_room.v1.UserService/SearchUsers": ratelimit.New(1, 10),
 }
 
-// throttle takes one call from userID's budget on method, if it has one.
-func throttle(method string, userID int64) error {
+// throttleUser takes one call from userID's budget on method, if it has one.
+func throttleUser(method string, userID int64) error {
 	limiter, ok := userLimits[method]
 	if !ok || userID <= 0 {
 		return nil
 	}
 	if !limiter.Allow(strconv.FormatInt(userID, 10)) {
-		return status.Error(codes.ResourceExhausted, "too many requests, try again in a moment")
+		return errTooManyRequests
 	}
 	return nil
 }
+
+// LimitPerIP caps every call from one IP address, gRPC or REST: a coarse
+// guard against one machine flooding the API. clientip finds the caller
+// behind the gateway, so a REST call counts for the client, not the gateway.
+// Unset, there is no such limit.
+func (i *Interceptor) LimitPerIP(limiter *ratelimit.Limiter) {
+	i.perIP = limiter
+}
+
+// throttleIP takes one call from the caller's address budget. Checked before
+// anything else, and a refusal is not written to activity_logs: a flood would
+// otherwise turn into as many database writes.
+func (i *Interceptor) throttleIP(ctx context.Context) error {
+	if i.perIP == nil {
+		return nil
+	}
+	ip := clientip.FromContext(ctx)
+	if ip == "" || i.perIP.Allow(ip) {
+		return nil
+	}
+	return errTooManyRequests
+}
+
+var errTooManyRequests = status.Error(codes.ResourceExhausted, "too many requests, try again in a moment")
