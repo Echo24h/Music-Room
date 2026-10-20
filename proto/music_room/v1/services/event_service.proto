@@ -180,53 +180,12 @@ service EventService {
     };
   }
 
-  // Gets an event's recap.
-  //
-  // What an event has been so far: the songs it played, in order, and its
-  // totals. The recap screen of a past event; works in any phase. Any caller
-  // who can view the event.
-  rpc GetEventRecap(GetEventRecapRequest) returns (GetEventRecapResponse) {
-    option (google.api.http) = {get: "/v1/events/{event_public_id}/recap"};
-  }
-
-  // Moves a scheduled event to live.
-  //
-  // Lifecycle: scheduled -> live -> paused <-> live -> ended, `ended`
-  // terminal (docs/permissions.md §13). Host or admin. Starting playback
-  // (PlayNextInEventQueue, including the automatic kind) also promotes
-  // `scheduled`/`paused` to `live` on its own -- these four RPCs are the
-  // explicit, host-driven side of the same state machine.
-  rpc StartEvent(StartEventRequest) returns (StartEventResponse) {
-    option (google.api.http) = {
-      post: "/v1/events/{event_public_id}/start"
-      body: "*"
-    };
-  }
-  // Moves a live event to paused.
-  //
-  // Host or admin. Legal only from `live`. While paused, suggesting and
-  // voting are refused.
-  rpc PauseEvent(PauseEventRequest) returns (PauseEventResponse) {
-    option (google.api.http) = {
-      post: "/v1/events/{event_public_id}/pause"
-      body: "*"
-    };
-  }
-  // Moves a paused event back to live.
-  //
-  // Host or admin. Legal only from `paused`.
-  rpc ResumeEvent(ResumeEventRequest) returns (ResumeEventResponse) {
-    option (google.api.http) = {
-      post: "/v1/events/{event_public_id}/resume"
-      body: "*"
-    };
-  }
   // Ends an event.
   //
-  // Host or admin. Legal from `live` OR `paused` -- a host who paused may end
-  // directly, without an artificial Resume+End round trip. Not legal from
-  // `scheduled`: cancelling an event that never went live is DeleteEvent,
-  // not a status transition (`ended` means "concluded", not "cancelled").
+  // Host or admin. Legal from any status but `ended` (docs/permissions.md
+  // §13), so an event that never started can be ended too. The host's first
+  // play is what makes an event live (PlayNextInEventQueue); pausing is the
+  // music's (SetEventPlayback), not the event's.
   rpc EndEvent(EndEventRequest) returns (EndEventResponse) {
     option (google.api.http) = {
       post: "/v1/events/{event_public_id}/end"
@@ -528,56 +487,6 @@ message SetEventPlaybackRequest {
 // Response for SetEventPlayback: the updated playback.
 message SetEventPlaybackResponse {
   EventPlaybackDTO playback = 1;
-}
-
-// Request for GetEventRecap.
-message GetEventRecapRequest {
-  int64 event_id = 1; // Filled by the server; clients leave it unset.
-  int64 viewer_id = 2; // Filled by the server; clients leave it unset. Must be able to view the event.
-  string event_public_id = 3;
-  string viewer_public_id = 4; // the caller; must match the session.
-}
-
-// Response for GetEventRecap: the played songs and the event's totals.
-message GetEventRecapResponse {
-  repeated EventPlayedSongDTO played = 1; // in play order.
-  int64 votes_cast = 2;
-  int64 songs_suggested = 3; // every entry, played or not.
-  int64 participants = 4; // distinct users who suggested a song or voted.
-  int64 members = 5; // the host plus everyone invited.
-}
-
-// Request for StartEvent.
-message StartEventRequest {
-  int64 event_id = 1; // Filled by the server; clients leave it unset.
-  string event_public_id = 2;
-}
-
-// Response for StartEvent: the event, now live.
-message StartEventResponse {
-  MusicEventDTO event = 1;
-}
-
-// Request for PauseEvent.
-message PauseEventRequest {
-  int64 event_id = 1; // Filled by the server; clients leave it unset.
-  string event_public_id = 2;
-}
-
-// Response for PauseEvent: the event, now paused.
-message PauseEventResponse {
-  MusicEventDTO event = 1;
-}
-
-// Request for ResumeEvent.
-message ResumeEventRequest {
-  int64 event_id = 1; // Filled by the server; clients leave it unset.
-  string event_public_id = 2;
-}
-
-// Response for ResumeEvent: the event, live again.
-message ResumeEventResponse {
-  MusicEventDTO event = 1;
 }
 
 // Request for EndEvent.

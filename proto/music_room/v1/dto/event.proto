@@ -94,12 +94,3 @@ message EventPlaybackDTO {
   // sound: the others compare it with their own DeviceDTO.id.
   int64 speaker_device_id = 9;
 }
-
-// A song an event has played (or skipped), for its recap.
-message EventPlayedSongDTO {
-  SongDTO song = 1;
-  int64 vote_count = 2; // the votes it had when it played.
-  int64 played_at = 3; // unix seconds; 0 = not recorded.
-  bool skipped = 4; // true if it was skipped rather than played through.
-  string suggested_by_name = 5; // empty when the suggester's account is gone.
-}

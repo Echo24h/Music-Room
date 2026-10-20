@@ -451,23 +451,6 @@ func (s *Service) GetFriends(ctx context.Context, req *pb.GetFriendsRequest) (*p
 	return &pb.GetFriendsResponse{Friends: friends}, nil
 }
 
-// GetFriend est scopé à la propre liste d'amis de viewer_id : "pas mon ami"
-// et "n'existe pas" reviennent tous les deux en NotFound (voir le commentaire
-// de la requête GetFriend).
-func (s *Service) GetFriend(ctx context.Context, req *pb.GetFriendRequest) (*pb.GetFriendResponse, error) {
-	if req.GetId() <= 0 || req.GetViewerId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "id and viewer_id are required")
-	}
-	row, err := db.New(s.pool).GetFriend(ctx, db.GetFriendParams{ViewerID: req.GetViewerId(), FriendID: req.GetId()})
-	if err != nil {
-		return nil, databaseError(err, "friend not found")
-	}
-	return &pb.GetFriendResponse{Friend: &pb.FriendDTO{
-		Id: row.ID, PublicId: publicIDText(row.PublicID), DisplayName: row.DisplayName,
-		AvatarStorageKey: textOrEmpty(row.AvatarStorageKey), FriendsSinceUnix: row.FriendsSince.Time.Unix(),
-	}}, nil
-}
-
 // SendFriendRequest : le blocage (dans les deux sens) est vérifié en amont par
 // user#can_send_friend_request ; ici on vérifie qu'ils ne sont pas déjà amis,
 // puis on laisse l'index unique partiel friend_requests_one_open_per_pair

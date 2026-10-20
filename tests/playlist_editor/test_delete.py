@@ -20,19 +20,20 @@ def test_owner_deletes_the_playlist(make_user, create_playlist, delete_playlist,
 
 
 def test_admin_cannot_delete(
-    make_user, create_playlist, invite_to_playlist, set_member_role, delete_playlist, eventually
+    make_user, create_playlist, invite_to_playlist, transfer_ownership, delete_playlist, eventually
 ):
     """can_delete: owner (authz/model.fga) -- volontairement plus étroit que
     can_manage_members/can_set_cover/can_change_visibility (owner ou admin) :
     un admin gère la playlist au quotidien, mais ne peut pas la faire
-    disparaître."""
-    owner = make_user()
+    disparaître. L'admin, ici, est l'ancien propriétaire : donner la
+    playlist est la seule façon d'en devenir un."""
     admin = make_user()
-    _, body = create_playlist(owner)
+    new_owner = make_user()
+    _, body = create_playlist(admin)
     playlist_id = int(body["playlist"]["id"])
-    invite_to_playlist(playlist_id, owner, admin)
+    invite_to_playlist(playlist_id, admin, new_owner)
     status, _ = eventually(
-        lambda: set_member_role(playlist_id, admin, "admin", owner),
+        lambda: transfer_ownership(playlist_id, new_owner, admin),
         lambda status, _: status == 200,
     )
     assert status == 200

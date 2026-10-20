@@ -78,33 +78,6 @@ def test_journals_visibility_and_license_changes(
     assert json.loads(license_op["payload"]) == {"edit_license": "invited_only"}
 
 
-def test_journals_member_role_change(
-    make_user, create_playlist, invite_to_playlist, set_member_role, list_ops
-):
-    owner = make_user()
-    member = make_user()
-    _, body = create_playlist(owner)
-    playlist_id = int(body["playlist"]["id"])
-    invite_to_playlist(playlist_id, owner, member)
-
-    status, body = list_ops(playlist_id, owner, since_revision=0)
-    assert status == 200
-    assert body["ops"] == []  # InviteToPlaylist ne journalise rien (pas un playlist_ops).
-
-    status, _ = set_member_role(playlist_id, member, "admin", owner)
-    assert status == 200
-
-    status, body = list_ops(playlist_id, owner, since_revision=0)
-    assert status == 200
-    assert len(body["ops"]) == 1
-    op = body["ops"][0]
-    assert int(op["revision"]) == 1
-    assert op["opType"] == "member_change"
-    payload = json.loads(op["payload"])
-    assert int(payload["member_user_id"]) == member
-    assert payload["role"] == "admin"
-
-
 def test_journals_ownership_transfer(
     make_user, create_playlist, invite_to_playlist, transfer_ownership, list_ops, eventually
 ):

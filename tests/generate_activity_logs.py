@@ -147,11 +147,9 @@ def main():
     r = requests.post(f"{BASE_URL}/v1/events", json={"name": "Demo event", **event_times()}, headers=auth, timeout=10)
     event_id = r.json()["event"]["publicId"]
     # Un deuxième event, séparé du premier : le scénario AlreadyExists
-    # suggère un morceau dans "event_id" ci-dessus, ce qui le fait passer
-    # scheduled -> live tout seul (auto-start, voir docs/api/event-service.md
-    # §Radio). Sans un event à part, jamais suggéré, le scénario
-    # FailedPrecondition (pause d'un event pas encore démarré) réussirait
-    # au lieu d'échouer.
+    # suggère un morceau dans "event_id" ci-dessus. Sans un event à part,
+    # jamais suggéré, le scénario FailedPrecondition (lecture d'une file
+    # vide) réussirait au lieu d'échouer.
     r = requests.post(f"{BASE_URL}/v1/events", json={"name": "Demo event (never started)", **event_times()}, headers=auth, timeout=10)
     never_started_event_id = r.json()["event"]["publicId"]
 
@@ -201,9 +199,11 @@ def main():
             lambda: requests.delete(f"{BASE_URL}/v1/playlists/{uuid.uuid4()}", headers=auth, timeout=10),
         ),
         (
-            "9 FailedPrecondition -- pause d'un event jamais démarré (scheduled)",
+            "9 FailedPrecondition -- lecture d'un event dont la file est vide",
             9,
-            lambda: requests.post(f"{BASE_URL}/v1/events/{never_started_event_id}/pause", headers=auth, timeout=10),
+            lambda: requests.post(
+                f"{BASE_URL}/v1/events/{never_started_event_id}/playback/next", json={}, headers=auth, timeout=10
+            ),
         ),
         (
             "10 Aborted -- déplacement de morceau avec base_revision périmée",

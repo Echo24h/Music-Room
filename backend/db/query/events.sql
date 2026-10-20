@@ -90,49 +90,16 @@ SELECT * FROM events
 WHERE id = sqlc.arg('id')
   AND deleted_at IS NULL;
 
--- Lifecycle state machine (docs/todo.md §3, docs/permissions.md §13: "Legal
--- transitions only: scheduled -> live -> paused <-> live -> ended, and ended
--- is terminal. State machines are not relationships."). event#can_change_status
--- (host or admin) says WHO may attempt a transition; the legal-edge check
--- below is what says WHETHER this particular one is allowed -- the status
--- column in the WHERE clause doubles as a compare-and-swap, so two
--- conflicting transitions racing each other (e.g. Pause and End) can't both
--- land: the second UPDATE affects zero rows once the first has committed,
--- surfaced by the caller as FailedPrecondition, never silently overwritten.
+-- Lifecycle (docs/permissions.md §13): scheduled -> live -> ended, ended
+-- terminal. The host's first play makes an event live (MarkEventLive, below);
+-- EndEvent is the one transition a request asks for. event#can_change_status
+-- (host or admin) says WHO; the status in the WHERE clause doubles as a
+-- compare-and-swap, so two transitions racing each other can't both land: the
+-- second UPDATE affects zero rows once the first has committed, surfaced by
+-- the caller as FailedPrecondition, never silently overwritten. `paused` is
+-- still in the enum, set by nothing any more.
 --
--- No `scheduled -> ended`: cancelling an event that never went live is
--- DeletePlaylist's cousin (DeleteEvent, docs/todo.md), not a status
--- transition -- `ended` means "a live session that concluded", not
--- "cancelled before it began".
--- name: StartEvent :one
-UPDATE events
-SET status = 'live',
-    revision = revision + 1
-WHERE id = $1
-  AND deleted_at IS NULL
-  AND status = 'scheduled'
-RETURNING *;
-
--- name: PauseEvent :one
-UPDATE events
-SET status = 'paused',
-    revision = revision + 1
-WHERE id = $1
-  AND deleted_at IS NULL
-  AND status = 'live'
-RETURNING *;
-
--- name: ResumeEvent :one
-UPDATE events
-SET status = 'live',
-    revision = revision + 1
-WHERE id = $1
-  AND deleted_at IS NULL
-  AND status = 'paused'
-RETURNING *;
-
--- End is legal from any status but ended: a host who paused ends directly,
--- without a Resume+End round trip, and one whose event never started ends
+-- End is legal from any status but ended: one whose event never started ends
 -- it too (the app has End event, not Delete).
 -- name: EndEvent :one
 UPDATE events
@@ -395,54 +362,6 @@ SET current_entry_id = NULL,
     position_ms       = 0
 WHERE event_id = sqlc.arg('event_id')
 RETURNING *;
-
--- The recap's song list: what the event played, in the order it played it.
--- played_at is set when a song is marked played, so it IS the play order;
--- NULLS LAST and the id keep a row without one (a skip, should skipping ever
--- stop setting it) in a stable place instead of first. LEFT JOIN on users:
--- suggested_by_id is SET NULL when the account goes, and the song still played.
--- vote_count is the entry's final count -- votes are refused once an entry
--- leaves 'queued', so it is what the song had when it played.
--- name: ListEventPlayedEntries :many
-SELECT e.vote_count,
-       e.played_at,
-       e.status,
-       sqlc.embed(s),
-       COALESCE(u.display_name, '')::text AS suggested_by_name
-FROM event_queue_entries e
-JOIN songs s ON s.id = e.song_id
-LEFT JOIN users u ON u.id = e.suggested_by_id
-WHERE e.event_id = sqlc.arg('event_id')
-  AND e.status IN ('played', 'skipped')
-ORDER BY e.played_at NULLS LAST, e.id;
-
--- The recap's totals, one round trip. Scalar subqueries rather than joins: the
--- four counts are over different tables, and joining them would multiply rows
--- (every vote times every member) before counting. participants is everyone
--- who did something -- suggested a song or voted -- whether or not they were
--- invited: on a public event most people taking part are not members.
--- name: GetEventRecapTotals :one
-SELECT
-    (SELECT COUNT(*)
-       FROM event_queue_entries e
-      WHERE e.event_id = sqlc.arg('event_id'))::bigint AS songs_suggested,
-    (SELECT COUNT(*)
-       FROM event_queue_votes v
-       JOIN event_queue_entries e ON e.id = v.queue_entry_id
-      WHERE e.event_id = sqlc.arg('event_id'))::bigint AS votes_cast,
-    (SELECT COUNT(DISTINCT p.user_id)
-       FROM (SELECT e.suggested_by_id AS user_id
-               FROM event_queue_entries e
-              WHERE e.event_id = sqlc.arg('event_id')
-                AND e.suggested_by_id IS NOT NULL
-             UNION
-             SELECT v.user_id
-               FROM event_queue_votes v
-               JOIN event_queue_entries e ON e.id = v.queue_entry_id
-              WHERE e.event_id = sqlc.arg('event_id')) p)::bigint AS participants,
-    (SELECT COUNT(*)
-       FROM event_members m
-      WHERE m.event_id = sqlc.arg('event_id'))::bigint AS members;
 
 -- Resolution for the authorization interceptor. See GetPlaylistIDByPublicID for
 -- why deleted_at is filtered here.

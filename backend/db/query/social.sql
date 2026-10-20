@@ -127,8 +127,8 @@ SELECT
 
 -- One friend's detail, scoped to the viewer's own friendships: joining on
 -- friendships rather than a plain users lookup means "not my friend" and
--- "doesn't exist" both come back as zero rows, exactly like GetPlaylistForUser
--- folds "not found" and "not visible" into the same guard.
+-- "doesn't exist" both come back as zero rows. AcceptFriendRequest reads the new
+-- friend through it.
 -- name: GetFriend :one
 SELECT u.id, u.public_id, u.display_name,
        img.storage_key AS avatar_storage_key,

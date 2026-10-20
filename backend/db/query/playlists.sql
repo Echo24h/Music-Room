@@ -82,16 +82,6 @@ WHERE m.playlist_id = sqlc.arg('playlist_id')
 ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'editor' THEN 2 ELSE 3 END,
          m.joined_at;
 
--- name: SetPlaylistMemberRole :one
-UPDATE playlist_members m
-SET role = sqlc.arg('role')
-FROM users u
-WHERE m.playlist_id = sqlc.arg('playlist_id')
-  AND m.user_id = sqlc.arg('user_id')
-  AND m.role != 'owner'
-  AND u.id = m.user_id
-RETURNING m.user_id, u.display_name, m.role, m.joined_at;
-
 -- Appends a song at the end (current max position + 1) in the "proper"
 -- concurrency pattern (BumpPlaylistRevision -> this -> AppendPlaylistOp).
 -- position stays NUMERIC in storage (gap-based, see MovePlaylistSong). The

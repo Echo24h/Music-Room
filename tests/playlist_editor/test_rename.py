@@ -18,15 +18,17 @@ def test_owner_can_rename(make_user, create_playlist, rename_playlist):
 
 
 def test_admin_can_rename(
-    make_user, create_playlist, invite_to_playlist, set_member_role, rename_playlist, eventually
+    make_user, create_playlist, invite_to_playlist, transfer_ownership, rename_playlist, eventually
 ):
-    owner = make_user()
+    """L'admin est l'ancien propriétaire : donner la playlist est la seule
+    façon d'en devenir un."""
     admin = make_user()
-    _, body = create_playlist(owner, name="Old Name")
+    new_owner = make_user()
+    _, body = create_playlist(admin, name="Old Name")
     playlist_id = int(body["playlist"]["id"])
-    invite_to_playlist(playlist_id, owner, admin)
+    invite_to_playlist(playlist_id, admin, new_owner)
     status, _ = eventually(
-        lambda: set_member_role(playlist_id, admin, "admin", owner),
+        lambda: transfer_ownership(playlist_id, new_owner, admin),
         lambda status, _: status == 200,
     )
     assert status == 200

@@ -222,36 +222,16 @@ def remove_queue_entry(api, auth_headers, create_event, event_public_id_of):
 
 
 @pytest.fixture
-def start_event(api, auth_headers, event_public_id_of):
-    def _start(event_id, actor_id):
-        return api.post(
-            f"/v1/events/{event_public_id_of(event_id)}/start",
-            headers=auth_headers(actor_id),
-        )
+def set_event_status(db_conn):
+    """Met l'événement dans [status] directement en base, comme le seed : plus
+    aucune requête ne fait passer un événement en `paused`, et seul le premier
+    play le fait passer en `live` (PlayNextInEventQueue). Les données d'avant,
+    et le seed, en ont encore : le backend doit toujours les traiter."""
+    def _set(event_id, status):
+        with db_conn.cursor() as cur:
+            cur.execute("UPDATE events SET status = %s WHERE id = %s", (status, event_id))
 
-    return _start
-
-
-@pytest.fixture
-def pause_event(api, auth_headers, event_public_id_of):
-    def _pause(event_id, actor_id):
-        return api.post(
-            f"/v1/events/{event_public_id_of(event_id)}/pause",
-            headers=auth_headers(actor_id),
-        )
-
-    return _pause
-
-
-@pytest.fixture
-def resume_event(api, auth_headers, event_public_id_of):
-    def _resume(event_id, actor_id):
-        return api.post(
-            f"/v1/events/{event_public_id_of(event_id)}/resume",
-            headers=auth_headers(actor_id),
-        )
-
-    return _resume
+    return _set
 
 
 @pytest.fixture

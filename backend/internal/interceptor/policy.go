@@ -176,10 +176,6 @@ var policies = map[string]Policy{
 	// Search answers for the caller only, and its query already leaves out
 	// anyone with a block either way (see SearchUsers in db/query/social.sql).
 	"/music_room.v1.UserService/SearchUsers": {CallerPublicIDField: "viewer_public_id"},
-	"/music_room.v1.UserService/GetFriend": {
-		CallerPublicIDField: "viewer_public_id",
-		Residual:            "the friendship row must belong to the caller -- scoped by the query",
-	},
 	"/music_room.v1.UserService/AcceptFriendRequest": {
 		CallerPublicIDField: "addressee_public_id",
 		Residual:            "the caller must be the request's addressee -- scoped by the query",
@@ -333,13 +329,6 @@ var policies = map[string]Policy{
 				Permission: authz.PermPlaylistRename, Resolve: true},
 		},
 	},
-	"/music_room.v1.PlaylistService/SetPlaylistMemberRole": {
-		Require: []Requirement{
-			{Type: authz.TypePlaylist, IDField: "playlist_public_id",
-				Permission: authz.PermPlaylistManageMembers, Resolve: true},
-			{Type: authz.TypeUser, IDField: "member_user_public_id", Resolve: true, NotFound: true},
-		},
-	},
 	"/music_room.v1.PlaylistService/SetPlaylistCover": {
 		CallerPublicIDField: "user_public_id",
 		Require: []Requirement{
@@ -415,13 +404,6 @@ var policies = map[string]Policy{
 		},
 	},
 	"/music_room.v1.EventService/ListEventQueue": {
-		CallerPublicIDField: "viewer_public_id",
-		Require: []Requirement{
-			{Type: authz.TypeEvent, IDField: "event_public_id",
-				Permission: authz.PermEventView, Resolve: true, NotFound: true},
-		},
-	},
-	"/music_room.v1.EventService/GetEventRecap": {
 		CallerPublicIDField: "viewer_public_id",
 		Require: []Requirement{
 			{Type: authz.TypeEvent, IDField: "event_public_id",
@@ -537,38 +519,17 @@ var policies = map[string]Policy{
 		},
 		Residual: "event#can_control_playback OR a licence on the event's speaker device -- still the SQL licence lookup",
 	},
-	// Lifecycle transitions (docs/todo.md §3, docs/permissions.md §13):
-	// can_change_status says WHO (host or admin), the legal-edge check
-	// (scheduled -> live -> paused <-> live -> ended) is a compare-and-swap
-	// in the query itself, not something a Requirement can express -- "state
+	// The one lifecycle transition left to a request (docs/permissions.md
+	// §13; the host's first play makes an event live): can_change_status
+	// says WHO (host or admin), the legal-edge check is a compare-and-swap in
+	// the query itself, not something a Requirement can express -- "state
 	// machines are not relationships".
-	"/music_room.v1.EventService/StartEvent": {
-		Require: []Requirement{
-			{Type: authz.TypeEvent, IDField: "event_public_id",
-				Permission: authz.PermEventChangeStatus, Resolve: true},
-		},
-		Residual: "must currently be scheduled",
-	},
-	"/music_room.v1.EventService/PauseEvent": {
-		Require: []Requirement{
-			{Type: authz.TypeEvent, IDField: "event_public_id",
-				Permission: authz.PermEventChangeStatus, Resolve: true},
-		},
-		Residual: "must currently be live",
-	},
-	"/music_room.v1.EventService/ResumeEvent": {
-		Require: []Requirement{
-			{Type: authz.TypeEvent, IDField: "event_public_id",
-				Permission: authz.PermEventChangeStatus, Resolve: true},
-		},
-		Residual: "must currently be paused",
-	},
 	"/music_room.v1.EventService/EndEvent": {
 		Require: []Requirement{
 			{Type: authz.TypeEvent, IDField: "event_public_id",
 				Permission: authz.PermEventChangeStatus, Resolve: true},
 		},
-		Residual: "must currently be live or paused",
+		Residual: "must not have ended already",
 	},
 	// can_delete is host-only (authz/model.fga), unlike can_change_status
 	// above (host OR admin) -- same asymmetry as PlaylistService's

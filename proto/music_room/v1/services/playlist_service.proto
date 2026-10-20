@@ -64,17 +64,6 @@ service PlaylistService {
       body: "*"
     };
   }
-  // Changes an existing member's role.
-  //
-  // The role is admin | editor | viewer -- never owner, see
-  // TransferPlaylistOwnership. Owner or admin only (playlist#can_manage_members).
-  // The owner's own role cannot be changed here, not even by the owner.
-  rpc SetPlaylistMemberRole(SetPlaylistMemberRoleRequest) returns (SetPlaylistMemberRoleResponse) {
-    option (google.api.http) = {
-      patch: "/v1/playlists/{playlist_public_id}/members/{member_user_public_id}"
-      body: "*"
-    };
-  }
   // Adds a song from the music provider to the end of the playlist.
   //
   // Anyone who may edit the songs (playlist#can_edit_songs: owner, admin,
@@ -276,20 +265,6 @@ message RenamePlaylistRequest {
 // The playlist after the rename.
 message RenamePlaylistResponse {
   PlaylistDTO playlist = 1;
-}
-
-// Changes the role of an existing, non-owner member.
-message SetPlaylistMemberRoleRequest {
-  int64 playlist_id = 1; // Filled by the server; clients leave it unset.
-  int64 member_user_id = 2; // Filled by the server; clients leave it unset.
-  string role = 3; // admin | editor | viewer
-  string playlist_public_id = 4;
-  string member_user_public_id = 5; // the member whose role changes.
-}
-
-// The member with their new role.
-message SetPlaylistMemberRoleResponse {
-  PlaylistMemberDTO member = 1;
 }
 
 // Adds a song to the end of a playlist.

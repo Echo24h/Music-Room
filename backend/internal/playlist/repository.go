@@ -163,8 +163,7 @@ func (r *Repository) SetEditLicense(ctx context.Context, playlistID int64, licen
 // mutation's own UPDATE already bumped (SetPlaylistVisibility/
 // SetPlaylistEditLicense/TransferPlaylistOwnership fold `revision =
 // revision + 1` into their own statement, see db/query/playlists.sql; a
-// mutation on another table, like SetMemberRole, calls BumpPlaylistRevision
-// separately first). Same three-step shape documented at the top of that
+// mutation on another table calls BumpPlaylistRevision separately first). Same three-step shape documented at the top of that
 // file, just inside outbox.InTx here instead of the service's raw
 // beginTx/commitTx -- these mutations already own tuples, so the
 // transaction was already open.
@@ -226,65 +225,6 @@ func (r *Repository) AddMember(ctx context.Context, playlistID, userID int64) er
 	return err
 }
 
-// SetMemberRole changes an existing member's role.
-//
-// The query (db/query/playlists.sql) excludes the owner row on purpose --
-// reassigning ownership is can_transfer_ownership, a separate owner-only
-// operation, not something a manage_members admin can hand out or take
-// away -- so "target is the owner" and "target isn't a member at all" both
-// surface as pgx.ErrNoRows here, same as each other.
-//
-// PlaylistMember writes the new role and deletes the other three in one
-// Change (authz/playlist.go) -- the same tuple constructor AddMember uses,
-// which is exactly what makes a role change safe without reading the tuple
-// that is there today.
-func (r *Repository) SetMemberRole(ctx context.Context, playlistID, userID int64, role sqlc.MemberRole) (sqlc.SetPlaylistMemberRoleRow, error) {
-	return outbox.InTx(ctx, r.outbox, r.db,
-		func(ctx context.Context, tx pgx.Tx) (sqlc.SetPlaylistMemberRoleRow, []authz.Change, error) {
-			queries := sqlc.New(tx)
-			playlist, err := queries.GetPlaylistByID(ctx, playlistID)
-			if err != nil {
-				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
-			}
-			memberPublicID, err := queries.GetUserPublicID(ctx, userID)
-			if err != nil {
-				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
-			}
-
-			updated, err := queries.SetPlaylistMemberRole(ctx, sqlc.SetPlaylistMemberRoleParams{
-				PlaylistID: playlistID,
-				UserID:     userID,
-				Role:       role,
-			})
-			if err != nil {
-				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
-			}
-
-			// This mutation lands on playlist_members, not playlists, so
-			// -- unlike SetVisibility/SetEditLicense/TransferOwnership --
-			// there is no single UPDATE to fold `revision = revision + 1`
-			// into. A dedicated bump, same as MoveSongInPlaylist's.
-			revision, err := queries.BumpPlaylistRevision(ctx, playlistID)
-			if err != nil {
-				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
-			}
-			// No actor: SetPlaylistMemberRole has no CallerPublicIDField
-			// either, same reasoning as SetVisibility above.
-			if err := appendOp(ctx, queries, playlistID, revision, 0,
-				sqlc.PlaylistOpTypeMemberChange,
-				map[string]any{"member_user_id": userID, "role": string(role)}); err != nil {
-				return sqlc.SetPlaylistMemberRoleRow{}, nil, err
-			}
-
-			change := authz.PlaylistMember(
-				playlist.PublicID.String(),
-				memberPublicID.String(),
-				authz.MemberRole(role),
-			)
-			return updated, []authz.Change{change}, nil
-		})
-}
-
 // TransferOwnership hands the playlist to an existing member and demotes the
 // current owner to admin (product decision: they keep day-to-day
 // management, just not can_delete/can_transfer_ownership).
@@ -297,7 +237,7 @@ func (r *Repository) SetMemberRole(ctx context.Context, playlistID, userID int64
 // Two Changes, not one: PlaylistMember already handles a role swap
 // generically (write the new role, delete the other three -- see
 // authz/playlist.go), so reusing it for both users is the same tuple
-// constructor SetMemberRole/AddMember use, not new logic.
+// constructor AddMember uses, not new logic.
 func (r *Repository) TransferOwnership(ctx context.Context, playlistID, currentOwnerID, newOwnerID int64) (sqlc.Playlist, error) {
 	return outbox.InTx(ctx, r.outbox, r.db,
 		func(ctx context.Context, tx pgx.Tx) (sqlc.Playlist, []authz.Change, error) {
@@ -335,8 +275,8 @@ func (r *Repository) TransferOwnership(ctx context.Context, playlistID, currentO
 				return sqlc.Playlist{}, nil, err
 			}
 
-			// Actor is known here, unlike SetVisibility/SetEditLicense/
-			// SetMemberRole above: TransferPlaylistOwnership DOES have a
+			// Actor is known here, unlike SetVisibility/SetEditLicense
+			// above: TransferPlaylistOwnership DOES have a
 			// CallerPublicIDField (current_owner_user_public_id), enforced
 			// by the interceptor before this runs.
 			if err := appendOp(ctx, queries, playlistID, updated.Revision, currentOwnerID,

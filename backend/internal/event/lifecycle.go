@@ -1,17 +1,15 @@
-// Lifecycle: scheduled -> live -> paused <-> live -> ended, `ended` terminal,
-// and any of the first three -> ended through EndEvent
-// (docs/permissions.md §13, docs/todo.md §3). event#can_change_status (host
-// or admin) is already checked by the interceptor before any handler below
-// runs; each query in db/query/events.sql is its own compare-and-swap on the
-// legal source state(s), so the only thing left to decide here is which
-// error a rejected transition surfaces as: FailedPrecondition, the same code
-// MoveSongInPlaylist uses for a stale base_revision -- the request was
-// well-formed and the caller was allowed to ask, the event just is not in a
-// state where this particular transition makes sense.
+// Lifecycle: scheduled -> live -> ended, `ended` terminal. The host's first
+// play (playNext, playback.go) makes an event live; EndEvent ends it from
+// any state (docs/permissions.md §13). Pausing is the music's, not the
+// event's: SetEventPlayback. event#can_change_status (host or admin) is
+// already checked by the interceptor; each query in db/query/events.sql is
+// its own compare-and-swap on the legal source state(s), so a rejected
+// transition surfaces as FailedPrecondition -- the request was well-formed
+// and allowed, the event just is not in a state where it makes sense.
 //
-// playNext (playback.go) promotes scheduled/paused to live on its own when a
-// song actually starts -- that is the automatic side of this same state
-// machine, not duplicated here.
+// The `paused` status is still in the enum (00004) and still promoted back
+// to live by playNext, but nothing sets it any more: dropping it is a
+// migration of its own (docs/todo.md).
 package event
 
 import (
@@ -25,57 +23,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
-
-func (s *Service) StartEvent(ctx context.Context, req *pb.StartEventRequest) (*pb.StartEventResponse, error) {
-	if req.GetEventId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "event_id is required")
-	}
-	updated, err := db.New(s.pool).StartEvent(ctx, req.GetEventId())
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, status.Error(codes.FailedPrecondition, "event must be scheduled to start")
-		}
-		return nil, databaseError(err)
-	}
-	s.hub.Publish(realtime.Event(req.GetEventId()))
-	return &pb.StartEventResponse{Event: eventDTO(updated)}, nil
-}
-
-// PauseEvent stops the whole session, not just the current song: it cancels
-// the auto-advance timer so a stale one-shot from before the pause cannot
-// silently resume playback later (playNext would otherwise read the paused
-// status as "safe to promote back to live", which is correct for a manual
-// ResumeEvent but not for a timer nobody asked to fire).
-func (s *Service) PauseEvent(ctx context.Context, req *pb.PauseEventRequest) (*pb.PauseEventResponse, error) {
-	if req.GetEventId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "event_id is required")
-	}
-	updated, err := db.New(s.pool).PauseEvent(ctx, req.GetEventId())
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, status.Error(codes.FailedPrecondition, "event must be live to pause")
-		}
-		return nil, databaseError(err)
-	}
-	s.cancelAutoAdvance(req.GetEventId())
-	s.hub.Publish(realtime.Event(req.GetEventId()))
-	return &pb.PauseEventResponse{Event: eventDTO(updated)}, nil
-}
-
-func (s *Service) ResumeEvent(ctx context.Context, req *pb.ResumeEventRequest) (*pb.ResumeEventResponse, error) {
-	if req.GetEventId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "event_id is required")
-	}
-	updated, err := db.New(s.pool).ResumeEvent(ctx, req.GetEventId())
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, status.Error(codes.FailedPrecondition, "event must be paused to resume")
-		}
-		return nil, databaseError(err)
-	}
-	s.hub.Publish(realtime.Event(req.GetEventId()))
-	return &pb.ResumeEventResponse{Event: eventDTO(updated)}, nil
-}
 
 // EndEvent is legal from scheduled, live or paused (db/query/events.sql):
 // the app's End event also closes an event that never started.

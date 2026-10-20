@@ -148,12 +148,11 @@ func (s *Service) playNext(ctx context.Context, eventID, controllerUserID int64)
 		return nil, nil, databaseError(err)
 	}
 	// A song actually starting is what makes the event live -- the first
-	// time (scheduled -> live, same as StartEvent) or after a pause
-	// (paused -> live, same as ResumeEvent, because skipping while paused
-	// resumes too). `live` itself never reaches this branch (guarded
-	// below), and MarkEventLive's own WHERE only matches scheduled/paused,
-	// so this call is never a spurious no-op once we get here -- UNLESS a
-	// StartEvent/PauseEvent/ResumeEvent/EndEvent RPC raced this same
+	// time (scheduled -> live: no request does it otherwise) or from a
+	// `paused` an older version left (skipping while paused resumes too).
+	// `live` itself never reaches this branch (guarded below), and
+	// MarkEventLive's own WHERE only matches scheduled/paused, so this call
+	// is never a spurious no-op once we get here -- UNLESS an EndEvent raced this same
 	// transition concurrently (it does not share the row lock above, which
 	// is only on event_playback_states): that is a real conflict, not
 	// something to paper over, so it aborts the whole advance rather than
@@ -223,7 +222,7 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	}); err != nil {
 		return nil, databaseError(err)
 	}
-	// Play on a paused SESSION (PauseEvent, or the seed) resumes it too: the
+	// Play on a paused SESSION (the seed, or an older version) resumes it too: the
 	// app has one play button, and the song would otherwise stay paused for
 	// everyone (playbackStateDTO derives "paused" from the status).
 	if !req.GetIsPaused() && event.Status == db.EventStatusPaused {
@@ -255,8 +254,8 @@ func (s *Service) SetEventPlayback(ctx context.Context, req *pb.SetEventPlayback
 	// paused (legal: the guard above allows live OR paused) would schedule
 	// the auto-advance timer anyway. When it later fired, playNext would
 	// find the event still merely 'paused' (not 'ended'), and promote it
-	// straight back to 'live' via MarkEventLive -- silently undoing
-	// PauseEvent without anyone calling ResumeEvent. Same "derive, don't
+	// straight back to 'live' via MarkEventLive -- silently undoing the
+	// pause without anyone pressing play. Same "derive, don't
 	// duplicate" fix as playbackStateDTO's IsPaused, applied to the
 	// scheduling decision instead of the response.
 	if row.IsPaused || event.Status != db.EventStatusLive {
@@ -299,7 +298,7 @@ func (s *Service) loadPlaybackDTO(ctx context.Context, queries *db.Queries, even
 // IsPaused n'est PAS un miroir brut de p.IsPaused : il est vrai aussi dès que
 // l'événement n'est pas `live` (scheduled, paused ou ended). C'est une
 // DÉRIVATION à la lecture, pas une synchronisation à l'écriture --
-// StartEvent/PauseEvent/ResumeEvent/EndEvent (lifecycle.go) ne touchent
+// MarkEventLive et EndEvent ne touchent
 // jamais event_playback_states, et n'ont pas besoin de le faire : is_paused
 // affiché est toujours recalculé ici à partir de la colonne ET du statut, ce
 // qui rend une désynchronisation entre les deux structurellement impossible

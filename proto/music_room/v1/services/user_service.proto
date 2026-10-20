@@ -82,14 +82,6 @@ service UserService {
   rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse) {
     option (google.api.http) = {get: "/v1/users/{user_public_id}/friends"};
   }
-  // Reads one of the caller's friends.
-  //
-  // Any signed-in user may call it, but only for their own friends: "not my
-  // friend" and "does not exist" both return NotFound. `id` is the friend's
-  // internal id, not a public UUID.
-  rpc GetFriend(GetFriendRequest) returns (GetFriendResponse) {
-    option (google.api.http) = {get: "/v1/friends/{id}"};
-  }
 
   // Sends a friend request to another user.
   //
@@ -277,18 +269,6 @@ message GetFriendsRequest {
 // The caller's friends, sorted by display name.
 message GetFriendsResponse {
   repeated FriendDTO friends = 1;
-}
-
-// Asks for one friend, scoped to the caller's own friendships.
-message GetFriendRequest {
-  int64 id = 1; // The friend's internal user id (not a public UUID).
-  int64 viewer_id = 2; // Filled by the server from the session; clients leave it unset.
-  string viewer_public_id = 3; // the caller; must match the session.
-}
-
-// The friend.
-message GetFriendResponse {
-  FriendDTO friend = 1;
 }
 
 // A friend request from the caller to another user.

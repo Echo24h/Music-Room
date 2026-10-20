@@ -133,7 +133,8 @@ func TestEndOverdueEvents(t *testing.T) {
 			t.Fatalf("insert: %v", err)
 		}
 		if start {
-			if _, err := queries.StartEvent(ctx, created.ID); err != nil {
+			// What the host's first play does (playNext).
+			if _, err := queries.MarkEventLive(ctx, created.ID); err != nil {
 				t.Fatalf("start: %v", err)
 			}
 		}

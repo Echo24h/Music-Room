@@ -46,14 +46,14 @@ def test_deleting_twice_is_denied_the_second_time(make_user, create_event, delet
     assert status == 403
 
 
-def test_deletable_from_any_status(make_user, create_event, start_event, delete_event):
+def test_deletable_from_any_status(make_user, create_event, set_event_status, delete_event):
     """Contrairement à Start/Pause/Resume/End, pas de garde de statut :
     peut supprimer un événement 'live' (docs/permissions.md §13 ne pose
     aucune restriction, à l'inverse des quatre transitions)."""
     host = make_user()
     _, body = create_event(host)
     event_id = int(body["event"]["id"])
-    start_event(event_id, host)
+    set_event_status(event_id, "live")
 
     status, body = delete_event(event_id, host)
     assert status == 200
