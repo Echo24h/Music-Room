@@ -5,8 +5,6 @@ removed (see git history).
 
 ## 6. Securing
 
-- [ ] **Brute force**: a coarse rate limit on the HTTP gateway (login backoff per account and
-  per IP, and code rate limits, are done).
 - [ ] **Social rate limiting**: per-user limit on `SendFriendRequest`, `RemoveFriend`,
   `BlockUser`, `UnblockUser`, `SearchUsers` (`RESOURCE_EXHAUSTED`), plus a minimum delay per pair
   after decline / unfriend / block. Unfriend and unblock delete their row: store the time in

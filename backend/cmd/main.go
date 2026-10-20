@@ -28,6 +28,7 @@ import (
 	"example.com/music-app/internal/loginattempt"
 	"example.com/music-app/internal/mailer"
 	"example.com/music-app/internal/media"
+	"example.com/music-app/internal/ratelimit"
 	"example.com/music-app/internal/session"
 	"example.com/music-app/internal/token"
 
@@ -319,7 +320,14 @@ func main() {
 		log.Fatalf("OAuth callback: %v", err)
 	}
 	topMux.Handle(oauth.CallbackPath, oauthCallback)
-	topMux.Handle("/", gwmux) // gRPC-Gateway REST routes
+	// gRPC-Gateway REST routes, rate-limited per IP address (internal/ratelimit):
+	// APP_RATE_LIMIT_RPS requests a second on average, twice that in a burst;
+	// 0 turns it off (the load test, whose k6 sends everything from one address).
+	var api http.Handler = gwmux
+	if perSecond := config.Getenv("APP_RATE_LIMIT_RPS", 50); perSecond > 0 {
+		api = ratelimit.New(perSecond, 2*perSecond).Middleware(gwmux)
+	}
+	topMux.Handle("/", api)
 
 	log.Printf("HTTP Gateway listening on %s", httpAddr)
 	if err := http.ListenAndServe(httpAddr, topMux); err != nil {

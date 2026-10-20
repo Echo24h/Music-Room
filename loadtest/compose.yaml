@@ -76,6 +76,9 @@ services:
       # than the backend is allowed. A first suspect when the knee comes early
       # (docs/load-testing.md).
       APP_DATABASE_URL: postgres://postgres:secret@postgres:5432/music_room?sslmode=disable${LT_DB_PARAMS:-}
+      # k6 sends every request from one address: the per-IP rate limit would
+      # measure itself, not the backend.
+      APP_RATE_LIMIT_RPS: "0"
 
   # The load generator, outside the budget: `make loadtest` runs it with
   # `docker compose run`. Results land in loadtest/results/ on the host.
