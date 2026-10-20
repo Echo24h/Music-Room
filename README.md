@@ -1,4 +1,4 @@
-# 🎵 Music Room
+# Music Room
 
 Application mobile collaborative pour écouter de la musique à plusieurs. Elle
 implémente les trois services du sujet :
@@ -9,7 +9,7 @@ implémente les trois services du sujet :
   amis, sur l'appareil qui joue le son.
 - **Music Playlist Editor** : des playlists éditées à plusieurs, en temps réel.
 
-## 🚀 Installation
+## Installation
 
 Prérequis : Docker et `make`. Tout le reste est construit dans Docker.
 
@@ -35,7 +35,7 @@ make android
 `make clean` arrête tout, `make fclean` efface tout (base de données comprise),
 `make help` liste les commandes.
 
-## 🔗 Accès
+## Accès
 
 | Quoi | Où |
 | --- | --- |
@@ -55,7 +55,7 @@ résumé, ses champs et ses erreurs. Pour l'essayer, se connecter avec
 ont ce mot de passe ; la liste est dans
 [docs/init_script_doc.md](docs/init_script_doc.md).
 
-## 🛠️ Stack
+## Stack
 
 | Composant | Technologie |
 | --- | --- |
@@ -66,7 +66,7 @@ ont ce mot de passe ; la liste est dans
 | Images | service en Rust |
 | Connexion sociale | Google, Facebook, 42 |
 
-## 🧪 Tests
+## Tests
 
 ```bash
 make docker-api-test      # suite Python de l'API
@@ -78,7 +78,7 @@ make loadtest             # test de charge (docs/load-testing.md)
 
 Tout tourne dans des conteneurs : seul Docker est nécessaire.
 
-## 📚 Documentation
+## Documentation
 
 - [docs/project-state.md](docs/project-state.md) : l'état du projet, et la carte des autres docs
 - [docs/data-model.md](docs/data-model.md) : le schéma de la base et ses choix
