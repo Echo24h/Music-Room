@@ -153,15 +153,19 @@ service EventService {
   rpc WatchEvent(WatchEventRequest) returns (stream WatchEventResponse) {
     option (google.api.http) = {get: "/v1/events/{event_public_id}/watch"};
   }
-  // Plays the top-voted song.
+  // Plays the top-voted song; on a scheduled event, starts it.
   //
   // Ends the current song (if any) and starts playing the top-voted queued
-  // song, making the live playlist actually play music. The host, or a
-  // holder of a control delegation on the event's speaker device (V.2.2,
-  // EventPlaybackDTO.speaker_device_id): the device of the host's first play,
-  // which this call claims when the host makes it. Promotes a
-  // scheduled or paused event to live. Fails on an ended event or an empty
-  // queue. The server also runs this automatically when a song ends.
+  // song. This is how an event goes live: there is no separate "start" call.
+  // On a `scheduled` event, the first call moves it to `live` whatever its
+  // starts_at, so the host can open the party early; creating the event or
+  // suggesting a song never starts anything on its own.
+  //
+  // The host, or a holder of a control licence for this event on its speaker
+  // device (V.2.2, EventPlaybackDTO.speaker_device_id): the device of the
+  // host's first play, which this call claims when the host makes it.
+  // FailedPrecondition on an `ended` event or an empty queue. The server also
+  // runs this automatically when a song ends.
   rpc PlayNextInEventQueue(PlayNextInEventQueueRequest) returns (PlayNextInEventQueueResponse) {
     option (google.api.http) = {
       post: "/v1/events/{event_public_id}/playback/next"
@@ -170,9 +174,11 @@ service EventService {
   }
   // Pauses, resumes or seeks the current song.
   //
-  // Same callers as PlayNextInEventQueue: the host, or a holder of a control
-  // delegation on the speaker device. The event must be live or paused; this
-  // never starts playback itself.
+  // The music's pause, not the event's: the event stays `live` (an event has
+  // no paused status). Same callers as PlayNextInEventQueue. The event must
+  // be `live`: this never starts an event or a song, so a `scheduled` one is
+  // FailedPrecondition. To start it, call PlayNextInEventQueue
+  // (POST /v1/events/{event_public_id}/playback/next).
   rpc SetEventPlayback(SetEventPlaybackRequest) returns (SetEventPlaybackResponse) {
     option (google.api.http) = {
       patch: "/v1/events/{event_public_id}/playback"

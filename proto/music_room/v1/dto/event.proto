@@ -18,7 +18,11 @@ message MusicEventDTO {
   string description = 6;
   string visibility = 7; // public | private
   string vote_license = 8; // everyone | invited_only | location_time
-  string status = 9; // scheduled | live | paused | ended
+  // scheduled | live | ended. scheduled -> live on the host's first play
+  // (PlayNextInEventQueue), even before starts_at; -> ended by EndEvent, or
+  // by the server once past ends_at with the music stopped. No paused
+  // status: pausing is the music's (EventPlaybackDTO.is_paused).
+  string status = 9;
   int64 revision = 10; // bumped on every change to the event.
   int64 created_at = 11; // unix seconds.
   int64 updated_at = 12; // unix seconds.
@@ -82,6 +86,8 @@ message EventQueueEntryDTO {
 message EventPlaybackDTO {
   int64 event_id = 1; // internal id.
   int64 current_queue_entry_id = 2; // internal id; 0 = nothing playing yet.
+  // The music is paused (SetEventPlayback), or the event is not live:
+  // derived from both, the event's status deciding first.
   bool is_paused = 3;
   int32 position_ms = 4; // playhead as of updated_at, milliseconds.
   int64 controller_user_id = 5; // internal id; 0 = no one has taken control yet.
