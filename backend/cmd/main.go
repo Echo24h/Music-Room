@@ -88,7 +88,10 @@ func runMigrations(dbURL string) error {
 func main() {
 	loadDotenv()
 	ctx := context.Background()
-	dbURL := config.Getenv("APP_DATABASE_URL", "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable")
+	dbURL := config.Getenv("APP_DATABASE_URL", "")
+	if dbURL == "" {
+		log.Fatal("APP_DATABASE_URL manquant")
+	}
 	grpcAddr := config.Getenv("APP_GRPC_ADDR", ":50051")
 	httpAddr := config.Getenv("APP_HTTP_ADDR", ":8080")
 	redisAddr := config.Getenv("APP_REDIS_ADDR", "localhost:6379")

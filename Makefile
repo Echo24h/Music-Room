@@ -496,7 +496,7 @@ api-test-deps:
 
 ## Start the stack, install deps and run the Python API test suite
 api-test: api-test-up api-test-deps
-	$(API_TESTS_VENV)/bin/pytest $(API_TESTS_DIR) -v
+	TEST_DATABASE_URL=postgresql://postgres:$(POSTGRES_PASSWORD)@localhost:5432/music_room $(API_TESTS_VENV)/bin/pytest $(API_TESTS_DIR) -v
 
 # ==============================================================================
 # Evaluation -- Docker only (README.md, "Installation")

@@ -35,7 +35,10 @@ func envOr(key, fallback string) string {
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
-	url := envOr("APP_DATABASE_URL", "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable")
+	url := os.Getenv("APP_DATABASE_URL")
+	if url == "" {
+		t.Fatal("APP_DATABASE_URL non defini")
+	}
 
 	// The tests need the schema, and nothing else in the test run applies it --
 	// migrations normally happen when the backend boots, which it has not.

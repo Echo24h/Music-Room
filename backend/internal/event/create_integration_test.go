@@ -28,7 +28,7 @@ func testQueries(t *testing.T) *db.Queries {
 	t.Helper()
 	url := os.Getenv("APP_DATABASE_URL")
 	if url == "" {
-		url = "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable"
+		t.Fatal("APP_DATABASE_URL non defini")
 	}
 
 	std, err := sql.Open("pgx", url)
