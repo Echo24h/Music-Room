@@ -156,6 +156,7 @@ services:
     environment:
       APP_GRPC_ADDR: ":50051"
       APP_HTTP_ADDR: ":8081"
+      APP_RATE_LIMIT_RPS: ${APP_RATE_LIMIT_RPS:-100}
       APP_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}@postgres:5432/music_room?sslmode=disable
       APP_REDIS_ADDR: redis:6379
       APP_REDIS_DB: "0"

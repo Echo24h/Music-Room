@@ -483,7 +483,7 @@ seed-doc:
 ## Side effect: openfga stays uncached until the next `make all`.
 API_TEST_FGA_CACHE ?= false
 api-test-up:
-	FGA_CHECK_CACHE=$(API_TEST_FGA_CACHE) docker compose up --build -d postgres redis backend
+	APP_RATE_LIMIT_RPS=0 FGA_CHECK_CACHE=$(API_TEST_FGA_CACHE) docker compose up --build -d postgres redis backend
 
 ## Stop the containers started for the Python API test suite
 api-test-down:
