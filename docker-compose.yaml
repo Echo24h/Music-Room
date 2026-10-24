@@ -232,9 +232,9 @@ services:
       - ./frontend/phone/pictures:/root/Pictures:ro
       - phone_keyring:/root/.local/share/keyrings
     ports:
-      - "6080:6080"
-      - "6090:6090" # its sound (frontend/phone/sound.js)
-      - "6100:6100" # its position, set with the 📍 button (frontend/phone/position.js)
+      - "127.0.0.1:6080:6080"
+      - "127.0.0.1:6090:6090" # its sound (frontend/phone/sound.js)
+      - "127.0.0.1:6100:6100" # its position, set with the 📍 button (frontend/phone/position.js)
 
   phone-2:
     <<: *phone
@@ -245,9 +245,9 @@ services:
       - ./frontend/phone/pictures:/root/Pictures:ro
       - phone2_keyring:/root/.local/share/keyrings
     ports:
-      - "6081:6080"
-      - "6091:6090"
-      - "6101:6100"
+      - "127.0.0.1:6081:6080"
+      - "127.0.0.1:6091:6090"
+      - "127.0.0.1:6101:6100"
 
   # --- Android emulator (make android) ---------------------------------------------------
   # The real Android app (make apk's APK) on an emulator, in a browser through noVNC:
@@ -265,7 +265,7 @@ services:
       EMULATOR_DEVICE: "Samsung Galaxy S10"
       WEB_VNC: "true"
     ports:
-      - "6082:6080"
+      - "127.0.0.1:6082:6080"
 
   image-service:
     build:
