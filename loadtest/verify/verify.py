@@ -34,7 +34,7 @@ import sys
 
 import psycopg2
 
-DSN = os.environ.get("DATABASE_URL", "postgresql://postgres:secret@localhost:5432/music_room")
+DSN = os.environ["DATABASE_URL"]
 FIXTURES = os.environ.get("FIXTURES", "loadtest/fixtures.json")
 
 LOAD = "public_id::text LIKE '10ad%%'"

@@ -63,7 +63,10 @@ func main() {
 func run(reset, offline bool, load LoadConfig, loadOut string) error {
 	ctx := context.Background()
 	start := time.Now()
-	dbURL := config.Getenv("APP_DATABASE_URL", "postgres://postgres:secret@localhost:5432/music_room?sslmode=disable")
+	dbURL := config.Getenv("APP_DATABASE_URL", "")
+	if dbURL == "" {
+		return fmt.Errorf("APP_DATABASE_URL manquant")
+	}
 	fgaConfig := authz.Config{
 		APIURL:  config.Getenv("APP_OPENFGA_API_URL", "http://localhost:8082"),
 		StoreID: config.Getenv("APP_OPENFGA_STORE_ID", "01MRAVTHZ00000000000000000"),

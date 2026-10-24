@@ -6,9 +6,9 @@ services:
     environment:
       POSTGRES_DB: music_room
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: secret
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -22,7 +22,7 @@ services:
     container_name: music-room-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
     volumes:
       - redis_data:/data
@@ -35,8 +35,7 @@ services:
   # --- OpenFGA -----------------------------------------------------------------------------
   # Its own database, deliberately: FGA tuples are derived from the app's Postgres (see
   # docs/data-model.md §14), and sharing one instance would invite a join that hides the
-  # derivation. Credentials are inline and identical to the app DB — same (imperfect) practice,
-  # kept consistent rather than half-fixed.
+  # derivation. Its own password too (.env), so one leaked credential does not open both.
   openfga-postgres:
     image: postgres:16-alpine
     container_name: music-room-openfga-postgres
@@ -44,9 +43,9 @@ services:
     environment:
       POSTGRES_DB: openfga
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: secret
+      POSTGRES_PASSWORD: ${OPENFGA_POSTGRES_PASSWORD:?OPENFGA_POSTGRES_PASSWORD manquant dans .env}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - openfga_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -67,7 +66,7 @@ services:
     command: migrate
     environment:
       OPENFGA_DATASTORE_ENGINE: postgres
-      OPENFGA_DATASTORE_URI: postgres://postgres:secret@openfga-postgres:5432/openfga?sslmode=disable
+      OPENFGA_DATASTORE_URI: postgres://postgres:${OPENFGA_POSTGRES_PASSWORD:?OPENFGA_POSTGRES_PASSWORD manquant dans .env}@openfga-postgres:5432/openfga?sslmode=disable
     depends_on:
       openfga-postgres:
         condition: service_healthy
@@ -79,7 +78,7 @@ services:
     command: run
     environment:
       OPENFGA_DATASTORE_ENGINE: postgres
-      OPENFGA_DATASTORE_URI: postgres://postgres:secret@openfga-postgres:5432/openfga?sslmode=disable
+      OPENFGA_DATASTORE_URI: postgres://postgres:${OPENFGA_POSTGRES_PASSWORD:?OPENFGA_POSTGRES_PASSWORD manquant dans .env}@openfga-postgres:5432/openfga?sslmode=disable
       OPENFGA_LOG_FORMAT: json
       # Check cache. Every request runs at least one Check and the app polls the same
       # (user, object) every 5 s, so most checks repeat an answer OpenFGA computed seconds
@@ -105,8 +104,8 @@ services:
       # Host 8081 belongs to the backend's REST gateway (and tests/conftest.py
       # defaults to it), so OpenFGA's gRPC port goes elsewhere. Nothing in this
       # repo dials it: the Go SDK talks to the HTTP API below.
-      - "8083:8081"   # gRPC
-      - "8082:8080"   # HTTP  (host 8080 belongs to image-service)
+      - "127.0.0.1:8083:8081"   # gRPC
+      - "127.0.0.1:8082:8080"   # HTTP  (host 8080 belongs to image-service)
     depends_on:
       openfga-migrate:
         condition: service_completed_successfully
@@ -157,7 +156,8 @@ services:
     environment:
       APP_GRPC_ADDR: ":50051"
       APP_HTTP_ADDR: ":8081"
-      APP_DATABASE_URL: postgres://postgres:secret@postgres:5432/music_room?sslmode=disable
+      APP_RATE_LIMIT_RPS: ${APP_RATE_LIMIT_RPS:-100}
+      APP_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}@postgres:5432/music_room?sslmode=disable
       APP_REDIS_ADDR: redis:6379
       APP_REDIS_DB: "0"
       APP_IMAGE_SERVICE_URL: http://image-service:8080
@@ -233,9 +233,9 @@ services:
       - ./frontend/phone/pictures:/root/Pictures:ro
       - phone_keyring:/root/.local/share/keyrings
     ports:
-      - "6080:6080"
-      - "6090:6090" # its sound (frontend/phone/sound.js)
-      - "6100:6100" # its position, set with the 📍 button (frontend/phone/position.js)
+      - "127.0.0.1:6080:6080"
+      - "127.0.0.1:6090:6090" # its sound (frontend/phone/sound.js)
+      - "127.0.0.1:6100:6100" # its position, set with the 📍 button (frontend/phone/position.js)
 
   phone-2:
     <<: *phone
@@ -246,9 +246,9 @@ services:
       - ./frontend/phone/pictures:/root/Pictures:ro
       - phone2_keyring:/root/.local/share/keyrings
     ports:
-      - "6081:6080"
-      - "6091:6090"
-      - "6101:6100"
+      - "127.0.0.1:6081:6080"
+      - "127.0.0.1:6091:6090"
+      - "127.0.0.1:6101:6100"
 
   # --- Android emulator (make android) ---------------------------------------------------
   # The real Android app (make apk's APK) on an emulator, in a browser through noVNC:
@@ -266,7 +266,7 @@ services:
       EMULATOR_DEVICE: "Samsung Galaxy S10"
       WEB_VNC: "true"
     ports:
-      - "6082:6080"
+      - "127.0.0.1:6082:6080"
 
   image-service:
     build:
@@ -275,7 +275,7 @@ services:
     container_name: music-room-image-service
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
 volumes:
   postgres_data:

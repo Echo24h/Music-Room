@@ -26,9 +26,7 @@ import psycopg2
 import requests
 
 BASE_URL = os.environ.get("API_BASE_URL", "http://localhost:8081")
-DB_DSN = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql://postgres:secret@localhost:5432/music_room"
-)
+DB_DSN = os.environ["TEST_DATABASE_URL"]
 OPENFGA_URL = os.environ.get("OPENFGA_API_URL", "http://localhost:8082")
 OPENFGA_STORE_ID = os.environ.get("OPENFGA_STORE_ID", "01MRAVTHZ00000000000000000")
 

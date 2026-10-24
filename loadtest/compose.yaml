@@ -75,7 +75,7 @@ services:
       # the cpuset above, not the `cpus` quota, so the pool is sized for more CPU
       # than the backend is allowed. A first suspect when the knee comes early
       # (docs/load-testing.md).
-      APP_DATABASE_URL: postgres://postgres:secret@postgres:5432/music_room?sslmode=disable${LT_DB_PARAMS:-}
+      APP_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}@postgres:5432/music_room?sslmode=disable${LT_DB_PARAMS:-}
       # k6 sends every request from one address: the per-IP rate limit would
       # measure itself, not the backend.
       APP_RATE_LIMIT_RPS: "0"
@@ -112,6 +112,6 @@ services:
     volumes:
       - ./loadtest:/work/loadtest
     environment:
-      DATABASE_URL: postgresql://postgres:secret@postgres:5432/music_room
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}@postgres:5432/music_room
     entrypoint: ["python", "-u", "loadtest/verify/verify.py"]
 
