@@ -322,7 +322,7 @@ func main() {
 	// Serves files written by UploadAvatar/SetPlaylistCover: images.storage_key
 	// is the path relative to mediaStore's directory, so /media/<storage_key>
 	// resolves straight to the file on disk.
-	topMux.Handle("/media/", http.StripPrefix("/media/", http.FileServer(http.Dir(mediaStore.Dir()))))
+	topMux.Handle("/media/", http.StripPrefix("/media/", media.FileHandler(mediaStore.Dir())))
 	// Rebond OAuth : les providers redirigent ici, la page renvoie le code vers
 	// le schema de l'app (voir internal/auth/oauth/callback.go).
 	oauthCallback, err := oauth.NewCallbackHandler(config.Getenv("APP_OAUTH_APP_CALLBACK", "musicroom://oauth"))
