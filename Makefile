@@ -1,3 +1,5 @@
+-include .env
+
 # ==============================================================================
 # Variables
 # ==============================================================================
@@ -41,7 +43,7 @@ DOCKER_GO_NET = docker run --rm \
 	-v "$(CURDIR):/work" \
 	-v $(GO_MOD_VOLUME):/go/pkg/mod \
 	-v $(GO_BUILD_CACHE):/root/.cache/go-build \
-	-e APP_DATABASE_URL=postgres://postgres:secret@postgres:5432/music_room?sslmode=disable \
+	-e APP_DATABASE_URL=postgres://postgres:$(POSTGRES_PASSWORD)@postgres:5432/music_room?sslmode=disable \
 	-e APP_OPENFGA_API_URL=http://openfga:8080 \
 	-w /work/$(BACKEND_DIR) $(GO_IMAGE)
 
@@ -656,7 +658,7 @@ docker-api-test: api-test-up
 	$(MAKE) wait-backend
 	docker run --rm --network music-room_default -v "$(CURDIR):/work" -w /work \
 		-e API_BASE_URL=http://backend:8081 \
-		-e TEST_DATABASE_URL=postgresql://postgres:secret@postgres:5432/music_room \
+		-e TEST_DATABASE_URL=postgresql://postgres:$(POSTGRES_PASSWORD)@postgres:5432/music_room \
 		-e OPENFGA_API_URL=http://openfga:8080 \
 		-e GRPC_ADDR=backend:50051 \
 		-e PYTHONDONTWRITEBYTECODE=1 \
@@ -785,7 +787,7 @@ loadtest-seed: loadtest-up
 	docker run --rm --network $(LT_PROJECT)_default \
 		-v "$(CURDIR):/work" -v $(GO_MOD_VOLUME):/go/pkg/mod -v $(GO_BUILD_CACHE):/root/.cache/go-build \
 		-v $(LT_PROJECT)_image_data:/data/images \
-		-e APP_DATABASE_URL=postgres://postgres:secret@postgres:5432/music_room?sslmode=disable \
+		-e APP_DATABASE_URL=postgres://postgres:$(POSTGRES_PASSWORD)@postgres:5432/music_room?sslmode=disable \
 		-e APP_OPENFGA_API_URL=http://openfga:8080 -e APP_IMAGE_STORAGE_DIR=/data/images \
 		-w /work/$(BACKEND_DIR) $(GO_IMAGE) go run ./cmd/seed -reset -offline -loadtest $(N)
 	$(LT_COMPOSE) up -d --wait backend
