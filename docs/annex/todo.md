@@ -18,3 +18,4 @@ removed (see git history).
 - [ ] Unused code: `ListPlaylistOpsSince` is never called by the app (it re-reads the whole
   playlist on reconnect), `event_ops` is never written, and the web/REST half (`HttpService`,
   `dio`, `web_socket_channel`) is dead. `HttpService` also builds its URL with the gRPC port.
+- [ ] Update the `README.md` with links to new doc and final polish we'd all be happy to show on our GitHub page
