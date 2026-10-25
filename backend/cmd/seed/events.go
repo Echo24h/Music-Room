@@ -9,7 +9,7 @@ import (
 // history.
 //
 // Alex hosts 18 of them because GetMusicEvents only lists hosted events
-// (docs/todo.md §3): that is what fills Home and the Events tab today. The
+// (docs/annex/todo.md §3): that is what fills Home and the Events tab today. The
 // other 22 are reachable by id (doc) and fill the lists once the RPC lists
 // joined events too.
 //

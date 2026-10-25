@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The documentation of the world, docs/init_script_doc.md, rendered from the
+// The documentation of the world, docs/annex/init_script_doc.md, rendered from the
 // same Build the seeder writes, so it cannot describe anything else.
 // doc_test.go fails when the committed file differs from this rendering.
 //
@@ -109,7 +109,7 @@ func renderDoc(w *World) string {
 	p("- **Events** (`/events`): every pill filled. Open *Friday Warm-up — Live* (playing, Alex voted for 4),\n")
 	p("  *Late Night Session* (live, its music paused), *Open Mic Warm-up* (live but idle), *42 Paris Hackathon Radio* (votes refused),\n")
 	p("  *Rooftop Sessions #12* (the big recap), *New Year's Eve 2027* (45 guests).\n")
-	p("- **Playlists**: the tab is stubbed until `ListLibraryPlaylists` exists (`docs/todo.md` §2). Open them by id:\n")
+	p("- **Playlists**: the tab is stubbed until `ListLibraryPlaylists` exists (`docs/annex/todo.md` §2). Open them by id:\n")
 	p("  `/playlists/<id>` below. *Duplicates Welcome* has the same song three times; *42 Coding Lo-fi* is read-only.\n")
 	p("- **Other accounts**: `fresh@` for every empty state, `unverified@` for `/verify-email` (code `%s`).\n\n", VerificationCode)
 
@@ -321,13 +321,13 @@ func renderDoc(w *World) string {
 
 	// --- limits ---------------------------------------------------------------------
 	p("## Known limits\n\n")
-	p("- The Playlists tab and Home's \"Recent playlists\" stay empty until `ListLibraryPlaylists` exists (`docs/todo.md` §2);\n")
+	p("- The Playlists tab and Home's \"Recent playlists\" stay empty until `ListLibraryPlaylists` exists (`docs/annex/todo.md` §2);\n")
 	p("  the playlists are there, open them by id.\n")
-	p("- `GetMusicEvents` lists hosted events only (`docs/todo.md` §3): signed in as Alex you see Alex's %d; the others\n", sumMap(hosted))
+	p("- `GetMusicEvents` lists hosted events only (`docs/annex/todo.md` §3): signed in as Alex you see Alex's %d; the others\n", sumMap(hosted))
 	p("  open by id.\n")
 	p("- A song seeded as playing started a few seconds before the seed ended. The backend advances the queue with an\n")
 	p("  in-process timer that only a play/next call starts, so after that song the host presses Next (or reseed).\n")
-	p("- Deezer signs a preview URL for 15 minutes and the backend never refreshes its song cache (`docs/todo.md` §4.5),\n")
+	p("- Deezer signs a preview URL for 15 minutes and the backend never refreshes its song cache (`docs/annex/todo.md` §4.5),\n")
 	p("  so the seeded songs stop playing about 15 minutes after seeding. Reseed before a demo that needs sound.\n")
 	p("- `events.status` and `skipped` are set by the seed although no RPC sets them yet; the app already reads both.\n")
 	p("- `event_ops` stays empty and `events.revision` stays 0, as in the app, which writes neither yet.\n")

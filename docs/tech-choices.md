@@ -33,7 +33,7 @@ gRPC sends protobuf messages over HTTP/2.
 | --- | --- |
 | **Pros** | Fast and compact. Generated, typed clients in Go and Dart. Streaming is built in. Reflection lets `grpcurl` call the server without stubs. |
 | **Cons** | Browsers can't call it directly, so a REST gateway is needed. It's harder to inspect than JSON (you need `grpcurl`). The default 4 MiB message limit had to be raised for avatar uploads. |
-| **Why we chose it** | One contract gives both the Go server and the Dart client, and server streams give us realtime updates without a separate WebSocket protocol. The REST and Swagger the subject asks for come from grpc-gateway, so we don't lose them.<br>Note: the backend talks to OpenFGA over **HTTP**, not gRPC (Go SDK). Switching is listed as possible future work in `docs/load-testing.md`. |
+| **Why we chose it** | One contract gives both the Go server and the Dart client, and server streams give us realtime updates without a separate WebSocket protocol. The REST and Swagger the subject asks for come from grpc-gateway, so we don't lose them.<br>Note: the backend talks to OpenFGA over **HTTP**, not gRPC (Go SDK). Switching is listed as possible future work in `docs/annex/load-testing.md`. |
 | **Alternatives** | REST/JSON with a WebSocket for live data, GraphQL with subscriptions, Connect RPC. |
 
 ### grpc-gateway + Swagger
@@ -192,7 +192,7 @@ it** and nothing is stored in it.
 | --- | --- |
 | **Pros** | Would be the natural place for a session cache, cross-process pub/sub, or shared rate limits. |
 | **Cons** | One more service with nothing to do today. |
-| **Why we chose it** | Kept for later. `docs/data-model.md` §5 lists what would move to Redis, in order, and says the trigger is a measurement, not a preference. |
+| **Why we chose it** | Kept for later. `docs/annex/data-model.md` §5 lists what would move to Redis, in order, and says the trigger is a measurement, not a preference. |
 | **Alternatives** | Postgres alone (what we do now), Valkey, Memcached. |
 
 ### Deezer API
@@ -354,7 +354,7 @@ A load-testing tool where scenarios are written in JavaScript (`loadtest/`).
 - It runs in its own compose project with CPU limits on each server container. It ramps from 25 to
   800 virtual users (or more) through the REST gateway.
 - Results on a dev Mac: about 1000 simultaneous users before breaking at 1200. OpenFGA was the
-  first bottleneck. `docs/load-testing.md` has the details.
+  first bottleneck. `docs/annex/load-testing.md` has the details.
 
 | | |
 | --- | --- |
@@ -383,7 +383,7 @@ It is built into the backend image.
 
 | | |
 | --- | --- |
-| **Pros** | Same language and queries as the backend, so it stays correct when the schema changes. Its doc (`docs/init_script_doc.md`) is generated, and a test fails if they disagree. |
+| **Pros** | Same language and queries as the backend, so it stays correct when the schema changes. Its doc (`docs/annex/init_script_doc.md`) is generated, and a test fails if they disagree. |
 | **Cons** | Large seeds are slow while the backend runs (the outbox has to catch up). |
 | **Why we chose it** | Reuses the sqlc queries instead of duplicating the schema in a script. |
 | **Alternatives** | SQL fixture files, a Python script. |

@@ -53,7 +53,7 @@ résumé, ses champs et ses erreurs. Pour l'essayer, se connecter avec
 
 **Compte de démo** : `alex@musicroom.test` / `musicroom42`. Tous les comptes
 ont ce mot de passe ; la liste est dans
-[docs/init_script_doc.md](docs/init_script_doc.md).
+[docs/annex/init_script_doc.md](docs/annex/init_script_doc.md).
 
 ## Stack
 
@@ -73,14 +73,14 @@ make docker-api-test      # suite Python de l'API
 make docker-backend-test  # tests unitaires Go
 make docker-app-test      # tests de l'app Flutter (unitaires et widgets)
 make docker-app-test-live # tests de l'app contre le backend lancé
-make loadtest             # test de charge (docs/load-testing.md)
+make loadtest             # test de charge (docs/annex/load-testing.md)
 ```
 
 Tout tourne dans des conteneurs : seul Docker est nécessaire.
 
 ## Documentation
 
-- [docs/project-state.md](docs/project-state.md) : l'état du projet, et la carte des autres docs
-- [docs/data-model.md](docs/data-model.md) : le schéma de la base et ses choix
-- [docs/permissions.md](docs/permissions.md) : les règles de permission
-- [docs/load-testing.md](docs/load-testing.md) : la montée en charge
+- [docs/annex/project-state.md](docs/annex/project-state.md) : l'état du projet, et la carte des autres docs
+- [docs/annex/data-model.md](docs/annex/data-model.md) : le schéma de la base et ses choix
+- [docs/annex/permissions.md](docs/annex/permissions.md) : les règles de permission
+- [docs/annex/load-testing.md](docs/annex/load-testing.md) : la montée en charge

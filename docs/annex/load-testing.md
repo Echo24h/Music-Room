@@ -105,7 +105,7 @@ checks the database:
 
 | Invariant | What it proves |
 |---|---|
-| playlist `revision` == number of ops, and ops are numbered 1..revision with no gap or repeat | the row lock in `BumpPlaylistRevision` serializes concurrent edits (`docs/data-model.md` §13) |
+| playlist `revision` == number of ops, and ops are numbered 1..revision with no gap or repeat | the row lock in `BumpPlaylistRevision` serializes concurrent edits (`docs/annex/data-model.md` §13) |
 | playlist `song_count` == rows; no two rows of a playlist at the same position | counters and positions move in the same transaction as the edit |
 | queue entry `vote_count` == vote rows; one vote per user per entry | the vote counter and its unique index hold under concurrent votes |
 | at most one live control licence per device, grantee and scope | `device_control_licenses_one_live_per_scope` under grant churn |

@@ -7,7 +7,7 @@ import (
 
 // Control grants, sessions, sign-in attempts, one-time codes and the activity
 // log: the state no screen lists yet, but that a real database of this age
-// would hold, and that the security and audit work (docs/todo.md §6) reads.
+// would hold, and that the security and audit work (docs/annex/todo.md §6) reads.
 
 func (w *World) buildGrants() {
 	summer := w.eventByName("Summer Festival 2026 — 3 Days").Idx

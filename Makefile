@@ -134,7 +134,7 @@ help:
 	@echo "  docker-generate       All generated code (Go, sqlc, Dart, OpenAPI client) via Docker"
 	@echo "  eval-images-save/load Carry every image in dist/images.tar for an offline machine"
 	@echo ""
-	@echo "Load testing (V.7, docs/load-testing.md):"
+	@echo "Load testing (V.7, docs/annex/load-testing.md):"
 	@echo "  loadtest              Measured run: SCENARIO=mixed|track_vote|playlist_editor|delegation|login"
 	@echo "                        LT_PROFILE=small|medium, STEPS=25,50,..., HOLD=2m -> loadtest/results/"
 	@echo "  loadtest-demo         Bots voting on the demo event while the phone shows it (:5665 dashboard)"
@@ -144,7 +144,7 @@ help:
 	@echo "  doctor                Check that every tool the install needs is reachable"
 	@echo "  tools                 Install the code generation tools (buf, sqlc, protoc plugins)"
 	@echo "  all                   Build and start Docker containers and both phones (default)"
-	@echo "  backend               Start postgres/redis containers and run Go backend"
+	@echo "  backend               Start postgres containers and run Go backend"
 	@echo "  frontend              Run the Flutter app on an Android emulator (boots one if needed)"
 	@echo "  frontend-second       Same on a second emulator, to test two accounts at once"
 	@echo "  frontend-linux        Run the Flutter app as a Linux desktop window"
@@ -162,10 +162,10 @@ help:
 	@echo "  openfga               Start the OpenFGA server and its database"
 	@echo "  fga-validate          Validate authz/model.fga locally (requires the fga CLI)"
 	@echo "  fga-model             Push authz/model.fga into the running OpenFGA store"
-	@echo "  seed                  Fill the stack with the demo world (docs/init_script_doc.md)"
+	@echo "  seed                  Fill the stack with the demo world (docs/annex/init_script_doc.md)"
 	@echo "  seed-reset            DESTRUCTIVE: wipe the database, OpenFGA and images, then seed"
 	@echo "  seed-local            Seed for a backend run on the host (make backend)"
-	@echo "  seed-doc              Rewrite docs/init_script_doc.md from the seeder"
+	@echo "  seed-doc              Rewrite docs/annex/init_script_doc.md from the seeder"
 	@echo "  activity-logs         Tail the most recent activity_logs rows (N=50 for more)"
 	@echo "  clean                 Stop Docker containers and remove build/test artifacts"
 	@echo "  fclean                Full Docker clean (containers, volumes, images, generated code)"
@@ -187,19 +187,20 @@ help:
 	@echo "  run-macos             Launch Flutter macOS desktop application"
 	@echo "  run-ios               Launch Flutter iOS application"
 	@echo "  api-test              Start the stack, install deps and run the Python API test suite"
-	@echo "  api-test-up           Start postgres/redis/backend for the API test suite"
-	@echo "  api-test-down         Stop postgres/redis/backend started for the API test suite"
+	@echo "  api-test-up           Start postgres/backend for the API test suite"
+	@echo "  api-test-down         Stop postgres/backend started for the API test suite"
 	@echo "  api-test-deps         Create/refresh the tests/.venv virtualenv"
 
 # ==============================================================================
 # Application Execution & Backend Tooling
 # ==============================================================================
 
-## Start Postgres, Redis & OpenFGA containers then run the Go backend server
+## Start Postgres & OpenFGA containers then run the Go backend server
 ## OpenFGA is not optional here: the backend refuses to boot without a reachable
 ## store holding an authorization model.
 backend:
-	docker compose up -d postgres redis openfga-init
+	docker compose up -d postgres openfga-init
+#	Redis is disabled in docker-compose.yaml; add `redis` here when re-enabled.
 	cd $(BACKEND_DIR) && APP_OPENFGA_API_URL=http://localhost:8082 go run $(MAIN_FILE)
 
 ## Run the Flutter app on an Android emulator (AVD), creating and booting it
@@ -418,7 +419,7 @@ fga-model: openfga
 	@docker compose ps --status running --services 2>/dev/null | grep -qx backend && \
 		docker compose restart backend || true
 
-## Tail the most recent activity_logs rows (V.6, docs/authz-enforcement.md
+## Tail the most recent activity_logs rows (V.6, docs/annex/authz-enforcement.md
 ## §Activity logging). N overrides the row count: make activity-logs N=50
 ##
 ## resource_type/resource_id are the object a Requirement resolved (never
@@ -438,7 +439,7 @@ activity-logs:
 		"SELECT created_at, action, user_id, device_id, platform_snapshot AS platform, metadata->>'x-device-model' AS model, app_version_snapshot AS app_version, resource_type, resource_id, result_code, metadata FROM activity_logs ORDER BY created_at DESC LIMIT $(if $(filter command line,$(origin N)),$(N),20);"
 
 # ==============================================================================
-# Demo data (backend/cmd/seed) -- docs/init_script_doc.md lists what it creates
+# Demo data (backend/cmd/seed) -- docs/annex/init_script_doc.md lists what it creates
 # ==============================================================================
 
 # The seeder built into the backend image (backend/Dockerfile), run as the
@@ -466,15 +467,15 @@ seed-local:
 	docker compose up -d openfga-init
 	cd $(BACKEND_DIR) && APP_OPENFGA_API_URL=http://localhost:8082 go run ./cmd/seed $(SEED_ARGS)
 
-## Rewrite docs/init_script_doc.md from the seeder (no database needed)
+## Rewrite docs/annex/init_script_doc.md from the seeder (no database needed)
 seed-doc:
-	$(DOCKER_GO) go run ./cmd/seed -doc ../docs/init_script_doc.md
+	$(DOCKER_GO) go run ./cmd/seed -doc ../docs/annex/init_script_doc.md
 
 # ==============================================================================
 # Python API integration tests (tests/) -- black-box, over the REST gateway
 # ==============================================================================
 
-## Start postgres/redis/backend for the Python API test suite
+## Start postgres/backend for the Python API test suite
 ## OpenFGA's check cache is OFF for the suite (API_TEST_FGA_CACHE=true to keep
 ## it). With it on, a revocation takes ~1-2 s to reach a Check that was cached
 ## (docker-compose.yaml), and some tests read straight after revoking -- e.g.
@@ -483,11 +484,11 @@ seed-doc:
 ## Side effect: openfga stays uncached until the next `make all`.
 API_TEST_FGA_CACHE ?= false
 api-test-up:
-	APP_RATE_LIMIT_RPS=0 FGA_CHECK_CACHE=$(API_TEST_FGA_CACHE) docker compose up --build -d postgres redis backend
+	APP_RATE_LIMIT_RPS=0 FGA_CHECK_CACHE=$(API_TEST_FGA_CACHE) docker compose up --build -d postgres backend
 
 ## Stop the containers started for the Python API test suite
 api-test-down:
-	docker compose stop postgres redis backend
+	docker compose stop postgres backend
 
 ## Create/refresh the virtualenv used by the API test suite
 api-test-deps:
@@ -588,7 +589,7 @@ phone:
 	done
 	@echo ""
 	@echo "Phone ready: open http://localhost:$(PHONE_WEB_PORT) in a browser."
-	@echo "Sign in as alex@musicroom.test / musicroom42 (docs/init_script_doc.md lists every account)."
+	@echo "Sign in as alex@musicroom.test / musicroom42 (docs/annex/init_script_doc.md lists every account)."
 
 ## (Re)build the phone image: the Flutter Linux build, ~10 min the first time.
 ## Then `make phone` (or phone-2) recreates a running phone on the new image.
@@ -682,7 +683,7 @@ docker-app-test-live: app-test-image api-test-up
 ## Every image eval day needs, in one tarball, for a slow or offline network:
 ## `make eval-images-save` beforehand (after `make all`), carry
 ## dist/images.tar, `make eval-images-load` on the machine.
-EVAL_IMAGES = postgres:16-alpine redis:7-alpine $(FGA_IMAGE) $(FGA_CLI_IMAGE) \
+EVAL_IMAGES = postgres:16-alpine $(FGA_IMAGE) $(FGA_CLI_IMAGE) \
 	music-room-backend music-room-image-service $(PHONE_IMAGE)
 eval-images-save:
 	docker compose --profile phone build
@@ -694,7 +695,7 @@ eval-images-load:
 	docker load -i dist/images.tar
 
 # ==============================================================================
-# Load testing (V.7) -- docs/load-testing.md
+# Load testing (V.7) -- docs/annex/load-testing.md
 # ==============================================================================
 # A separate compose project (music-room-lt, loadtest/compose.yaml): its own
 # volumes and network, a declared CPU/memory budget, re-seeded before every run.
@@ -720,12 +721,12 @@ LT_RESEED  ?= 1
 LT_DB_PARAMS ?=
 
 ## The budget, i.e. the "server" the result belongs to. Totals: small 2 vCPU /
-## ~1.5 GB, medium 4 vCPU / ~3 GB (redis and image-service add 0.5 vCPU / 256 MB,
+## ~1.5 GB, medium 4 vCPU / ~3 GB (image-service adds 0.5 vCPU / 256 MB,
 ## idle under this load).
 ## small gives OpenFGA more CPU than the backend: every request runs a Check, and
 ## the first runs (2026-10-11) had OpenFGA pinned at 0.25 vCPU while the backend
 ## idled under 30 %. The same 2 vCPU split this way held 3x the users
-## (docs/load-testing.md). It costs SCENARIO=login, which is Argon2 on the backend.
+## (docs/annex/load-testing.md). It costs SCENARIO=login, which is Argon2 on the backend.
 ## Each cap can be overridden on its own, e.g. the original split:
 ## make loadtest LT_BACKEND_CPUS=1 LT_FGA_CPUS=0.25
 ifeq ($(LT_PROFILE),medium)
@@ -780,7 +781,7 @@ loadtest-up:
 ## locks, so every inline DeleteTupleChange behind it timed out (3 s) and the
 ## seed crawled; cancelling it (pg_cancel_backend) emptied the table in under a
 ## minute. Cause not pinned down yet: the plan is sane even on stale statistics
-## (docs/load-testing.md, "Next steps"). With nobody else claiming, the seed's
+## (docs/annex/load-testing.md, "Next steps"). With nobody else claiming, the seed's
 ## own drain is the only consumer, and the backend restarts on a fresh state.
 loadtest-seed: loadtest-up
 	$(LT_COMPOSE) stop backend

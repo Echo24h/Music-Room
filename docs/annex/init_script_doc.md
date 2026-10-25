@@ -93,7 +93,7 @@ Sign in as these to see each part of the app. Password: `musicroom42`.
 - **Events** (`/events`): every pill filled. Open *Friday Warm-up — Live* (playing, Alex voted for 4),
   *Late Night Session* (live, its music paused), *Open Mic Warm-up* (live but idle), *42 Paris Hackathon Radio* (votes refused),
   *Rooftop Sessions #12* (the big recap), *New Year's Eve 2027* (45 guests).
-- **Playlists**: the tab is stubbed until `ListLibraryPlaylists` exists (`docs/todo.md` §2). Open them by id:
+- **Playlists**: the tab is stubbed until `ListLibraryPlaylists` exists (`docs/annex/todo.md` §2). Open them by id:
   `/playlists/<id>` below. *Duplicates Welcome* has the same song three times; *42 Coding Lo-fi* is read-only.
 - **Other accounts**: `fresh@` for every empty state, `unverified@` for `/verify-email` (code `424242`).
 
@@ -419,13 +419,13 @@ Event invitations: 96 accepted, 5 declined, 2 expired, 8 pending, 2 revoked. The
 
 ## Known limits
 
-- The Playlists tab and Home's "Recent playlists" stay empty until `ListLibraryPlaylists` exists (`docs/todo.md` §2);
+- The Playlists tab and Home's "Recent playlists" stay empty until `ListLibraryPlaylists` exists (`docs/annex/todo.md` §2);
   the playlists are there, open them by id.
-- `GetMusicEvents` lists hosted events only (`docs/todo.md` §3): signed in as Alex you see Alex's 18; the others
+- `GetMusicEvents` lists hosted events only (`docs/annex/todo.md` §3): signed in as Alex you see Alex's 18; the others
   open by id.
 - A song seeded as playing started a few seconds before the seed ended. The backend advances the queue with an
   in-process timer that only a play/next call starts, so after that song the host presses Next (or reseed).
-- Deezer signs a preview URL for 15 minutes and the backend never refreshes its song cache (`docs/todo.md` §4.5),
+- Deezer signs a preview URL for 15 minutes and the backend never refreshes its song cache (`docs/annex/todo.md` §4.5),
   so the seeded songs stop playing about 15 minutes after seeding. Reseed before a demo that needs sound.
 - `events.status` and `skipped` are set by the seed although no RPC sets them yet; the app already reads both.
 - `event_ops` stays empty and `events.revision` stays 0, as in the app, which writes neither yet.

@@ -17,24 +17,29 @@ services:
       timeout: 3s
       retries: 10
 
-  redis:
-    image: redis:7-alpine
-    container_name: music-room-redis
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:6379:6379"
-    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+  # --- Redis -------------------------------------------------------------------------------
+  # DISABLED: the backend no longer connects to Redis (the client code in cmd/main.go is
+  # commented out), so nothing was stored in it. To bring it back, uncomment, in this file:
+  # this service, APP_REDIS_* and `redis:` under backend.depends_on, and `redis_data`
+  # under volumes; then the Redis lines in the Makefile and loadtest/compose.yaml.
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: music-room-redis
+  #   restart: unless-stopped
+  #   ports:
+  #     - "127.0.0.1:6379:6379"
+  #   command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+  #   volumes:
+  #     - redis_data:/data
+  #   healthcheck:
+  #     test: ["CMD", "redis-cli", "ping"]
+  #     interval: 5s
+  #     timeout: 3s
+  #     retries: 10
 
   # --- OpenFGA -----------------------------------------------------------------------------
   # Its own database, deliberately: FGA tuples are derived from the app's Postgres (see
-  # docs/data-model.md §14), and sharing one instance would invite a join that hides the
+  # docs/annex/data-model.md §14), and sharing one instance would invite a join that hides the
   # derivation. Its own password too (.env), so one leaked credential does not open both.
   openfga-postgres:
     image: postgres:16-alpine
@@ -82,7 +87,7 @@ services:
       OPENFGA_LOG_FORMAT: json
       # Check cache. Every request runs at least one Check and the app polls the same
       # (user, object) every 5 s, so most checks repeat an answer OpenFGA computed seconds
-      # ago -- without this it was the first container to saturate (docs/load-testing.md).
+      # ago -- without this it was the first container to saturate (docs/annex/load-testing.md).
       #
       # The trade: Check becomes eventually consistent. A cached answer would survive a
       # revocation for the full TTL, so the cache controller is on too: Checks look at the
@@ -158,8 +163,8 @@ services:
       APP_HTTP_ADDR: ":8081"
       APP_RATE_LIMIT_RPS: ${APP_RATE_LIMIT_RPS:-100}
       APP_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}@postgres:5432/music_room?sslmode=disable
-      APP_REDIS_ADDR: redis:6379
-      APP_REDIS_DB: "0"
+      # APP_REDIS_ADDR: redis:6379
+      # APP_REDIS_DB: "0"
       APP_IMAGE_SERVICE_URL: http://image-service:8080
       APP_IMAGE_STORAGE_DIR: /data/images
       # Sans ces deux-la, le backend tombe sur les valeurs par defaut
@@ -179,8 +184,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
+      # redis:
+      #   condition: service_healthy
       image-service:
         condition: service_started
       # Pas openfga mais openfga-init : le serveur peut etre sain avec un store
@@ -282,7 +287,7 @@ volumes:
   # Each phone's keyring (see the phone service).
   phone_keyring:
   phone2_keyring:
-  redis_data:
+  # redis_data:
   image_data:
   # OpenFGA keeps its store and tuples in its own Postgres, deliberately separate
   # from the app's: they have different backup and retention needs, and the

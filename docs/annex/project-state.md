@@ -5,13 +5,13 @@ against the code on 2026-10-25.
 Detail lives in the linked documents; this file is the map, not the territory.
 
 - Swagger, served by the backend at `http://localhost:8081/docs/` — the API, RPC by RPC, generated from the `.proto` comments
-- [`docs/data-model.md`](data-model.md) — the database schema and why it looks like that
-- [`docs/permissions.md`](permissions.md) — the permission rules in plain language
-- [`docs/authz-sync-summary.md`](authz-sync-summary.md) — how Postgres and OpenFGA stay in step
-- [`docs/auth-client.md`](auth-client.md) — how the Flutter app holds a session
-- [`docs/load-testing.md`](load-testing.md) — the load tests and their results
-- [`docs/documentation/`](documentation/design-walkthrough.md) — the design walkthrough, diagrams and tech choices
-- [`docs/todo.md`](todo.md) — the gap list against the subject
+- [`docs/annex/data-model.md`](data-model.md) — the database schema and why it looks like that
+- [`docs/annex/permissions.md`](permissions.md) — the permission rules in plain language
+- [`docs/annex/authz-sync-summary.md`](authz-sync-summary.md) — how Postgres and OpenFGA stay in step
+- [`docs/annex/auth-client.md`](auth-client.md) — how the Flutter app holds a session
+- [`docs/annex/load-testing.md`](load-testing.md) — the load tests and their results
+- [`docs/`](../design-walkthrough.md) — the design walkthrough, diagrams and tech choices
+- [`docs/annex/todo.md`](todo.md) — the gap list against the subject
 
 ---
 
@@ -258,19 +258,19 @@ social routes, in memory.
 **Permissions.** Both halves exist.
 
 - The permission *model* (`authz/model.fga`) runs in a container and is documented rule by rule
-  in `docs/permissions.md`. It covers users, playlists, events, queue entries, devices and
+  in `docs/annex/permissions.md`. It covers users, playlists, events, queue entries, devices and
   images, including the time-window vote licence.
 - **Writing** — every mutation that grants or removes a permission pushes its tuples through a
   transactional outbox, so a committed row always has a durable intent to sync
-  (`docs/authz-sync-summary.md`).
+  (`docs/annex/authz-sync-summary.md`).
 - **Reading** — `internal/interceptor` authenticates and authorizes every RPC before its
   handler, from a per-method policy table that denies anything it does not list
-  (`docs/authz-enforcement.md`). Lists use `ListObjects`.
+  (`docs/annex/authz-enforcement.md`). Lists use `ListObjects`.
 
 What is still decided in Go, on purpose: the venue radius (CEL has no geospatial functions),
 per-field profile redaction (what a response contains, not whether it is sent), delegated
 playback (a licence per device and event, read in SQL), and `events.status`.
-`docs/authz-enforcement.md` lists where each one lives.
+`docs/annex/authz-enforcement.md` lists where each one lives.
 
 Not built yet: the periodic full reconciliation between Postgres and the permission graph (the
 retry worker catches failed writes, not silent drift), and tuple sync for soft deletes.
@@ -355,7 +355,7 @@ settings pages. What is left:
    answered from the request alone, with no database round trip on the hot path of the service
    whose job is to avoid one.
 12. **The model answers relationship questions only.** Anything it cannot express — distance to a
-    venue, resource state — stays a Go check *after* the model says yes. `docs/permissions.md`
+    venue, resource state — stays a Go check *after* the model says yes. `docs/annex/permissions.md`
     records which checks those are. Reading the model alone makes authorization look finished
     when it is not.
 13. **OpenFGA gets its own database.** Sharing one with the app would invite a join that hides

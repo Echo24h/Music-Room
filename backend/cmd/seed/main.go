@@ -4,13 +4,13 @@
 //
 //	make seed         # refuses if the seed is already there
 //	make seed-reset   # wipes the database, OpenFGA and the images, then seeds
-//	make seed-doc     # rewrites docs/init_script_doc.md, no database needed
+//	make seed-doc     # rewrites docs/annex/init_script_doc.md, no database needed
 //	make loadtest-seed N=1000   # -reset, then the demo world plus N load-test
 //	                            # users (loadtest.go) and loadtest/fixtures.json
 //
 // It reads the backend's own environment (APP_DATABASE_URL, APP_OPENFGA_*,
 // APP_IMAGE_STORAGE_DIR), so it writes where the backend reads. The backend
-// itself need not be running. docs/init_script_doc.md lists what is created.
+// itself need not be running. docs/annex/init_script_doc.md lists what is created.
 package main
 
 import (
@@ -161,7 +161,7 @@ func run(reset, offline bool, load LoadConfig, loadOut string) error {
 		}
 		log.Printf("seed: load test: %d rows, %d permission changes; fixtures in %s", sum(counts), changes, loadOut)
 	}
-	log.Printf("seed: sign in as alex@%s / %s (docs/init_script_doc.md lists everyone)", EmailDomain, Password)
+	log.Printf("seed: sign in as alex@%s / %s (docs/annex/init_script_doc.md lists everyone)", EmailDomain, Password)
 	return nil
 }
 

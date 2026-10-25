@@ -174,7 +174,7 @@ What is left in Go today, and where:
 
 ## Activity logging (V.6)
 
-Every unary call writes one `activity_logs` row (`docs/data-model.md` §12), success or
+Every unary call writes one `activity_logs` row (`docs/annex/data-model.md` §12), success or
 denial alike — `internal/interceptor/activitylog.go`, called from `Unary` itself rather than
 as a second chained interceptor. That is not a style choice: a denial from `authorize`
 returns before ever calling `handler`, so an interceptor positioned *after* the permission

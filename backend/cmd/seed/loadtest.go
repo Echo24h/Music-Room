@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// The load-test population (V.7, docs/load-testing.md): a second world, next to
+// The load-test population (V.7, docs/annex/load-testing.md): a second world, next to
 // the demo one, sized by -loadtest N and written by the same code (writeWorld),
 // so its rows and permission tuples are exactly what the demo world's are.
 //

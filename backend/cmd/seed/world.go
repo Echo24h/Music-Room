@@ -9,7 +9,7 @@ import (
 
 // The world is the whole demo dataset, built in memory before anything touches
 // a database. Two readers consume it -- write.go (Postgres + the OpenFGA outbox
-// + the image volume) and doc.go (docs/init_script_doc.md) -- so the doc can
+// + the image volume) and doc.go (docs/annex/init_script_doc.md) -- so the doc can
 // never describe something the seeder did not create.
 //
 // References between entities are slice indices into World, not database ids:

@@ -2,22 +2,22 @@
 
 A short tour of how Music Room is built. Read this first, then open the diagrams.
 
-**Diagrams.** Each `walkthrough-*.html` file in this folder is an interactive diagram. Open it in a browser. Click a box to see what it does, the file it lives in and a
+**Diagrams.** Each `walkthrough-*.html` file in `docs/diagrams/` is an interactive diagram. Open it in a browser. Click a box to see what it does, the file it lives in and a
 short piece of real code.
 
 | Diagram | What it shows |
 | --- | --- |
-| [Overview](walkthrough-overview.html) | The whole system on one page |
-| [Backend](walkthrough-backend.html) | The Go process and its services |
-| [Request pipeline](walkthrough-request-pipeline.html) | What happens to one RPC before its handler runs |
-| [OpenFGA](walkthrough-openfga.html) | The permission service: model, checks, sync |
-| [Auth and sessions](walkthrough-auth.html) | Accounts, logins, session tokens |
-| [Realtime](walkthrough-realtime.html) | How a change reaches every open screen |
-| [Frontend](walkthrough-frontend.html) | The Flutter app: startup, data path, live screens |
-| [Track Vote](walkthrough-track-vote.html) | Live events with a voted queue |
-| [Playlist Editor](walkthrough-playlist-editor.html) | Collaborative playlists |
-| [Control Delegation](walkthrough-control-delegation.html) | Letting a friend drive the speaker |
-| [Data model](walkthrough-data-model.html) | The core Postgres tables (ER diagram) |
+| [Overview](diagrams/walkthrough-overview.html) | The whole system on one page |
+| [Backend](diagrams/walkthrough-backend.html) | The Go process and its services |
+| [Request pipeline](diagrams/walkthrough-request-pipeline.html) | What happens to one RPC before its handler runs |
+| [OpenFGA](diagrams/walkthrough-openfga.html) | The permission service: model, checks, sync |
+| [Auth and sessions](diagrams/walkthrough-auth.html) | Accounts, logins, session tokens |
+| [Realtime](diagrams/walkthrough-realtime.html) | How a change reaches every open screen |
+| [Frontend](diagrams/walkthrough-frontend.html) | The Flutter app: startup, data path, live screens |
+| [Track Vote](diagrams/walkthrough-track-vote.html) | Live events with a voted queue |
+| [Playlist Editor](diagrams/walkthrough-playlist-editor.html) | Collaborative playlists |
+| [Control Delegation](diagrams/walkthrough-control-delegation.html) | Letting a friend drive the speaker |
+| [Data model](diagrams/walkthrough-data-model.html) | The core Postgres tables (ER diagram) |
 
 ---
 
@@ -36,7 +36,7 @@ avatars, and a Deezer song search.
 
 ## 2. The system at a glance
 
-[Diagram: Overview](walkthrough-overview.html)
+[Diagram: Overview](diagrams/walkthrough-overview.html)
 
 | Part | Tech | Port (compose) | Role |
 | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ The generated folders are **gitignored**. After a proto or SQL change, run `make
 
 ## 4. Backend
 
-[Diagram: Backend](walkthrough-backend.html)
+[Diagram: Backend](diagrams/walkthrough-backend.html)
 
 ### 4.1 Boot
 
@@ -112,7 +112,7 @@ There are two listeners but only one set of handlers:
 
 ### 4.2 Request pipeline
 
-[Diagram: Request pipeline](walkthrough-request-pipeline.html)
+[Diagram: Request pipeline](diagrams/walkthrough-request-pipeline.html)
 
 Each call goes through one interceptor (`internal/interceptor/`). These are the steps, in order:
 
@@ -129,7 +129,9 @@ Clients only ever see **public UUIDs**. Internal `BIGSERIAL` ids never leave the
 
 ### 4.3 OpenFGA: permissions as a graph
 
-[Diagram: OpenFGA](walkthrough-openfga.html)
+CEL == Common Expression Language (Google's alternative to YML)
+
+[Diagram: OpenFGA](diagrams/walkthrough-openfga.html)
 
 - **The model.** `authz/model.fga` defines 6 types: `user`, `playlist`, `event`, `queue_entry`, `device`, `image`. Roles (owner, admin, editor, viewer) and public flags are stored tuples. Permissions such as `can_view`, `can_edit_songs` and `can_vote` are computed from them.
 - **Postgres is the truth, OpenFGA is a copy.** A write that changes access calls `outbox.InTx`. In the *same transaction* it writes the row and the tuple changes it owes into `openfga_tuple_outbox`. After commit, the changes are applied right away. Anything that fails is retried by a worker that runs every 1 s in compose (15 s by default). A failed sync is a delay, never a lost write.
@@ -138,11 +140,11 @@ Clients only ever see **public UUIDs**. Internal `BIGSERIAL` ids never leave the
 - **Not in the graph:** the venue radius (CEL has no geometry), the event status, and control licences. These are Go or SQL checks.
 - **Deployment.** `openfga-init` imports the model into a store with a fixed id. `make fga-model` re-imports it.
 
-Rules in plain language: `docs/permissions.md`. How to add a new mutation: `docs/authz-sync-guide.md`.
+Rules in plain language: `docs/annex/permissions.md`. How to add a new mutation: `docs/annex/authz-sync-guide.md`.
 
 ### 4.4 Auth and sessions
 
-[Diagram: Auth and sessions](walkthrough-auth.html)
+[Diagram: Auth and sessions](diagrams/walkthrough-auth.html)
 
 - **Opaque session tokens, not JWTs.** Login creates 32 random bytes. The client gets them once, and the server stores only the SHA-256 hash in `user_sessions`. Revoking a session is one `UPDATE`, so there is no refresh token.
 - **Expiry.** A session expires 30 days after it is created, or after 7 days without use, and only if the account is active. These limits are enforced in Go. `last_used_at` moves at most once a minute.
@@ -160,7 +162,7 @@ Rules in plain language: `docs/permissions.md`. How to add a new mutation: `docs
 
 ## 5. Realtime
 
-[Diagram: Realtime](walkthrough-realtime.html)
+[Diagram: Realtime](diagrams/walkthrough-realtime.html)
 
 Live screens use **gRPC server streams**: `WatchPlaylist` and `WatchEvent`.
 
@@ -180,7 +182,7 @@ Live screens use **gRPC server streams**: `WatchPlaylist` and `WatchEvent`.
 
 ## 6. Frontend (Flutter)
 
-[Diagram: Frontend](walkthrough-frontend.html)
+[Diagram: Frontend](diagrams/walkthrough-frontend.html)
 
 ### 6.1 Startup and wiring
 
@@ -235,7 +237,7 @@ These pieces exist in the code, but nothing uses them yet:
 
 ### 7.1 Track Vote
 
-[Diagram: Track Vote](walkthrough-track-vote.html)
+[Diagram: Track Vote](diagrams/walkthrough-track-vote.html)
 
 - **Who can vote.** The event's vote licence is `everyone`, `invited_only` or `location_time`. In OpenFGA it becomes exactly one of `open_vote`, `invited_vote` or `window_vote`. Suggesting a song uses the same permission as voting.
 - **`location_time`.** OpenFGA checks the daily time window, using a CEL condition. Go then checks the venue radius and that the event has not ended.
@@ -249,7 +251,7 @@ These pieces exist in the code, but nothing uses them yet:
 
 ### 7.2 Playlist Editor
 
-[Diagram: Playlist Editor](walkthrough-playlist-editor.html)
+[Diagram: Playlist Editor](diagrams/walkthrough-playlist-editor.html)
 
 - **Who can edit.** The edit rule is `owner or admin or editor or (can_view and open_edit)`. A private playlist is never writable by strangers, even with licence `everyone`.
 - **Every song edit is one transaction, in a fixed order:**
@@ -264,7 +266,7 @@ These pieces exist in the code, but nothing uses them yet:
 
 ### 7.3 Control Delegation
 
-[Diagram: Control Delegation](walkthrough-control-delegation.html)
+[Diagram: Control Delegation](diagrams/walkthrough-control-delegation.html)
 
 - **Devices.** Each phone registers itself as a device on every session, and its session is attached to it. The host's phone becomes the event's **speaker** the first time the host plays.
 - **Granting.** The owner of the speaker device can give a **friend** a licence for **one event**. A licence means control of the whole player: play, pause, seek, skip.
@@ -279,9 +281,9 @@ These pieces exist in the code, but nothing uses them yet:
 
 ## 8. Data model
 
-[Diagram: Data model](walkthrough-data-model.html)
+[Diagram: Data model](diagrams/walkthrough-data-model.html)
 
-There are 28 tables, grouped by domain. `docs/data-model.md` is the full reference: read it before you
+There are 28 tables, grouped by domain. `docs/annex/data-model.md` is the full reference: read it before you
 change any SQL.
 
 | Domain | Main tables |
@@ -319,7 +321,7 @@ Everything goes through the root `Makefile` (`make help`).
 
 - **The eval "phone".** Eval machines have no `/dev/kvm`, so no Android emulator can run. The "phone" is the Flutter **Linux** build running on Xvfb and shown in the browser through noVNC (`frontend/phone/`). It takes the same native gRPC path as Android. Sound and GPS are bridged in by small helpers.
 - **API tests.** The suite in `tests/` is split by feature (`auth/`, `user/`, `playlist_editor/`, `track_vote/`, `control_delegation/`).
-- **Load tests.** After a run, `loadtest/verify/verify.py` checks that the database stayed consistent: gapless revisions, vote counts equal to vote rows, and at most one live licence. Details in `docs/load-testing.md`.
+- **Load tests.** After a run, `loadtest/verify/verify.py` checks that the database stayed consistent: gapless revisions, vote counts equal to vote rows, and at most one live licence. Details in `docs/annex/load-testing.md`.
 
 ---
 
@@ -327,14 +329,10 @@ Everything goes through the root `Makefile` (`make help`).
 
 These were checked against the code on 2026-10-25:
 
-- **Redis** runs in compose (and the backend waits for it to be healthy), but the backend no longer connects to it. The realtime hub and the rate limits run in memory.
+- **Redis** is commented in the backend and the compose. The realtime hub and the rate limits run in memory.
 - **`event_ops`** exists as a table, but nothing writes to it.
 - **`ListPlaylistOpsSince`** works on the server, but the app never calls it. On reconnect, the app re-reads the whole playlist.
-- **Web/REST client** (§6.5) is not wired. `HttpService` also builds its URL with the gRPC port, which looks like a bug.
-- **Stale docs:**
-  - `docs/permissions.md` §14 and the licence rows in `docs/data-model.md` §14 still describe per-action licence flags and licence tuples. Migration `00023` and `authz/model.fga` removed both.
-  - `docs/permissions-branch.md` is a record of the `permissions` branch as it was: its `/ws` and red-test notes are history, not the current state.
-  - The `frontend/packages/` folder (chihuahua, protoc-gen-commands) was removed on 2026-10-19.
+- **Web/REST client** (§6.5) is not wired.
 
 ---
 
@@ -344,11 +342,11 @@ These were checked against the code on 2026-10-25:
 | --- | --- |
 | [`tech-choices.md`](tech-choices.md) | Why each tool was chosen, with pros, cons and alternatives |
 | [`who-did-what.md`](who-did-what.md) | Who built which part, from the git history |
-| `docs/data-model.md` | Every table, the concurrency rules (§13), the OpenFGA mapping (§14) |
-| `docs/permissions.md` | The permission rules in plain language, plus the residual Go checks |
-| `docs/authz-enforcement.md` | The read side: interceptor and policies |
-| `docs/authz-sync-guide.md` / `authz-sync-summary.md` | The write side: keeping OpenFGA in sync |
-| `docs/auth-client.md` | How the app holds a session; OAuth setup |
-| `docs/load-testing.md` | Load test method and results |
-| `docs/todo.md` | What is left against the subject |
-| `docs/project-state.md` | Older snapshot of the project state |
+| `docs/annex/data-model.md` | Every table, the concurrency rules (§13), the OpenFGA mapping (§14) |
+| `docs/annex/permissions.md` | The permission rules in plain language, plus the residual Go checks |
+| `docs/annex/authz-enforcement.md` | The read side: interceptor and policies |
+| `docs/annex/authz-sync-guide.md` / `docs/annex/authz-sync-summary.md` | The write side: keeping OpenFGA in sync |
+| `docs/annex/auth-client.md` | How the app holds a session; OAuth setup |
+| `docs/annex/load-testing.md` | Load test method and results |
+| `docs/annex/todo.md` | What is left against the subject |
+| `docs/annex/project-state.md` | Older snapshot of the project state |

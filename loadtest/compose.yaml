@@ -29,12 +29,13 @@ services:
     cpus: ${LT_PG_CPUS:-1}
     mem_limit: ${LT_PG_MEM:-1g}
 
-  redis:
-    <<: *server
-    container_name: !reset null
-    ports: !reset []
-    cpus: 0.25
-    mem_limit: 128m
+  # Redis is disabled in the root docker-compose.yaml; uncomment with it.
+  # redis:
+  #   <<: *server
+  #   container_name: !reset null
+  #   ports: !reset []
+  #   cpus: 0.25
+  #   mem_limit: 128m
 
   openfga-postgres:
     <<: *server

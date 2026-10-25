@@ -28,7 +28,7 @@ A map of the project's work and the people who did it.
 | --- | --- | --- |
 | Project setup | Gregory, Tom | Gregory created the `Makefile`, base Go server and image service. Tom pushed the first prototype (08-04). |
 | Proto contract | Tom, Gregory, Cedric, Maxime | Tom merged the protos into one versioned source of truth (08-12). Gregory wrote the Playlist, Event, User and Delegation services. Cedric wrote the Auth contracts. |
-| Data model, SQL schema, sqlc queries | Maxime, Gregory | Maxime wrote `docs/data-model.md`, the goose schema (with a concurrency test) and the queries for 25 use cases. Gregory extended them while building the services. |
+| Data model, SQL schema, sqlc queries | Maxime, Gregory | Maxime wrote `docs/annex/data-model.md`, the goose schema (with a concurrency test) and the queries for 25 use cases. Gregory extended them while building the services. |
 | Code generation in Docker | Gregory, Tom | gRPC and sqlc code generated inside the backend image. |
 
 ### Backend
@@ -60,7 +60,7 @@ A map of the project's work and the people who did it.
 | Area | Who | What |
 | --- | --- | --- |
 | pytest API suite (`tests/`) | Gregory | one folder per service, interceptor and race tests. |
-| Load testing (`loadtest/`, k6) | Maxime, Gregory, Cedric | Maxime built the setup and wrote up the results (`docs/load-testing.md`). Gregory and Cedric made small changes. |
+| Load testing (`loadtest/`, k6) | Maxime, Gregory, Cedric | Maxime built the setup and wrote up the results (`docs/annex/load-testing.md`). Gregory and Cedric made small changes. |
 | Seed script | Maxime, Gregory | Maxime wrote the first version. Gregory moved it into the backend image and added load-test circles. |
 | Docker eval and the browser "phone" | Maxime, Gregory | Maxime: one-command Docker launch, and an eval setup that needs no `/dev/kvm` (the phone runs in the browser). Gregory: phone fixes, make targets, the Android emulator and APK flow, and builds that fit a small disk. |
 | Security hardening | Cedric | Database passwords read from `.env`, internal ports bound to localhost, no directory listing under `/media/`. |

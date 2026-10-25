@@ -23,7 +23,7 @@ Each category ends with a table:
 | Column | Means |
 | --- | --- |
 | **Relation** | The `Check(user, relation, object)` the handler calls. |
-| **Source of truth** | The Postgres table/column the tuple is derived from (`docs/data-model.md`). |
+| **Source of truth** | The Postgres table/column the tuple is derived from (`docs/annex/data-model.md`). |
 | **Still checked in Go** | What must *also* be true. `Check()` returning `true` is necessary, never sufficient, wherever this column is non-empty. |
 
 That last column is the whole reason this document exists. A model file read on its own
