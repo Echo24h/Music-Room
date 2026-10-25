@@ -2,9 +2,8 @@
 
 A short tour of how Music Room is built. Read this first, then open the diagrams.
 
-**Diagrams.** Each `walkthrough-*.html` file in this folder is an interactive diagram. Open it in a browser
-(`open docs/documentation/walkthrough-overview.html`). Click a box to see what it does, the file it lives in and a
-short piece of real code. Scroll to zoom, drag to pan, and use the menu in the top-right corner to switch diagrams.
+**Diagrams.** Each `walkthrough-*.html` file in this folder is an interactive diagram. Open it in a browser. Click a box to see what it does, the file it lives in and a
+short piece of real code.
 
 | Diagram | What it shows |
 | --- | --- |
@@ -24,11 +23,11 @@ short piece of real code. Scroll to zoom, drag to pan, and use the menu in the t
 
 ## 1. What Music Room is
 
-Music Room is a collaborative music app (42 project, spec in `en.subject.pdf`). It has three services:
+Music Room is a collaborative music app (42 project, spec in `en.subject.pdf`). It has three main features:
 
-- **Track Vote.** A live event where guests suggest songs and vote. The most-voted song plays next.
-- **Playlist Editor.** Several people edit the same playlist at the same time.
-- **Control Delegation.** The host lets a friend control the event's speaker.
+- **Track Vote**: a live event where guests suggest songs and vote. The most-voted song plays next.
+- **Playlist Editor**: several people edit the same playlist at the same time.
+- **Control Delegation**: the host lets a friend control the event's speaker.
 
 Around them: accounts and login (password, Google, Facebook, 42), friends and blocks, profiles and
 avatars, and a Deezer song search.
@@ -47,7 +46,6 @@ avatars, and a Deezer song search.
 | OpenFGA | openfga v1.18.3 + its own Postgres | HTTP `8082` (`5433` for its DB) | The permission graph |
 | image-service | Rust, axum | `8080` | Resizes images, stores nothing |
 | Deezer | public HTTP API | — | The song catalogue |
-| Redis | Redis | `6379` | Connected and pinged at boot, **not used yet** |
 
 The basic flow:
 1. The app calls the backend over **native gRPC**.
@@ -96,14 +94,13 @@ The generated folders are **gitignored**. After a proto or SQL change, run `make
 4. Connect to OpenFGA and pin its model.
 5. Build the outbox.
 6. Build the auth chain.
-7. Ping Redis.
-8. Start the outbox worker.
-9. Build the gRPC server with its interceptors.
-10. Register the 6 services.
-11. Start the event background loops.
-12. Serve HTTP.
+7. Start the outbox worker.
+8. Build the gRPC server with its interceptors.
+9. Register the 6 services.
+10. Start the event background loops.
+11. Serve HTTP.
 
-If Postgres, Redis or OpenFGA is missing, the backend stops at boot.
+If Postgres or OpenFGA is missing, the backend stops at boot.
 
 There are two listeners but only one set of handlers:
 - **gRPC** on `:50051`, with reflection on (so `grpcurl` works).
@@ -158,10 +155,6 @@ Rules in plain language: `docs/permissions.md`. How to add a new mutation: `docs
 
 - **Migrations.** `backend/db/schema/` holds 23 migrations, embedded in the binary and applied at every boot. They must stay **flat**: both `//go:embed schema/*.sql` and `goose.Up` ignore subfolders.
 - **Queries.** `backend/db/query/*.sql` are written by hand; `sqlc generate` turns them into typed Go in `backend/db/sqlc/`. The comments in the query files explain *why* each query is shaped the way it is.
-- **Pitfalls** (see `docs/data-model.md` §15):
-  - a goose annotation inside a comment breaks the migration;
-  - `ALTER TYPE ... ADD VALUE` needs a migration that runs without a transaction;
-  - the monthly partitions are created inside a `DO` block so sqlc doesn't see them.
 
 ---
 
@@ -169,7 +162,7 @@ Rules in plain language: `docs/permissions.md`. How to add a new mutation: `docs
 
 [Diagram: Realtime](walkthrough-realtime.html)
 
-There is no WebSocket. Live screens use **gRPC server streams**: `WatchPlaylist` and `WatchEvent`.
+Live screens use **gRPC server streams**: `WatchPlaylist` and `WatchEvent`.
 
 1. A write commits, **then** publishes a signal on its topic (`playlist:<id>` or `event:<id>`) in an in-memory
    hub (`internal/realtime/hub.go`).
@@ -334,13 +327,13 @@ Everything goes through the root `Makefile` (`make help`).
 
 These were checked against the code on 2026-10-25:
 
-- **Redis** is connected at boot and does nothing else. The realtime hub and the rate limits run in memory.
+- **Redis** runs in compose (and the backend waits for it to be healthy), but the backend no longer connects to it. The realtime hub and the rate limits run in memory.
 - **`event_ops`** exists as a table, but nothing writes to it.
 - **`ListPlaylistOpsSince`** works on the server, but the app never calls it. On reconnect, the app re-reads the whole playlist.
 - **Web/REST client** (§6.5) is not wired. `HttpService` also builds its URL with the gRPC port, which looks like a bug.
 - **Stale docs:**
   - `docs/permissions.md` §14 and the licence rows in `docs/data-model.md` §14 still describe per-action licence flags and licence tuples. Migration `00023` and `authz/model.fga` removed both.
-  - `docs/project-state.md` and `docs/authz-enforcement.md` still mention a `/ws` WebSocket endpoint, which no longer exists.
+  - `docs/permissions-branch.md` is a record of the `permissions` branch as it was: its `/ws` and red-test notes are history, not the current state.
   - The `frontend/packages/` folder (chihuahua, protoc-gen-commands) was removed on 2026-10-19.
 
 ---
@@ -349,7 +342,7 @@ These were checked against the code on 2026-10-25:
 
 | File | About |
 | --- | --- |
-| [`architecture.md`](architecture.md) | Why each tool was chosen (sqlc, protobuf, gRPC, OpenFGA, ...) |
+| [`tech-choices.md`](tech-choices.md) | Why each tool was chosen, with pros, cons and alternatives |
 | [`who-did-what.md`](who-did-what.md) | Who built which part, from the git history |
 | `docs/data-model.md` | Every table, the concurrency rules (§13), the OpenFGA mapping (§14) |
 | `docs/permissions.md` | The permission rules in plain language, plus the residual Go checks |

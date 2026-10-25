@@ -49,8 +49,10 @@ metadata: authorization: Bearer <token>
 
 Both transports go through it: the REST gateway dials the same gRPC port over
 loopback and grpc-gateway forwards an HTTP `Authorization` header into the
-metadata unprefixed. `/ws` does **not** — it is a bespoke handler on the HTTP
-mux and no interceptor sees it (`todo.md` §5).
+metadata unprefixed. The Watch streams (`WatchPlaylist`, `WatchEvent`) go through
+the stream interceptor, which authorizes their one request the same way; each Watch
+handler then re-checks `can_view` before sending, so a viewer who loses access is
+dropped. (The old `/ws` WebSocket endpoint, which no interceptor saw, was removed.)
 
 ---
 
@@ -259,7 +261,8 @@ they cover, and why each one is worth a test rather than a reading of the code:
 - a denied read is NotFound, a denied write is PermissionDenied
 - a failed check denies
 - an invite checks both objects, in order
-- streams are denied except reflection
+- a server stream is authorized on its request; one without a token is unauthenticated, and a denied read is NotFound
+- client streams are denied except reflection
 
 End to end, against a live stack, the shape that matters most is the pair: the
 same RPC allowed for one caller and denied for another, differing only in the

@@ -261,7 +261,7 @@ erDiagram
 
 - Per-field `*_visibility` columns rather than a generic `(user_id, field_name, visibility)` table. Adding a profile field requires a migration for the field itself anyway, so the generic table buys no flexibility while costing type safety and a join on every profile read. Resolving a profile view becomes one row fetch plus one friendship lookup.
 - The three visibility tiers map directly onto `visibility_scope`; a profile read for viewer *V* of owner *O* keeps field *f* when `f_visibility = 'public'`, or `= 'friends'` and `friendships` contains the `(V, O)` pair, or *V = O*.
-- **No `genres` lookup table.** Deezer's genre list is ~25 static entries served by `GET /genre`; the picker UI reads it through a Redis-cached backend proxy, and the user's choice is stored here with the label snapshotted. A local `genres` table would need a seed script and a sync job to hold data we can fetch in one cached call. The cost is a duplicated display string per preference row — bounded by 25 × user count and never joined on.
+- **No `genres` lookup table.** Deezer's genre list is ~25 static entries served by `GET /genre`; the client sends the genre id and its label, and the user's choice is stored here with the label snapshotted. (No backend genre proxy exists yet — `MusicProviderService` has only `GetSong` and `SearchSongs` — and nothing is cached in Redis, which the backend no longer connects to.) A local `genres` table would need a seed script and a sync job to hold data we can fetch in one call. The cost is a duplicated display string per preference row — bounded by 25 × user count and never joined on.
 - `images` exists because the Rust `image-service` produces derived variants that need to be addressable and permission-checked (called out in `notes20261108.md`). `source_image_id` ties `thumb`/`medium` back to the original so cascade-deleting an avatar cleans up its variants.
 - `weight` is what makes "collaborate with people with the same musical tastes" (V.2.3) a query rather than a guess.
 - **No `user_favorite_artists`.** The subject requires only "their music preferences" (V.1) with no further specification; genre weights satisfy it. Removed.
@@ -314,7 +314,7 @@ erDiagram
 
 ## 8. Deezer song cache
 
-One table. Read-through cache: on a miss, fetch from Deezer, upsert on `deezer_song_id`, return the local row. `synced_at` drives revalidation (a TTL of ~7 days is generous; catalog metadata is near-static). Redis fronts this for hot lookups; Postgres is what playlists and queues reference by FK.
+One table. Read-through cache: on a miss, fetch from Deezer, upsert on `deezer_song_id`, return the local row. `synced_at` is meant to drive revalidation (a TTL of ~7 days is generous; catalog metadata is near-static), but no TTL sweep is built yet: a row is refreshed only when a Deezer response upserts it again. Nothing fronts this table — there is no Redis cache — and Postgres is what playlists and queues reference by FK.
 
 ```mermaid
 erDiagram
@@ -679,8 +679,8 @@ erDiagram
         bigint device_id FK "the controlled device"
         bigint grantee_user_id FK "the friend receiving control"
         bigint granted_by_id FK "device owner at grant time"
-        bigint event_id FK "nullable: null = always, set = during this event"
-        timestamptz expires_at "nullable"
+        bigint event_id FK "required for a live licence (00021)"
+        timestamptz expires_at "nullable, no RPC sets it"
         timestamptz revoked_at "nullable"
         timestamptz created_at
     }
@@ -690,9 +690,11 @@ erDiagram
 
 - The license hangs off `devices`, not off `users` — that is the subject's requirement ("specific for each device attached to the user's account"). Granting a friend control of the living-room tablet says nothing about the phone.
 - Unlike invitations, delegation *is* friends-only: the subject says "give the music control to different **friends**". The service layer requires a `friendships` row between `granted_by_id` and `grantee_user_id`.
-- `event_id` nullable gives both delegation shapes for free: a standing grant to a friend, or "you can drive my speaker for tonight's party only".
+- A licence is for **one event**: "you can drive my speaker for tonight's party", never "forever". `event_id` is still nullable for the old standing grants, which `00021` revoked; its `CHECK (event_id IS NOT NULL OR revoked_at IS NOT NULL)` means no live one can exist.
+- Using a licence is a SQL read, not an OpenFGA `Check` (`ResolveDeviceControlLicense`, from `event/access.go:canControlPlayback`): the device must be the event's speaker (`event_playback_states.speaker_device_id`), and when the host moves the speaker the event's licences move with it. Licences are not in the graph: a tuple is unique per (friend, device), and a friend may hold one licence per event on the same device.
+- Friendship is checked only when a licence is written, so the `RemoveFriend` and `BlockUser` transactions revoke every live grant between the two users, both directions (`RevokeDeviceGrantsBetween`).
 - One licence, no per-action columns: a delegate drives the whole player of the event (play / pause, next, seek). The per-action booleans were dropped in `00023`.
-- Partial unique index `(device_id, grantee_user_id, COALESCE(event_id, 0)) WHERE revoked_at IS NULL` so there is at most one live grant per (device, friend, scope).
+- Partial unique index `(device_id, grantee_user_id, COALESCE(event_id, 0)) WHERE revoked_at IS NULL` so there is at most one live grant per (device, friend, event).
 - Revocation is `revoked_at`, not a delete — who could control what, and when, is exactly the kind of thing you need after an incident.
 - `devices.platform` / `model` / `app_version` also satisfy the V.6 logging requirement; `activity_logs` references the device instead of duplicating those three strings on every row.
 
@@ -761,7 +763,9 @@ Postgres holds the truth; FGA tuples are a derived index for fast `Check` / `Lis
 | `playlists.edit_license = 'everyone'` | `user:* editor playlist:<id>` |
 | `event_members(event_id, user_id, role)` | `user:<user_id> <role> event:<event_id>` |
 | `friendships(a, b)` | `user:<a> friend user:<b>` and the reverse |
-| `device_control_licenses` (live row) | `user:<grantee> controller device:<device_id>` |
+| `devices(id, user_id)` | `user:<user_id> owner device:<id>` |
+
+`device_control_licenses` produces **no** tuple: a licence is read in SQL (§11). Licence tuples written before `00023` are still in the store, under a relation the model no longer has.
 
 Consequences for the schema, which is why this is decided now rather than later:
 

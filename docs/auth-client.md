@@ -65,13 +65,15 @@ page for a frame and then jumps away from it.
 ## The interceptor, and how a dead session is noticed
 
 `AuthInterceptor` (a grpc-dart `ClientInterceptor`) attaches
-`authorization: Bearer <token>` to every unary call except `Register`,
-`Login` and `OAuthLogin`. Those three get no header, and their
-`UNAUTHENTICATED` means "wrong password", not "dead session", so it is not
-reported. They are three of the four RPCs the server's policy table marks
-`Public`; the fourth, `Logout`, does carry the header — it is public only so
-that logging out with an already-dead session still succeeds, and the handler
-reads the token out of the metadata.
+`authorization: Bearer <token>` to every call, unary and stream, except
+`Register`, `Login`, `OAuthLogin`, `RequestPasswordReset` and `ResetPassword`.
+Those five get no header, and their `UNAUTHENTICATED` means "wrong password"
+(or a stale token during a reset), not "dead session", so it is not reported.
+They are five of the six RPCs the server's policy table marks `Public`; the
+sixth, `Logout`, does carry the header — it is public only so that logging out
+with an already-dead session still succeeds, and the handler reads the token
+out of the metadata. Only unary calls report `UNAUTHENTICATED` to
+`SessionCredentials`; see "What is not done" for streams.
 
 In grpc-dart an interceptor belongs to the **client**, not to the channel.
 A source that builds its generated client without passing them sends no token
@@ -261,17 +263,18 @@ exchange that reaches 42's real token endpoint and is refused.
 
 ## What is not done
 
-- **No web half.** `AuthService` has no REST mapping on the gateway, so there
-  is no `auth_web_source.dart` to swap in by conditional import and a web build
-  cannot sign in at all. Fixing it on the client is pointless until the server
-  registers the service on the gateway (`todo.md` §8).
+- **No web half.** The app is not built for the web at all (the Dockerfile
+  passes `--no-enable-web`), so there is no `auth_web_source.dart`. The server
+  side is ready: `AuthService` is now registered on the gateway
+  (`cmd/main.go`), so a web half would be client work only.
 - **No Facebook app.** Google and 42 are registered (their IDs are in
   `.env.example`, their secrets only in the root `.env`); Facebook's button
   stays disabled.
-- **Streams carry no token.** The interceptor deliberately leaves them
-  untouched: the server denies every stream today.
-- Only the session is connected. Playlists, events and the permissions page
-  are still mock data and local state.
+- **Stream errors are not reported.** The Watch streams (`WatchPlaylist`,
+  `WatchEvent`) carry the same `authorization` header as unary calls, but an
+  `UNAUTHENTICATED` on a stream does not call `credentials.reject`: the
+  response stream can only be listened to once, by its caller, and the next
+  unary call reports a dead session anyway (`auth_interceptor.dart`).
 
 ### 42 and Google on the Linux phone
 

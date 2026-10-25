@@ -421,9 +421,10 @@ Not yet measured: the same runs on the evaluation's x86_64 machine, the knee bet
 
 ## Limits of the method
 
-- **Polling, not streaming.** No RPC streams yet and `/ws` is an echo, so the app polls
-  every 5 s and so do the VUs. Once streaming exists, it needs its own scenario: open
-  connections held, and the delay from a write to the other clients.
+- **Polling, not streaming.** The VUs poll every 5 s, as the app did when these runs were
+  made. The app now holds gRPC Watch streams open instead (`WatchPlaylist`, `WatchEvent`),
+  which k6 over REST does not exercise. Streaming needs its own scenario: open connections
+  held, and the delay from a write to the other clients.
 - **One machine.** On the evaluation machine, k6 and the server share the host, on
   separate cores. A second machine for k6 removes that doubt.
 - **REST, not gRPC.** As a bound this is conservative (see Method). k6 can speak gRPC

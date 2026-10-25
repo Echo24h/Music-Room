@@ -39,8 +39,8 @@ These are true of every rule below and are not repeated.
 - **Authentication first.** Every `Check()` presumes a resolved `user:<id>` from a valid
   `user_sessions` row whose owner is `status = 'active'` (§5). An expired or revoked session
   is a 401 before authorization is consulted at all. **Enforced** since the interceptor
-  landed — with one gap: the *idle* timeout is not applied, because `authn` does not compare
-  `last_used_at`. `/ws` bypasses all of it (`todo.md` §5).
+  landed, idle timeout included: `authn` rejects a session unused for longer than
+  `APP_SESSION_IDLE_DAYS`. The Watch streams go through the same interceptor.
 - **Soft-deleted resources are invisible.** `playlists.deleted_at` / `events.deleted_at`
   being non-NULL is a 404, checked in the same query that loads the row. It is not a tuple —
   see `authz/model.fga`, "What is deliberately NOT here".
@@ -169,9 +169,10 @@ friend requests and invitations in both directions.
 
 **Blocking has a cascade the model cannot perform.** Creating a block must, in the same unit
 of work: delete any `friendships` row for the pair, cancel open `friend_requests`, revoke
-`device_control_licenses` between them (delegation is friends-only — §11), and delete the
+`device_control_licenses` between them (delegation is friends-only — §14), and delete the
 corresponding tuples. FGA's exclusion stops *future* access; it does not clean up standing
-grants. This is the single most likely place for the two stores to drift.
+grants. Done in `Block` (`user/repository.go`), in one outbox transaction. Licences have no
+tuple (§14), so revoking them is a plain SQL update there.
 
 ---
 
@@ -311,27 +312,26 @@ its own relation and only its definition changes.
 
 ## 12. Events — playback and queue management
 
-> A user can **play, pause, skip, seek or change the current track of an event** **IF** they
-> are its host or admin — **or** they hold a live control license on the device the event is
-> playing through, granting that specific capability.
+> A user can **play, pause, skip or seek in an event** **IF** they are its host — **or** they
+> hold a live control licence for this event on the event's speaker device.
 
 > A user can **remove a track from the queue** **IF** they suggested it, **or** they are the
 > event's host or admin.
 
-The delegated path is a licence on the event's speaker device, read in SQL. Details in §13.
+The delegated path is a licence on the event's speaker device, read in SQL. Details in §14.
 
 | Relation | Source of truth | Still checked in Go |
 | --- | --- | --- |
-| `event#can_control_playback` | `event_members.role` | `events.status = 'live'`. |
+| `event#can_control_playback` (host or admin) | `event_members.role` | **Not consulted by the playback RPCs**: `canControlPlayback` compares `events.host_id` itself, then looks for a licence. No API makes an event member `admin` (invites add `viewer`), so the two agree today. The event must not be `ended`; the host's first play takes it from `scheduled` to `live`. |
 | `queue_entry#can_remove` | `event_queue_entries.suggested_by_id` | Entry `status = 'queued'` — you cannot un-suggest a song that is already playing. |
 
 **Two routes, one action.** "Can this user drive the player?" is: they host the event, **or**
 they hold a live licence for this event on its speaker device
-(`event_playback_states.speaker_device_id`, set by the host's first play). One licence drives
-the whole player: play / pause, next, seek. Both are checked in SQL, in
-`event/access.go:canControlPlayback`: a licence is per (device, event), and a friend may hold
-one per event on the same device, while an OpenFGA tuple is unique per (friend, device). So
-licences are not in the graph at all.
+(`event_playback_states.speaker_device_id`, set by the host's first play or by
+`SetEventSpeaker`). One licence drives the whole player: play / pause, next, seek. Both
+routes are checked in `event/access.go:canControlPlayback`, outside OpenFGA: a licence is per
+(device, event), and a friend may hold one per event on the same device, while an OpenFGA
+tuple is unique per (friend, device). So licences are not in the graph at all.
 
 ---
 
@@ -371,35 +371,47 @@ disclosure through a feature that does not look like a read.
 > A user can **register, rename, view or deactivate a device** **IF** it is attached to their
 > account.
 
-> A user can **grant control of a device to another user** **IF** they own the device
-> **and** the grantee is their friend.
+> A user can **grant control of a device to another user, for one event** **IF** they own the
+> device **and** the grantee is their friend.
 
-> A user can **revoke a control license** **IF** they own the device.
+> A user can **revoke a control licence** **IF** they own the device.
 
-> A user can **exercise a specific capability (play/pause, skip, seek, change song, set
-> volume) on a device** **IF** they own it, **or** they hold a live license granting that
-> capability, **and** the license has not expired, **and** — when the license is scoped to an
-> event — the request is for that event.
+> A user can **drive an event's player through a device** (play / pause, next, seek) **IF** they
+> hold a live licence for **that event** on **that device**, **and** the device is the event's
+> speaker.
 
-The license hangs off the **device**, not the user (§11): granting a friend control of the
-living-room tablet says nothing about the phone.
+A licence is one permission, not a set of capabilities: whoever holds it drives the whole
+player (migration `00023` dropped the per-action columns, which nothing ever offered or read).
+It is always for one event (migration `00021`): there is no standing "control my speaker
+forever" grant, and a database constraint keeps one from being written.
 
-| Relation | Source of truth | Still checked in Go |
+The licence hangs off the **device**, not the user (data-model §11): granting a friend control of
+the living-room tablet says nothing about the phone. When the host moves the event to another of
+their devices (`SetEventSpeaker`), the event's live licences move with it, so a friend who drove
+the old speaker drives the new one.
+
+| Relation | Source of truth | Still checked in Go / SQL |
 | --- | --- | --- |
-| `device#can_manage_*` (via `owner`) | `devices.user_id` | — |
-| `device#can_grant_control` | `devices.user_id` | **Friendship**: a `friendships` row must exist between grantor and grantee. This is a write-time precondition, not a check-time question, so it is not in the model. |
-| `device#can_revoke_control` | `devices.user_id` | Revocation sets `revoked_at`; the licence lookup ignores revoked rows, so it lands on the grantee's next request. |
+| `device#can_view` / `can_rename` / `can_delete` (via `owner`) | `devices.user_id` | — |
+| `device#can_grant_control` | `devices.user_id` | **Friendship**: a `friendships` row must exist between grantor and grantee. A write-time precondition, so it is not in the model. The event is required too. |
+| `device#can_revoke_control` | `devices.user_id` | The licence must belong to this device (scoped by the query). Revocation sets `revoked_at`; the lookup ignores revoked rows, so it lands on the grantee's next request. |
+| *(using a licence)* | `device_control_licenses` | **Not in OpenFGA at all.** `canControlPlayback` reads the row (`ResolveDeviceControlLicense`): same device, same grantee, same event, `revoked_at IS NULL`. |
 
-**Three ways a grant dies, and only one of them is automatic.** `expires_at` passing is
-handled by the condition. `revoked_at` being set requires the revoke handler to delete the
-tuple. **Unfriending requires the unfriend handler to delete the tuple** — FGA has no
-friendship precondition to re-evaluate, so a grant to an ex-friend stays live forever unless
-something deletes it. Same for blocking (§5). These two cascades are the delegation domain's
-sharpest edge.
+**How a grant ends.** Every way is an explicit `revoked_at`, never a delete, so the history of
+who could drive what stays readable:
 
-**`expires_at` is nullable and CEL has no null.** A non-expiring grant is written with the
-sentinel `9999-12-31T23:59:59Z`. It is a magic value; it is cheaper than carrying a
-`has_expiry` boolean next to a timestamp that would then mean nothing.
+- the owner revokes it (`RevokeDeviceControl`);
+- **unfriending or blocking** revokes every live grant between the two users, in both
+  directions (`RevokeDeviceGrantsBetween`, inside the `RemoveFriend` and `BlockUser` transactions, `user/repository.go`). This is
+  needed because friendship is only checked when the grant is written: without it, an
+  ex-friend would keep driving the speaker.
+
+An ended event makes its licences useless without touching them: playback on an `ended` event
+is refused before any licence is read. `device_control_licenses.expires_at` still exists and the
+lookup honours it, but no RPC sets it.
+
+Licence tuples that older versions wrote are still in the OpenFGA store, under relations the
+model no longer has, so nothing can reach them; `make seed-reset` clears them.
 
 ---
 
@@ -462,11 +474,13 @@ Collected so nobody has to reconstruct the reasoning from an absence.
    built — the outbox catches everything it knows it owes, so the remaining gap is a tuple
    written *correctly* that later drifts for a reason outside this path.
 2. **Does a visibility change need to fan out to live subscribers?** §7 above. Making a
-   playlist private should disconnect subscribers who lost `can_view`, and nothing in the
-   current stream design does that.
-3. **WebSocket authorization.** `/ws` bypasses interceptors entirely today
-   (`notes20261108.md`). Whatever the answer, it has to cover both the initial handshake and
-   permission changes mid-connection — the second is the hard half.
+   playlist private should disconnect subscribers who lost `can_view`. Done by polling: each
+   Watch handler re-checks `can_view` every 5 s and closes the stream on a denial. A push on
+   revocation would be instant, but is not built.
+3. **Stream authorization.** Settled for now: the `/ws` WebSocket endpoint was removed, and
+   the gRPC Watch streams are authorized by the interceptor at open and re-check `can_view`
+   every 5 s. A revocation can therefore take up to that long (plus the check cache) to close
+   a live stream.
 4. **Does an editor's invite need to be rate-limited?** Editors can invite (§9), and an
    editor who invites 500 people is a spam vector the partial unique index does not stop
    (it only prevents duplicate *pending* invites to the same person).
