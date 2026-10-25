@@ -3,10 +3,15 @@
 Tool that creates the classes to interact with our databases.
 - You write the code you want for the database (entities, transactions, how you want function X to impact resource Y, etc) in SQL
 - translates that in classes that can be called by the code directly
-- Migrations are done if you changes the SQL, the database migrates on command
 - **Pros**: absolute control on your database transactions
 - **Cons**: you have to write SQL, another skill than OOP
 - **Why we chose it**: Some features involving concurrency problems required us to have exact control on SQL transactions, which disqualified ORMs.
+
+### goose
+
+Tool to make Postgres migrations by SQL changes or using Go functions
+- wrapper around SQL transactions that use SQL files as base
+- Goose can apply existing migrations at Go compile time
 
 ### Protobuf
 
@@ -28,4 +33,12 @@ ReBAC (resrource based access control) permissions implementation. Every applica
 - **Pros**: Data model translated once into permission graph and subsequent checks are trivial to make. Cascading permission changes when one resource evolves
 - **Cons**: Performance cost, tedious to set up initally (permission model, update outbox), heavy work required
 - **Why we chose it**: perfect for collaborative apps, easy to work with for developpers
+
+### Flutter
+
+Mobile app framework that uses Dart to compile apps to both iOS and Android
+
+
+### K6 (load testing infra)
+
 

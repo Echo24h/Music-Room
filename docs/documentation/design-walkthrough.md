@@ -350,6 +350,7 @@ These were checked against the code on 2026-10-25:
 | File | About |
 | --- | --- |
 | [`architecture.md`](architecture.md) | Why each tool was chosen (sqlc, protobuf, gRPC, OpenFGA, ...) |
+| [`who-did-what.md`](who-did-what.md) | Who built which part, from the git history |
 | `docs/data-model.md` | Every table, the concurrency rules (§13), the OpenFGA mapping (§14) |
 | `docs/permissions.md` | The permission rules in plain language, plus the residual Go checks |
 | `docs/authz-enforcement.md` | The read side: interceptor and policies |
