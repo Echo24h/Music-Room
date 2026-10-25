@@ -1,6 +1,5 @@
 .DS_Store
 CLAUDE.md
-notes*.md
 .claude/*
 .env
 .env.*

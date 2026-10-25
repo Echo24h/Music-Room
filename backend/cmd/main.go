@@ -11,7 +11,8 @@ import (
 
 	pb "example.com/music-app/gen/go/music_room/v1"
 	"github.com/joho/godotenv"
-	"github.com/redis/go-redis/v9"
+
+	// "github.com/redis/go-redis/v9"
 	"golang.org/x/time/rate"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection" // For debugging with grpcurl
@@ -94,8 +95,8 @@ func main() {
 	}
 	grpcAddr := config.Getenv("APP_GRPC_ADDR", ":50051")
 	httpAddr := config.Getenv("APP_HTTP_ADDR", ":8080")
-	redisAddr := config.Getenv("APP_REDIS_ADDR", "localhost:6379")
-	redisDB := config.Getenv("APP_REDIS_DB", 0)
+	// redisAddr := config.Getenv("APP_REDIS_ADDR", "localhost:6379")
+	// redisDB := config.Getenv("APP_REDIS_DB", 0)
 
 	if err := runMigrations(dbURL); err != nil {
 		log.Fatalf("Migration step failed: %v", err)
@@ -157,15 +158,15 @@ func main() {
 		time.Duration(sessionTTLDays)*24*time.Hour,
 	)
 
-	redisClient := redis.NewClient(&redis.Options{
-		Addr: redisAddr,
-		DB:   redisDB,
-	})
-	defer redisClient.Close()
+	// redisClient := redis.NewClient(&redis.Options{
+	// 	Addr: redisAddr,
+	// 	DB:   redisDB,
+	// })
+	// defer redisClient.Close()
 
-	if err := pingRedis(ctx, redisClient); err != nil {
-		log.Fatalf("Redis ping failed: %v", err)
-	}
+	// if err := pingRedis(ctx, redisClient); err != nil {
+	// 	log.Fatalf("Redis ping failed: %v", err)
+	// }
 
 	// Reprend les changements de tuples dont la tentative synchrone a échoué, et
 	// ceux dont le processus est mort avant de la faire. Sans lui, l'outbox
@@ -285,7 +286,7 @@ func main() {
 
 	// 2. Setup gRPC-Gateway multiplexer
 	//
-	// Activity logging (V.6) reads x-platform/x-device-model/x-app-version
+	// Activity logging reads x-platform/x-device-model/x-app-version
 	// from the incoming gRPC metadata (internal/interceptor/activitylog.go),
 	// and grpc-gateway's DefaultHeaderMatcher would silently drop all three:
 	// it only forwards IANA-permanent HTTP headers and ones prefixed
@@ -315,7 +316,7 @@ func main() {
 
 	// 3. Create top-level HTTP router around the Gateway
 	topMux := http.NewServeMux()
-	// Swagger UI + le spec OpenAPI lui-même (docs/todo.md §7), générés par
+	// Swagger UI + le spec OpenAPI lui-même, générés par
 	// buf depuis les mêmes .proto que le reste de l'API -- voir
 	// internal/apidocs.
 	topMux.Handle("/docs/", http.StripPrefix("/docs", apidocs.Handler()))
@@ -338,16 +339,16 @@ func main() {
 	}
 }
 
-func pingRedis(ctx context.Context, client *redis.Client) error {
-	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+// func pingRedis(ctx context.Context, client *redis.Client) error {
+// 	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+// 	defer cancel()
 
-	if err := client.Ping(pingCtx).Err(); err != nil {
-		return fmt.Errorf("unable to ping redis: %w", err)
-	}
+// 	if err := client.Ping(pingCtx).Err(); err != nil {
+// 		return fmt.Errorf("unable to ping redis: %w", err)
+// 	}
 
-	return nil
-}
+// 	return nil
+// }
 
 // buildMailer choisit l'implementation selon APP_MAILER.
 // "log" par defaut : aucune config requise pour lancer le projet.
