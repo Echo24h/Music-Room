@@ -194,8 +194,9 @@ Six gRPC services, all also reachable as REST/JSON, all documented in the Swagge
 by the Python test suite.
 
 **Accounts** (`AuthService`) — register with email/password (Argon2id hashing), log in, log out,
-verify email by code, reset a forgotten password by emailed code, and log in through Google,
-Facebook or 42 intra, with linking and unlinking of OAuth accounts. Registering emails the
+verify email by code, reset a forgotten password by emailed code, and log in through Google or
+42 intra, with linking and unlinking of OAuth accounts (a Facebook provider is written too, but
+not enabled). Registering emails the
 first verification code; `RequestEmailVerification` sends another, and both it and `VerifyEmail`
 require a session, so a code only ever verifies the account it was sent to. Login returns an
 opaque session token stored server-side, plus `email_verified` so the client knows whether to ask
@@ -289,7 +290,9 @@ auth check stays a read.
 social, playlists (live editing), events (live queue, voting, the player), delegation, and the
 settings pages. What is left:
 
-- **No Facebook app** is registered, so its button stays disabled. No PKCE yet.
+- **No Facebook app** could be registered, so the app hides Facebook (no sign-in button, no
+  Linked accounts row). The subject asks for social sign-up "Facebook/Google": Google covers it.
+  No PKCE yet.
 - `ListPlaylistOpsSince` is never called: on reconnect the app re-reads the whole playlist.
 - **No web build.** The generated OpenAPI client is still built but nothing uses it.
 
@@ -412,7 +415,7 @@ In rough order of importance:
    injection, upload abuse, secrets. (`todo.md` §6.)
 2. **Rerun the load tests on x86_64 Linux** like the evaluation machines, find the knee, and
    justify the simultaneous-user number in `load-testing.md`. (`todo.md` §9.)
-3. **Register the Facebook app** and fill the provider client IDs and secrets. (`todo.md` §10.)
+3. **Fill the Google and 42 client secrets** in the root `.env`. (`todo.md` §10.)
 4. **Build the reconciliation sweep** between Postgres and OpenFGA, and tuple sync for soft
    deletes (`authz-sync-summary.md`).
 5. **Use `ListPlaylistOpsSince` on reconnect** instead of re-reading the whole playlist.

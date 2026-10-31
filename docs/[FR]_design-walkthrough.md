@@ -29,7 +29,7 @@ Music Room est une application musicale collaborative (projet 42, sujet dans `en
 - **Playlist Editor** : plusieurs personnes modifient la même playlist en même temps.
 - **Control Delegation** : l'hôte laisse un ami contrôler l'enceinte de l'événement.
 
-Autour : comptes et connexion (mot de passe, Google, Facebook, 42), amis et blocages, profils et
+Autour : comptes et connexion (mot de passe, Google, 42), amis et blocages, profils et
 avatars, et une recherche de morceaux Deezer.
 
 ---

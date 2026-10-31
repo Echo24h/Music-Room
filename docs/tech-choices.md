@@ -146,7 +146,7 @@ Password hashing (`golang.org/x/crypto/argon2`, 64 MiB memory, PHC string format
 | **Why we chose it** | Recommended by OWASP for new projects. |
 | **Alternatives** | Bcrypt, scrypt, PBKDF2. |
 
-### OAuth (Google, 42, Facebook)
+### OAuth (Google, 42)
 
 Social login, written by hand against each provider's token and user-info URLs. The provider
 redirects to the backend's `/oauth/callback`, which sends the code back to the app
@@ -156,7 +156,7 @@ redirects to the backend's `/oauth/callback`, which sends the code back to the a
 | --- | --- |
 | **Pros** | No extra library, and each provider's quirks are in one small file. Providers without a client ID are simply turned off. |
 | **Cons** | Each provider must be registered by hand. No PKCE yet. |
-| **Why we chose it** | The subject asks for social sign-in. Three providers have similar flows. |
+| **Why we chose it** | The subject asks for social sign-in. Both providers have similar flows. A Facebook provider is written too, but no Meta developer app could be registered, so the app does not show it. |
 | **Alternatives** | `golang.org/x/oauth2`, an identity service (Keycloak, Auth0, Firebase Auth). |
 
 ### Realtime: in-memory hub + gRPC streams

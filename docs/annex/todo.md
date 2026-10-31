@@ -10,8 +10,9 @@ removed (see git history).
 
 ## 10. Mobile app
 
-- [ ] **Social sign-in**: register the three provider apps. Today only the Google and 42 client
-  IDs are in `.env.example`; no client secret is set and Facebook has neither.
+- [ ] **Social sign-in**: the Google and 42 client IDs are in `.env.example`; their secrets go in
+  the root `.env` only. Facebook is dropped: no Meta developer app could be registered, so the app
+  hides its buttons (the server provider is kept).
 
 ## Code and docs clean-up (not in the subject)
 

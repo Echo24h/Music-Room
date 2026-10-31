@@ -63,7 +63,7 @@ class LinkedAccountsSection extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     return [
-      for (final provider in OAuthProvider.values)
+      for (final provider in OAuthProvider.visible)
         _row(provider, accounts.of(provider), accounts.canUnlink),
       // Said once, under the rows, rather than as a greyed button with no
       // reason: the fix (Change password, above) is not on this row.

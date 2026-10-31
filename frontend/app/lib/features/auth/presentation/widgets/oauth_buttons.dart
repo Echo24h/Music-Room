@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:app/core/models/auth/oauth_provider.dart';
 import 'package:app/core/theme/app_dimens.dart';
 
-/// One button per [OAuthProvider], used on sign-in. Linking from the profile
+/// One button per visible [OAuthProvider], used on sign-in. Linking from the profile
 /// is a list instead (LinkedAccountsSection), since each row has a state.
 ///
 /// Only providers in [available] are enabled; the others show
@@ -25,11 +25,12 @@ class OAuthButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final providers = OAuthProvider.visible;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final provider in OAuthProvider.values) ...[
-          if (provider != OAuthProvider.values.first) const SizedBox(height: AppDimens.spacingS),
+        for (final provider in providers) ...[
+          if (provider != providers.first) const SizedBox(height: AppDimens.spacingS),
           _OAuthButton(
             provider: provider,
             label: available.contains(provider)

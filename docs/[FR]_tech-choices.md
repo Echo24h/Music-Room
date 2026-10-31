@@ -146,7 +146,7 @@ Hachage des mots de passe (`golang.org/x/crypto/argon2`, 64 MiB de mémoire, for
 | **Pourquoi ce choix** | Recommandé par l'OWASP pour les nouveaux projets. |
 | **Alternatives** | Bcrypt, scrypt, PBKDF2. |
 
-### OAuth (Google, 42, Facebook)
+### OAuth (Google, 42)
 
 Connexion sociale, écrite à la main contre les URL de token et d'informations utilisateur de chaque fournisseur. Le fournisseur
 redirige vers `/oauth/callback` du backend, qui renvoie le code à l'app
@@ -156,7 +156,7 @@ redirige vers `/oauth/callback` du backend, qui renvoie le code à l'app
 | --- | --- |
 | **Avantages** | Aucune bibliothèque en plus, et les particularités de chaque fournisseur tiennent dans un petit fichier. Les fournisseurs sans client ID sont simplement désactivés. |
 | **Inconvénients** | Chaque fournisseur doit être enregistré à la main. Pas encore de PKCE. |
-| **Pourquoi ce choix** | Le sujet demande une connexion sociale. Les trois fournisseurs ont des flux similaires. |
+| **Pourquoi ce choix** | Le sujet demande une connexion sociale. Les deux fournisseurs ont des flux similaires. Un fournisseur Facebook est écrit aussi, mais aucune app développeur Meta n'a pu être enregistrée, donc l'app ne l'affiche pas. |
 | **Alternatives** | `golang.org/x/oauth2`, un service d'identité (Keycloak, Auth0, Firebase Auth). |
 
 ### Temps réel : hub en mémoire + flux gRPC

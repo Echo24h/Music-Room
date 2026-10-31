@@ -19,6 +19,11 @@ enum OAuthProvider {
     // Same Graph API version as the server's token and /me calls.
     authorizeEndpoint: 'https://www.facebook.com/v21.0/dialog/oauth',
     scope: 'email', // public_profile (the name) is granted by default.
+    // No Meta developer app could be registered, so there is no client ID
+    // and the button could only ever be disabled. Hidden from the screens
+    // rather than removed: the server provider, the DB enum value and
+    // fromWireName still know it, should an app be registered one day.
+    hidden: true,
   ),
   intra42(
     wireName: 'intra42',
@@ -47,6 +52,9 @@ enum OAuthProvider {
   /// Provider-specific query parameters added to the login URL.
   final Map<String, String> extraParams;
 
+  /// Left off the sign-in buttons and the profile's linked accounts.
+  final bool hidden;
+
   const OAuthProvider({
     required this.wireName,
     required this.label,
@@ -54,7 +62,14 @@ enum OAuthProvider {
     required this.authorizeEndpoint,
     required this.scope,
     this.extraParams = const {},
+    this.hidden = false,
   });
+
+  /// The providers the screens show, in declaration order.
+  static List<OAuthProvider> get visible => [
+        for (final provider in values)
+          if (!provider.hidden) provider,
+      ];
 
   /// The provider the server calls [wireName], or null for one this build
   /// does not know (a provider added on the server before the app).

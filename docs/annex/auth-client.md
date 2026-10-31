@@ -173,7 +173,7 @@ keychain test (`integration_test/`) still needs a real device.
 
 ## Social sign-in (OAuth)
 
-"Continue with Google / Facebook / 42" is the OAuth authorization-code flow.
+"Continue with Google / 42" is the OAuth authorization-code flow.
 The app does the browser half, the server does the half that needs the client
 secret:
 
@@ -230,7 +230,8 @@ Files: `features/auth/presentation/stores/linked_accounts_store.dart`,
 
 1. Register an app with the provider: Google Cloud Console (OAuth client of
    type *Web application*), Meta for Developers (Facebook Login), 42 intra
-   (Settings → API → Register a new app).
+   (Settings → API → Register a new app). Facebook also needs
+   `hidden: true` removed in `core/models/auth/oauth_provider.dart`.
 2. Register this redirect URI there, exactly: the backend's public HTTP
    address + `/oauth/callback` (local: `http://localhost:8081/oauth/callback`).
 3. Backend: `APP_OAUTH_<PROVIDER>_CLIENT_ID` and `_CLIENT_SECRET` in `.env`.
@@ -268,8 +269,11 @@ exchange that reaches 42's real token endpoint and is refused.
   side is ready: `AuthService` is now registered on the gateway
   (`cmd/main.go`), so a web half would be client work only.
 - **No Facebook app.** Google and 42 are registered (their IDs are in
-  `.env.example`, their secrets only in the root `.env`); Facebook's button
-  stays disabled.
+  `.env.example`, their secrets only in the root `.env`). No Meta developer
+  app could be registered, so Facebook is hidden (`OAuthProvider.hidden`):
+  no sign-in button, no Linked accounts row. The server provider, the DB enum
+  value and the client plumbing stay. The subject (V.1) asks for social
+  sign-up "Facebook/Google", and Google covers it.
 - **Stream errors are not reported.** The Watch streams (`WatchPlaylist`,
   `WatchEvent`) carry the same `authorization` header as unary calls, but an
   `UNAUTHENTICATED` on a stream does not call `credentials.reject`: the

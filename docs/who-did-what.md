@@ -35,7 +35,7 @@ A map of the project's work and the people who did it.
 
 | Area | Who | What |
 | --- | --- | --- |
-| Authentication | Cedric | Register, login and logout; Argon2id hashing; opaque session tokens and the authenticator; mailer (log and SMTP); email verification codes; OAuth with Google, 42 and Facebook; password reset; linking and unlinking OAuth accounts; rate limits on codes and logins. |
+| Authentication | Cedric | Register, login and logout; Argon2id hashing; opaque session tokens and the authenticator; mailer (log and SMTP); email verification codes; OAuth with Google and 42 (a Facebook provider too, written but not shown in the app: no Meta app could be registered); password reset; linking and unlinking OAuth accounts; rate limits on codes and logins. |
 | Permissions (OpenFGA) | Maxime, Gregory | Maxime: the authz model, the OpenFGA compose services, the outbox pattern, permission enforcement in the interceptor, and the performance fixes (model id, cache, CPU shares). |
 | Interceptor (Logging) | Gregory | activity logging, lists through ListObjects, permission model changes, and the per-IP and per-user rate limits. |
 | Playlist Editor service | Gregory | First endpoints, then nearly every RPC: rename, move, delete, transfer, edit licence, list, ops log, covers, public search. |

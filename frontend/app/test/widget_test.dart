@@ -276,8 +276,8 @@ void main() {
             matching: find.text(text),
           );
       expect(inRow('Google', 'Not linked'), findsOneWidget);
-      // No client ID in this build: the row says so instead of a dead button.
-      expect(inRow('Facebook', 'Not available in this version of the app'), findsOneWidget);
+      // Facebook is hidden (no Meta app was registered): no row at all.
+      expect(find.widgetWithText(ListTile, 'Facebook'), findsNothing);
 
       await tester.ensureVisible(inRow('Google', 'Link'));
       await tester.pumpAndSettle();
@@ -424,9 +424,10 @@ void main() {
       await pumpApp(tester);
 
       expect(tester.widget<OutlinedButton>(button('Continue with Google')).onPressed, isNotNull);
-      expect(find.text('Continue with Facebook (not configured)'), findsOneWidget);
-      expect(tester.widget<OutlinedButton>(button('Continue with Facebook')).onPressed, isNull);
+      expect(find.text('Continue with 42 (not configured)'), findsOneWidget);
       expect(tester.widget<OutlinedButton>(button('Continue with 42')).onPressed, isNull);
+      // Hidden, not just disabled: no Meta app was registered.
+      expect(find.textContaining('Facebook'), findsNothing);
     });
 
     testWidgets('Continue with Google opens the login window and signs in', (tester) async {

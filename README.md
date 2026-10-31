@@ -64,7 +64,7 @@ ont ce mot de passe ; la liste est dans
 | Base de données | PostgreSQL (requêtes générées par sqlc) |
 | Autorisations | OpenFGA |
 | Images | service en Rust |
-| Connexion sociale | Google, Facebook, 42 |
+| Connexion sociale | Google, 42 |
 
 ## Tests
 
