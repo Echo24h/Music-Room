@@ -80,7 +80,10 @@ Tout tourne dans des conteneurs : seul Docker est nécessaire.
 
 ## Documentation
 
-- [docs/annex/project-state.md](docs/annex/project-state.md) : l'état du projet, et la carte des autres docs
+- [docs/design_walkthrough.md](docs/design_walkthrough.md) : résumé de l'architecture du projet
+- [docs/tech-choices.md](docs/tech_choices.md) : les principaux choix techniques effectués et les raisons
+- [docs/who-did-what.md](docs/who-did-what.md) : qui a fait quoi sur le projet
 - [docs/annex/data-model.md](docs/annex/data-model.md) : le schéma de la base et ses choix
 - [docs/annex/permissions.md](docs/annex/permissions.md) : les règles de permission
 - [docs/annex/load-testing.md](docs/annex/load-testing.md) : la montée en charge
+- [docs/annex/security.md](docs/annex/security.md) : étude de sécurité
