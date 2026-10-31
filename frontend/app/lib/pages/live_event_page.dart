@@ -27,7 +27,6 @@ import 'package:app/features/event/presentation/widgets/suggest_song_sheet.dart'
 import 'package:app/features/event/presentation/widgets/vote_view.dart';
 import 'package:app/features/music/player/song_player.dart';
 import 'package:app/features/music/song/data/song_search_source.dart';
-import 'package:app/features/user/data/user_source.dart';
 
 /// The screen of an event (`/events/:id`), before it starts as while it
 /// runs: guests vote and suggest songs ahead of time, and the host can press
