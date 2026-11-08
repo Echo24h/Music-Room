@@ -197,29 +197,46 @@ func (r *Repository) FindByProviderIdentity(ctx context.Context, provider, provi
 // CreateFromOAuth cree un compte sans mot de passe.
 // emailVerified vient du provider : Google et 42 verifient l'adresse, donc
 // pas de mail de confirmation a envoyer.
+//
+// Meme transaction que Create, pour les memes raisons : la ligne
+// user_profiles et les tuples du nouvel utilisateur (account_owner, anyone).
+// Cette fonction n'ecrivait que la ligne users, si bien qu'un compte cree par
+// OAuth n'avait aucun tuple : can_view_profile refusait GetUser (NOT_FOUND sur
+// son propre profil), can_edit_profile refusait toute modification, et les
+// autres ne pouvaient ni le voir ni l'inviter.
 func (r *Repository) CreateFromOAuth(ctx context.Context, displayName, email string, emailVerified bool) (Credentials, error) {
 	var verifiedAt pgtype.Timestamptz
 	if emailVerified {
 		verifiedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	}
 
-	row, err := r.q.CreateOAuthUser(ctx, sqlc.CreateOAuthUserParams{
-		DisplayName:     displayName,
-		Email:           email,
-		EmailVerifiedAt: verifiedAt,
-	})
-	if err != nil {
-		return Credentials{}, translateError(err)
-	}
+	return outbox.InTx(ctx, r.outbox, r.db,
+		func(ctx context.Context, tx pgx.Tx) (Credentials, []authz.Change, error) {
+			queries := sqlc.New(tx)
 
-	return Credentials{
-		ID:            row.ID,
-		PublicID:      row.PublicID.String(),
-		DisplayName:   row.DisplayName,
-		Email:         row.Email,
-		Status:        string(row.Status),
-		EmailVerified: row.EmailVerifiedAt.Valid,
-	}, nil
+			row, err := queries.CreateOAuthUser(ctx, sqlc.CreateOAuthUserParams{
+				DisplayName:     displayName,
+				Email:           email,
+				EmailVerifiedAt: verifiedAt,
+			})
+			if err != nil {
+				return Credentials{}, nil, translateError(err)
+			}
+
+			if _, err := queries.CreateUserProfile(ctx, row.ID); err != nil {
+				return Credentials{}, nil, fmt.Errorf("création du profil : %w", err)
+			}
+
+			publicID := row.PublicID.String()
+			return Credentials{
+				ID:            row.ID,
+				PublicID:      publicID,
+				DisplayName:   row.DisplayName,
+				Email:         row.Email,
+				Status:        string(row.Status),
+				EmailVerified: row.EmailVerifiedAt.Valid,
+			}, []authz.Change{authz.NewUser(publicID)}, nil
+		})
 }
 
 // LinkOAuthIdentity rattache une identite provider a un compte.

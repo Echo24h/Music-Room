@@ -60,7 +60,14 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 RUN git clone --depth 1 --branch ${FLUTTER_VERSION} https://github.com/flutter/flutter.git /opt/flutter
 # The plugins' native builds run CMake with its defaults: `make`, and the cc
 # and c++ compilers, which are clang here.
-ENV PATH=/opt/flutter/bin:$PATH CC=clang CXX=clang++
+# TAR_OPTIONS: precache unpacks its .tgz artifacts with the system tar, and tar
+# run as root restores the owner recorded in the archive (uid 397546, gid 5000,
+# Google's build machine). Under rootless Docker or userns-remap, the usual
+# setup on a Linux machine without sudo, root in the build maps to a subuid
+# range (65536 ids) that has no such uid, so chown fails with "Invalid
+# argument" and precache aborts. Docker Desktop on a Mac maps every uid, which
+# is why it builds there. --no-same-owner leaves the files owned by root.
+ENV PATH=/opt/flutter/bin:$PATH CC=clang CXX=clang++ TAR_OPTIONS=--no-same-owner
 RUN flutter config --no-analytics --no-enable-android --no-enable-web --enable-linux-desktop >/dev/null && \
     flutter precache --linux --no-android --no-ios --no-web --no-macos --no-windows --no-fuchsia
 
@@ -110,6 +117,8 @@ CMD ["flutter", "test"]
 
 # --- The APK -------------------------------------------------------------------
 FROM ${FLUTTER_IMAGE} AS apk
+# Same reason as in flutter-linux: any artifact Flutter still unpacks here.
+ENV TAR_OPTIONS=--no-same-owner
 
 # frontend/app/android/gradle.properties asks for an 8 GB heap, sized for a
 # developer machine; on an evaluation machine that also runs the stack it is
