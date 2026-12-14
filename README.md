@@ -1,5 +1,9 @@
 # Music Room
 
+<p align="center">
+  <img src="docs/music_room_3_screens.png" alt="Music Room : vote live, playlist partagée, délégation du contrôle" width="800">
+</p>
+
 Application mobile collaborative pour écouter de la musique à plusieurs. Elle
 implémente les trois services du sujet :
 
